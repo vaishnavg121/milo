@@ -36,8 +36,8 @@
 
 :is(#root, body) {
   /* ---------- Raised ---------- */
-  .button:is(.button-primary, .button-secondary, .button-danger, [data-tone='destructive'], .composer-action, .tools-trigger, .is-stop):not(:disabled, .model-chip, .context-chip),
-  .auto-actions .button:not(:disabled),
+  .button:is(.button-primary, .button-secondary, .button-danger, [data-tone='destructive'], .composer-action, .tools-trigger, .is-stop):not(:disabled, .model-chip),
+  :is(.auto-actions, .milo-rail) .button:not(:disabled),
   .sidebar .new-chat-action,
   .agent-slot .agent-card:not(:hover, :focus, :focus-within, .is-open),
   .side-pill,
@@ -58,8 +58,8 @@
   }
 
   /* ---------- Down: while it is clicked, and for as long as it is on ---------- */
-  .button:is(.button-primary, .button-secondary, .button-danger, [data-tone='destructive'], .composer-action, .tools-trigger, .is-stop):active:not(:disabled, .model-chip, .context-chip),
-  .auto-actions .button:is(:active, [aria-pressed='true']):not(:disabled),
+  .button:is(.button-primary, .button-secondary, .button-danger, [data-tone='destructive'], .composer-action, .tools-trigger, .is-stop):active:not(:disabled, .model-chip),
+  :is(.auto-actions, .milo-rail) .button:is(:active, [aria-pressed='true']):not(:disabled),
   .chat-header-actions .tools-trigger:is([aria-pressed='true'], [aria-expanded='true']),
   .sidebar .new-chat-action:active,
   .side-pill:active,

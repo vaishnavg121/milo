@@ -56,7 +56,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `connectionProfiles.ts`
 
 **Context and memory**
-- `handoffService.ts` handoffs · `contextArchive.ts` record files · `recoveryService.ts` going on after a provider failed
+- `handoffService.ts` handoffs · `contextArchive.ts` record files · `storage.ts` how much room Milo takes (its names in `src/shared/storage.ts`) · `recoveryService.ts` going on after a provider failed
 - `projectMemory.ts`, `userMemory.ts`, `mainMemory.ts`, `memoryMatch.ts` memory · `notebook.ts` notes and search
 - `chatRecord.ts` decisions and open work · `recipes.ts` recipes · `projectIntelService.ts` facts about a folder
 
@@ -69,7 +69,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `autoService.ts` the state machine · `autoPrompts.ts` what agents are told · `autoRouter.ts` choosing models · `autoScores.ts` tests and points
 - `autoBudget.ts` plan usage · `autoChecks.ts` checks · `autoPlaces.ts` worktrees for steps · `autoGit.ts` saving steps · `autoMap.ts` project map
 - `autoPlugins.ts` plugins of a project: plan, yes, clicks, results · `pluginGate.ts` the gate between agent and plugin
-- `autoOpenCode.ts` free models · `freeRests.ts` which free service has used up its limit, and until when · `freeWatch.ts` daily look at which free models still exist · `workLimits.ts` who goes on in Work at a limit · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page · `freeConnect.ts` tries a free service's key and gives it to OpenCode, OpenRouter's sign-in
+- `autoOpenCode.ts` free models · `localCard.ts` loads models of this computer and takes them out again · `freeRests.ts` which free service has used up its limit, and until when · `freeWatch.ts` daily look at which free models still exist · `workLimits.ts` who goes on in Work at a limit · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page · `freeConnect.ts` tries a free service's key and gives it to OpenCode, OpenRouter's sign-in · `keyDates.ts` when keys run out, and the reminders · `termsWatch.ts` daily look at the services' terms and privacy pages
 - `pageLook.ts`, `pageCss.ts`, `pageTry.ts` looking at a page and using it
 
 **The rest**
@@ -80,10 +80,10 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `background.ts` icon by the clock · `appIcon.ts` the icon in the theme's colours · `logo.ts` draws it · `agentNews.ts` notifications · `updater.ts` Milo's updates
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `programs.ts` (looks at programs from the outside), `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
   `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
-- `media/`: `service.ts` Milo's own plugin (tools, slow jobs, asking for a download), `pictures.ts` Cloudflare and NVIDIA, `models.ts` what can be downloaded, `card.ts` the graphics card and
-  what is too small, `painter.ts` pictures and videos with stable-diffusion.cpp, `worker.ts` one utility process with a queue, used by `speech.ts` with `process.ts` (Kokoro) and `music.ts` with
-  `musicProcess.ts` (Stable Audio 3 Small) and `score.ts` its numbers, `words.ts` numbers and unknown words, `sounds.ts` computed sounds, `edit.ts` and `ffmpeg.ts` FFmpeg
-- `voice/`: `model.ts` download, `process.ts` recognizer, `service.ts`, `talk.ts` cutting speech into parts
+- `media/`: `service.ts` Milo's own plugin (tools, slow jobs, asking for a download), `pictures.ts` Cloudflare and NVIDIA, `aura.ts` the voice at Cloudflare, `agnes.ts` videos at Agnes, `models.ts` what can be downloaded, `card.ts` the graphics card and
+  what is too small, `painter.ts` pictures and videos with stable-diffusion.cpp, `worker.ts` one utility process with a queue, used by `speech.ts` with `process.ts` (Kokoro, and Supertonic for other languages) and `music.ts` with
+  `musicProcess.ts` (Stable Audio 3 Small, for music and for effects) and `score.ts` its numbers, `words.ts` numbers and unknown words, `sounds.ts` computed sounds, `edit.ts` and `ffmpeg.ts` FFmpeg
+- `voice/`: `model.ts` download, `process.ts` recognizer, `service.ts`, `talk.ts` cutting speech into parts, `online.ts` Cloudflare and Groq as listeners
 - `phone/`: `desk.ts` what a phone may do, `files.ts` the files of known projects for a phone, `phoneService.ts` pairing and sessions, `pipes.ts` server, relay handshake and reconnect, `network.ts` Windows' network
 
 ## src/preload
@@ -95,18 +95,18 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Contracts: `contracts.ts`, `validation.ts`, `push.ts`, `workspace.ts`, `tools.ts`, `browser.ts`, `attachments.ts`, `connections.ts`, `accounts.ts`,
   `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `media.ts` services, models, voices and limits of Milo media, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`,
   `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`, `sentText.ts` (what stays in the message box after sending)
-- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps, `planNote.ts` asks for the whole plan first,
+- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps, `oneReply.ts` OpenCode's messages as one answer and a model that repeats itself, `elapsed.ts` how long something has taken, `planNote.ts` asks for the whole plan first,
   `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `modelCost.ts` what a model costs in words and short names of thinking levels, `notices.ts`, `doing.ts` commands in plain words
 - Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary, `miloPlugins.ts` which plugin may do what,
   `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)
-- Other logic: `freeSources.ts` what is free, `workLimits.ts` the choices at a limit, `workModels.ts` kinds of work, the list of free models for each, and who may learn from what they see, `modelNames.ts` a model's id as a readable name, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout, `freeKeys.ts` sorts pasted keys by service.
+- Other logic: `freeSources.ts` what is free, `freeNotices.ts` words and stages of the reminders, `workLimits.ts` the choices at a limit, `workModels.ts` kinds of work, the list of free models for each, and who may learn from what they see, `modelNames.ts` a model's id as a readable name, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout, `freeKeys.ts` sorts pasted keys by service.
   `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `logo.ts` Milo's logo, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
 - Phone: `phone.ts`, `phoneChannel.ts` encryption, `phoneClient.ts` the phone's direct and relay connections, `phoneFind.ts` finding the computer, `phonePatch.ts` only what changed
 
 ## src/renderer/src
 
 **Frame**
-- `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `modelChoice.ts` saving the choice of a model for any agent, `workspaceState.ts` open files, `theme.ts`, `fontFaces.ts`,
+- `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `modelChoice.ts` saving the choice of a model for any agent, `workspaceState.ts` open files, `atWork.ts` which conversations have an agent at work (the sidebar's dot), `theme.ts`, `fontFaces.ts`,
   `settingsRegistry.ts`, `device.ts` (`onPhone`), `work.ts` who works now, `chatScope.ts`, `openFile.ts`, `openRepo.ts`, `openCodeDraft.ts`,
   `composerGlide.ts`, `highlightGlide.ts` the highlight on its way, `desk.ts` places of agent cards, `voiceCapture.ts`
 - `views/`: `Chat.tsx`, `Home.tsx`, `Library.tsx` (conversations and projects), `Project.tsx`, `Plugins.tsx`, `Settings.tsx`, `WorkingMode.tsx` (the tools)
@@ -116,7 +116,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Frame: `Shell.tsx`, `SidebarMenu.tsx`, `SearchDialog.tsx`, `ui.tsx`, `useMenu.ts`, `MoreMenu.tsx`, `AnchoredPopover.tsx`, `ComposerPopover.tsx`, `ChoiceSelect.tsx`,
   `NumberSetting.tsx`, `Hints.tsx`, `ResizeHandle.tsx`, `RightDock.tsx`, `KeyboardShortcuts.tsx`, `ReadyDot.tsx`
 - Conversation: `ConversationFrame.tsx`, `ConversationMessage.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`, `AutoTextarea.tsx`, `AttachmentTray.tsx`, `Markdown.tsx`,
-  `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
+  `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `AgentApproval.tsx` and `ApprovalCard.tsx` (what an agent asks), `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
   `VoiceButton.tsx`, `VoiceDownload.tsx`
 - Choosing agents: `ModelSteps.tsx` the window that goes provider, account, model, thinking, and the button of the free models, `SessionToolbar.tsx` its buttons for OpenCode, `FreeList.tsx` what a free model is good at, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `ModelPicker.tsx` the list for checking a model in Settings,
   `RuntimeSwitch.tsx`, `HandoffPanel.tsx`, `AgentLogo.tsx`, `ProviderSetup.tsx`, `CliConnect.tsx`, `AccountPanel.tsx`, `RuntimeAccounts.tsx`, `AgentVersion.tsx`
@@ -126,7 +126,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Tools: `DockWorkspace.tsx`, `WorkToolMenu.tsx`, `FileExplorer.tsx`, `CodeEditor.tsx`, `WorkspaceTerminal.tsx`, `BrowserPreview.tsx`, `WorkspaceHub.tsx`,
   `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`
 - Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx`
-- Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window.
+- Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window, `KeyEnds.tsx` when a key runs out, `FreeNotices.tsx` the reminders in the sidebar.
   `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,
   `ProjectIntelSettings.tsx`, `PhoneSettings.tsx`, `VoiceSettings.tsx`, `MediaSettings.tsx` pictures, voices and FFmpeg, `DataSettings.tsx`, `MiloUpdate.tsx`, `ThemeStudio.tsx`, `TypographySettings.tsx`,
   `ConnectionManager.tsx`, `ConnectionRecovery.tsx`, `AntigravityAccountCard.tsx`, `AntigravityConnect.tsx`, `AntigravityPanel.tsx`, `AntigravitySettings.tsx`
@@ -144,7 +144,9 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `Projects.tsx` Milo's section, `Files.tsx`, `saveFiles.ts`, `filesStandIn.ts`, `Settings.tsx`, `Conversation.tsx`, `AgentSheet.tsx`, `Trouble.tsx`, `Away.tsx` the line while the computer is away,
   `seen.ts` what was seen last, `bridge.ts`
   (`window.milo` answered by the computer), `native.ts`, `network.ts`, `networkStandIn.ts`, `release.ts`, `update.ts`, `updateStandIn.ts`, `phone.css`, `vite.d.ts`
-- `phone/android/app/src/main/java/app/milo/phone`: `MainActivity.java`, `MiloNetwork.java`, `MiloUpdate.java`, `MiloFiles.java`
+  · for Android's home screen: `homeScreen.ts` what the widgets show, `homeScreenApp.ts` the app's side, `widgetPage.ts` (with `phone/widgets.html`) asks the computer while the app is closed
+- `phone/android/app/src/main/java/app/milo/phone`: `MainActivity.java`, `MiloNetwork.java`, `MiloUpdate.java`, `MiloFiles.java`, and for the home screen `HomeWidget.java` draws the widgets, `WidgetStore.java` keeps them,
+  `WidgetJob.java` looks for news now and then, `MiloWidgets.java` the plugin
 - `relay/src`: `worker.ts`, `protocol.ts`
 
 ## scripts and settings of the project

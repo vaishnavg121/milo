@@ -91,7 +91,7 @@ export async function settingsEverydayJourney(
     await openPage(page, 'Conversation behavior');
     await page.getByRole('switch', { name: 'Send with Enter', exact: true }).uncheck();
     await openPage(page, 'Interface');
-    await page.getByLabel('Interface font', { exact: true }).selectOption('arial');
+    await expect(page.getByText('Interface font')).toHaveCount(0);
     await page.getByLabel('Application zoom', { exact: true }).selectOption('1.25');
     await expect
       .poll(() =>
@@ -129,7 +129,6 @@ export async function settingsEverydayJourney(
       const r = await window.milo.invoke('snapshot', undefined);
       return r.ok ? r.value.preferences : null;
     });
-    expect(prefs?.fontFamily).toBe('arial');
     expect(prefs?.sendWithEnter).toBe(false);
     expect(prefs?.zoomFactor).toBe(1.25);
     expect(prefs?.motion).toBe('reduced');
@@ -149,7 +148,6 @@ export async function settingsEverydayJourney(
       page.getByRole('switch', { name: 'Send with Enter', exact: true }),
     ).not.toBeChecked();
     await openPage(page, 'Interface');
-    await expect(page.getByLabel('Interface font', { exact: true })).toHaveValue('arial');
     await expect(page.getByLabel('Application zoom', { exact: true })).toHaveValue('1.25');
     await writeFile(
       `${evidence}/everyday.json`,

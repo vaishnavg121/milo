@@ -1,6 +1,6 @@
 import { Globe, Puzzle } from 'lucide-react';
 import type { AutoRun } from '../../../shared/auto';
-import { MEDIA, MEDIA_WORDS, MODEL_OF, inBytes } from '../../../shared/media';
+import { LICENCE_NOTE, MEDIA, MEDIA_WORDS, MODEL_OF, inBytes } from '../../../shared/media';
 import { WEB, type PlanPlugin, type PluginClick } from '../../../shared/miloPlugins';
 import { onPhone } from '../device';
 import { request } from '../state';
@@ -51,7 +51,7 @@ function Wanted({ plugin, busy, get, deciding }: { plugin: PlanPlugin; busy: boo
             <div>
               <strong>{loading ? `The model for ${thing} is being downloaded` : `This project wants ${thing}`}</strong>
               <small>
-                {loading ? 'You can go on. The step that needs it waits until it is there.' : t.get ? `It needs ${model} on ${onPhone ? 'your' : 'this'} computer: one download of ${inBytes(t.get.bytes)}.${t.name === 'make_music' ? ' Powered by Stability AI. Downloading it accepts its licence, see Settings.' : ''} ${deciding ? 'Without it, the project is built without this part.' : 'Meanwhile the project goes on without this part.'}` : t.blocked || 'It is there, and was not allowed for this project yet.'}
+                {loading ? 'You can go on. The step that needs it waits until it is there.' : t.get ? `It needs ${model} on ${onPhone ? 'your' : 'this'} computer: one download of ${inBytes(t.get.bytes)}.${LICENCE_NOTE[MODEL_OF[t.name]] || ''} ${deciding ? 'Without it, the project is built without this part.' : 'Meanwhile the project goes on without this part.'}` : t.blocked || 'It is there, and was not allowed for this project yet.'}
               </small>
             </div>
             {!loading && (

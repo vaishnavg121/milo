@@ -1,6 +1,6 @@
 import { Mic } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { VoiceView } from '../../../shared/voice';
+import { ONLINE_VOICES, type VoiceSetup } from '../../../shared/voice';
 import { onPhone } from '../device';
 import { request, useMilo } from '../state';
 import { capture, microphoneProblem, type Capture } from '../voiceCapture';
@@ -159,8 +159,12 @@ class Dictation {
   async finish() {
     this.quit();
     try {
-      if (this.pieces.length) await request('voice.audio', { id: this.id, pcm: this.take(), cut: this.cut });
-      this.write(await request('voice.stop', { id: this.id }), true);
+      let problem: Error | null = null;
+      if (this.pieces.length) await request('voice.audio', { id: this.id, pcm: this.take(), cut: this.cut }).catch((e: Error) => void (problem = e));
+      const last = await request('voice.stop', { id: this.id });
+      if (problem && !last.problem) throw problem;
+      this.write(last, true);
+      if (last.problem) throw Error(last.problem);
     } finally {
       this.box.removeEventListener('input', this.typed);
     }
@@ -194,10 +198,12 @@ export function VoiceButton() {
   const talk = useRef<Dictation | null>(null);
   const [state, setState] = useState<'off' | 'starting' | 'on' | 'ending'>('off');
   const [blocked, setBlocked] = useState(false);
-  const [offer, setOffer] = useState<VoiceView | null>(null);
+  const [offer, setOffer] = useState<VoiceSetup | null>(null);
   const [since, setSince] = useState(0);
   const [, tick] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  /** The online service that hears this recording, by its name. */
+  const [far, setFar] = useState('');
   const heights = useRef<number[]>(Array(WAVE).fill(0));
   const box = () => button.current?.form?.querySelector('textarea') || null;
   const live = useRef(state);
@@ -220,12 +226,12 @@ export function VoiceButton() {
     if (!field || !form || (state !== 'on' && state !== 'ending')) return;
     const said = field.placeholder;
     form.dataset.voice = state;
-    if (state === 'on') field.placeholder = loaded ? 'Listening. Just speak…' : 'Getting ready. You can speak already…';
+    if (state === 'on') field.placeholder = far ? `Listening. ${far} writes your words down at each pause…` : loaded ? 'Listening. Just speak…' : 'Getting ready. You can speak already…';
     return () => {
       delete form.dataset.voice;
       field.placeholder = said;
     };
-  }, [state, loaded]);
+  }, [state, loaded, far]);
 
   const finish = async (why?: string) => {
     const mine = talk.current;
@@ -252,7 +258,10 @@ export function VoiceButton() {
     heights.current = Array(WAVE).fill(0);
     try {
       const view = await request('voice.view', undefined);
-      if (view.state !== 'ready') {
+      const service = view.online.use;
+      setFar(service ? ONLINE_VOICES[service].name : '');
+      if (service) setLoaded(true);
+      else if (view.state !== 'ready') {
         setState((live.current = 'off'));
         return setOffer(view);
       }
@@ -340,6 +349,12 @@ export function VoiceButton() {
             <p>Speak, and Milo writes your words into the message box. You can correct them before you send.</p>
             <p>It is free and works on this computer. What you say is not sent anywhere or saved. It understands English.</p>
             <VoiceDownload view={offer} change={setOffer} />
+            {offer.state === 'missing' && (
+              <p>
+                Or use a free online service, without a download and in about 100 languages.{' '}
+                <button type="button" className="media-link" onClick={() => (setOffer(null), window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'general', target: '#voice-typing' } })))}>Choose one</button>
+              </p>
+            )}
             {offer.state === 'ready' && <Button type="button" variant="primary" onClick={() => void start()}>Start speaking</Button>}
           </div>
         </ComposerPopover>

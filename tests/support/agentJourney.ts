@@ -98,7 +98,8 @@ export async function agentConnectionJourney(
   // The open picker starts OpenCode again by itself.
   await expect(page.getByRole('dialog', { name: 'Choose model', exact: true }).getByRole('group', { name: 'Free models', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await connected.getByRole('button', { name: 'Resume saved session', exact: true }).click();
+  // Milo resumes a conversation by itself (a.48).
+  await expect(connected.getByRole('button', { name: 'Resume saved session', exact: true })).toHaveCount(0, { timeout: 30_000 });
   try {
     await expect(connected.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled({
       timeout: 90000,
@@ -155,7 +156,7 @@ export async function agentResumeJourney(
 ) {
   const page = await app.firstWindow();
   const panel = page.locator('.chat-view .opencode-panel');
-  await panel.getByRole('button', { name: 'Resume saved session', exact: true }).click();
+  // After a restart the conversation opens its saved session by itself.
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled({
     timeout: 90000,
   });

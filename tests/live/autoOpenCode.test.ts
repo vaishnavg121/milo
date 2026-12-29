@@ -5,6 +5,7 @@
  *   MILO_OPENCODE_BIN=… node --import tsx --test tests/live/autoOpenCode.test.ts
  */
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { existsSync } from 'node:fs';
@@ -120,7 +121,7 @@ test('Auto Mode gives steps to the real OpenCode program, free models only, and 
       ...real,
       status: async (runtime, refresh, route) => (runtime === 'opencode' ? real.status(runtime, refresh, route) : { rateLimits: [], account: { signedIn: runtime === 'codex' }, gate: { executionEnabled: true, reason: '', workEnabled: true, workReason: '' } }),
       // Codex can only lead here: steps and tests have to go to OpenCode.
-      models: async (runtime, route, chatId, allow) => (runtime === 'opencode' ? real.models(runtime, route, chatId, allow) : (auto.view(chatId).run!.phase !== 'test' && auto.view(chatId).run!.steps[0]?.phase !== 'work') ? [lead] : []),
+      models: async (runtime, route, chatId, allow, best, others) => (runtime === 'opencode' ? real.models(runtime, route, chatId, allow, best, others) : (auto.view(chatId).run!.phase !== 'test' && auto.view(chatId).run!.steps[0]?.phase !== 'work') ? [lead] : []),
       sendAndWait: async (runtime, chatId, text) =>
         runtime === 'opencode'
           ? real.sendAndWait(runtime, chatId, text)

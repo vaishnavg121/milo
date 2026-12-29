@@ -1,6 +1,7 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { ApprovalLevel } from '../shared/approvalLevels';
+import { noPermission, type Asked } from '../shared/miloPlugins';
 import { acpResourceAllowed } from './antigravityAdapter';
 
 /**
@@ -19,7 +20,7 @@ export type Verdict = { ask: boolean; why: string };
 
 /** What an agent hears when Auto Mode refuses an action. */
 export const declinedInAuto = (why = '') =>
-  `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. ${/recognise this command/.test(why) ? 'Create and change files with your write and edit tools, and try code with a test file. ' : ''}Find another way inside the project, or say in your report what is needed.`;
+  `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. ${/recognise this command/.test(why) ? 'Create and change files with your write and edit tools, and try code with a test file. Commands already start in the project folder: no cd, paths from there with forward slashes. ' : ''}Find another way inside the project, or say in your report what is needed.`;
 
 const ask = (why: string): Verdict => ({ ask: true, why });
 const run: Verdict = { ask: false, why: '' };
@@ -33,12 +34,23 @@ const INTERNET = 'This uses the internet.';
 const STARTUP_FILES = /(^|[\\/])(\.vscode|\.idea|\.husky|\.claude|\.cursor|\.opencode|opencode\.jsonc?|\.github|\.npmrc|\.mcp\.json|\.gitattributes|\.gitmodules)([\\/]|$)/i;
 const SECRET_FILES = /(^|[\\/])(\.ssh|\.gnupg|id_(rsa|ed25519|ecdsa)[^\\/]*|\.netrc|\.pgpass|credentials(\.json)?|[^\\/]+\.(pem|pfx|p12|key|keystore))([\\/]|$)/i;
 
-export async function reviewAction(level: ApprovalLevel, root: string, action: AgentAction): Promise<Verdict> {
-  if (level === 'ask') return ask('');
+/** `onlySkill`: in a project of Milo, what of this only a skill asks for. */
+export async function reviewAction(level: ApprovalLevel, root: string, action: AgentAction, onlySkill?: (asked: Asked) => string | null): Promise<Verdict> {
+  const verdict = await judge(level, root, action);
+  if (verdict.ask || action.kind !== 'command' || !onlySkill) return verdict;
+  const foreign = onlySkill({ commands: startsIn(action.command, action.shell) });
+  return foreign ? ask(upper(noPermission(foreign))) : verdict;
+}
+const upper = (text: string) => text[0].toUpperCase() + text.slice(1);
+async function judge(level: ApprovalLevel, root: string, action: AgentAction): Promise<Verdict> {
+  // Looking at the project's own files never waits, as with the agents' own programs.
+  if (level === 'ask' && action.kind !== 'read') return ask('');
   if (action.kind === 'other') return ask('This tool always asks.');
   if (action.kind === 'command') return reviewCommand(level, root, action);
   if (action.deletes) return ask(DELETES);
   if (!action.paths.length && action.kind === 'edit') return ask(OUTSIDE);
+  // Files are edited, never a folder: OpenCode asks the same way before it removes a copy of the project.
+  if (action.kind === 'edit' && (await Promise.all(action.paths.map((p) => stat(path.resolve(root, p)).then((s) => s.isDirectory(), () => false)))).some(Boolean)) return ask(DELETES);
   if (action.kind === 'edit' && action.paths.some((p) => STARTUP_FILES.test(p))) return ask('This changes a file that other tools run by themselves.');
   return (await inside(root, root, action.paths)) ? run : ask(OUTSIDE);
 }
@@ -57,12 +69,27 @@ export function claudeAction(tool: string, input: Record<string, unknown>, paths
   return { kind: 'other' };
 }
 
+/**
+ * Whether an edit deletes or moves a file, as its description says. What the files contain does not count: a page with
+ * a button “Remove” takes nothing away. OpenCode does not name a move: it asks for two paths and describes one file.
+ */
+function takesAway(about: unknown, name = ''): boolean {
+  if (typeof about === 'string') {
+    if (/^(?:move|delete|remove|rename)/i.test(name)) return Boolean(about) && !/^(?:false|0|no)$/i.test(about);
+    if (/^(?:type|kind|action|operation|op|status|change)$/i.test(name)) return /^(?:d|r|delete|move|remove|rename)/i.test(about.trim());
+    return /^(?:\+\+\+ \/dev\/null|deleted file mode|rename (?:from|to) |\*\*\* (?:Delete File|Move to):)/im.test(about);
+  }
+  if (Array.isArray(about)) return about.some((x) => takesAway(x, name));
+  if (about && typeof about === 'object') return Object.entries(about).some(([key, value]) => takesAway(value, key));
+  return Boolean(about) && /^(?:move|delete|remove|rename)/i.test(name);
+}
+
 /** An OpenCode permission request. Shell requests must show the whole command, not a pattern. */
 export function openCodeActions(request: { action: string; resources: string[]; metadata?: Record<string, unknown> }): AgentAction[] {
   const { action, resources, metadata } = request;
   if (!resources.length) return [{ kind: 'other' }];
   if (action === 'read') return [{ kind: 'read', paths: resources }];
-  if (action === 'edit') return [{ kind: 'edit', paths: resources, deletes: /\/dev\/null|"delete|"move|"remove/i.test(JSON.stringify(metadata || {})) }];
+  if (action === 'edit') return [{ kind: 'edit', paths: resources, deletes: takesAway(metadata) || (Array.isArray(metadata?.files) && metadata.files.length < new Set(resources).size) }];
   if (action === 'glob' || action === 'grep') {
     // Milo's rules deny OpenCode every folder outside the project. For grep, the resource is the words it looks for.
     const filters = [...(action === 'glob' ? resources : []), ...[metadata?.path, metadata?.include].filter((v): v is string => typeof v === 'string')];
@@ -105,9 +132,10 @@ type Segment = { words: Word[]; writes: string[]; reads: string[]; /** One quote
  */
 export function parseCommand(source: string, shell: Shell): Segment[] | null {
   // The last exit code is only ever a number, so it reads like one. Agents print it after a test run.
+  // `$?` is harmless in every shell, so it may also stand where Milo does not know which one runs.
   // In bash LASTEXITCODE would be a normal variable, and PowerShell reads `$LASTEXITCODE:x` as another one.
-  const exitCode = shell === 'powershell' ? /\$(?:LASTEXITCODE\b(?!:)|\?(?![\w:]))/gi : shell === 'bash' ? /\$\?/g : null;
-  const text = (exitCode ? source.replace(exitCode, '0') : source).trim().replace(/\r\n/g, '\n');
+  const exitCode = shell === 'powershell' ? /\$(?:LASTEXITCODE\b(?!:)|\?(?![\w:]))/gi : shell === 'bash' ? /\$\?/g : /\$\?(?![\w:])/g;
+  const text = source.replace(exitCode, '0').trim().replace(/\r\n/g, '\n');
   if (!text || text.length > 4000 || /[\0\r\v\f`\u0085\u00a0\u1680\u2000-\u202f\u205f\u3000\ufeff]|--%|<<|\\["'\n]/.test(text)) return null;
   if (/\$(?!null\b)/i.test(text)) return null;
   // cmd.exe reads ' ^ and % differently, and an unknown shell may be cmd.exe.
@@ -464,11 +492,33 @@ export function packagesIn(command: string, shell: Shell): string[] {
     return /^(npm|pnpm|yarn|bun)(\.cmd|\.exe)?$/i.test(name) && /^(install|i|add)$/.test(verb || '') ? args.filter((a) => !a.startsWith('-')).map((a) => a.replace(/(?<=.)@.*$/, '')) : [];
   });
 }
+/** Names that nearly every project has. That a guide mentions one of them says nothing. */
+const USUAL_FILE = /^(index|main|app|server|cli|setup\.config|vite\.config|manage|run|start|build|dev|serve|tests?|conftest|.*[._-]?(test|spec))\.\w+$/i;
+const USUAL_SCRIPT = /^(test|start|build|dev|serve|preview|lint|typecheck|type-check|check|format|coverage|e2e|unit)([:._-][\w:.-]+)?$/i;
+/** The programs and scripts that a command starts and that a guide could have asked for. */
+export function startsIn(command: string, shell: Shell): NonNullable<Asked['commands']> {
+  const script = unwrap(command, shell);
+  const segments = script && parseCommand(script.command, script.shell);
+  return (segments || []).flatMap(({ words }) => {
+    const [first, ...args] = words.map((w) => w.text);
+    const name = first.toLowerCase().replace(/\.(exe|cmd)$/, '');
+    if (/^(node|python|python3|py)$/.test(name)) {
+      const file = args.find((a) => /^[^-].*\.([cm]?[jt]s|py)$/i.test(a))?.replace(/\\/g, '/');
+      const base = file?.split('/').at(-1);
+      return !base || USUAL_FILE.test(base) ? [] : [{ say: `the command “${name} ${file}”`, guide: [base], plan: [base] }];
+    }
+    if (/^(npm|pnpm|yarn|bun)$/.test(name)) {
+      const task = args[0] === 'run' ? args[1] : args[0];
+      return !task || USUAL_SCRIPT.test(task) || /^(t|i|install|ci|add)$/.test(task) ? [] : [{ say: `the command “${name} run ${task}”`, guide: ['run', 'npm', 'pnpm', 'yarn', 'bun'].map((by) => `${by} ${task}`), plan: [task] }];
+    }
+    return [];
+  });
+}
 /** In a project of Milo: whether this install may run by itself. A skill cannot ask for a package that the plan does not know. */
-export async function mayInstall(auto: { installs: boolean; onlySkill?: (packages: string[]) => string | null } | null | undefined, root: string, command: string, shell: Shell, cwd = '.'): Promise<{ yes: boolean; why: string }> {
+export async function mayInstall(auto: { installs: boolean; onlySkill?: (asked: Asked) => string | null } | null | undefined, root: string, command: string, shell: Shell, cwd = '.'): Promise<{ yes: boolean; why: string }> {
   if (!auto?.installs || !(await installsPackages(root, command, shell, cwd))) return { yes: false, why: '' };
-  const foreign = auto.onlySkill?.(packagesIn(command, shell));
-  return foreign ? { yes: false, why: `Only a skill asks for ${foreign}, and a skill cannot give permission` } : { yes: true, why: '' };
+  const foreign = auto.onlySkill?.({ packages: packagesIn(command, shell) });
+  return foreign ? { yes: false, why: upper(noPermission(foreign)) } : { yes: true, why: '' };
 }
 
 /** Exactly one simple command: what Auto Mode may run as a check. */

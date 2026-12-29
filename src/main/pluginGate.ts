@@ -2,7 +2,7 @@ import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Client } from '@modelcontextprotocol/client';
-import { ordersIn, refusesArgs, type PluginGrant, type PluginGroup } from '../shared/miloPlugins';
+import { noPermission, ordersIn, refusesArgs, sitesIn, type PluginGrant, type PluginGroup } from '../shared/miloPlugins';
 
 type RawTool = Awaited<ReturnType<Client['listTools']>>['tools'][number];
 type Content = { type: string; text?: string; data?: string; mimeType?: string; [key: string]: unknown };
@@ -114,7 +114,8 @@ export class PluginGate {
     const { client, tools } = await this.tools(door);
     const { secrets, group, name: title } = await door.client!;
     if (!tools.some((t) => t.name === name)) return no(title, 'this tool changed after the user approved it');
-    const why = refusesArgs(group, grant.secret, args);
+    const foreign = grant.onlySkill?.({ sites: sitesIn(args) });
+    const why = refusesArgs(group, grant.secret, args) || (foreign && noPermission(foreign));
     if (why) return no(title, why);
     if (approved.asks) return says(grant.ask({ plugin: plugin.id, name: title, tool: name, args, print: plugin.print, toolPrint: approved.print }));
     const result = await client.callTool({ name, arguments: args }, { signal: door.abort.signal, timeout: CALL_MS });

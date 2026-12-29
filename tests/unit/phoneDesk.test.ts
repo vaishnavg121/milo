@@ -212,10 +212,10 @@ test('free models start from the phone only when nothing on the computer has to 
   const catalog = () => phone.answer('phone.catalog', { chatId: CHAT, runtime: 'opencode' }) as Promise<any>;
   assert.equal((await catalog()).startable, true);
   await phone.answer('phone.free', { chatId: CHAT });
-  assert.deepEqual(calls, [['agent.place', { chatId: CHAT }], ['agent.connect', { workspaceId: 'w1' }]]);
+  assert.deepEqual(calls, [['agent.place', { chatId: CHAT, quiet: true }], ['agent.connect', { workspaceId: 'w1' }]]);
   calls.length = 0;
-  // Another folder is open there: the phone leaves it alone.
-  deps.toolsOpen = () => true;
+  // Another folder with unsaved work is open there: the phone leaves it alone.
+  deps.toolsFree = () => false;
   assert.equal('startable' in (await catalog()), false);
   await phone.answer('phone.free', { chatId: CHAT });
   assert.equal(calls.length, 0);

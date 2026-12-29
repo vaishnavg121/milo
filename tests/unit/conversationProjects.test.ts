@@ -126,6 +126,25 @@ test('changing project is refused while the agent works; native sessions do not 
   }
 });
 
+test('what was said without a project goes along into the first one, and never from one project into another', async () => {
+  const { root, repo, projects } = await setup();
+  try {
+    const one = path.join(root, 'one'), two = path.join(root, 'two');
+    await mkdir(one);
+    await mkdir(two);
+    const id = repo.createChat('Sky').id;
+    const waits = () => repo.setting<{ handoffId: string } | null>(`chat.pendingContext/${id}/opencode`, null);
+    repo.saveSetting(`chat.pendingContext/${id}/opencode`, { handoffId: 'h' });
+    projects.set(id, { kind: 'path', path: one });
+    assert.ok(waits(), 'the next agent still gets the conversation');
+    projects.set(id, { kind: 'path', path: two });
+    assert.equal(waits(), null);
+  } finally {
+    repo.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('conversations from before v0.10.6 keep the folder their agent ran in; a missing folder is reported, not replaced', async () => {
   const { root, repo, projects } = await setup();
   try {
@@ -362,6 +381,13 @@ test('work without a chosen folder gets one with the name of the task; a chat ke
     assert.equal(same.kind === 'folder' && path.basename(same.path), 'Build a tip calculator 2');
     const unnamed = projects.place(repo.createChat('Untitled conversation').id, 'chat');
     assert.match(unnamed.kind === 'folder' ? path.basename(unnamed.path) : '', /^Chat \d{4}-\d\d-\d\d$/);
+    // Milo's folder for a chat is a project for nobody else, until that chat turns into work.
+    assert.equal(projects.forChatOnly((unnamed as { path: string }).path), true);
+    assert.equal(projects.forChatOnly((same as { path: string }).path), false);
+    const turned = repo.createChat('New chat').id;
+    const its = projects.place(turned, 'chat', 'Ideas') as { path: string };
+    projects.asProject(turned);
+    assert.equal(projects.forChatOnly(its.path), false);
     // A folder that is open in the tools is the one for work, as it says on the screen.
     state.tools = path.join(root, 'open');
     await mkdir(state.tools);

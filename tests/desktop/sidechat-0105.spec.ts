@@ -68,6 +68,8 @@ test('Side Chat: Build with Milo welcome, shared composer, own runtime, linked c
     await main.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(main.getByRole('button', { name: 'Stop', exact: true }).first()).toBeVisible({ timeout: 20000 });
 
+    // The list of conversations shows who is at work.
+    await expect(page.locator('.sidebar .recent-item.selected .work-dot.is-works')).toBeVisible({ timeout: 10000 });
     await page.getByRole('button', { name: 'Side chat', exact: true }).click();
     const side = page.getByRole('complementary', { name: 'Side Chat panel' }).getByLabel('Side Chat', { exact: true });
     await expect(side.getByRole('heading', { name: 'Build with Milo' })).toBeVisible({ timeout: 20000 });

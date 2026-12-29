@@ -25,6 +25,7 @@ like `voice` also matches folder names and starts everything.
 - Desktop tests open windows and need the mouse and keyboard focus. Run them while the PC is not being used. Clipboard tests need
   it unlocked.
 - Tests leave folders named `milo-…` in the temp folder. A full run needs a few GB. Delete only what your run made.
+- OpenCode finds Ollama and LM Studio by itself. A test that starts the real OpenCode must import `tests/support/localPrograms.ts`, or it can load a real model onto the owner's graphics card (that happened on 2026-12-29).
 - Use stand-in agents. Real accounts, plans and Jev need a yes for that run.
 - Leave the untracked files in the folder alone.
 
@@ -64,6 +65,7 @@ Useful for most work, but it is not proof for Windows.
 - **Layout check.** `tests/desktop/layout-pass.spec.ts` with `tests/support/layoutCheck.ts` opens the screens in many sizes and lists
   overlaps, cut-off and squeezed parts. **Every new screen or panel goes in there.** `MILO_LAYOUT_SHOTS=<folder>` keeps pictures;
   the folder must exist, or every layout test fails at its end.
+- **Where things stand:** `tests/desktop/middle.spec.ts` measures the message box and the card against the middle of the free space in Chat, Work and Milo.
 - **Clicks that many tests share:** `pickAgent`, `closePicker`, `setUpMilo` in `tests/support/choices.ts`; `openPage`, `chatAction` in
   `tests/support/ui.ts`. Use them, because the screens move.
 - **The Start menu.** Before its first notification, and already when `Notification.isSupported()` is called, Electron points the Start menu's `Milo.lnk` to the program

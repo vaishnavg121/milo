@@ -13,6 +13,12 @@ export async function fakeOllama(models: { id: string; tools?: boolean; most?: n
     const json = (o: unknown) => void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(o));
     if (req.url === '/api/tags') return json({ models: models.map((m) => ({ name: m.id, model: m.id, size: 5e9, digest: m.id, modified_at: '2026-12-01T00:00:00Z', details })) });
     if (req.url === '/api/ps') return json({ models: [...loaded].map((id) => ({ name: id, model: id, context_length: models.find((m) => m.id === id)?.set ?? state.context })) });
+    // Without a word: only puts it into memory, or takes it out.
+    if (req.url === '/api/generate') {
+      if (body.keep_alive === 0) loaded.delete(body.model);
+      else loaded.add(body.model);
+      return json({ model: body.model, done: true });
+    }
     if (req.url === '/api/show') {
       const m = models.find((x) => x.id === body.model);
       if (!m) return void res.writeHead(404).end('{}');

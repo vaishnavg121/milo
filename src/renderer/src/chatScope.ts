@@ -11,17 +11,19 @@ export const useChatScope = () => useContext(ChatScope);
 
 // One lookup per conversation, refreshed when its project changes.
 const roots = new Map<string, Promise<string | null>>();
+/** What they said, so that a card that comes later has its short names at once. */
+const known = new Map<string, string | null>();
 if (typeof window !== 'undefined')
   window.addEventListener('milo:project-changed', (e) => roots.delete((e as CustomEvent<{ chatId: string }>).detail?.chatId));
 
 /** The conversation's project folder (null without a project). */
 export function useConversationRoot(chatId: string | null) {
-  const [root, setRoot] = useState<string | null>(null);
+  const [root, setRoot] = useState<string | null>(() => (chatId && known.get(chatId)) || null);
   useEffect(() => {
     if (!chatId) return setRoot(null);
     let live = true;
     if (!roots.has(chatId)) roots.set(chatId, request('project.forChat', { chatId }).then((p) => (p.kind === 'folder' ? p.path : null)).catch(() => null));
-    void roots.get(chatId)!.then((r) => live && setRoot(r));
+    void roots.get(chatId)!.then((r) => (known.set(chatId, r), live && setRoot(r)));
     return () => void (live = false);
   }, [chatId]);
   return root;

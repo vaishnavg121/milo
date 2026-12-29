@@ -1,3 +1,7 @@
+import { existsSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { lmsThere } from './localCard';
 import { GOOD_CONTEXT, LEAST_CONTEXT, LOCAL_SOURCES, roomOf, runsInCloud, type LocalModel, type LocalSource, type LocalState } from '../shared/freeSources';
 
 type Json = Record<string, any>;
@@ -52,13 +56,20 @@ const read: Record<LocalSource, (origin: string) => Promise<LocalModel[]>> = {
   },
 };
 
+/** Is the program on this computer, even when it does not answer? */
+export function installed(id: LocalSource) {
+  if (id === 'lmstudio') return existsSync(path.join(os.homedir(), '.lmstudio', '.internal', 'app-install-location.json')) || lmsThere();
+  const places = process.platform === 'win32' ? [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe')] : ['/Applications/Ollama.app', '/usr/local/bin/ollama', '/opt/homebrew/bin/ollama', '/usr/bin/ollama'];
+  return places.some((p) => path.isAbsolute(p) && existsSync(p));
+}
 /** What the local model programs on this computer offer right now. Only their usual addresses on this computer are asked. */
-export function localModels(origins: Partial<Record<LocalSource, string>> = {}): Promise<LocalState[]> {
+export function localModels(origins: Partial<Record<LocalSource, string>> = {}, there: (id: LocalSource) => boolean = installed): Promise<LocalState[]> {
   return Promise.all((Object.keys(LOCAL_SOURCES) as LocalSource[]).map(async (id) => {
     try {
       return { id, running: true, models: await read[id](origins[id] || LOCAL_SOURCES[id].origin) };
-    } catch {
-      return { id, running: false, models: [] };
+    } catch (error) {
+      const why = /HTTP 40[13]/.test((error as Error).message) ? 'locked' as const : there(id) ? 'off' as const : null;
+      return { id, running: false, models: [], ...(why ? { why } : {}) };
     }
   }));
 }

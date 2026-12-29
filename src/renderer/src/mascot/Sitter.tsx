@@ -3,10 +3,30 @@ import type { Work } from '../work';
 import { useWork } from '../work';
 import { Milo, useHomeSize } from './Milo';
 import { readTyping, useActor, type Lasting } from './reactions';
+import { plainly } from '../../../shared/doing';
+import { since } from '../../../shared/elapsed';
 
 const REST_MS = 3 * 60_000;
 /** Everything in a conversation that says something went wrong. */
 const TROUBLE = '.history-error, .chat-notice.is-error, .inline-error';
+/** What the agent does now, said by Milo: the first word at once, how long it takes after a few seconds. */
+function Says({ work }: { work: Work }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const words = work.state === 'stopping' ? 'Stopping' : work.state === 'asks' ? 'Waits for you' : plainly(work.doing).words;
+  const from = work.waitsSince ?? work.startedAt;
+  const long = from && Date.now() - Date.parse(from) >= 3000;
+  return (
+    <p className={`milo-says is-${work.state}`} title={work.doing}>
+      <span key={words}>{words}</span>
+      {long && <small>{since(from!)}</small>}
+      {work.state !== 'asks' && <i aria-hidden="true"><b /><b /><b /></i>}
+    </p>
+  );
+}
 /** What he does for an agent at work. */
 export function partFor(work: Work | null): Lasting {
   if (!work) return 'idle';
@@ -103,6 +123,7 @@ export function Sitter({ chatId, size = 4, home = false, className = 'milo-sitte
   }, []);
   return (
     <div className={className} ref={spot}>
+      {work && !home && className === 'milo-sitter' && <Says work={work} />}
       <Milo size={home ? homeSize : size} {...act} />
     </div>
   );

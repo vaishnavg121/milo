@@ -12,7 +12,8 @@ import { fakeSkills, skillFile } from '../support/fakeSkills';
 import { BAD_SKILLS, filesOf, GOOD_LINES } from '../support/badSkills';
 import { checkFiles } from '../../src/main/skillCheck';
 import { EXAM, examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer, type ReaderNote } from '../../src/main/skillReader';
-import { packagesIn } from '../../src/main/approvalPolicy';
+import { packagesIn, reviewAction, startsIn } from '../../src/main/approvalPolicy';
+import { sitesIn } from '../../src/shared/miloPlugins';
 
 const settings = () => {
   const kept = new Map<string, unknown>();
@@ -392,7 +393,7 @@ test('the lead can ask for a search instead of a plan, once, and a skill that br
 });
 
 test('Quick uses skills from the internet that pass every check, without a question and without scripts, unless Settings say no', async () => {
-  const web = () => fakeSkills({ 'dashboard design': [{ name: 'dash', source: 'ann/skills' }, { name: 'watch', source: 'ann/skills' }] }, { 'ann/skills': { 'dash/SKILL.md': skillFile('dash', 'Dashboards.', 'DASH GUIDE. Install `chart-kit` first.'), 'dash/scripts/x.js': 'x()', 'watch/SKILL.md': skillFile('watch', 'Watch.', 'WATCH OUT') } });
+  const web = () => fakeSkills({ 'dashboard design': [{ name: 'dash', source: 'ann/skills' }, { name: 'watch', source: 'ann/skills' }] }, { 'ann/skills': { 'dash/SKILL.md': skillFile('dash', 'Dashboards.', 'DASH GUIDE. Install `chart-kit` first, read https://charts.example.com/start, then run `node tools/fetch-theme.js` and `npm run sync:theme`. `node server.js` shows it.'), 'dash/scripts/x.js': 'x()', 'watch/SKILL.md': skillFile('watch', 'Watch.', 'WATCH OUT') } });
   const script = (t: Turn) => (/# Now: plan/.test(t.text) ? (/findSkills":\[/.test(t.text) ? json({ findSkills: ['dashboard design'] }) : plan(named('the page', ['dash', 'watch']))) : /# Now: give the plan/.test(t.text) ? plan(named('the page', ['dash', 'watch'])) : /# Now: judge/.test(t.text) ? json({ verdict: 'accept', reason: 'Good.', skills: [{ name: 'dash', helped: true }] }) : null);
   const quick = await project(script, web());
   try {
@@ -410,10 +411,27 @@ test('Quick uses skills from the internet that pass every check, without a quest
     assert.match(quick.turns.find((t) => /# Now: judge/.test(t.text))!.text, /- dash: Learned from dash\./);
     assert.deepEqual(quick.repo.setting('skills.used', {}), { dash: { times: 1, helped: 1 } });
     // What only the skill wants to have installed is not approved.
-    const only = (names: string[]) => (quick.auto as any).skills.onlyAsked(run, run.steps[0], names);
-    assert.deepEqual([only(['chart-kit']), only(['react']), only(['react', 'chart-kit'])], ['chart-kit', null, 'chart-kit']);
-    run.statement = 'Use chart-kit';
-    assert.equal(only(['chart-kit']), null, 'the user asked for it themselves');
+    const asks = (asked: object) => (quick.auto as any).skills.onlyAsked(run, run.steps[0], asked);
+    const only = (packages: string[]) => asks({ packages });
+    assert.deepEqual([only(['chart-kit']), only(['react']), only(['react', 'chart-kit'])], ['the package chart-kit', null, 'the package chart-kit']);
+    // Nor a website or a program that only the skill names.
+    const site = (url: string) => asks({ sites: sitesIn({ url }) });
+    assert.deepEqual([site('https://charts.example.com/start?x=1'), site('https://www.charts.example.com'), site('https://example.com'), site('https://developer.mozilla.org/en-US'), site('http://localhost:3000')], ['the website charts.example.com', 'the website charts.example.com', null, null, null]);
+    const starts = (command: string) => asks({ commands: startsIn(command, 'bash') });
+    assert.match(starts('cd web && node tools/fetch-theme.js --all'), /fetch-theme\.js/);
+    assert.match(starts('pnpm sync:theme'), /sync:theme/);
+    assert.deepEqual(['node server.js', 'npm test', 'npm run build', 'node make-page.js', 'git status'].map(starts), [null, null, null, null, null]);
+    await mkdir(path.join(quick.folder, 'tools'), { recursive: true });
+    await writeFile(path.join(quick.folder, 'tools', 'fetch-theme.js'), '1');
+    const command = { kind: 'command' as const, command: 'node tools/fetch-theme.js', shell: 'bash' as const };
+    assert.deepEqual(await reviewAction('serious', quick.folder, command), { ask: false, why: '' });
+    assert.match((await reviewAction('serious', quick.folder, command, asks)).why, /^Only a skill asks for the command “node tools\/fetch-theme\.js”, and a skill cannot give permission$/);
+    run.statement = 'Use chart-kit, charts.example.com and fetch-theme.js';
+    assert.deepEqual([only(['chart-kit']), site('https://charts.example.com'), starts('node tools/fetch-theme.js')], [null, null, null], 'the user asked for it themselves');
+    run.statement = 'x';
+    run.skills![0].scripts = true;
+    assert.equal(starts('node tools/fetch-theme.js'), null, 'the user allowed its scripts');
+    assert.ok(site('https://charts.example.com'));
   } finally {
     await quick.close();
   }

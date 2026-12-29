@@ -61,12 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.45**. The newest published installer is a.45 (`v0.11.0-stage-a.45`), the newest phone app `phone-v0.1.110`.
+Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.48**. The newest published installer is a.48 (`v0.11.0-stage-a.48`), the newest phone app `phone-v0.1.148`.
 
 | | State |
 | --- | --- |
-| `main` | 0.11.0-stage-a.45 (PR 58). |
-| Working branch | `claude/project-thread-s4hyun`, equal to `main`. Next: `claude/context-a46` (a.46), then the branches below. |
+| `main` | 0.11.0-stage-a.48 (PR 59). |
+| Working branch | `claude/project-thread-s4hyun`, equal to `main`. |
+| a.48 | Holds a.46, a.47 and a.48, which were never published alone: see the table below and the CHANGELOG. Published on `main` (PR 59, tag `v0.11.0-stage-a.48`). **Installer:** `Milo-Setup-0.11.0-stage-a.48-x64.exe` (225,718,679 bytes, unsigned, SHA-256 `B99BFFFE6E82DA7E7D3D36F4536911310A09D7A941445AD7FD1153D07D93CABD`), in `release` on the owner's PC, never run by an agent. **Windows:** type checks, 885 unit tests (884 passed, 1 skipped), all desktop test files (169 passed, 5 opt-in ones skipped, 8 failed: five were outdated, one showed a button that slid under a panel in Milo mode, one a list on the phone that waited for the slowest agent, one was a locked file; all pass now), the packaged tests (50 passed, 5 opt-in ones skipped). **With the real agents, free models and a phone in an emulator:** below. |
 | a.45 | Version 4 of the skill section, the Skills page: see FEATURES.md 10. With three requests of the owner from 2026-12-29: the highlight stretches, the theme presets are two lists, and Connect all knows Kilo's new keys and says what to copy. Published on `main` (PR 58, tag `v0.11.0-stage-a.45`). **Installer:** `Milo-Setup-0.11.0-stage-a.45-x64.exe` (225,687,453 bytes, unsigned, SHA-256 `4246A2C418185081B3E9FED90ABF798B24C22D2D27DE9B670F1571284B97CC14`), in `release` on the owner's PC, never run by an agent. **Windows:** type checks, 826 unit tests (825 passed, 1 skipped), all desktop test files (157 passed, 5 opt-in ones skipped, 6 failed: five tests were outdated, one phone test ran out of time while a real model loaded beside it; all six passed when corrected and run again), the packaged tests (49 passed, 5 opt-in ones skipped). The window tests found one more fault of Milo itself: the menu of a conversation opened out of sight in a low window (`Shell.tsx`). Real services and real agents were not used for this version. |
 | a.44 | Version 3 of the skill section, "every model": see FEATURES.md 10. Published on `main` (PR 56, tag `v0.11.0-stage-a.44`, target `5c11e3f`; downloaded again from the public page, same SHA-256). **Installer:** `Milo-Setup-0.11.0-stage-a.44-x64.exe` (225,680,363 bytes, unsigned, SHA-256 `8288CD8FCB7A673FCC18C3CE2D058D5EA43F744025F91853CD86F85C06DF1ED6`), in `release` on the owner's PC, never run by an agent. **Windows:** type checks, 811 unit tests (810 passed, 1 skipped), all desktop test files (161 passed, 5 opt-in ones skipped; run before the last small fix in `readAnswer`, which has its own unit test and the packaged tests), the packaged tests (48 passed, 5 opt-in ones skipped). All dialogs are now drawn at the end of the page: inside a settings page its margins had pushed them into a corner. **Real run** (`tests/live/autoMode.test.ts`, case `page-free`, free models only, stopped after 45 minutes): two free models could not hand in a plan, and a third was still at it. One had written its good plan twice in one answer, which Milo could not read; that is fixed. The comparison without and with skills was started again with the fix and is not finished. **Not tested:** a whole project built with skills by real models, the self-update. |
 | a.43 | Version 2 of the skill section, "choose and check": see FEATURES.md 10. Published on `main` (PR 55, tag `v0.11.0-stage-a.43`, target `2329e9a`; downloaded again from the public page, same SHA-256). **Installer:** `Milo-Setup-0.11.0-stage-a.43-x64.exe` (225,676,041 bytes, unsigned, SHA-256 `3E9E42AB38D7BD3EE794BE60E87167B06209C58B855C70AA94AE735585546DEF`), in `release` on the owner's PC, never run by an agent. **Windows:** type checks, 800 unit tests (799 passed, 1 skipped), all desktop test files (161 passed, 5 opt-in ones skipped), the packaged tests (48 passed, 5 opt-in ones skipped). `tests/unit/preload.test.ts` is new: it found two requests of the window that the preload script had never let through (the Quick switch for skills, and the buttons for Windows' network and firewall settings on the Phone page, dead since they were made). **Real sites and free models** (`tests/live/skillReader.test.ts`, on the code of 2026-12-29 at night, nothing in those files changed since): 16 skills taken, 4 dropped. **Not tested:** a whole project built with skills found online by real agents, and paid models as readers. |
@@ -96,21 +97,45 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.45**. The 
 
 **0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **a.42**, the new model window on the phone, is on `main` (PR 54) and published. **a.43**, Version 2 of the skill section, is on `main` (PR 55) and published. **a.44**, Version 3, "Every model", is on `main` (PR 56) and published. **a.45**, Version 4, the Skills page, is on `main` (PR 58) and published: the skill section is complete. **Now:** a.46 (`claude/context-a46`), what the chat window shows and what context goes along: see the branches below. Do not run the installer on the owner's PC.
 
-### Branches that are not on `main` yet (2026-12-29, 19:30 IST)
+### Branches that are not on `main` yet (2026-12-29, 21:00 IST)
 
-The owner wants all of it done, one tested version after the other, without waiting for them ("Let's first finish all of this
-stuff overnight completely"). The names of the branches are older than the order. All are pushed. `package.json` says
-a.45 on all of them; raise it when the version's turn comes.
+The owner wanted everything built first and the long tests at the end, so a.46, a.47 and a.48 came out together as a.48.
 
-| Order | Branch | What it holds | What is open |
-| --- | --- | --- | --- |
-| 1. a.46 | `claude/context-a46` | A live line beside the dino while an agent works; one answer instead of a row of blocks; empty answers said plainly; a model that repeats the same step is stopped; models that cannot chat are not offered; other projects' notes only when the user names the project; shorter notes for small windows; "Room on the disk" in Settings; the phone's Home with only the mascot and the widgets | All unit tests together, `phone.spec.ts` (it still opens a project from Home), window and packaged tests. Before that, a test of the window with the really connected agents in all three modes, with switches between them, and the repair of what it finds: a few short messages only |
-| 2. with a.46 or right after | `claude/android-widgets` (on top of 1) | Five widgets for Android's home screen: Milo with New chat, Agents at work, Plan usage, Projects, GitHub. No titles or texts of chats on them, last known data when the computer is away | It builds on GitHub. Never seen on a phone or in the emulator |
-| 3. a.47 | `claude/in-place-a46` (on top of 2) | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for. And models of this computer that load when they are used and leave the graphics card afterwards (LM Studio, Ollama) | The check with the real OpenCode program (`tests/live/localWork.test.ts`), window tests. The two new window specs are in `private-handover/tools/` |
-| 4. a.48 | `claude/in-place-a47` (on an earlier state of 3) | Videos at Agnes | Sound effects on the computer (Stable Audio 3 Small SFX) and a second voice (Supertonic 3): the owner said yes to both test downloads and their licences; delete them after the tests. Its documents still call this a.47 |
+| Part | What it holds | What is open |
+| --- | --- | --- |
+| a.46 | A live line beside the dino while an agent works; one answer instead of a row of blocks; empty answers said plainly; a model that repeats the same step is stopped; models that cannot chat are not offered; other projects' notes only when the user names the project; shorter notes for small windows; "Room on the disk"; the phone's Home with only the mascot and the widgets | The window with the really connected agents in all three modes, with switches between them (Codex answered with a table and code, two faults were repaired, and the switch to Claude Code opened its window; next: press Continue there and go on) |
+| Android widgets | Milo with New chat, Agents at work, Plan usage, Projects, GitHub. No titles or texts of chats on them, last known data when the computer is away | Seen in an emulator (Android 17, 2026-12-30): they can be added from the app, fill at once, and update with the app closed. Not on a real phone yet |
+| a.47 | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for, local models that load when they are used and leave the graphics card afterwards | The check with the real OpenCode program (`tests/live/localWork.test.ts`, alone) and with the owner's LM Studio, which they allowed. Its window tests passed |
+| a.48 | Videos at Agnes, sound effects, voices for 31 languages | The last two ran with the real models outside of Milo; Agnes only with a stand-in |
 
-After that: a small real project with free models only, with and without skills (the last one stopped after 76 minutes, probably
-because the disk was full; find out first), and a short list for the owner of what only they can try for real.
+**The window with the owner's real agents (2026-12-29, evening).** In Chat one conversation went from Codex to Claude Code to a free
+model to Cursor, and each knew what was said. In Work both real limits were met: Claude's weekly one (until 1 January) and Codex's 5-hour one in the
+middle of a page; a free model took over each time and finished. Tried too: Stop, a waiting message, a picture and a table file, a
+long text, a restart. Every fault found there is fixed (CHANGELOG a.48). In Milo mode free models alone needed 14 minutes for the plan of one small page: 5 to choose who leads
+(now the best are asked first, six answers are enough, and models known from an earlier project lead at once: 25 seconds) and 8 for the lead's own thinking at its highest level (open; a lower level for small projects comes after the release).
+The first try of a step failed because Milo refused every new file in a new folder (`agentService.blocked`; fixed). **That run again, with free models only: finished in 1 hour and 1 minute with nobody stepping in.** Plan after 6 minutes, three
+steps after 36, one improvement after 48, then the test; one step and one lead failed and other free models took over by themselves. The page was opened in a browser and works: plus and minus, goal, reload, chart, no errors.
+Slow parts: single answers of up to 8 minutes from the free services, and a helper that wrote its commands with a wrong folder again and again (`autoPrompts.ts` POLICY says it more plainly now), and a second test round that was Milo's fault: the tester gave its list as objects, and Milo read them as nothing (`autoTestSchema`, fixed; its report files are removed too, `dropReports`).
+Codex in Work: asks before each change, a second message waits its turn and goes by itself. Faults found in this round and fixed: a page with the word "remove" was taken for deleting a file (`approvalPolicy.takesAway`);
+Milo's own copy of a project was offered as the project of a new conversation and could not be removed (`workspace.passing`, `leaveCopy` in `index.ts`); at a limit Side Chat offered free models that cannot answer there.
+**The phone app in an emulator** (own AVD, own adb server on port 5038, because another one was running): connecting with the number check, a real answer from Codex, and Work from the widget ("Codex needs you") over the approval to the finished file work.
+Faults found there and fixed: widgets stayed empty until the app was opened again, the project's name was missing when the app started from a widget (`ProjectChip` tries again now);
+a link that starts Milo is told to the app twice, and the second use of its one-time code was refused (the computer now lets the same phone come again with it until the user decides: `phoneService.spent`);
+five widgets added in one go crash Google's own home app ("Can't find space to add the item"), which then loses them: `fitsNow` in `phone/src/homeScreen.ts` allows as many as one new page holds.
+**Side by side** with Codex and a free model works, and both changes reached the project. Fault fixed: some programs only tell their agent that a step was refused, so it gave up and was shown as finished; `teamService.turn` tells it why, once, and "Finished, but changed nothing" is said plainly.
+Test builds of the phone app from GitHub have a new signature each time: remove the old one from the emulator before installing the next.
+**Milo mode, Codex helped by free models** ("tip splitter"): finished in 12 min 36 s, nobody stepped in, checked in a browser. 3 of these minutes were Milo's fault: before a step it asked free models for a sign of life, two online ones (20 s) and then two local ones that it loaded for that (up to 3 minutes), while Codex was free. Now `AutoOpenCode.models(…, others)` waits 12 s at most, never loads a local model for the question, and asks the rest beside the work.
+**Work with Gemma 4 E4B in LM Studio:** the page `prices.html` in 1 min 23 s, in the right folder and linked. The first try failed because a new conversation took over the folder that Milo had made for the Chat before it. Now such a folder is remembered as belonging to that Chat only (`forChatOnly`, `asProject` in `conversationProjects.ts`) until the Chat turns into Work.
+**Approvals in test runs** (the owner's rule of 2026-12-30): a run with real agents answers the approvals of its throwaway projects by itself, at once. One that stays open for more than 30 seconds is a fault. The rules in Milo itself stay as they are.
+**A real limit in Chat** (Claude): notice, "Show the free models", Ollama's `qwen3.5:4b-64k` answered after 11 s and left the graphics card. Fault fixed: the chat without a project was moved into the open one and its context was dropped (`openCodePlace`, `invalidateProjectContext(keep)`).
+Live tests with the real OpenCode (`autoOpenCode`, `autoTryout`, `localModels`, `localWork`) pass again: OpenCode had listed the owner's own running Ollama and LM Studio (`tests/support/localPrograms.ts` denies them now).
+
+**The phone's message box** (the owner's request of 2026-12-29) is one block with the sections: FEATURES.md 20. Tested in a
+phone-sized window, not on a phone.
+
+Next: real projects, with Codex until 31 December and with free models only from 1 January (the free run of 28 December stopped after
+76 minutes, probably because the disk was full; find out first). **One project both ways**, free models alone and Codex helped by them, noting where the
+time goes: waiting for answers, failed steps, or Milo itself (promised to the owner). And a short list for the owner of what only they can try for real.
 
 ### What is next
 
@@ -120,8 +145,9 @@ because the disk was full; find out first), and a short list for the owner of wh
    which all these models must be able to use. The owner said yes to all of it, so go on from one to the next without waiting. Version 1 is a.37, Version 2 is a.43, Version 3 is a.44, Version 4 is a.45. The owner's request for files of any type
    (a.38) comes in between, then a.39 (above). The owner then asked for, in this order: **the whole task plan at the start**, ticked off step by step, for every agent that can (Codex and Claude Code have a tool for it, Cursor reports one when it
    makes one, OpenCode 2.0.32 has none, so Milo has to give it one; never invent steps); **all free services connected in one place**, one after another (OpenRouter and Kilo offer apps an official sign-in, the others need a pasted key);
-   the new model window on the phone. All three are done (a.40 to a.42). Then Version 4 of the skills (a.45). Then a.46 to a.48 (above), and a list of what the owner tests for real.
-2. Owner tests **Check for updates** on Windows (to `v0.11.0-stage-a.45`) and on Android (to `phone-v0.1.110`), and checks the live task list with real agents.
+   the new model window on the phone. All three are done (a.40 to a.42). Then Version 4 of the skills (a.45). Then a.46 to a.48 (above). **Now, in this order:** Milo's side of the Obsidian vault (format 1, made-up vault only, on a branch of its own); then the next version, which begins with voice typing in the phone app
+   (the owner's request of 2026-12-29: speak on the phone, the PC writes it down with its own model and settings), then routines, and voices that can be deeper, louder and show feelings.
+2. Owner tests **Check for updates** on Windows (to `v0.11.0-stage-a.48`) and on Android (to `phone-v0.1.148`), and checks the live task list with real agents.
 3. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
    file. Use `original-fs` there. Until then never close the owner's Milo for a build: build into another folder and copy the installer.
@@ -129,7 +155,7 @@ because the disk was full; find out first), and a short list for the owner of wh
 
 ### Waiting for the owner
 
-- Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.110`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
+- Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.148`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
 - Keep a safe backup copy of `Documents\Milo phone key\key.txt` (it already exists and is stored as `MILO_PHONE_KEY` in the `phone-release` GitHub environment).
 - For real pictures: a free Cloudflare account and key, entered in Settings > AI & Agents > Pictures, voice and video, never in a chat. NVIDIA is optional.
 - The relay is deployed ([relay/README.md](relay/README.md)). Whether the phone's test over mobile data passed is not known yet.
@@ -150,8 +176,9 @@ because the disk was full; find out first), and a short list for the owner of wh
   it), an iPhone app.
 - Milo mode on several projects at once: there is one active run at a time.
 - Voice typing in other languages than English. Words in pictures are read in English only.
-- **A connection to an Obsidian vault** (the owner's idea of 2026-12-29). Turning exported chats into a vault is a separate project in its own repository; do not start it here.
-  Milo's side comes here after a.45. Its rules are in DECISIONS.md under Memory.
+- **A connection to an Obsidian vault** (the owner's idea of 2026-12-29). Turning exported chats into a vault is a separate project in its own repository; do not start it here, and do not change that repository.
+  Milo's side comes here now that a.48 is published, on a branch of its own. Its rules are in DECISIONS.md under Memory. Build it against a made-up vault only. The owner's vault stays closed
+  until they say that their real chats are imported. The format has the number 1 and is described in that repository (`docs/NOTE-FORMAT.md`); at another number, do not guess.
 - Suggested on 2026-12-29 for later, not decided: four or five small test projects in every setup of Milo mode, with measurements; notifications when the phone app is closed;
   a guide for setting up; a test on a clean computer; reports of problems; and from the list above backup, recovery and undo.
 - Ideas that were only suggested: going back to an earlier message with its files, a numbered stream of changes instead of
@@ -161,8 +188,8 @@ because the disk was full; find out first), and a short list for the owner of wh
 
 Automated tests use stand-ins for the agents and services. Nobody has yet seen these work with the real thing: a complete
 Google sign-in in Milo's browser, Milo updating itself from one published version to the next, the installer's own last
-page, sign-in to GitHub inside Milo, downloading a skill from GitHub, a real Ollama, real Z.ai and Kilo keys, the notebook
-and memory reports with real agents, Cursor beside other agents, and the relay in the cloud. FEATURES.md repeats this at
+page, sign-in to GitHub inside Milo, downloading a skill from GitHub, the notebook
+and memory reports with real agents, Agnes, FreeAI, Cloudflare's pictures and voice, voice typing at Groq, Cursor beside other agents, and the relay in the cloud. FEATURES.md repeats this at
 each feature. Do not call these "working"; say "built and tested with stand-ins".
 
 ## The other files

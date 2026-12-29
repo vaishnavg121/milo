@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.11.0-stage-a.48
+
+- **Videos without a download.** With your own free Agnes key, agents can have short videos made online when the video model is not on your computer. Agnes may train on what you send, so private projects and Work never use it. Milo reads Agnes’ price page first and stops when videos there no longer cost nothing.
+- **Real sound effects.** Agents describe a sound, such as a creaking door, steps on gravel or thunder, and your computer makes it, up to 30 seconds long. One download of 0.7 GB, or 0.4 GB when the music model is already there (Stable Audio 3 Small SFX, powered by Stability AI). Free for people and companies below 1 million US dollars of income a year.
+- **Voices for 31 languages**, among them Hindi, Spanish, Arabic and Japanese, on your computer. One download of 145 MB (Supertonic 3). You can hear each language in Settings, AI & Agents, Pictures, voice and video. Telugu is not one of them.
+- **On the phone, the message line and the tabs are one block.** At rest it is one slim line. Tap it, and it opens with the model, the context and what is left of your plan, while the tabs make room for the keyboard.
+- **A free model takes over by itself in more cases.** Milo opens the project it needs, knows Claude's weekly limit, and asks the best free models first, so the next one starts sooner.
+- **Questions in plain words.** When an agent wants to run a command or change files, Milo shows just that command or those files, in the conversation. Free models no longer ask before each look at a file of the project.
+- **A finished answer lists its steps once**, with the right time.
+- The font is only in Settings, Appearance, Typography.
+- **Milo mode is tidier.** Controls, Progress, Conversation, Pause and Stop are round buttons at the left edge, which stretch to show their name. The card, the message box and Chat, Work and Milo stand in the middle of the free space, also with a panel open. The dino's bubble never covers a button.
+- **A project with free models starts sooner.** Milo asks the best models first who should lead, and stops when enough have answered.
+- **The list of conversations shows who is at work.** A small dot means an agent works there, another colour means it waits for you.
+- **One notice at a limit**, with a way on that works where you are. Side Chat offers your other agents, because free models cannot answer there.
+- With @, the free models are in the list at once, with the service each comes from, and an agent whose plan is used up says until when.
+- **An agent that was refused a step gets a second chance.** Milo tells it why. When it still changed nothing, Milo says so instead of only “Finished”.
+- What Milo remembers takes one quiet line in the conversation. A click opens it.
+- **Codex and Claude no longer wait for free models.** In a project that both work on, Milo used to load models on your computer only to ask whether they were awake. Now it goes on at once, and asks the others beside the work.
+- **Fixed:** going on with a free model in a Chat without a project moved the chat into whichever project was open, and dropped the conversation so far.
+- **The dino turns to its own words.** The bubble starts at its mouth instead of behind its back. When an agent waits for you, the bubble counts how long it has been waiting, not how long the whole task takes.
+- **Steps are listed once**, also when one of them failed.
+- **A Chat with a free model has a folder of its own**, and the next conversation no longer lands in it. Before, a new task in Work could look for its files in the folder of the chat before.
+- **One local model at a time.** Milo makes room on your graphics card also when the next model had been loaded by another program.
+- **Fixed on the phone:** the code from your computer was called used when its link opened Milo. Adding several widgets in one go could crash Android's home screen, so Milo offers only as many as fit at a time. The GitHub widget says when your computer has no GitHub sign-in.
+- **Fixed:** free models could not create a file in a new folder, because Milo took it for one outside the project. The tabs on the phone jumped up and down when you changed them. After a restart you had to resume a conversation by hand. The model's name was cut off in the message box. An overloaded free model stayed silent for a long time and offered no way on. A page with the word “remove” in it was taken for deleting a file. After a look at an agent of Milo mode, a new conversation offered Milo's own temporary copy as your project. A short note covered the buttons of the message box.
+
+## 0.11.0-stage-a.47
+
+- **Milo reminds you before a key runs out**, 7 days and 1 day before, and when it is over, with a button for the new one. It reads the day from the key or asks the service where that is possible. Otherwise you say it once. For a Kilo or NVIDIA key that you connected earlier, Milo asks you when it ends.
+- **Milo tells you when a free service changes its terms or privacy rules.** It looks once a day, and the notice opens the page.
+- **Voice typing without a download.** Settings, General, Voice typing can now use Cloudflare or Groq, with your own free key. They understand about 100 languages, among them Hindi and Telugu. It is off until you choose it, because the sound of your voice goes to that service while you speak.
+- **A voice for your projects without a download.** When the speech model is not on your computer, agents can use a voice at Cloudflare, out of the same free day as your pictures.
+- **One key does more.** A Cloudflare, NVIDIA or Groq key that you give to “Connect all” is also used for pictures or offered for voice typing.
+- **Models on your computer load when you use them.** Milo tells LM Studio or Ollama to load a model with enough room for an agent, and takes it out of your graphics card again afterwards: right after use, after 5 minutes, or when Milo closes. “Free it now” does it at once. What you loaded yourself stays as it is.
+- **LM Studio's server can be turned on from Milo**, in Settings, Free models, and Milo says whether LM Studio is missing, switched off or asks for a token.
+- **A skill cannot open doors.** When an agent wants a website or a command that only a skill asks for, and nothing in your task does, Milo does not allow it by itself.
+- **Fixed:** when voice typing broke off, words that were heard last could be lost.
+
+## 0.11.0-stage-a.46
+
+- **You always see that something is happening.** While an answer is on its way, Milo's dino says what the agent does right now, such as “Reads index.html”, and for how long.
+- **One question, one answer.** Models in OpenCode answered in many small pieces, one for each file they read. Now it is one answer: what was said, and one row with all steps.
+- **An empty answer is said plainly**, with what you can do, instead of showing nothing.
+- **Milo stops a model that goes round in circles** and says which step it repeated.
+- Models that cannot hold a conversation, such as those that only call tools or only rate texts, are no longer offered.
+- **Notes from your other projects come along only when you name one** or ask about your projects. Before, a few words in common were enough.
+- **Fixed:** a project whose steps were all done was noted as “not finished yet: 14 of 14 steps done”. Milo now notes it right, and corrects what it noted before.
+- Models with a small window, such as local ones, get shorter notes, so that there is room for your conversation.
+- **Settings, Data & Privacy shows how much room Milo takes** on your disk, and what for.
+- **On the phone,** Home shows only Milo and your widgets. Your conversations are in the side menu, where a green dot marks the ones at work.
+- **Milo's widgets on Android's own home screen:** Milo with New chat, Agents at work, Plan usage, Projects and GitHub, in the colours of your theme. A tap opens the place in Milo. Add them in the phone app under Home, Arrange widgets, or by holding an empty place on the home screen. They show no titles or words of your conversations. While Milo is closed, Android refreshes them about every half hour; a tap on the time does it at once.
+
 ## 0.11.0-stage-a.45
 
 - **Skills have a page of their own**, in the sidebar under Plugins. Browse yours by kind of work, search them, read them and switch them on or off.

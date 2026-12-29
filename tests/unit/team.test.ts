@@ -213,6 +213,31 @@ test('two agents work at the same time in copies; their answers and changes reac
   }
 });
 
+test('an agent that was refused and gave up hears why, once, and tries again', async () => {
+  const told: string[] = [];
+  const f = await fixture(async (t) => {
+    told.push(t.text);
+    f.team.unattended(t.id)!.refused('Read C:\\wrong\\memory.md', 'This may reach outside the project or a protected file.');
+    if (told.length === 2) await f.put(t.folder, 'about.html', 'x\n');
+    return told.length === 2 ? 'Made it.' : 'Please allow commands.';
+  });
+  try {
+    await f.put(f.project, 'app.js', 'app\n');
+    await f.team.start(f.chatId, [{ runtime: 'codex', text: 'make about.html' }]);
+    await f.rest();
+    assert.equal(told.length, 2);
+    assert.match(told[1], /refused:\n- Read C:\\wrong\\memory\.md \(This may reach outside/);
+    assert.deepEqual(f.team.view(f.chatId).helpers.map((h) => [h.status, h.text, h.files]), [['done', 'Made it.', ['about.html']]]);
+    // It stays without a change: no third round.
+    await f.team.add(f.chatId, f.team.view(f.chatId).helpers[0].id);
+    await f.team.tell(f.chatId, f.team.view(f.chatId).helpers[0].id, 'another');
+    await f.rest();
+    assert.equal(told.length, 4);
+  } finally {
+    await f.close();
+  }
+});
+
 test('a word to an agent interrupts it, a stop ends it, and later words are its next task', async () => {
   const f = await fixture(async (t) => {
     if (/interrupts with this/.test(t.text)) return `Followed: ${/BLUE/.test(t.text)}`;

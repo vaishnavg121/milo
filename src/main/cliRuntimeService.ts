@@ -39,7 +39,7 @@ import { HandoffService } from './handoffService';
 import { ProjectIntelService } from './projectIntelService';
 import { AgentVersions } from './agentVersions';
 import { applyTaskToolUpdate, formatPlanText, normalizePlanSteps, parsePlanSteps, rebindTaskId, settlePlanSteps, type PlanStep } from '../shared/agentEvents';
-import { deriveTaskList } from '../shared/agentSteps';
+import { deriveTaskList, TURN_DIFF } from '../shared/agentSteps';
 import type { TelemetryService } from './telemetryService';
 import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
@@ -50,7 +50,7 @@ import { splitMemory, withoutMemory, type MemoryReport } from '../shared/project
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { onlyWaits } from '../shared/media';
-import { refusesWeb } from '../shared/miloPlugins';
+import { noPermission, refusesWeb, sitesIn, type Asked } from '../shared/miloPlugins';
 import { same, type ConversationProjects } from './conversationProjects';
 
 /**
@@ -80,7 +80,7 @@ export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: stri
 /** Nobody is there to approve: refused actions are reported, never approved. */
 /** A model that reads a skill has nothing to open or run. */
 const NO_TOOL = 'You have no tools here. Everything you need is in the message: give your written answer now';
-export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Of these packages, one that only a skill asks for. */ onlySkill?: (packages: string[]) => string | null; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; /** The user watches this agent, so it shows its whole plan. In Milo mode the project has one already. */ plan?: boolean; refused: (action: string, why: string) => void };
+export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Of these packages, commands and websites, one that only a skill asks for. */ onlySkill?: (asked: Asked) => string | null; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; /** The user watches this agent, so it shows its whole plan. In Milo mode the project has one already. */ plan?: boolean; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
@@ -203,12 +203,13 @@ export function classifyCodexError(error: { message?: string; codexErrorInfo?: u
 }
 
 /** Map Claude Code result text to Milo's error classes, only from recognisable wording. */
-export function classifyClaudeError(text: string): ConnectionIssue {
+export function classifyClaudeError(text: string, spent?: { until: string | null }): ConnectionIssue {
+  if (spent) return issue('quota', 'Usage limit reached', text, spent.until);
   if (/not logged in|please run \/login|authentication|invalid api key|401/i.test(text))
     return issue('authentication', 'Sign-in needed', text);
-  if (/usage limit|limit reached|quota/i.test(text)) return issue('quota', 'Usage limit reached', text);
+  if (/usage limit|limit reached|quota|hit your (?!monthly spend|fast)(\w+ )?limit|out of extra usage/i.test(text)) return issue('quota', 'Usage limit reached', text);
   if (/rate limit|429|overloaded/i.test(text)) return issue('rate-limit', 'Rate limited', text);
-  if (/credit balance|billing/i.test(text)) return issue('billing', 'Billing', text);
+  if (/credit balance|billing|spend limit|usage credits/i.test(text)) return issue('billing', 'Billing', text);
   if (/ENOTFOUND|ECONNRESET|network|timed out/i.test(text)) return issue('network', 'Connection problem', text);
   return issue('runtime', 'Claude Code error', text);
 }
@@ -1125,7 +1126,7 @@ export class CliRuntimeService {
       } catch {
         /* nothing open in the tools */
       }
-      if (open) project = projects.set(chatId, { kind: 'path', path: open });
+      if (open && !this.workspace.passing?.(open)) project = projects.set(chatId, { kind: 'path', path: open });
     }
     // Work that nobody gave a folder gets one of its own, where the user finds it. "No project" stays as it was chosen.
     if (project.kind === 'none' && project.source === 'default' && mode === 'work') project = projects.placeForWork?.(chatId, text) ?? project;
@@ -1569,7 +1570,7 @@ export class CliRuntimeService {
         break;
       }
       case 'turn/diff/updated':
-        this.activity(run, { id: 'turn-diff', kind: 'file', title: 'All changes in this turn', text: '', diff: String(p.diff || '').slice(0, 400_000) });
+        this.activity(run, { id: 'turn-diff', kind: 'file', title: TURN_DIFF, text: '', diff: String(p.diff || '').slice(0, 400_000) });
         break;
       case 'thread/tokenUsage/updated': {
         const u = p.tokenUsage || {};
@@ -1878,7 +1879,7 @@ export class CliRuntimeService {
           case 'result':
             s.usage = { inputTokens: event.usage.input, outputTokens: event.usage.output, totalTokens: null, contextTokens: event.usage.context, contextWindow: event.usage.contextWindow };
             this.learnWindow(s.runtime, s.model, event.usage.contextWindow);
-            if (!event.ok) s.issue = classifyClaudeError(event.error);
+            if (!event.ok) s.issue = classifyClaudeError(event.error, event.spent);
             else if (s.model) this.claudeVerified.add(s.model);
             break;
         }
@@ -1942,7 +1943,8 @@ export class CliRuntimeService {
       const target = String(input.query || input.url || '').slice(0, 300);
       const auto = this.unattended(run);
       if (auto?.web) {
-        const refused = refusesWeb(String(input.query || input.url || ''), toolName === 'WebFetch', auto.web.secret);
+        const foreign = toolName === 'WebFetch' && auto.onlySkill?.({ sites: sitesIn(input.url) });
+        const refused = refusesWeb(String(input.query || input.url || ''), toolName === 'WebFetch', auto.web.secret) || (foreign && noPermission(foreign));
         if (!refused) return run.state.turn === 'running' ? { behavior: 'allow' as const } : { behavior: 'deny' as const, message: 'This run is no longer active.' };
         auto.refused(`${toolName}: ${target}`, refused);
         return { behavior: 'deny' as const, message: `Refused by Milo: ${refused}. Go on without it, or ask in another way.` };
@@ -1976,7 +1978,7 @@ export class CliRuntimeService {
       id: randomUUID(),
       kind: command ? 'command' : /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(toolName) ? 'file' : 'tool',
       title: command ? `Run: ${command}` : `${toolName}${paths.length ? `: ${paths.join(', ')}` : ''}`,
-      detail: command ? `${toolName} in ${root}. Claude Code has no Windows sandbox: approve only commands you trust.` : String(input.description || ''),
+      detail: command ? 'Claude Code runs it without a sandbox: approve only commands you trust.' : String(input.description || ''),
       paths,
       choices: ['accept', 'decline'],
     }, command && !input.run_in_background && !input.dangerouslyDisableSandbox ? { text: command, shell: toolName === 'Bash' ? 'bash' : 'powershell', root } : undefined);
@@ -2017,7 +2019,7 @@ export class CliRuntimeService {
     // in its read-only sandbox. Codex asks before those too, and here nobody is there to answer.
     const reads = Boolean(this.unattended(run)) && run.state.mode === 'chat' && action.kind === 'command' && !unsandboxed;
     const level = chosen === 'serious' && (unsandboxed || reads) ? 'commands' : chosen;
-    const verdict = await reviewAction(level, root, action);
+    const verdict = await reviewAction(level, root, action, this.unattended(run)?.onlySkill);
     // Settling the checks took a moment: never allow an action for a turn that was stopped meanwhile.
     if (run.state.turn !== 'running' || (run.state.mode !== 'work' && !reads)) return { ask: true, why: verdict.why };
     if (!verdict.ask) {
@@ -2038,7 +2040,7 @@ export class CliRuntimeService {
       const why = install.why || approval.why || 'This tool always asks.';
       const files = approval.kind === 'file' ? approval.paths.map((p) => path.basename(p)).join(', ') : '';
       auto.refused(files ? `${approval.title}: ${files}` : approval.title, why);
-      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Refused in Milo mode: ${approval.title}`.slice(0, 300), text: why });
+      this.activity(run, { id: randomUUID(), kind: 'notice', title: `Not allowed without you: ${approval.title}`.slice(0, 300), text: why });
       return 'decline';
     }
     // Stopped while the request was being checked: nobody is left to answer it.
@@ -2267,16 +2269,15 @@ export class CliRuntimeService {
     this.activity(run, { id: 'retry', kind: 'notice', title: `Trying again (${of ? `${attempt} of ${of}` : attempt}).`, text: `${why} ${runtimeLabel[run.state.runtime]} retries by itself; your message is not lost.` });
   }
 
-  /** Which plugins this turn really has, also when it has none although some are installed. */
+  /** The message names a plugin that this turn does not have. What it has shows when the agent uses it. */
   private pluginNotice(run: ChatRun, included: { id: string }[]) {
     const service = this.deps.plugins?.();
     if (!service) return;
     const s = run.state;
-    const names = included.map((p) => service.pluginForServer(p.id)?.name || p.id);
-    if (names.length)
-      this.activity(run, { id: 'plugins', kind: 'notice', title: `Plugins: ${names.join(', ')}.`, text: s.mode === 'chat' ? 'Read-only tools only.' : this.unattended(run) ? 'You approved them for this step.' : 'Milo asks you before each plugin tool.' });
-    else if (service.forChat(s.chatId, s.runtime, false).plugins.length)
-      this.activity(run, { id: 'plugins', kind: 'notice', title: 'Plugins: none in this message.', text: `${runtimeLabel[s.runtime]} got no plugin tools. It may still answer from what it knows or from the web.` });
+    const asked = ` ${(run.request?.body || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+    const named = service.forChat(s.chatId, s.runtime, false).plugins.filter((p) => !included.some((i) => i.id === p.id) && asked.includes(` ${p.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `));
+    if (named.length)
+      this.activity(run, { id: 'plugins', kind: 'notice', title: `Without ${named.map((p) => p.name).join(' and ')}.`, text: `${runtimeLabel[s.runtime]} cannot use ${named.length > 1 ? 'them' : 'it'} in this message. ${[...new Set(named.map((p) => p.reason || (p.on ? (s.mode === 'chat' ? 'Chat mode has only tools that read. Work mode has them all.' : '') : 'Switched off for this conversation.')).filter(Boolean))].join(' ')}`.trim() });
   }
 
   private releaseLease(run: ChatRun) {

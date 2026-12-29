@@ -158,6 +158,8 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await expect(picker).not.toContainText('Codex');
     await expect(picker.locator('small')).toHaveText('Low');
     await phone.setViewportSize({ width: 320, height: 475 });
+    await phone.getByLabel('Message to Codex').click();
+    await expect(picker).toBeVisible();
     await expect.poll(() => picker.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
     // Exercise the same light theme that the phone receives from its computer.
     await page.evaluate(() => window.milo.invoke('preferences.update', {
@@ -331,6 +333,7 @@ test('At a limit the phone offers the same choices, and the next agent goes on i
     await phone.getByRole('button', { name: 'Work', exact: true }).click();
     await phone.getByRole('button', { name: /^Project: / }).click();
     await phone.getByRole('option', { name: /tip calculator/ }).click();
+    await box.click();
     await phone.getByRole('button', { name: /^When a limit is reached:/ }).click();
     const dialog = phone.getByRole('dialog', { name: 'When a limit is reached' });
     await dialog.getByRole('radio', { name: /my other agents/ }).check();
@@ -437,7 +440,10 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await expect(phone.getByRole('group', { name: 'Mode', exact: true }).getByRole('button')).toHaveCount(2);
     const bar = phone.locator('.phone-bar');
     await expect(bar.getByRole('button')).toHaveCount(4);
+    // Home holds only Milo and the widgets. Running projects stand under Milo.
     await bar.getByRole('button', { name: 'Home' }).click();
+    await expect(phone.locator('.phone-work')).toHaveCount(0);
+    await bar.getByRole('button', { name: /^Milo/ }).click();
     const projectCard = phone.locator('.phone-work').first();
     await expect(projectCard).toContainText('calculator');
     await phone.setViewportSize({ width: 320, height: 660 });
@@ -656,6 +662,81 @@ test('The sidebar, the files of a project and the settings', async () => {
     expect(faults).toEqual([]);
   } finally {
     await end(s);
+  }
+});
+
+test('The message line and the sections are one block, which opens to write and never jumps', async () => {
+  test.setTimeout(150_000);
+  const shot = async (p: Page, name: string) => void (shots && (await p.waitForTimeout(400), await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  const { root, app, page, web, browser, phone, faults } = await setup('milo-phone-line-');
+  try {
+    await phone.addInitScript(() => localStorage.setItem('milo.agent', 'codex'));
+    await pairUp(page, phone, web.url, shot);
+    const bar = phone.locator('.phone-bar');
+    const form = phone.locator('.phone-chat .agent-configuration');
+    const box = form.getByRole('textbox');
+    const edge = (what: typeof form, side: 'top' | 'bottom' | 'height') => what.evaluate((el, s) => el.getBoundingClientRect()[s as 'top'], side);
+    await expect(form).toHaveClass(/is-line/);
+    await shot(phone, 'phone-line');
+    // One line over the sections, without a gap, and all of the welcome above it.
+    expect(Math.abs((await edge(form, 'bottom')) - (await edge(bar, 'top')))).toBeLessThan(3);
+    expect(await edge(form, 'height')).toBeLessThan(64);
+    await expect(phone.getByRole('button', { name: 'Choose agent and model' })).toBeHidden();
+    expect(await edge(phone.locator('.conversation-welcome p'), 'bottom')).toBeLessThan(await edge(form, 'top'));
+    await shot(phone, 'phone-line');
+    // The highlight glides behind the sections and takes no room.
+    for (const [name, page] of [['Home', 'Home'], ['Files', 'Files'], ['Chat', 'New chat']]) {
+      await phone.evaluate(() => {
+        const seen = ((window as any).barHeights = [] as number[]);
+        const until = performance.now() + 700;
+        const look = () => {
+          const el = document.querySelector('.phone-bar');
+          if (el) seen.push(Math.round(el.getBoundingClientRect().height), Math.round(innerHeight - el.getBoundingClientRect().bottom));
+          if (performance.now() < until) requestAnimationFrame(look);
+        };
+        look();
+      });
+      await bar.getByRole('button', { name }).click();
+      await expect(phone.getByRole('heading', { name: page, exact: true })).toBeVisible();
+      await phone.waitForTimeout(750);
+      expect(await phone.evaluate(() => new Set((window as any).barHeights as number[]).size)).toBeLessThanOrEqual(2);
+    }
+    // A tap opens it: the model, the mode and what is left. The sections make room.
+    await box.click();
+    await expect(form).toHaveClass(/is-writing/);
+    await expect(bar).toBeHidden();
+    await expect(phone.getByRole('button', { name: 'Choose agent and model' })).toBeVisible();
+    await expect(form.getByLabel('Available for this chat')).toContainText('Chat mode reads only');
+    await expect(form.getByLabel('Available for this chat')).toContainText('88% left', { timeout: 15_000 });
+    await shot(phone, 'phone-open');
+    // A window that opens from it does not close it.
+    await phone.getByRole('button', { name: 'Choose agent and model' }).click();
+    await expect(phone.getByRole('dialog')).toBeVisible();
+    await phone.keyboard.press('Escape');
+    await expect(phone.getByRole('dialog')).toHaveCount(0);
+    await expect(form).toHaveClass(/is-open/);
+    // Left empty it is one line again. A draft stays in sight, over the sections.
+    await phone.locator('.conversation-welcome h2').click();
+    await expect(form).toHaveClass(/is-line/);
+    await expect(bar).toBeVisible();
+    await box.fill('A draft for later');
+    await phone.locator('.conversation-welcome h2').click();
+    await expect(form).toHaveClass(/is-open/);
+    await expect(box).toHaveValue('A draft for later');
+    await expect(bar).toBeVisible();
+    await shot(phone, 'phone-draft');
+    // The keyboard comes, and Android's back button puts it away again.
+    await box.fill('');
+    await phone.setViewportSize({ width: 412, height: 560 });
+    await expect(bar).toHaveCount(0);
+    await expect(form).toBeInViewport({ ratio: 1 });
+    await shot(phone, 'phone-open-keyboard');
+    await phone.setViewportSize({ width: 412, height: 915 });
+    await expect(form).toHaveClass(/is-line/);
+    await expect(bar).toBeVisible();
+    expect(faults).toEqual([]);
+  } finally {
+    await end({ app, web, browser, root });
   }
 });
 

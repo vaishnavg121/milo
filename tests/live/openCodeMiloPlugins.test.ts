@@ -11,10 +11,11 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import '../support/localPrograms';
 import { MediaService } from '../../src/main/media/service';
 import { Music } from '../../src/main/media/music';
 import { Painter } from '../../src/main/media/painter';
-import { Speech } from '../../src/main/media/speech';
+import { Speech, Tongues } from '../../src/main/media/speech';
 import { AgentService } from '../../src/main/agentService';
 import { Repository } from '../../src/main/database';
 import { OpenCodeConnection } from '../../src/main/opencodeConnection';
@@ -65,7 +66,7 @@ test('real OpenCode: a step gets its approved plugin tools and web search, and n
   const plain = { encrypt: async (v: string) => Buffer.from(v), decrypt: async (b: Buffer) => b.toString(), valid: () => true };
   const fetch = () => { throw Error('not here'); };
   const none = { ready: false, view: () => ({ state: 'missing', done: 0, total: 1, error: null }), cancel: () => {} };
-  const media = new MediaService({ repo, fetch, secrets: new PluginSecrets(path.join(root, 'keys'), plain), editor: () => null, speech: new Speech(none as never, () => { throw Error('not here'); }), music: new Music(none as never, () => { throw Error('not here'); }), painter: new Painter(none as never, none as never), card: async () => null, free: async () => null });
+  const media = new MediaService({ repo, fetch, secrets: new PluginSecrets(path.join(root, 'keys'), plain), editor: () => null, speech: new Speech(none as never, () => { throw Error('not here'); }), voices: new Tongues(none as never, () => { throw Error('not here'); }), music: new Music(none as never, () => { throw Error('not here'); }), effects: new Music(none as never, () => { throw Error('not here'); }), painter: new Painter(none as never, none as never), card: async () => null, free: async () => null });
   let inMiloMode = true;
   const plugins = new PluginService(repo, {
     media,

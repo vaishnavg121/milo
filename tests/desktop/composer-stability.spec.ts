@@ -108,11 +108,11 @@ test('turn indicator: crash, quiet notice with Stop and Retry, unconfirmed stop,
     await expect(page.getByRole('alert').filter({ hasText: 'Codex stopped unexpectedly' })).toBeVisible({ timeout: 20000 });
     await expect(send).toBeVisible();
     await expect(page.locator('.cli-live')).toHaveCount(0);
-    // The existing recovery dialog opens for connection issues; keep the current session.
-    const recovery = page.getByRole('dialog', { name: 'Codex stopped unexpectedly' });
-    await expect(recovery).toBeVisible();
+    // Nothing opens over the conversation; the ways to go on are below the answer.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Send it again' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Choose another model' })).toBeVisible();
     await page.screenshot({ path: `${out}/crash.png` });
-    await recovery.getByRole('button', { name: 'Keep current session' }).click();
     await expect(page.locator('.cli-runtime-panel .history-scroll')).toContainText('Codex stopped unexpectedly');
 
     // 2. Silence: the quiet notice appears with Stop and Retry; Stop is not confirmed, so Milo ends it honestly.

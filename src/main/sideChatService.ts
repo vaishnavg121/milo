@@ -62,11 +62,13 @@ export class SideChatService {
   private summary(id: string): SideChatSummary {
     const detail = this.repo.chat(id);
     const c = this.config(id);
+    const runtime = this.deps.runtimeOf(id);
     return {
       id,
       parentId: this.parentOf(id),
-      title: detail.chat.title,
-      runtime: this.deps.runtimeOf(id),
+      // Until the user names it, it is called after the agent that answers now.
+      title: /^Side chat · (Codex|Claude Code|Cursor)$/.test(detail.chat.title) && LABEL[runtime] ? `Side chat · ${LABEL[runtime]}` : detail.chat.title,
+      runtime,
       mode: c.mode,
       syncedAt: c.syncedAt,
       updatedAt: detail.chat.updatedAt,

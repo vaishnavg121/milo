@@ -30,16 +30,23 @@ export function ProjectChip({ chatId, mode, locked, notes, moved }: { chatId: st
   const button = useRef<HTMLButtonElement>(null);
   const load = () =>
     request('project.forChat', { chatId })
-      .then((p) => setProject((prev) => (prev && prev.key === p.key && JSON.stringify(prev) === JSON.stringify(p) ? prev : p)))
-      .catch(() => {});
+      .then((p) => setProject((prev) => (prev && prev.key === p.key && JSON.stringify(prev) === JSON.stringify(p) ? prev : p)));
   useEffect(() => {
     setProject(null);
-    void load();
-    const changed = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === chatId && void load();
+    // The phone may show a conversation before it has reached the computer.
+    let again: ReturnType<typeof setTimeout>;
+    let gone = false;
+    const first = () => void load().catch(() => {
+      if (!gone) again = setTimeout(first, 2000);
+    });
+    first();
+    const changed = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === chatId && void load().catch(() => {});
     window.addEventListener(PROJECT_CHANGED, changed);
-    const focus = () => void load();
+    const focus = () => void load().catch(() => {});
     window.addEventListener('focus', focus);
     return () => {
+      gone = true;
+      clearTimeout(again);
       window.removeEventListener(PROJECT_CHANGED, changed);
       window.removeEventListener('focus', focus);
     };

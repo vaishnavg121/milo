@@ -64,7 +64,8 @@ export interface ConversationProjectOperations {
   /** Create a project with a new folder of its own, and use it for this conversation. */
   'project.createForChat': { input: { chatId: string; name: string; locationToken?: string }; output: ConversationProjectView };
   /** Open this conversation's folder in the shared tools (files, editor, terminals, OpenCode). */
-  'project.showInTools': { input: { chatId: string }; output: boolean };
+  /** `quiet`: a folder there with unsaved files, a terminal or a working agent stays, and nobody is asked. */
+  'project.showInTools': { input: { chatId: string; quiet?: boolean }; output: boolean };
   /** An image inside this conversation's folder (its project or its private folder), for display. */
   'project.image': { input: { chatId: string; path: string }; output: { path: string; mime: string; dataUrl: string; bytes: number } };
 }

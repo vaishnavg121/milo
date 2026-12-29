@@ -304,8 +304,9 @@ export async function dailyJourney(
       .getByLabel('Write a local note')
       .fill('Unsent draft survives layout and zoom changes');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await openPage(page, 'Interface');
-    await page.getByLabel('Interface font').selectOption('arial');
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await openPage(page, 'Typography');
+    await page.getByLabel('Interface font family').selectOption('Arial');
     await expect
       .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontFamily))
       .toContain('Arial');
@@ -406,7 +407,7 @@ export async function dailyJourney(
     });
     expect(restored?.preferences.dockLayouts).toEqual(snapshot!.preferences.dockLayouts);
     expect(restored?.preferences.sidebarWidth).toBe(sidebarWidth);
-    expect(restored?.preferences.fontFamily).toBe('arial');
+    expect(JSON.stringify(restored?.preferences.typography)).toContain('Arial');
     await page.screenshot({ path: `${evidence}/restored-layout.png` });
     expect(errors).toEqual([]);
     await writeFile(

@@ -83,6 +83,9 @@ export function rankOf(model: string, work: WorkKind): number | null {
 }
 /** So little may be sent per minute that only short texts fit. */
 export const shortOnly = (model: string) => model.startsWith('groq/');
+/** Models that judge texts, look at pictures or only call tools. They do not hold a conversation and do no work. */
+const NO_TALK = /\b(safety|guard|embed(ding)?|rerank(er)?|reward|moderation|classifier|ocr|tts|asr|translate|lyria|veo|imagen|image|video|music|tool ?call(ing)?)\b/i;
+export const talks = (m: { id: string; name?: string }) => !NO_TALK.test(`${m.id} ${m.name || ''}`.replace(/[-_/:]/g, ' '));
 /** So few requests a day that a longer test would use them up. */
 export const fewRequests = (model: string) => /^(groq|google|openrouter)\//.test(model);
 /** A model on this computer that is too small for hard steps and for planning. */

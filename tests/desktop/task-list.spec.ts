@@ -69,15 +69,14 @@ test('live task list updates in place, folds when done, settles on stop/failure,
       await page.screenshot({ path: path.join(shots, 'task-list-done-open-dark.png'), animations: 'disabled' });
     }
 
-    // 2. No-plan actions reply -> "Steps so far" with grouped reads + test command
+    // 2. No plan: one folded line with grouped reads and the test command, and no second list that says the same
     await box.fill('task actions');
     await box.press('Enter');
-    const actionList = page.locator('.message .task-list').nth(1);
-    await expect(actionList).toBeVisible({ timeout: 20_000 });
-    await expect(actionList.locator('.task-list-title')).toHaveText('Steps so far');
-    await actionList.locator('summary').click();
-    await expect(actionList).toContainText('Reads 2 files');
-    await expect(actionList).toContainText('Runs the tests');
+    const actions = page.locator('.message').filter({ hasText: 'Checked two files and ran the tests.' });
+    await expect(actions).toHaveCount(1, { timeout: 20_000 });
+    await expect(actions).toContainText('Reads 2 files');
+    await expect(actions).toContainText('Runs the tests');
+    await expect(actions.locator('.task-list')).toHaveCount(0);
 
     // 3. Stopped reply -> in_progress becomes stopped (never spinning, never completed)
     await box.fill('task stop');
@@ -187,10 +186,13 @@ test('OpenCode: one list for a reply of many messages, live, folded when done, a
     await expect(list).toHaveClass(/is-live/);
     await tell('idle', [...before, { tools: [['edit', 'src/a.ts', 'completed']] }, { tools: [], text: 'All tidy now.' }]);
     await expect(page.locator('.history-scroll').getByText('All tidy now.')).toBeVisible();
-    await expect(list).toHaveCount(1);
-    await expect(list).not.toHaveClass(/is-live/);
-    await expect(list).not.toHaveAttribute('open', '');
-    await expect(list.locator('.task-list-current')).toHaveText('All done');
+    // Done: the steps stand there once, in one folded row. A failed one among them changes nothing about that.
+    await expect(list).toHaveCount(0);
+    await expect(page.locator('.history-scroll .agent-steps')).toHaveCount(1);
+    await expect(page.locator('.history-scroll .agent-steps-count')).toHaveText('4 steps');
+    await tell('idle', [{ tools: [['read', 'src/a.ts', 'error']] }, before[1], { tools: [['edit', 'src/a.ts', 'completed']] }, { tools: [], text: 'All tidy now.' }]);
+    await expect(page.locator('.history-scroll .agent-steps-count')).toHaveText(/4 steps.*1 failed/);
+    await expect(list).toHaveCount(0);
   } finally {
     await closeMilo(app);
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

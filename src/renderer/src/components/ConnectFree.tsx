@@ -6,8 +6,15 @@ import { readKeys, shortKey, type FoundKey } from '../../../shared/freeKeys';
 import { PRIVACY, privacyOf } from '../../../shared/workModels';
 import { useAgent } from '../agentState';
 import { request } from '../state';
+import { KeyEnds } from './KeyEnds';
 import { Button, Dialog } from './ui';
 
+const ALSO = {
+  media: 'Connected. Agents can also make pictures and speak texts with it, and it can write down what you say: see Voice typing in the settings.',
+  pictures: 'Connected. Agents can also make pictures with it, but not for private projects.',
+  video: 'Connected. Agents can also make short videos with it, but not for private projects.',
+  voice: 'Connected. It can also write down what you say: see Voice typing in the settings.',
+};
 type At = { state: 'waits' | 'connected' | 'refused' | 'account' | 'failed'; words?: string };
 const ON_PLAN = ONLINE_SOURCES.filter((s) => s.free === 'plan');
 const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -61,10 +68,10 @@ export function ConnectFree({ view, setView, close }: { view: FreeView; setView:
   const next = left[0];
   const mark = (id: string, now: At) => live.current && setAt((all) => ({ ...all, [id]: now }));
 
-  const told = (id: string, r: { state: 'connected' | 'refused' | 'account'; sure: boolean; view: FreeView }, key?: string) => {
+  const told = (id: string, r: { state: 'connected' | 'refused' | 'account'; sure: boolean; also?: keyof typeof ALSO; view: FreeView }, key?: string) => {
     if (r.view) setView(r.view);
     if (r.state === 'account') setCloud(key ?? null);
-    mark(id, r.state === 'connected' ? { state: 'connected', words: r.sure ? undefined : 'Milo could not try the key, so the first message will show whether it works.' }
+    mark(id, r.state === 'connected' ? { state: 'connected', words: r.sure ? r.also && ALSO[r.also] : 'Milo could not try the key, so the first message will show whether it works.' }
       : r.state === 'refused' ? { state: 'refused', words: 'The service does not know this key, so Milo did not keep it. Copy it again, or make a new one.' }
       : { state: 'account', words: 'This key also needs the number of your Cloudflare account.' });
   };
@@ -162,8 +169,10 @@ export function ConnectFree({ view, setView, close }: { view: FreeView; setView:
                   <h3>{s.name}<span className={`free-label is-${label}`} title={PRIVACY[label].about}>{PRIVACY[label].name}</span></h3>
                   <p role={now ? 'status' : undefined}>{now?.words || (done ? 'Connected' : skip ? 'Skipped' : s.data)}</p>
                   {!done && !skip && <p className="connect-free-steps">{s.steps}</p>}
+                  {done && <KeyEnds source={s} view={view} setView={setView} failed={(why) => setNotes([why])} />}
                 </div>
                 <span className="free-actions">
+                  {done && <Button variant="ghost" aria-label={`Get a new key from ${s.name}`} onClick={() => page(s)}><ExternalLink size={14} aria-hidden="true" /> New key</Button>}
                   {!done && !skip && s.id === 'openrouter' && !signingIn && <Button disabled={!ready || working} onClick={signIn}>Sign in</Button>}
                   {!done && !skip && signingIn && s.id === 'openrouter' && <Button onClick={() => void request('free.signInCancel', {}).catch(() => {})}>Stop</Button>}
                   {!done && !skip && !(signingIn && s.id === 'openrouter') && <Button variant="ghost" aria-label={`Get a key from ${s.name}`} onClick={() => page(s)}><ExternalLink size={14} aria-hidden="true" /> Get a key</Button>}

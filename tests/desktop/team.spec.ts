@@ -122,7 +122,7 @@ test('several agents at once in a conversation: called with @ in the message box
     await page.keyboard.type(' @op');
     await page.keyboard.press('Tab');
     const free = page.getByRole('dialog', { name: 'Model of Free models' });
-    await expect(free.getByRole('status')).toContainText('Trying the free models');
+    await expect(free.getByRole('status')).toContainText('Looking for the free models');
     await app.evaluate(() => (globalThis as any).answerOpenCode());
     await free.getByRole('button', { name: 'Second account' }).click();
     await expect(chips.getByRole('button', { name: /^Free models:/ })).toContainText('Second account · Free Model');
@@ -299,7 +299,7 @@ test('the agents on their desk: one fills it, they swap places, share the room, 
     const box = async (who: string) => (await pane(who).boundingBox())!;
     const settled = () => page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity));
     await expect(all).toHaveCount(3, { timeout: 15_000 });
-    await expect.poll(names).toEqual(['Codex', 'Claude', 'OpenCode']);
+    await expect.poll(names).toEqual(['Codex', 'Claude', 'Nemotron']);
 
     // Dragged by its top onto another one, the two swap. Escape on the way leaves all as it was.
     const drag = async (who: string, onto: string, drop = true) => {
@@ -315,14 +315,14 @@ test('the agents on their desk: one fills it, they swap places, share the room, 
     };
     await drag('Codex', 'OpenCode', false);
     await expect(panes.locator('.is-dragged, .is-target')).toHaveCount(0);
-    expect(await names()).toEqual(['Codex', 'Claude', 'OpenCode']);
+    expect(await names()).toEqual(['Codex', 'Claude', 'Nemotron']);
     await drag('Codex', 'OpenCode');
-    await expect.poll(names).toEqual(['OpenCode', 'Claude', 'Codex']);
+    await expect.poll(names).toEqual(['Nemotron', 'Claude', 'Codex']);
     // The same from the menu, for the keyboard.
     await pane('Claude').getByRole('button', { name: /^More for/ }).click();
     await shot('desk-menu');
     await page.getByRole('menuitem', { name: /^Swap with OpenCode/ }).click();
-    await expect.poll(names).toEqual(['Claude', 'OpenCode', 'Codex']);
+    await expect.poll(names).toEqual(['Claude', 'Nemotron', 'Codex']);
 
     // The divider moves with the pointer and with the arrow keys, and stops before a pane gets too small.
     await settled();
@@ -369,7 +369,7 @@ test('the agents on their desk: one fills it, they swap places, share the room, 
     const tabs = page.getByRole('group', { name: 'Agents', exact: true });
     await expect(tabs.getByRole('button', { name: /^Codex/ })).toHaveAttribute('aria-pressed', 'true');
     await shot('desk-zoom');
-    await tabs.getByRole('button', { name: /^OpenCode/ }).click();
+    await tabs.getByRole('button', { name: /^Nemotron/ }).click();
     await expect(pane('OpenCode')).toBeVisible();
     await expect.poll(() => pane('OpenCode').getByRole('log').evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop < 4), 'the newest is in view').toBe(true);
     // It is so after a look elsewhere.
@@ -387,13 +387,13 @@ test('the agents on their desk: one fills it, they swap places, share the room, 
     // Put aside and brought back.
     await pane('Codex').getByRole('button', { name: /^More for/ }).click();
     await page.getByRole('menuitem', { name: 'Put aside' }).click();
-    await expect.poll(names).toEqual(['Claude', 'OpenCode']);
+    await expect.poll(names).toEqual(['Claude', 'Nemotron']);
     const away = page.getByRole('group', { name: 'Put aside' });
     await expect(away.getByRole('button', { name: /^Codex.*Finished$/ })).toBeVisible();
     await shot('desk-aside');
     await away.getByRole('button', { name: /^Codex/ }).click();
     await expect(away).toHaveCount(0);
-    await expect.poll(names).toEqual(['Claude', 'OpenCode', 'Codex']);
+    await expect.poll(names).toEqual(['Claude', 'Nemotron', 'Codex']);
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

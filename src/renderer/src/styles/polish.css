@@ -109,11 +109,6 @@ button:disabled {
   padding: 3px;
 }
 
-.context-chip {
-  font-size: 12px;
-  gap: 6px;
-  min-height: 34px;
-}
 .context-ring {
   width: 26px;
   height: 26px;

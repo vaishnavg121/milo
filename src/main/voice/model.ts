@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, statSync } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { copyFile, link, mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -30,17 +30,28 @@ export class VoiceModel {
   private error: string | null = null;
   constructor(readonly folder: string, private fetch: Fetch, private source: ModelSource = PARAKEET, /** The download is over, whether it worked or not. */ private ended?: () => void) {}
 
+  /** Other models that hold some of the same files. Those are not downloaded twice. */
+  near: VoiceModel[] = [];
   private at = (name: string) => join(this.folder, name);
-  private get total() {
-    return this.source.files.reduce((n, f) => n + f.bytes, 0);
+  private shared(sha256: string): string | undefined {
+    for (const m of this.near) {
+      const f = m.source.files.find((x) => x.sha256 === sha256);
+      if (f && size(m.at(f.name)) === f.bytes) return m.at(f.name);
+    }
+    return undefined;
+  }
+  /** What has to come from the internet, and what leaves the disk with it. */
+  private get own() {
+    return this.source.files.filter((f) => !this.shared(f.sha256));
   }
   get ready() {
     // A file gets its final name only after its checksum was right.
     return this.source.files.every((f) => size(this.at(f.name)) === f.bytes);
   }
   view(): VoiceView {
-    const done = this.source.files.reduce((n, f) => n + (size(this.at(f.name)) || Math.min(f.bytes, size(this.at(`${f.name}.part`)))), 0);
-    return { state: this.work ? (this.checking ? 'checking' : 'downloading') : this.ready ? 'ready' : 'missing', done, total: this.total, error: this.error };
+    const own = this.own;
+    const done = own.reduce((n, f) => n + (size(this.at(f.name)) || Math.min(f.bytes, size(this.at(`${f.name}.part`)))), 0);
+    return { state: this.work ? (this.checking ? 'checking' : 'downloading') : this.ready ? 'ready' : 'missing', done, total: own.reduce((n, f) => n + f.bytes, 0), error: this.error };
   }
   start() {
     if (this.work || this.ready) return;
@@ -71,6 +82,12 @@ export class VoiceModel {
       if (size(this.at(f.name)) === f.bytes) continue;
       const part = this.at(`${f.name}.part`);
       if (size(part) > f.bytes) await rm(part);
+      const there = this.shared(f.sha256);
+      if (there) {
+        await rm(part, { force: true });
+        // The same file under two names, or a copy where the disk knows no such names.
+        await link(there, part).catch(() => copyFile(there, part));
+      }
       const have = size(part);
       if (have < f.bytes) {
         const answer = await this.fetch(f.url || this.source.base + f.name, { headers: have ? { range: `bytes=${have}-` } : {}, signal });

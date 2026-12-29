@@ -19,18 +19,22 @@ import type {
   RunConfiguration,
   ModelVerification,
 } from '../shared/agent';
+import { permissionTitle } from '../shared/agent';
 import type { Message } from '../shared/contracts';
 import { OpenCodeConnection } from './opencodeConnection';
 import { AgentRepository, agentMessageId } from './agentRepository';
 import { pluginRules, providerError, readableRules, safeDetail, sessionRules } from './agentPolicy';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
-import { refusesWeb } from '../shared/miloPlugins';
+import { noPermission, refusesWeb, sitesIn } from '../shared/miloPlugins';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
 import { limitIssue, limitOf, serviceName } from './freeRests';
 import { FREE_ON, FREE_PLANS, ONLINE_SOURCES, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
 import { privacyOf } from '../shared/workModels';
 import { modelTitle } from '../shared/modelNames';
+import { circling } from '../shared/oneReply';
+import { plainly } from '../shared/doing';
 import type { ConnectionIssue } from '../shared/connections';
+import type { LocalCard } from './localCard';
 import { localModels } from './localModels';
 import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
 import { launchNativeAuth } from './nativeAuth';
@@ -256,6 +260,8 @@ export class AgentService {
   private workspaceId: string | null = null;
   private busy = false;
   private promptPreparation: AbortController | null = null;
+  /** A model of this computer is on its way into memory. OpenCode has nothing of the message yet. */
+  private loading: AbortController | null = null;
   private reconnecting = false;
   private reconnectAttempts = 0;
   private wanted = false;
@@ -467,7 +473,7 @@ export class AgentService {
       const told = this.told!;
       told.stopping = s.state === 'stopping';
       const asks = s.state === 'permission' ? this.permissions[0] : undefined;
-      if (asks && told.asks !== asks.id) tell(s.chatId, 'asks', 'OpenCode needs your approval', [asks.action, ...asks.resources].join(' '));
+      if (asks && told.asks !== asks.id) tell(s.chatId, 'asks', 'OpenCode needs your approval', [permissionTitle(asks.action), ...asks.resources].join(' '));
       if (!asks && told.asks && s.state === 'running') tell(s.chatId, 'answered', 'OpenCode goes on');
       told.asks = asks?.id || '';
       return;
@@ -663,6 +669,8 @@ export class AgentService {
     const model = this.modelCatalogue.get(m.providerId, m.modelId);
     return !model?.local && privacyOf(`${m.providerId}/${m.modelId}`) === 'shared' && (Boolean(model?.free) || ONLINE_SOURCES.some((s) => s.id === m.providerId));
   }
+  /** The agent went round in circles, and Milo stopped it. */
+  private round: { sessionId: string; text: string } | null = null;
   private rulesFor(sessionId: string, rules: PermissionRuleset): PermissionRuleset {
     const mode = this.repo.setting<string>(`agent.uiMode/${sessionId}`, 'work') === 'chat' ? 'chat' : 'work';
     const chatId = this.store.get(sessionId).chatId;
@@ -1007,9 +1015,36 @@ export class AgentService {
     this.error = '';
     this.bump();
     this.roomNotice = '';
+    this.round = null;
     this.limited = null;
     this.refusedNow = 0;
-    if (this.modelCatalogue.get(session.providerId, session.modelId)?.local) void this.checkRoom(this.selected!);
+    const local = this.modelCatalogue.get(session.providerId, session.modelId);
+    if (local?.local && this.card) {
+      const now = this.selected!;
+      const wait = `Loading ${local.name} on this computer…`;
+      now.error = [this.providerNotice, wait].filter(Boolean).join(' ');
+      this.bump();
+      const loading = (this.loading = new AbortController());
+      try {
+        const held = this.card.hold(session.providerId, session.modelId, () => !loading.signal.aborted && this.running && this.selected === now);
+        const stopped = new Promise<never>((_, no) => loading.signal.addEventListener('abort', () => no(Error('Stopped.')), { once: true }));
+        await Promise.race([held, stopped]);
+      } catch (error) {
+        if (this.loading === loading) this.loading = null;
+        if (loading.signal.aborted) return false;
+        now.state = 'error';
+        now.error = `${(error as Error).message} Nothing was sent.`;
+        this.store.save(now, this.messages);
+        this.bump();
+        return false;
+      }
+      this.loading = null;
+      if (this.selected !== now || (now.state as string) !== 'running') return false;
+      now.error = this.providerNotice;
+      this.bump();
+    }
+    // A chat needs no files or commands.
+    if (local?.local && this.repo.setting<string>(`agent.uiMode/${this.selected!.id}`, 'work') !== 'chat') void this.checkRoom(this.selected!);
     // An approved handoff rides along with this message.
     const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
     const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');
@@ -1040,6 +1075,12 @@ export class AgentService {
       this.bump();
       return false;
     }
+  }
+  /** Loads local models when they are needed, and takes them out again. */
+  card: LocalCard | null = null;
+  /** The same for a model that is only asked something. */
+  private held(m: { providerId: string; id: string }) {
+    return this.card && this.modelCatalogue.get(m.providerId, m.id)?.local ? this.card.hold(m.providerId, m.id) : Promise.resolve(() => {});
   }
   /** Asked for what local models really read at once. */
   localModels: () => Promise<LocalState[]> = localModels;
@@ -1073,6 +1114,13 @@ export class AgentService {
     if (this.selected?.id !== id) throw new Error('Select the running session before stopping it.');
     if (this.promptPreparation) {
       this.promptPreparation.abort(new Error('OpenCode stopped while preparing the prompt. Nothing was submitted.'));
+      return true;
+    }
+    if (this.loading) {
+      this.loading.abort();
+      this.selected.state = 'idle';
+      this.selected.error = 'Stopped before anything was sent.';
+      this.bump();
       return true;
     }
     if (this.selected.state === 'stopping') return false; // Already stopping: no second interrupt.
@@ -1152,14 +1200,17 @@ export class AgentService {
     this.approvalWhy.clear();
     const auto = this.background?.unattended(session.chatId) || null;
     const level = auto ? 'serious' : this.repo.preferences().approvalLevel || 'ask';
-    if (level === 'ask' || this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat') return [...pending];
+    if (this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat') return [...pending];
     const waiting: PermissionRequest[] = [];
     for (const request of pending) {
       let why = '';
       const actions = openCodeActions(request);
       const working = () => session.state !== 'stopping' && this.selected?.id === session.id && this.client === client;
       if (auto?.web && WEB_TOOLS.includes(request.action) && request.sessionID === session.remoteId && working()) {
-        const refused = request.resources.length ? request.resources.map((r) => refusesWeb(r, request.action === 'webfetch', auto.web!.secret)).find(Boolean) : 'Milo cannot see what it asks for';
+        const refused = request.resources.length ? request.resources.map((r) => {
+          const foreign = request.action === 'webfetch' && auto.onlySkill?.({ sites: sitesIn(r) });
+          return refusesWeb(r, request.action === 'webfetch', auto.web!.secret) || (foreign && noPermission(foreign));
+        }).find(Boolean) : 'Milo cannot see what it asks for';
         await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, ...(refused ? { decision: 'reject' as const, message: `Refused by Milo: ${refused}. Go on without it, or ask in another way.` } : { decision: 'once' as const }) });
         this.asked.delete(request.id);
         if (refused) auto.refused(`${request.action}: ${request.resources.join(', ')}`.slice(0, 300), refused);
@@ -1167,9 +1218,9 @@ export class AgentService {
       }
       if (request.sessionID === session.remoteId && !(await this.blocked(session, request))) {
         for (const action of actions) {
-          const verdict = await reviewAction(level, session.directory, action);
+          const verdict = await reviewAction(level, session.directory, action, auto?.onlySkill);
           const install = verdict.ask && action.kind === 'command' ? await mayInstall(auto, session.directory, action.command, action.shell) : { yes: false, why: '' };
-          if (verdict.ask && !install.yes) why = install.why || verdict.why || 'This tool always asks.';
+          if (verdict.ask && !install.yes) why = install.why || verdict.why || (level === 'ask' ? ' ' : 'This tool always asks.');
           if (auto?.readOnly && action.kind !== 'read') why = 'You only read here, and another agent makes the changes. Your written answer is all that is needed: give it now, without a tool';
         }
         if (!why && working()) {
@@ -1186,7 +1237,7 @@ export class AgentService {
         auto.refused(`${request.action}: ${request.resources.join(', ')}`.slice(0, 300), reason);
         continue;
       }
-      if (why) this.approvalWhy.set(request.id, why);
+      if (why.trim()) this.approvalWhy.set(request.id, why);
       waiting.push(request);
     }
     return waiting;
@@ -1273,11 +1324,8 @@ export class AgentService {
         )
           return true;
         try {
-          await this.workspaces.resolve(
-            session.workspaceId,
-            relative,
-            permission.action === 'edit',
-          );
+          // A new file often comes with its folder, and a file that is not there is the agent's own mistake to hear about.
+          await this.workspaces.resolve(session.workspaceId, relative, 'folders');
         } catch {
           return true;
         }
@@ -1433,7 +1481,7 @@ export class AgentService {
     }
     const client = this.client,
       selected = this.selected;
-    if (!client || !selected) return;
+    if (!client || !selected || this.loading) return;
     if (
       !this.catalogue.models.some(
         (model) => model.providerId === selected.providerId && model.id === selected.modelId,
@@ -1495,6 +1543,8 @@ export class AgentService {
               blocked: await this.blocked(selected, p),
             })),
         );
+        // Read before a model began to load: OpenCode knows nothing of that message.
+        if (this.loading) return;
         selected.state = this.permissions.length
           ? 'permission'
           : active[selected.remoteId]
@@ -1509,6 +1559,11 @@ export class AgentService {
         // OpenCode has seen the conversation up to the end of its own turn, not only to its start.
         if (wasWorking && ['idle', 'interrupted', 'error'].includes(selected.state) && this.repo.setting<string | null>(`chat.syncedAt/${selected.chatId}/opencode`, null))
           this.repo.saveSetting(`chat.syncedAt/${selected.chatId}/opencode`, new Date().toISOString());
+        const round = !this.background && selected.state === 'running' ? circling(this.messages) : null;
+        if (round) {
+          this.round = { sessionId: selected.id, text: `${modelTitle(selected.modelId)} did the same step ${round.times} times in a row and got nowhere (${plainly(`${round.name.toLowerCase()}: ${round.target}`).words}), so Milo stopped it. Ask again in other words, or choose another model.` };
+          void this.stop(selected.workspaceId, selected.id).catch(() => {});
+        }
         // A message cannot still be "receiving" once OpenCode reports the run inactive.
         if (!active[selected.remoteId])
           for (const m of this.messages)
@@ -1521,6 +1576,7 @@ export class AgentService {
           failure?.type === 'assistant' && failure.error
             ? safeDetail(failure.error.message)
             : this.providerNotice;
+        if (!this.running && this.round?.sessionId === selected.id) selected.error = this.round.text;
         if (
           info.outcome === 'failed' &&
           !active[selected.remoteId] &&
@@ -1536,6 +1592,8 @@ export class AgentService {
             );
           if (!previous || Date.parse(at) > Date.parse(previous.at)) {
             const classified = classifyProviderError(providerError(failure.error));
+            // Reading an old conversation again says nothing about the key of today.
+            if (classified.kind === 'credentials' && Date.now() - Date.parse(at) < 10 * 60_000) this.keyNews?.(failure.model.providerID, false);
             this.modelCatalogue.saveVerification(
               selected.workspaceId,
               failure.model.providerID,
@@ -1577,6 +1635,7 @@ export class AgentService {
             !previous ||
             (Date.parse(at) > Date.parse(previous.at) && previous.lastVerifiedAt !== at)
           ) {
+            if (Date.now() - Date.parse(at) < 10 * 60_000) this.keyNews?.(failure.model.providerID, true);
             this.modelCatalogue.saveVerification(
               selected.workspaceId,
               failure.model.providerID,
@@ -1789,6 +1848,8 @@ export class AgentService {
     return this.refresh(workspaceId);
   }
 
+  /** Told when a service refuses its key while an agent works, and when it takes it again. */
+  keyNews?: (providerId: string, works: boolean) => void;
   private oauthAttempts = new Map<string, { integrationID: string; directory: string }>();
   /** OpenCode's browser sign-in. Milo opens OpenCode's authorization URL in the system browser; OpenCode stores the result. */
   async oauth(
@@ -2065,7 +2126,9 @@ export class AgentService {
         variantId: input.variantId,
       });
       let stream: AbortController | null = null;
+      let release = () => {};
       try {
+        release = await this.held({ providerId: input.providerId, id: input.modelId });
         const remote = await client.session.create(
           {
             location: { directory },
@@ -2242,6 +2305,7 @@ export class AgentService {
             this.bump();
           } else await client.session.remove({ sessionID: remoteId }).catch(() => {});
         }
+        release();
         this.testing = false;
         this.testAbort = null;
       }
@@ -2265,6 +2329,8 @@ export class AgentService {
     this.asking++;
     await Promise.all(
       models.map(async (m) => {
+        const release = await this.held(m).catch(() => null);
+        if (!release) return;
         const started = Date.now(),
           signal = AbortSignal.timeout(limitMs);
         let sessionID = '';
@@ -2289,6 +2355,7 @@ export class AgentService {
             await client.session.remove({ sessionID }).catch(() => {});
             this.refusals.delete(sessionID);
           }
+          release();
         }
       }),
     ).finally(() => this.asking--);
@@ -2307,6 +2374,15 @@ export class AgentService {
     const allow = ['read', 'glob', 'grep', 'edit'].map((action) => ({ action, resource: '*', effect: 'allow' as const }));
     const outside = ['read', 'edit'].flatMap((action) => ['../*', '*/../*', '/*', '?:/*', '.git/*', '*.env', '*.env.*', 'opencode.json*', '.opencode/*'].map((resource) => ({ action, resource, effect: 'deny' as const })));
     const one = async (job: (typeof jobs)[number]) => {
+      let release = () => {};
+      try {
+        // Loading it does not count: the task measures the model.
+        release = await this.held(job);
+      } catch (e) {
+        const result: Tried = { text: '', seconds: 0, error: safeDetail((e as Error).message, 300) };
+        results.set(`${job.providerId}/${job.id}`, result);
+        return void (!stop?.aborted && each?.(`${job.providerId}/${job.id}`, result));
+      }
       const started = Date.now();
       const signal = AbortSignal.any([AbortSignal.timeout(limitMs), ...(stop ? [stop] : [])]);
       const end = (said: string, error: string, limited = false) => {
@@ -2348,6 +2424,7 @@ export class AgentService {
           // A tool that did not work explains a missing file better than the model does.
           const broken = said.flatMap((x) => x.content).flatMap((p) => (p.type === 'tool' && p.state.status === 'error' ? [`${p.name}: ${p.state.error.message}`] : []));
           // Free plans count tokens per minute: that says nothing about the model, so it gets one more chance.
+          if (failed && classifyProviderError(failed).kind === 'credentials') this.keyNews?.(job.providerId, false);
           if (failed && classifyProviderError(failed).kind === 'quota') {
             if (['quota', 'billing'].includes(limitOf(failed.message || '', Date.now(), job.providerId)?.kind || '')) return end('', failed.message || '', true);
             if (waited) return end('', `Its free plan allows too little per minute for an agent: ${failed.message || 'limit reached'}`);
@@ -2372,6 +2449,7 @@ export class AgentService {
       } catch (e) {
         end('', signal.aborted ? 'It did not finish in time.' : (e as Error).message);
       } finally {
+        release();
         if (sessionID) {
           await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
           await client.session.remove({ sessionID }).catch(() => {});

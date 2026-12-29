@@ -1,6 +1,6 @@
 import type { AccountStatus } from '../../shared/accounts';
 import type { AgentSnapshot } from '../../shared/agent';
-import { modelHealth } from '../../shared/agent';
+import { modelHealth, permissionTitle } from '../../shared/agent';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, type DroppedFile } from '../../shared/attachments';
 import type { CodingRuntime } from '../../shared/antigravity';
 import { plainly } from '../../shared/doing';
@@ -26,8 +26,8 @@ type Deps = {
   /** Every agent at work or with a question, and Milo's own projects. */
   working(): PhoneWork[];
   openCode(chatId: string): { workspaceId: string; snapshot: AgentSnapshot } | null;
-  /** Whether any folder is open in the tools. */
-  toolsOpen?(): boolean;
+  /** Whether another folder can be opened in the tools without anything being lost there. */
+  toolsFree?(): boolean;
   /** Takes files that a phone sent into the message of a conversation. */
   attach(chatId: string, files: DroppedFile[]): Promise<unknown>;
   setting: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
@@ -42,6 +42,8 @@ const isCli = (r: CodingRuntime): r is CliRuntimeId => (CLI as readonly string[]
 const MOST_MESSAGES = 60;
 const MOST_COMING = 3;
 const COMING_MS = 2 * 60_000;
+/** How long the numbers of a plan count while nobody works. */
+const PLAN_MS = 2 * 60_000;
 const id = z.uuid();
 const chatId = z.strictObject({ chatId: id });
 const folder = z.string().min(1).max(1000);
@@ -56,10 +58,10 @@ const SAME = {
   'limits.view': 1500, 'limits.set': null, 'limits.share': null, 'limits.go': null, 'limits.cancel': null, 'limits.back': null,
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.plugin': null, 'auto.click': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
-  'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null, 'skills.view': null, 'skills.set': null,
+  'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null, 'skills.view': null, 'skills.set': null, 'free.notices': null, 'free.later': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -85,6 +87,9 @@ const OWN = {
   'phone.find': z.strictObject({ chatId: id.nullable(), name: z.string().min(1).max(2000) }),
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
 const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
+
+/** The phone's list of agents comes after this long, whoever has not answered yet. */
+const LOOK_MS = 3000;
 
 /** What a phone can see and do. There is no way from here to the terminal, the editor, sign-ins, keys or settings. */
 export class PhoneDesk implements Desk {
@@ -229,12 +234,18 @@ export class PhoneDesk implements Desk {
   private runtime(chat: string): CodingRuntime {
     return this.deps.chat(chat).runtime || 'opencode';
   }
+  /** Agents that are being looked up. */
+  private looking = new Map<string, Promise<Operations['cliRuntime.status']['output'] | null>>();
   private async agents(): Promise<PhoneAgentChoice[]> {
     const accounts = this.deps.accounts();
     const cli = CLI.map(async (runtime): Promise<PhoneAgentChoice> => {
       const name = runtimeLabel[runtime];
       // Looked up once, as the computer's own picker does; a later sign-in there changes the kept answer.
-      const now = await this.deps.desktop('cliRuntime.status', { runtime }).catch(() => null);
+      const look = this.looking.get(runtime) || this.deps.desktop('cliRuntime.status', { runtime }).catch(() => null).finally(() => this.looking.delete(runtime));
+      this.looking.set(runtime, look);
+      // One slow program does not keep the others waiting: the phone asks again every few seconds.
+      const now = await Promise.race([look, new Promise<'later'>((r) => setTimeout(r, LOOK_MS, 'later').unref())]);
+      if (now === 'later') return { runtime, name, ready: false, reason: 'Milo is still looking for it…', accounts: [] };
       const signedIn = now?.account.signedIn || accounts.some((a) => a.runtime === runtime && a.state === 'signed-in');
       const reason = !now ? `${name} does not answer on your computer.` : !now.detection.installed ? `${name} is not installed on your computer.` : !signedIn ? `${name} is signed out. Sign in on your computer.` : now.gate.executionEnabled ? '' : now.gate.reason;
       const own = accounts.filter((a) => a.runtime === runtime && isPlanRoute(a.route) && a.state === 'signed-in');
@@ -243,16 +254,31 @@ export class PhoneDesk implements Desk {
     return [...(await Promise.all(cli)), { runtime: 'opencode', name: 'OpenCode', ready: true, reason: '' }];
   }
 
+  private plans = new Map<string, { at: number; limits: CliRuntimeState['rateLimits'] }>();
+  /** What is left of the account's plan, before an answer of this conversation told it. Asked beside, so nobody waits for it. */
+  private plan(s: CliRuntimeState) {
+    if (!isPlanRoute(s.route) || !s.account.signedIn || isLive(s.turn)) return [];
+    const key = `${s.runtime}/${s.route}`;
+    const last = this.plans.get(key);
+    if (!last || Date.now() - last.at > PLAN_MS) {
+      const now = { at: Date.now(), limits: last?.limits || [] };
+      this.plans.set(key, now);
+      void this.deps.desktop('cliRuntime.status', { runtime: s.runtime, route: s.route }).then((v) => void (now.limits = v.rateLimits)).catch(() => {});
+    }
+    return this.plans.get(key)!.limits;
+  }
   private async chat(chat: string, most = MOST_MESSAGES): Promise<PhoneChat> {
     const detail = this.deps.chat(chat);
     const runtime = detail.runtime || 'opencode';
     const project = await this.deps.desktop('project.forChat', { chatId: chat });
     let messages: Message[] = detail.messages;
     let agent: PhoneAgent;
-    if (isCli(runtime)) agent = cliAgent(await this.deps.desktop('cliRuntime.state', { runtime, chatId: chat }));
-    else if (runtime === 'opencode') {
+    if (isCli(runtime)) {
+      const s = await this.deps.desktop('cliRuntime.state', { runtime, chatId: chat });
+      agent = cliAgent(s.rateLimits.length ? s : { ...s, rateLimits: this.plan(s) });
+    } else if (runtime === 'opencode') {
       const open = this.deps.openCode(chat);
-      agent = this.openCodeAgent(chat, open?.snapshot || null, project.kind === 'folder' ? project.name : null, detail.messages.length > 0 && !detail.chat.agentSessionId && !detail.pendingAgent && !detail.messages.some((m) => m.agentId));
+      agent = this.openCodeAgent(chat, open?.snapshot || null, project.kind === 'folder' ? project.name : null, detail.messages.length > 0 && !detail.chat.agentSessionId && !detail.pendingAgent && !detail.messages.some((m) => m.agentId), Boolean(detail.chat.agentSessionId) && this.startable(chat));
       if (open?.snapshot.selected && open.snapshot.messages.length >= messages.length) messages = open.snapshot.messages;
     } else agent = { ...nobody('antigravity', 'Antigravity'), reason: 'Antigravity works on your computer only.' };
     const listed = messages.filter((m) => m.role !== 'tool');
@@ -302,16 +328,18 @@ export class PhoneDesk implements Desk {
       return true;
     }
     let open = this.deps.openCode(chat);
-    // Nothing is open in the tools yet: Milo sees to a folder. It never swaps one that is open while nobody is there.
-    if (!open && this.deps.toolsOpen?.() === false) {
-      await this.deps.desktop('agent.place', { chatId: chat });
+    // Milo opens its folder there. One with unsaved files, a terminal or a working agent stays while nobody is there.
+    if (!open || !this.deps.chat(chat).chat.agentSessionId) {
+      await this.deps.desktop('agent.place', { chatId: chat, quiet: true, first: text });
       open = this.deps.openCode(chat);
     }
-    if (!open) throw new Error('OpenCode works in the folder that is open in Milo’s tools. Open this conversation’s project on your computer first.');
+    if (!open) throw new Error('OpenCode works in the folder that is open in Milo’s tools, and another one with work in it is open there. Open this conversation’s project on your computer first.');
     const { workspaceId } = open;
     if (open.snapshot.phase !== 'ready') await this.deps.desktop('agent.connect', { workspaceId });
     open = this.deps.openCode(chat)!;
     let session = open.snapshot.selected;
+    const known = this.deps.chat(chat).chat.agentSessionId;
+    if (!session && known) session = (await this.deps.desktop('agent.resume', { workspaceId, id: known })).selected;
     if (session && !open.snapshot.reconciled) session = (await this.deps.desktop('agent.resume', { workspaceId, id: session.id })).selected;
     if (!session) {
       const choice = this.wanted(chat, open.snapshot);
@@ -344,13 +372,13 @@ export class PhoneDesk implements Desk {
   /** Whether OpenCode can start here without closing anything on the computer. */
   private startable(chat: string) {
     const open = this.deps.openCode(chat);
-    return open ? !['ready', 'setup-required', 'connecting'].includes(open.snapshot.phase) && open.snapshot.installed !== false : !this.deps.toolsOpen?.();
+    return open ? !['ready', 'setup-required', 'connecting'].includes(open.snapshot.phase) && open.snapshot.installed !== false : this.deps.toolsFree?.() !== false;
   }
   private async free(chat: string) {
     this.deps.chat(chat);
     if (!this.startable(chat)) return true;
-    const workspaceId = this.deps.openCode(chat)?.workspaceId || (await this.deps.desktop('agent.place', { chatId: chat }));
-    if (!workspaceId) throw new Error('Your computer has another folder open. Close it there first.');
+    const workspaceId = this.deps.openCode(chat)?.workspaceId || (await this.deps.desktop('agent.place', { chatId: chat, quiet: true }));
+    if (!workspaceId) throw new Error('Your computer has work open in another folder. Close it there first.');
     const { phase, error } = await this.deps.desktop('agent.connect', { workspaceId });
     if (!['ready', 'setup-required'].includes(phase)) throw new Error(error || 'OpenCode did not start on your computer.');
     return true;
@@ -388,9 +416,11 @@ export class PhoneDesk implements Desk {
     return { tokens: preview.estimate.tokens };
   }
 
-  private openCodeAgent(chat: string, s: AgentSnapshot | null, project: string | null, notes: boolean): PhoneAgent {
+  private openCodeAgent(chat: string, s: AgentSnapshot | null, project: string | null, notes: boolean, opens = false): PhoneAgent {
     const none = nobody('opencode', 'OpenCode');
     if (notes) return { ...none, reason: 'These are notes on your computer. Start a new conversation to ask an agent.' };
+    // Its project is opened there with the next message.
+    if (!s && opens) return { ...none, ready: true };
     if (!s) return { ...none, reason: project ? `OpenCode works in the folder that is open in Milo’s tools. Open ${project} there on your computer.` : 'OpenCode works in a project folder. Open one in Milo’s tools on your computer.' };
     if (s.installed === false) return { ...none, reason: 'OpenCode is not installed on your computer.' };
     const session = s.selected;
@@ -416,7 +446,7 @@ export class PhoneDesk implements Desk {
         id: `${m.providerId}/${m.id}`, name: m.name, efforts: m.variants, group: s.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId,
         ...(m.free ? { free: { good: goodAt(`${m.providerId}/${m.id}`), privacy: PRIVACY[privacyOf(`${m.providerId}/${m.id}`, Boolean(m.local))].name, limits: m.local ? 'Without limits.' : serviceLimits(m.providerId), rests: rests.until(`${m.providerId}/${m.id}`) } } : {}),
       })),
-      approvals: s.permissions.map((p) => ({ id: p.id, kind: 'tool', title: `Allow “${p.action}”?`, detail: p.message, paths: p.resources, choices: p.blocked ? ['decline'] : p.remember ? ['accept', 'acceptForSession', 'decline'] : ['accept', 'decline'] })),
+      approvals: s.permissions.map((p) => ({ id: p.id, kind: 'tool', title: permissionTitle(p.action), detail: p.message, paths: p.resources, choices: p.blocked ? ['decline'] : p.remember ? ['accept', 'acceptForSession', 'decline'] : ['accept', 'decline'] })),
       contextPercent: used?.percent ?? null,
       error: session?.error || s.error,
     };

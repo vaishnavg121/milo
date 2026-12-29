@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { TextDecoder } from 'node:util';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -39,6 +40,8 @@ export class WorkspaceService {
   private state: WorkspaceState;
   private writing = new Set<string>();
   private documents = new Map<string, FileDocument>();
+  /** Milo's own copies of a project, made for one step: they come and go, so nothing remembers them. */
+  passing: (folder: string) => boolean = () => false;
   constructor(
     private repository: Pick<Repository, 'setting' | 'saveSetting'>,
     private replace: (from: string, to: string) => Promise<void> = fs.rename,
@@ -68,13 +71,24 @@ export class WorkspaceService {
     const switching = this.state.activeId !== workspace.id;
     if (switching) this.documents.clear();
     this.state = {
-      recent: [workspace, ...this.state.recent.filter((w) => w.id !== workspace.id)].slice(0, 10),
+      recent: [workspace, ...this.state.recent.filter((w) => w.id !== workspace.id && !this.passing(w.path))].slice(0, 10),
       activeId: workspace.id,
       tabs: switching ? [] : this.state.tabs,
       activeFile: switching ? null : this.state.activeFile,
     };
     this.persist();
     return this.snapshot();
+  }
+  /** A folder goes away. Was it open in the tools, the one from before is open again. */
+  forget(folder: string) {
+    const gone = this.state.recent.find((w) => same(w.path, path.resolve(folder)));
+    if (!gone) return false;
+    const recent = this.state.recent.filter((w) => w !== gone);
+    const open = this.state.activeId === gone.id;
+    if (open) this.documents.clear();
+    this.state = { ...this.state, recent, ...(open ? { activeId: recent.find((w) => existsSync(w.path))?.id ?? null, tabs: [], activeFile: null } : {}) };
+    this.persist();
+    return open;
   }
   /** Add a folder chosen for one conversation to the recent list, without opening it in the tools. */
   remember(directory: string) {
@@ -110,7 +124,8 @@ export class WorkspaceService {
       throw new Error('Workspace location changed. Select the folder again.');
     return root;
   }
-  async resolve(id: string, relative: string, allowMissing = false): Promise<string> {
+  /** `allowMissing`: the last part may be new; with 'folders' the folders on the way to it may be too. */
+  async resolve(id: string, relative: string, allowMissing: boolean | 'folders' = false): Promise<string> {
     relativePath.parse(relative);
     const root = this.root(id);
     let candidate = root;
@@ -130,10 +145,10 @@ export class WorkspaceService {
       } catch (error) {
         if (
           allowMissing &&
-          i === parts.length - 1 &&
+          (allowMissing === 'folders' || i === parts.length - 1) &&
           (error as NodeJS.ErrnoException).code === 'ENOENT'
         )
-          return candidate;
+          return path.join(candidate, ...parts.slice(i + 1));
         throw fileError(error);
       }
     }

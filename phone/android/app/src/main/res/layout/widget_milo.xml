@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/ground" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:src="@drawable/widget_ground" android:tint="#1b211d" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
+        <ImageView android:id="@+id/milo" android:layout_width="58dp" android:layout_height="58dp" android:scaleType="fitCenter" android:src="@drawable/milo" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="2" android:text="@string/widget_quiet" android:textColor="#e9efe9" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/time" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="#98a49b" android:textSize="11sp" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/new_chat" android:layout_width="40dp" android:layout_height="40dp" android:layout_marginStart="6dp" android:contentDescription="@string/widget_new">
+            <ImageView android:id="@+id/new_ground" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_button" android:tint="#6ebe8a" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/new_sign" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:importantForAccessibility="no" android:text="+" android:textColor="#101411" android:textSize="22sp" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

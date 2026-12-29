@@ -1010,12 +1010,13 @@ export class HandoffService {
     if (pending.profile) repo.saveSetting(`handoff.profileSent/${chatId}/${runtime}`, pending.profile);
   }
 
-  static invalidateProjectContext(repo: Repository, chatId: string) {
+  /** `keep`: the context that waits for the next agent holds nothing of another project. */
+  static invalidateProjectContext(repo: Repository, chatId: string, keep = false) {
     const history = repo.setting<HandoffRecord[]>(`handoff.history/${chatId}`, []);
     const discarded = new Set<string>();
     for (const runtime of Object.keys(LABEL) as CodingRuntime[]) {
       const key = `chat.pendingContext/${chatId}/${runtime}`;
-      const pending = repo.setting<{ handoffId: string } | null>(key, null);
+      const pending = keep ? null : repo.setting<{ handoffId: string } | null>(key, null);
       if (pending) {
         repo.saveSetting(key, null);
         discarded.add(pending.handoffId);

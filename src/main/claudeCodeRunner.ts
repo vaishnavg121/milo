@@ -16,10 +16,10 @@ export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export function claudeModels(verified: Set<string> = new Set()): CliModel[] {
   return [
     ['default', 'Default model'],
-    ['fable', 'Fable (alias)'],
-    ['opus', 'Opus (alias)'],
-    ['sonnet', 'Sonnet (alias)'],
-    ['haiku', 'Haiku (alias)'],
+    ['fable', 'Fable'],
+    ['opus', 'Opus'],
+    ['sonnet', 'Sonnet'],
+    ['haiku', 'Haiku'],
   ].map(([id, name]) => ({ id, name, efforts: CLAUDE_EFFORTS, defaultEffort: null, verified: verified.has(id), images: false, isDefault: id === 'default' }));
 }
 
@@ -143,6 +143,8 @@ export type ClaudeEvent =
       ok: boolean;
       text: string;
       error: string;
+      /** A limit of the plan ended it, and when it goes on, if Claude Code said so. */
+      spent?: { until: string | null };
       usage: { input: number | null; output: number | null; contextWindow: number | null; /** What the last request held; `input` adds up every request of the turn. */ context: number | null };
     };
 
@@ -161,9 +163,20 @@ export function claudeLimit(info: any): CliRateLimit | null {
   };
 }
 
+/** Newer versions report every window of the plan at once, the one that matters first. */
+export function claudeLimits(info: any): CliRateLimit[] {
+  const main = claudeLimit(info);
+  const windows = info?.unifiedWindows && typeof info.unifiedWindows === 'object' ? Object.entries(info.unifiedWindows as Record<string, any>) : [];
+  const all = windows.filter(([type, w]) => LIMIT_NAMES[type] && w && typeof w === 'object').map(([type, w]) => claudeLimit({ ...w, rateLimitType: type })!);
+  if (!main) return all;
+  const same = all.find((l) => l.label === main.label);
+  return [{ ...main, usedPercent: main.usedPercent ?? same?.usedPercent ?? null, resetsAt: main.resetsAt || same?.resetsAt || null }, ...all.filter((l) => l !== same)];
+}
+
 /** Parses Claude Code's stream-json output without duplicating streamed text. */
 export class ClaudeStreamParser {
   private context: number | null = null;
+  private resets: string | null = null;
   private model = '';
   private streamedMessages = new Set<string>();
   private currentMessage: string | null = null;
@@ -182,8 +195,9 @@ export class ClaudeStreamParser {
     if (m.type === 'system' && m.subtype === 'api_retry')
       return [{ type: 'retry', attempt: Number(m.attempt) || 1, of: Number(m.max_retries) || 0, status: typeof m.error_status === 'number' ? m.error_status : null }];
     if (m.type === 'rate_limit_event') {
-      const limit = claudeLimit(m.rate_limit_info);
-      return limit ? [{ type: 'limit', limit }] : [];
+      const limits = claudeLimits(m.rate_limit_info);
+      this.resets = limits.find((l) => l.reached)?.resetsAt || this.resets;
+      return limits.map((limit) => ({ type: 'limit', limit }));
     }
     if (m.type === 'stream_event') {
       const e = m.event || {};
@@ -195,6 +209,8 @@ export class ClaudeStreamParser {
       }
       return [];
     }
+    // Not an answer: Claude Code's own words for an error, which the result below repeats.
+    if (m.type === 'assistant' && m.is_api_error_message) return [];
     if (m.type === 'assistant') {
       const u = m.message?.usage;
       // Only the main conversation: a helper agent has a context of its own.
@@ -232,6 +248,7 @@ export class ClaudeStreamParser {
           ok: !m.is_error && m.subtype === 'success',
           text: typeof m.result === 'string' ? m.result : '',
           error: m.is_error || m.subtype !== 'success' ? String(m.result || (Array.isArray(m.errors) && m.errors.join(' ')) || m.subtype || 'Claude Code reported an error.') : '',
+          ...(m.api_error === 'usage_limit_reached' ? { spent: { until: this.resets } } : {}),
           usage: {
             input: typeof m.usage?.input_tokens === 'number' ? m.usage.input_tokens + (m.usage.cache_read_input_tokens || 0) + (m.usage.cache_creation_input_tokens || 0) : null,
             output: typeof m.usage?.output_tokens === 'number' ? m.usage.output_tokens : null,

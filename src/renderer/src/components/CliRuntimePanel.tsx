@@ -2,17 +2,18 @@ import { withoutSent } from '../../../shared/sentText';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 // Streaming replies render as Markdown too (incomplete fences simply stay open until closed).
 const LiveMarkdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
+import { plainly } from '../../../shared/doing';
 import type { CliActivity, CliModel, CliRoute, CliRuntimeId, CliRuntimeState } from '../../../shared/runtimes';
 import { isPlanRoute, runtimeLabel } from '../../../shared/runtimes';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import type { Message } from '../../../shared/contracts';
 import { useAgent } from '../agentState';
 import { request, useMilo } from '../state';
+import { ApprovalCard } from './ApprovalCard';
 import { approvalLevelText } from '../../../shared/approvalLevels';
 import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
 import { ConversationMessages } from './ConversationMessage';
-import { ConnectionRecovery } from './ConnectionRecovery';
 import { CliConnect } from './CliConnect';
 import { Puzzle } from 'lucide-react';
 import { PluginControl } from './PluginControl';
@@ -90,12 +91,15 @@ export function cliChipLabel(runtimeName: string, state: CliRuntimeState | null)
 function CliPicker({ state, control, onConfigure, onConnected, disabled }: { state: CliRuntimeState | null; control: RuntimeControl; onConfigure: (input: { model?: string; effort?: string; route?: CliRoute }) => Promise<void>; onConnected: () => void; disabled: boolean }) {
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
-  const [open, setOpen] = useState<'steps' | 'free' | null>(null);
+  const [open, setOpen] = useState<'steps' | 'free' | 'limit' | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const freeButton = useRef<HTMLButtonElement>(null);
   // After a limit the free services are shown, and the user chooses.
   useEffect(() => {
-    const show = (e: Event) => (e as CustomEvent<{ chatId: string }>).detail?.chatId === control.chatId && setOpen('free');
+    const show = (e: Event) => {
+      const asked = (e as CustomEvent<{ chatId: string; page?: 'steps' | 'limit' }>).detail;
+      if (asked?.chatId === control.chatId) setOpen(asked.page || 'limit');
+    };
     window.addEventListener(PICK_FREE, show);
     return () => window.removeEventListener(PICK_FREE, show);
   }, [control.chatId]);
@@ -127,7 +131,7 @@ function CliPicker({ state, control, onConfigure, onConnected, disabled }: { sta
       {!control.unavailable?.opencode && <FreeButton disabled={disabled} open={open === 'free'} at={freeButton} onClick={() => setOpen((now) => (now === 'free' ? null : 'free'))} />}
       {open && button.current && (
         <ModelSteps
-          anchor={(open === 'free' && freeButton.current?.offsetWidth && freeButton.current) || button.current} close={() => setOpen(null)} chatId={control.chatId} control={control} runtime={runtime} live={state ? isLive(state.turn) : false} freeFirst={open === 'free'}
+          anchor={(open !== 'steps' && freeButton.current?.offsetWidth && freeButton.current) || button.current} close={() => setOpen(null)} chatId={control.chatId} control={control} runtime={runtime} live={state ? isLive(state.turn) : false} freeFirst={open === 'free' || open === 'limit'} freeNow={open === 'limit'}
           inUse={{ id: model?.id || state?.model || null, name: state ? used : '', effort: effort || null }}
           onUse={({ id, effort, route }) => onConfigure({ model: id, effort, ...(route ? { route } : {}) })} onConnected={onConnected}
         />
@@ -142,7 +146,6 @@ export function CliRuntimePanel({
   draft,
   onDraft,
   archivedMessages = [],
-  continued,
   interfaceMode,
 }: {
   control: RuntimeControl;
@@ -151,7 +154,6 @@ export function CliRuntimePanel({
   draft?: string;
   onDraft?: Dispatch<SetStateAction<string>>;
   archivedMessages?: Message[];
-  continued?: (id: string) => void;
 }) {
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
@@ -267,8 +269,12 @@ export function CliRuntimePanel({
   }, [state?.turn]);
 
   const running = live && state ? state : null;
-  const last = running?.activity.at(-1);
-  const steps = running ? running.activity.map((a) => a.command || a.title).filter(Boolean) : [];
+  // What Milo adds itself about the turn is no step of the agent, except that it tries again.
+  const did = running ? running.activity.filter((a) => a.kind !== 'notice' || /retry/.test(a.id)) : [];
+  const last = did.at(-1);
+  const steps = did.map((a) => a.command || a.title).filter(Boolean);
+  // Agents say something, do the next step and go on: then the step is what happens now.
+  const writes = Boolean(running?.text) && !/^(running|pending|in_?progress|started)$/i.test(last?.status || '');
   useReportWork(
     control.chatId,
     running
@@ -276,9 +282,9 @@ export function CliRuntimePanel({
           runtime,
           who: running.models.find((m) => m.id === running.model)?.name || name,
           mode: running.mode,
-          state: running.turn === 'stopping' ? 'stopping' : running.approvals.length || running.questions.length ? 'asks' : running.text ? 'answering' : last ? 'working' : 'thinking',
-          doing: running.approvals.length ? 'Waits for your approval' : running.questions.length ? 'Waits for your answer' : running.text ? 'Writing its answer' : steps.at(-1) || 'Thinking',
-          before: (running.text ? steps : steps.slice(0, -1)).slice(-2).reverse(),
+          state: running.turn === 'stopping' ? 'stopping' : running.approvals.length || running.questions.length ? 'asks' : writes ? 'answering' : last ? 'working' : 'thinking',
+          doing: running.approvals.length ? 'Waits for your approval' : running.questions.length ? 'Waits for your answer' : writes ? 'Writing its answer' : steps.at(-1) || 'Thinking',
+          before: (writes ? steps : steps.slice(0, -1)).slice(-2).reverse(),
           files: [...new Set(running.activity.flatMap((a) => (a.kind === 'file' ? a.paths || [] : [])))],
           startedAt: running.clock.startedAt ? new Date(running.clock.startedAt).toISOString() : undefined,
           contextPercent: running.usage?.contextWindow && running.usage.contextTokens ? (running.usage.contextTokens / running.usage.contextWindow) * 100 : null,
@@ -398,7 +404,7 @@ export function CliRuntimePanel({
                 steps={state!.activity}
                 live
                 startedAt={state!.clock.startedAt}
-                current={(item) => item.command || item.title}
+                current={(item) => plainly(item.command || item.title).words}
                 render={(item) => <ActivityCard item={item} runtime={runtime} />}
               />
               {state!.text ? (
@@ -423,35 +429,18 @@ export function CliRuntimePanel({
           />
         ))}
         {state?.approvals.map((a) => (
-          <section key={a.id} className="permission-content cli-approval" aria-label={`${name} approval request`}>
-            <h3>{a.title}</h3>
-            {a.detail && <p>{a.detail}</p>}
-            {a.why && <p className="approval-why">{a.why}</p>}
-            {Boolean(a.paths.length) && <pre>{a.paths.join('\n')}</pre>}
-            <div className="settings-actions">
-              {a.choices.includes('accept') && (
-                <Button variant="primary" disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'accept' }))}>
-                  Approve once
-                </Button>
-              )}
-              {a.choices.includes('acceptForSession') && (
-                <Button disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'acceptForSession' }))}>
-                  Approve for this session
-                </Button>
-              )}
-              <Button disabled={busy} onClick={() => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision: 'decline' }))}>
-                Deny
-              </Button>
-            </div>
-          </section>
+          <ApprovalCard key={a.id} approval={a} agent={name} chatId={control.chatId} busy={busy} decide={(decision) => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision }))} />
         ))}
-        <LimitNotice chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} live={live} beat={`${state?.turn}/${state?.issue?.message || ''}`} pick={() => pickFree(control.chatId)}
+        <LimitNotice chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} live={live} beat={`${state?.turn}/${state?.issue?.message || ''}`} free={!control.unavailable?.opencode} pick={() => pickFree(control.chatId, control.unavailable?.opencode ? 'steps' : 'limit')}
           said={state?.issue && !archivedMessages.at(-1)?.content.includes(state.issue.message) ? state.issue.message : undefined} />
         {state?.issue && !live && !atLimit(state.issue) && (
           <ChatNotice tone="error" title={`${state.issue.title}.`} role="alert">
             {/* The same words end the failed message above; here are the ways to go on. */}
             {!archivedMessages.at(-1)?.content.includes(state.issue.message) && <p>{state.issue.message}</p>}
-            <ConnectionRecovery chatId={control.chatId} workspaceId={workspace?.id} issue={state.issue} continued={continued} />
+            <div className="limit-actions">
+              {lastPrompt.current && canRun && <Button type="button" variant="primary" disabled={busy} onClick={() => void sendText(lastPrompt.current!)}>Send it again</Button>}
+              <Button type="button" onClick={() => pickFree(control.chatId, 'steps')}>Choose another model</Button>
+            </div>
           </ChatNotice>
         )}
         {(error || (state?.error && !state.issue && !live)) && (

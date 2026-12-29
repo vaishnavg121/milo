@@ -33,7 +33,7 @@ export function askSideChat(detail: { parentId: string; excerpt: string; source:
   queuedAsks.push(detail);
   window.dispatchEvent(new CustomEvent('milo:ask-side', { detail }));
 }
-/** The agent a new side conversation starts with: the last one you used, else the first signed in. */
+/** The agent a new side conversation starts with: the last one you used, else the one of the main conversation, else the first signed in. */
 function lastSideRuntime(): SideRuntime | null {
   try {
     const v = localStorage.getItem('milo.side.runtime') as SideRuntime | null;
@@ -133,7 +133,7 @@ export function SideChatPanel({ parentId, mainLabel, openSettings, openFull, onA
       const a = accounts.get(r);
       return a?.state === 'signed-in' && !a.runtimeBlocked;
     };
-    const decide = () => lastSideRuntime() || SIDE_ORDER.find(ready) || SIDE_ORDER.find((r) => accounts.get(r)?.installed) || 'claude-code';
+    const decide = () => lastSideRuntime() || SIDE_ORDER.find((r) => runtimeLabel[r] === mainLabel && ready(r)) || SIDE_ORDER.find(ready) || SIDE_ORDER.find((r) => accounts.get(r)?.installed) || 'claude-code';
     if (!accounts.snapshot && !lastSideRuntime()) {
       // Give the account check a moment so the first agent is one you can use.
       const t = setTimeout(() => {

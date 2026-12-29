@@ -4,6 +4,7 @@
  *   MILO_OPENCODE_BIN=… node --import tsx --test tests/live/autoTryout.test.ts
  */
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { existsSync } from 'node:fs';

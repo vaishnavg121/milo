@@ -401,6 +401,20 @@
       flex-basis: 96px;
       min-width: 96px;
     }
+    /* Send and Stop are their picture there, so that everything stays in one row. */
+    .composer-bottom .composer-end > .button.button.composer-action {
+      width: 44px;
+      min-width: 44px;
+      padding: 0;
+    }
+    .composer-bottom .composer-end > .composer-action > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     .composer-bottom .session-toolbar > .free-chip,
     .session-toolbar > .free-chip {
       display: none;

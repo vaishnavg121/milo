@@ -12,7 +12,7 @@ const MAKERS: [RegExp, string][] = [
   [/laguna|poolside/i, 'poolside'],
   [/deepseek/i, 'deepseek'],
   [/mistral|devstral|codestral|magistral|mixtral/i, 'mistral'],
-  [/llama|\bmeta\b/i, 'meta'],
+  [/(?<!o)llama|\bmeta\b/i, 'meta'],
   [/minimax/i, 'minimax'],
   [/kimi|moonshot/i, 'kimi'],
   [/grok|\bxai\b/i, 'grok'],

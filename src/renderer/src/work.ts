@@ -16,6 +16,8 @@ export type Work = {
   before: string[];
   files: string[];
   startedAt?: string;
+  /** Since when it waits for the user: that time is not the agent's work. */
+  waitsSince?: string;
   contextPercent?: number | null;
   stop: () => void;
 };
@@ -32,7 +34,8 @@ const same = (a: Work | undefined, b: Work | null) =>
 export function useReportWork(chatId: string | undefined, work: Work | null) {
   useEffect(() => {
     if (!chatId || same(current.get(chatId), work) || (!work && !current.has(chatId))) return;
-    if (work) current.set(chatId, work);
+    const waits = work?.state === 'asks' ? (current.get(chatId)?.waitsSince ?? new Date().toISOString()) : undefined;
+    if (work) current.set(chatId, { ...work, waitsSince: waits });
     else current.delete(chatId);
     for (const l of listeners) l();
   });

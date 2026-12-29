@@ -1,3 +1,4 @@
+import { shortWho } from '../../../shared/modelNames';
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type PointerEvent, type ReactNode } from 'react';
 import { ArrowLeftRight, ArrowUp, Check, Columns2, FileDiff, FileText, LayoutGrid, Maximize2, MessageSquare, MessagesSquare, Minimize2, Minus, PanelLeft, Rows2, Square, X } from 'lucide-react';
 import type { TeamHelper, TeamLive } from '../../../shared/team';
@@ -133,7 +134,7 @@ export function TeamSplit({ chatId, team, helpers, desk, openChat }: { chatId: s
     return (
       <button key={id} type="button" aria-pressed={on} title={h.task} className={h.status === 'failed' || h.conflicts.length ? 'is-asking' : undefined} onClick={action}>
         <AgentLogo runtime={h.runtime} model={h.who} size={22} busy={h.status === 'working'} />
-        <strong>{h.who}</strong>
+        <strong>{shortWho(h.runtime, h.who)}</strong>
         <small>{roleOf(h)}</small>
       </button>
     );
@@ -302,7 +303,7 @@ function TeamPane({ h, live, actions, openChat, desk, whoOf, cell, hidden, drag,
       >
         <AgentLogo runtime={h.runtime} model={h.who} size={34} busy={busy} />
         <div>
-          <strong title={h.who}>{h.who}</strong>
+          <strong title={h.who}>{shortWho(h.runtime, h.who)}</strong>
           <small>{roleOf(h)} · {since(h.startedAt, h.endedAt)}</small>
         </div>
         {busy && <IconButton label={`Stop ${h.who}`} title="Stop" onClick={() => actions.stop(h)}><Square size={13} /></IconButton>}

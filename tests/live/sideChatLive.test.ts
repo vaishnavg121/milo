@@ -2,6 +2,7 @@
 // existing sign-in) answers a question about a main conversation it only sees through Milo's
 // context package. One short prompt; disposable folder and database. Claude Code is not used here.
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';

@@ -3,6 +3,7 @@ import { cpus } from 'node:os';
 import type { UtilityProcess } from 'electron';
 import type { VoiceText } from '../../shared/voice';
 import type { VoiceModel } from './model';
+import type { FarTalk, OnlineVoice } from './online';
 import type { VoiceAnswer, VoiceJob } from './process';
 
 /** The model takes about 900 MB of memory, so it is let go some time after the last use. */
@@ -12,10 +13,10 @@ const BROKEN = 'Voice typing stopped working. Click the microphone to try again.
 
 export class VoiceService {
   private child: UtilityProcess | null = null;
-  private now: { id: string; heard: VoiceText; stopping: ((r: VoiceText | Error) => void) | null; error: string | null } | null = null;
+  private now: { id: string; heard: VoiceText; stopping: ((r: VoiceText | Error) => void) | null; error: string | null; /** An online service writes it down. */ far?: FarTalk } | null = null;
   private rest: NodeJS.Timeout | null = null;
   private ready = false;
-  constructor(readonly model: VoiceModel, private fork: () => UtilityProcess, private words?: string[], private restMs = REST_MS) {}
+  constructor(readonly model: VoiceModel, private fork: () => UtilityProcess, private words?: string[], private restMs = REST_MS, private online?: OnlineVoice) {}
 
   /** The microphone is only allowed while the user is speaking to Milo. */
   get listening() {
@@ -28,7 +29,7 @@ export class VoiceService {
   }
   /** Loading takes some seconds, so it begins when the pointer comes to the microphone. */
   warm() {
-    if (!this.model.ready || this.now) return;
+    if (!this.model.ready || this.now || this.online?.use) return;
     this.open();
     this.letGo();
   }
@@ -65,11 +66,13 @@ export class VoiceService {
     this.now.stopping?.(Error(BROKEN));
   }
   start() {
-    if (!this.model.ready) throw Error('Download voice typing first.');
+    const far = this.online?.use ? this.online.talk() : undefined;
+    if (!far && !this.model.ready) throw Error('Download voice typing first.');
     if (this.rest) clearTimeout(this.rest);
     this.now?.stopping?.(this.now.heard);
     const id = randomUUID();
-    this.now = { id, heard: { text: '', cut: 0 }, stopping: null, error: null };
+    this.now = { id, heard: { text: '', cut: 0 }, stopping: null, error: null, far };
+    if (far) return id;
     this.open();
     this.tell({ kind: 'start', id });
     return id;
@@ -77,6 +80,13 @@ export class VoiceService {
   audio(id: string, pcm: Uint8Array, cut: number): VoiceText {
     if (this.now?.id !== id) throw Error('This recording has ended.');
     if (this.now.error) throw Error(this.now.error);
+    const { far } = this.now;
+    if (far) {
+      far.add(new Int16Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength)), cut);
+      // The words that are there already stay: the user hears about the rest when the recording ends.
+      if (far.problem) throw Error(far.problem);
+      return { ...far.result, ready: true };
+    }
     this.tell({ kind: 'audio', id, pcm, cut });
     return { ...this.now.heard, ready: this.ready };
   }
@@ -84,6 +94,7 @@ export class VoiceService {
   async stop(id: string): Promise<VoiceText> {
     const now = this.now;
     if (now?.id !== id) return { text: '', cut: 0 };
+    if (now.far) return now.far.finish().finally(() => void (this.now === now && (this.now = null)));
     let timer: NodeJS.Timeout | undefined;
     try {
       if (now.error) throw Error(now.error);

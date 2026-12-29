@@ -251,6 +251,23 @@
   .sidebar .recent-item {
     gap: 10px;
   }
+  /* An agent works in this conversation, or waits for the user. It sits on the corner of the symbol. */
+  .sidebar .recent-item {
+    position: relative;
+  }
+  .sidebar .work-dot {
+    position: absolute;
+    left: 21px;
+    top: calc(50% + 1px);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .sidebar .work-dot.is-asks {
+    background: var(--warning);
+  }
   .sidebar .recent-item > svg {
     flex: none;
     color: var(--muted);
@@ -1854,8 +1871,7 @@
     order: -1;
   }
   .has-history-frame .composer-bottom .button,
-  .composer-bottom .model-chip,
-  .composer-bottom .context-chip {
+  .composer-bottom .model-chip {
     border: 0;
     min-height: 36px;
     border-radius: 12px;
@@ -1923,6 +1939,82 @@
   .conversation-agent:has(.conversation-welcome) .milo-sitter,
   .right-dock .milo-sitter {
     display: none;
+  }
+  /* While he says something he turns to his words: they start at his mouth, not behind his back. */
+  .milo-sitter:has(> .milo-says) .milo-sprite {
+    transform: scaleX(-1);
+  }
+  /* What the agent does now. It stands beside him, and the conversation ends above it. */
+  .milo-says::after {
+    content: '';
+    position: absolute;
+    right: -6px;
+    top: calc(50% - 5px);
+    width: 10px;
+    height: 10px;
+    rotate: 45deg;
+    border: 1px solid var(--border);
+    border-width: 1px 1px 0 0;
+    border-radius: 0 3px 0 0;
+    background: inherit;
+  }
+  .milo-says {
+    position: absolute;
+    right: calc(100% - 8px);
+    bottom: 38px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: max-content;
+    max-width: min(340px, 52cqi, 60vw);
+    margin: 0;
+    padding: 7px 14px;
+    border-radius: 16px;
+    background: var(--raised);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.35;
+    border: 1px solid var(--border);
+  }
+  .milo-says > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    animation: says-in 180ms ease-out;
+  }
+  .milo-says > small {
+    flex: none;
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .milo-says > i {
+    flex: none;
+    display: flex;
+    align-self: center;
+    gap: 3px;
+  }
+  .milo-says b {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: says-dot 1.2s ease-in-out infinite;
+  }
+  .milo-says b:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .milo-says b:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  /* The agent goes on with the same answer: no new name, and less room above. */
+  .clean-conversation .message.agent-message.is-more {
+    margin-top: -14px;
+    padding-top: 0;
+  }
+  .message.agent-message.is-more > .message-body {
+    grid-column: 2;
   }
   .clean-conversation .history-frame > .history-scroll {
     padding-bottom: 96px;
@@ -2682,7 +2774,7 @@
   .milo-mode .auto-body {
     position: relative;
     display: flex;
-    gap: 14px;
+    gap: 24px;
     flex: 1;
     min-height: 0;
     padding: 0 24px 0;
@@ -2694,13 +2786,18 @@
     flex-direction: column;
     position: relative;
   }
-  /* Keep the column centred in the window until the panel needs the space. */
-  .auto-body.shows-progress {
-    --panel: 362px;
-  }
+  /* The column stands in the middle of the room that is free, with a panel open and without one, as in Chat and Work. */
   .milo-main {
-    --offset: clamp(0px, 100% - 480px, var(--panel, 0px));
-    --column: min(820px, 100% - var(--offset));
+    --column: min(820px, 100%);
+  }
+  /* Chat, Work and Milo stay above it: the buttons at the right take the panel's width (348px and its 24px gap) as well. */
+  .clean-conversation .chat-header > .chat-header-actions {
+    transition: flex-basis 320ms var(--out);
+  }
+  @container (min-width: 861px) {
+    .clean-conversation:has(.auto-body.shows-progress > .auto-side) .chat-header > .chat-header-actions {
+      flex-basis: 372px;
+    }
   }
   .milo-main > .composer-area {
     position: relative;
@@ -2708,7 +2805,7 @@
     width: 100%;
     max-width: none;
     margin: 0;
-    padding: 12px 0 16px var(--offset);
+    padding: 12px 0 16px;
   }
   .milo-main > .composer-area > * {
     width: min(820px, 100%);
@@ -2754,7 +2851,7 @@
   .milo-stage .auto-status {
     position: absolute;
     z-index: 3;
-    inset: 18px 0 auto var(--offset);
+    inset: 18px 0 auto;
     width: var(--column);
     margin-inline: auto;
     display: flex;
@@ -2825,6 +2922,87 @@
     gap: 8px;
     flex: 0 1 auto;
     min-width: 0;
+  }
+  .auto-actions:empty {
+    display: none;
+  }
+  /*
+   * The buttons that are always there: round at the left edge, and as wide as their name when they are pointed at.
+   * That moves nothing else. In a low window they are one row below the card.
+   */
+  .milo-rail {
+    position: absolute;
+    z-index: 6;
+    top: var(--card, 84px);
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    pointer-events: none;
+  }
+  .milo-rail > div {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .is-railed > .milo-rail,
+  .is-railed > .milo-rail > div {
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .is-railed > .milo-rail {
+    right: auto;
+  }
+  .milo-rail .button {
+    pointer-events: auto;
+    display: inline-grid;
+    grid-template-columns: 40px 0fr;
+    gap: 0;
+    align-items: center;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 20px;
+    white-space: nowrap;
+    transition: grid-template-columns 300ms var(--out), background-color 160ms var(--out), scale var(--motion-press) var(--out);
+  }
+  .milo-rail .button > svg {
+    justify-self: center;
+  }
+  .milo-rail .button > span {
+    min-width: 0;
+    overflow: hidden;
+    text-align: left;
+    opacity: 0;
+    transition: opacity 160ms var(--out);
+  }
+  .milo-rail .button > span::after {
+    content: '';
+    display: inline-block;
+    width: 16px;
+  }
+  .is-railed > .milo-rail .button:is(:hover, :focus-visible) {
+    grid-template-columns: 40px 1fr;
+  }
+  .is-railed > .milo-rail .button:is(:hover, :focus-visible) > span {
+    opacity: 1;
+  }
+  .milo-rail .button {
+    background: var(--highest);
+    color: var(--text);
+  }
+  .milo-rail .button-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .milo-rail .button[aria-pressed='true'] {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+  }
+  .milo-rail .is-stop {
+    background: var(--danger-container);
+    color: var(--on-danger-container);
   }
   .auto-actions .button,
   .auto-actions .icon-button {
@@ -2918,6 +3096,21 @@
   .milo-line > .button {
     display: flex;
     margin-top: 10px;
+  }
+  :is(.milo-line, .agent-says) > p {
+    margin: 0;
+  }
+  .milo-line:is([data-fit='short'], [data-fit='brief']) > small {
+    display: none;
+  }
+  :is(.milo-line, .agent-says)[data-fit='brief'] > p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+  :is(.milo-line, .stage-agent > .agent-says)[data-fit='none'] {
+    display: none;
   }
   .auto-talk .auto-try {
     position: sticky;
@@ -3293,7 +3486,7 @@
   /* You talk: everything makes room, and only movement and opacity change. */
   .milo-stage .auto-talk {
     position: absolute;
-    inset: var(--head, 84px) 0 0 var(--offset);
+    inset: var(--head, 84px) 0 0;
     width: var(--column);
     margin-inline: auto;
     display: flex;
@@ -3305,6 +3498,9 @@
       opacity 180ms var(--out),
       translate 420ms var(--out),
       visibility 0s 200ms;
+  }
+  .milo-stage.is-railed .auto-talk {
+    width: min(820px, 100% - 104px);
   }
   .milo-stage.is-talking .auto-talk {
     opacity: 1;
@@ -3779,6 +3975,12 @@
     padding: 0;
     border: 0;
   }
+  .start-group > .start-rows + .start-rows {
+    margin-top: 10px;
+  }
+  .start-rows input {
+    accent-color: var(--accent);
+  }
   .start-group > legend,
   .start-more > summary {
     padding: 0 4px 8px;
@@ -3898,20 +4100,43 @@
       justify-content: flex-start;
     }
     /* Here the panel lies over the conversation. */
-    .auto-body.shows-progress {
-      --panel: 0px;
-    }
     .milo-mode .auto-side {
       position: absolute;
       inset: var(--head, 84px) 24px 16px;
       z-index: 8;
     }
-    .auto-actions .button svg + * {
+    .milo-main:has(> .is-railed) ~ .auto-side {
+      left: 76px;
+    }
+    /* No room for their names beside it: the tip says them. */
+    .milo-main:has(~ .auto-side) .is-railed > .milo-rail .button:is(:hover, :focus-visible) {
+      grid-template-columns: 40px 0fr;
+    }
+  }
+  /* A few letters of this hint help nobody. */
+  @container (max-width: 620px) {
+    .auto-hint {
       display: none;
     }
   }
 }
 
+@keyframes says-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes says-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+  }
+  30% {
+    opacity: 1;
+  }
+}
 @keyframes fade {
   from {
     opacity: 0;

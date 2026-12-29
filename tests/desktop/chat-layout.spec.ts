@@ -185,7 +185,7 @@ test('steps fold into one scrolling list, and a question is centred and says it 
   }
 });
 
-test('after a switch to OpenCode the history stays, without a welcome, and one button opens the conversation’s folder', async () => {
+test('after a switch to OpenCode the history stays, without a welcome, and Milo opens the conversation’s folder by itself', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-switch-layout-'));
   const data = path.join(root, 'data');
   const [alpha, beta] = [path.join(root, 'alpha'), path.join(root, 'beta')];
@@ -222,16 +222,15 @@ test('after a switch to OpenCode the history stays, without a welcome, and one b
     await expect(page.getByPlaceholder(/local note/)).toBeVisible();
     await page.getByRole('button', { name: 'Use AI', exact: true }).click();
     await expect(panel).toBeVisible();
-    const open = panel.locator('.composer-status').getByRole('button', { name: 'Open alpha', exact: true });
-    await expect(open).toBeVisible();
+    // Nothing is unsaved in beta, so Milo follows the conversation to alpha without a click.
+    const active = () => page.evaluate(async () => {
+      const state = (await (window as any).milo.invoke('workspace.state', undefined)).value;
+      return state.recent.find((w: any) => w.id === state.activeId).path.toLowerCase();
+    });
+    await expect.poll(active).toBe(alpha.toLowerCase());
+    await expect(panel.locator('.composer-status').getByRole('button', { name: 'Open alpha', exact: true })).toHaveCount(0);
     await expect(panel.getByRole('alert')).toHaveCount(0);
     await panel.getByLabel('Draft message').fill('Now test it.');
-    await page.screenshot({ path: `${out}/opencode-other-folder.png` });
-    await open.click();
-    await expect(open).toHaveCount(0);
-    const active = await page.evaluate(async () => (await (window as any).milo.invoke('workspace.state', undefined)).value);
-    expect(active.recent.find((w: any) => w.id === active.activeId).path.toLowerCase()).toBe(alpha.toLowerCase());
-    expect(await openCodeCalls(app)).toContain('connect');
     await expect(panel.getByLabel('Draft message')).toHaveValue('Now test it.');
     await page.screenshot({ path: `${out}/opencode-switched.png` });
   } finally {

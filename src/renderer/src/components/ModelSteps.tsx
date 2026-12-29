@@ -59,13 +59,13 @@ export function FreeButton({ at, disabled, open, onClick }: { at: RefObject<HTML
 }
 
 /** The services with free models. OpenCode offers them, and Milo starts it by itself when a folder is open. */
-function useFreeServices(chatId: string | undefined, off: boolean, /** The free models were asked for by their name. */ wanted: boolean) {
+function useFreeServices(chatId: string | undefined, off: boolean, /** The free models were asked for by their name. */ wanted: boolean, /** After a limit: this conversation goes on with one of them. */ now: boolean) {
   const { state, workspace, refresh } = useAgent();
   const [found, setFound] = useState<{ now: boolean; services: FreeServiceRow[] } | null>(null);
   const [starting, setStarting] = useState(false);
   const [problem, setProblem] = useState('');
   // Whoever opens the free models in an empty conversation needs no further click: its folder is made and OpenCode starts.
-  const empty = !useMilo().data.chats.find((c) => c.id === chatId)?.messageCount;
+  const empty = now || !useMilo().data.chats.find((c) => c.id === chatId)?.messageCount;
   const tried = useRef(false);
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
@@ -126,7 +126,7 @@ function pageKeys(e: KeyboardEvent<HTMLElement>, back?: () => void) {
  * Choosing a model step by step, in the same look as the "@" window: who offers it, then the account, the model and how
  * hard it thinks. Everything on the way is a draft: only the last click changes the conversation.
  */
-export function ModelSteps({ anchor, close: shut, chatId, control, runtime, inUse, live, native, freeFirst = false, onUse, onConnected }: {
+export function ModelSteps({ anchor, close: shut, chatId, control, runtime, inUse, live, native, freeFirst = false, freeNow = false, onUse, onConnected }: {
   anchor: HTMLElement;
   close: () => void;
   chatId?: string;
@@ -137,6 +137,8 @@ export function ModelSteps({ anchor, close: shut, chatId, control, runtime, inUs
   native?: Native;
   /** The window of the free models alone: from their own button, and after a limit. */
   freeFirst?: boolean;
+  /** Without a further click, also in a conversation that has begun. */
+  freeNow?: boolean;
   /** The same agent with another choice. */
   onUse: (choice: ModelChoice) => Promise<void>;
   onConnected?: () => void;
@@ -154,7 +156,7 @@ export function ModelSteps({ anchor, close: shut, chatId, control, runtime, inUs
   const [busy, setBusy] = useState(false);
   const [handoff, setHandoff] = useState<{ runtime: CodingRuntime; choice: ModelChoice | null } | null>(null);
   const [connecting, setConnecting] = useState<CliRuntimeId | null>(null);
-  const free = useFreeServices(chatId, Boolean(blocked), freeOnly);
+  const free = useFreeServices(chatId, Boolean(blocked), freeOnly, freeNow);
   const body = useRef<HTMLDivElement>(null);
   const shown = handoff ? 'handoff' : JSON.stringify([page, freeOnly]);
   // Each page starts at its own first control, or at what is in use.

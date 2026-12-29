@@ -250,11 +250,11 @@ export class Notebook {
    * What an agent gets with a message. `first`: it starts a session and knows nothing. `own`: the time up to which
    * it knows its own conversation only from the short notes of a switch.
    */
-  forAgent(chatId: string, project: string, asked: string, o: { first: boolean; own: string | null; known: string[] }): { text: string; ids: string[] } {
+  forAgent(chatId: string, project: string, asked: string, o: { first: boolean; own: string | null; known: string[]; /** Characters at most, for a small window. */ room?: number }): { text: string; ids: string[] } {
     const others = this.open(project, chatId);
     const chats = o.own ? [chatId, ...others] : others;
     const pinned = o.first ? this.all<Row>('SELECT * FROM notebook_notes WHERE pinned=1 AND chatId IN (SELECT value FROM json_each(?)) ORDER BY at', JSON.stringify(others)) : [];
-    const found = this.find(chats, asked, { most: o.first ? FOUND_FIRST : FOUND_LATER, sure: o.first ? 0.3 : 0.45, known: o.known, ...(o.own ? { before: { chatId, at: o.own } } : {}) });
+    const found = this.find(chats, asked, { most: Math.min(o.first ? FOUND_FIRST : FOUND_LATER, o.room ?? Infinity), sure: o.first ? 0.3 : 0.45, known: o.known, ...(o.own ? { before: { chatId, at: o.own } } : {}) });
     const open = RESUME.test(asked) ? this.record.openIn(others) : [];
     if (!pinned.length && !found.length && !open.length) return { text: '', ids: [] };
     const titles = this.titles([...new Set([...pinned, ...found, ...open].map((f) => f.chatId))]);

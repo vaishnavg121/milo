@@ -10,7 +10,7 @@ import type { HandoffLayer } from './handoff';
 export const SIDE_RUNTIMES = ['codex', 'claude-code', 'cursor'] as const;
 export type SideRuntime = (typeof SIDE_RUNTIMES)[number];
 export const SIDE_RUNTIME_REASON: Record<'opencode' | 'antigravity', string> = {
-  opencode: 'OpenCode keeps one active session per folder in Milo, so a side session would take over the main one. Use Codex, Claude Code or Cursor for Side Chat.',
+  opencode: 'Free models and OpenCode work in one conversation per project at a time, so a side chat would stop the main one. Choose Codex, Claude Code or Cursor here.',
   antigravity: 'Coding with Antigravity is not available in Milo yet.',
 };
 

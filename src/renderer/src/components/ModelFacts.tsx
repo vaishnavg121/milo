@@ -94,7 +94,7 @@ function UsageChip({ name, title, percent, className, children }: { name: string
           <circle cx="14" cy="14" r="11" className="context-track" />
           {percent !== null && <circle cx="14" cy="14" r="11" className="context-fill" strokeDasharray={`${whole(percent) * 0.69115} 69.115`} transform="rotate(-90 14 14)" />}
         </svg>
-        <span>{percent === null ? name : `${name} ${whole(percent)}%`}</span>
+        {percent === null ? <span>{name}</span> : <span><span className="usage-name">{name} </span>{whole(percent)}%</span>}
       </button>
       {anchor && (
         <ComposerPopover anchor={anchor} close={() => setAnchor(null)} title={title}>

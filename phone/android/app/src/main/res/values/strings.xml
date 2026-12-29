@@ -4,4 +4,19 @@
     <string name="title_activity_main">Milo</string>
     <string name="package_name">app.milo.phone</string>
     <string name="custom_url_scheme">milo</string>
+    <string name="widget_milo">Milo</string>
+    <string name="widget_milo_about">Whether something needs you, and a button for a new chat</string>
+    <string name="widget_agents">Agents at work</string>
+    <string name="widget_agents_about">Who works right now, and who waits for you</string>
+    <string name="widget_usage">Plan usage</string>
+    <string name="widget_usage_about">What is used and left of your plans</string>
+    <string name="widget_projects">Projects</string>
+    <string name="widget_projects_about">The ones you used last</string>
+    <string name="widget_github">GitHub</string>
+    <string name="widget_github_about">Your contributions, day by day</string>
+    <string name="widget_quiet">All quiet</string>
+    <string name="widget_new">New chat</string>
+    <string name="widget_open">Open Milo once to fill this.</string>
+    <string name="widget_github_open">Check the GitHub connection on your computer.</string>
+    <string name="widget_looking">Looking…</string>
 </resources>

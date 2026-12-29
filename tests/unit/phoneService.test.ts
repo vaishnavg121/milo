@@ -126,6 +126,36 @@ test('a phone gets in only with the code and a yes on the computer, and both sho
   c.service.close();
 });
 
+test('a phone whose connection breaks while it waits may come again with its code, and no other one', async () => {
+  const c = await computer();
+  await c.service.configure({ on: true });
+  const { invite } = await c.service.invite();
+  const p = phone(invite!);
+  await until(() => p.link.state.at === 'confirm');
+  const first = c.service.view().asking[0];
+  // Both at once, as Android does it, and then a break.
+  const again = phone(invite!, p.keys);
+  await until(() => again.link.state.at === 'confirm');
+  const [ask, ...more] = c.service.view().asking;
+  assert.equal(more.length, 0, 'asked once');
+  assert.notEqual(ask.check, first.check);
+  assert.deepEqual(again.link.state, { at: 'confirm', check: ask.check });
+  again.link.close();
+  await until(() => !c.service.view().asking.length);
+  const back = phone(invite!, p.keys);
+  await until(() => c.service.view().asking.length);
+  const other = phone(invite!);
+  await until(() => other.link.state.at === 'refused');
+  c.service.confirm(ask.id, true);
+  await until(() => back.link.state.at === 'ready');
+  c.service.remove(ask.id);
+  const late = phone(invite!, p.keys);
+  await until(() => late.link.state.at === 'refused');
+  assert.deepEqual(late.link.state, { at: 'refused', why: 'code' });
+  for (const x of [p, back]) x.link.close();
+  c.service.close();
+});
+
 test('no, an old code, and an unknown phone are refused', async () => {
   const c = await computer();
   await c.service.configure({ on: true });

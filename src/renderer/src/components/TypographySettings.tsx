@@ -187,19 +187,21 @@ export function TypographySettings() {
   useEffect(() => {
     if (!pending.current) latest.current = JSON.parse(saved);
   }, [saved]);
-  const update = (typography: Typography) => {
+  // General had a small choice of its own until a.47. What was chosen there counts until this one is used.
+  const older = { arial: 'Arial', segoe: 'Segoe UI', system: null }[data.preferences.fontFamily || 'system'];
+  const update = (typography: Typography, ui = true) => {
     latest.current = typography;
     pending.current++;
     void attempt(async () => {
       try {
-        await request('preferences.update', { typography });
+        await request('preferences.update', { typography, ...(ui && older ? { fontFamily: 'system' } : {}) });
       } finally {
         pending.current--;
       }
       if (!pending.current) await refresh();
     });
   };
-  const save = (change: Partial<Typography>) => update({ ...latest.current, ...change });
+  const save = (change: Partial<Typography>) => update({ ...latest.current, ...change }, 'ui' in change);
   const choose = (category: FontCategory, family: string | null) => save({ [category]: family, recent: withRecent(latest.current.recent, family) } as Partial<Typography>);
   const comic = system?.some((f) => f.family === COMIC_SANS);
   return (
@@ -211,7 +213,7 @@ export function TypographySettings() {
     >
       <div className="quick-fonts" role="group" aria-label="Quick fonts">
         {QUICK_FONTS.map((f) => {
-          const selected = t.ui === f.family && (t.chat === f.family || (t.chat === null && t.ui !== null)) && t.sideChat === null;
+          const selected = !(older && !t.ui) && t.ui === f.family && (t.chat === f.family || (t.chat === null && t.ui !== null)) && t.sideChat === null;
           return (
             <button
               key={f.name}
@@ -232,7 +234,7 @@ export function TypographySettings() {
       </div>
       {ORDER.map((c) => (
         <SettingsRow key={c} title={CATEGORY[c].title} description={CATEGORY[c].description}>
-          <FontPicker category={c} value={t[c] as string | null} fonts={fonts} recent={t.recent} favorites={t.favorites} loading={!system} onChange={(family) => choose(c, family)} />
+          <FontPicker category={c} value={(t[c] as string | null) ?? (c === 'ui' ? older : null)} fonts={fonts} recent={t.recent} favorites={t.favorites} loading={!system} onChange={(family) => choose(c, family)} />
         </SettingsRow>
       ))}
       <SettingsRow title="Font weight" description="Interface and conversation text, where the font has that weight.">

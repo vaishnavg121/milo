@@ -202,6 +202,16 @@
     background: var(--highest);
     color: var(--text);
   }
+  /* With little room the model's name comes first: the ring and its number stay. */
+  @container message-box (max-width: 860px) {
+    .cli-usage .usage-name {
+      display: none;
+    }
+    /* One button more while an agent works: everything stays in its one row. */
+    .composer-bottom:has(.composer-next) :is(.plan-usage .usage-name, .free-chip) {
+      display: none;
+    }
+  }
   .usage-chip .context-ring {
     flex: none;
     width: 17px;
@@ -210,6 +220,15 @@
   /* The side chat is narrow, and the same account stands at the main message box. */
   .right-dock .plan-usage {
     display: none;
+  }
+  /* Everything stays in one row there: the ring says enough, and the model's name goes before its thinking level. */
+  .right-dock .cli-usage .usage-name {
+    display: none;
+  }
+  @container side-chat (max-width: 459px) {
+    .right-dock .composer-bottom :is(.cli-usage > span, .model-chip > small) {
+      display: none;
+    }
   }
 
   /* ---------- Choosing a model ---------- */

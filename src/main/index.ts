@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, rm, stat, statfs } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { Repository } from './database';
 import {
   externalURL,
@@ -45,6 +45,7 @@ import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { SeparateReader } from './files/reader';
 import { VoiceModel, type ModelSource } from './voice/model';
+import { OnlineVoice } from './voice/online';
 import { VoiceService } from './voice/service';
 import { ConnectionProfiles } from './connectionProfiles';
 import { LEGACY_CONNECTION } from '../shared/connections';
@@ -60,6 +61,7 @@ import { CliRuntimeSecrets } from './cliRuntimeSecrets';
 import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
+import { storageView } from './storage';
 import { claudeSignInLink, waitForLink } from './signInLink';
 import { isPlanRoute, runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
@@ -90,12 +92,12 @@ import { FontLibrary } from './fontLibrary';
 import { PluginService, dependencyInstall } from './pluginService';
 import { findFfmpeg } from './media/ffmpeg';
 import { MediaService } from './media/service';
-import { KOKORO, Speech } from './media/speech';
+import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
-import { DRAWING, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
-import { Music } from './media/music';
+import { DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
+import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
-import { MEDIA, PICTURE_SERVICES } from '../shared/media';
+import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
 import { PluginRegistry } from './pluginRegistry';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
 import type { CodingRuntime } from '../shared/antigravity';
@@ -113,11 +115,13 @@ import { OpenCodeConnection } from './opencodeConnection';
 import { planPlugin } from './planPlugin';
 import { handOver, OpenRouterSignIn } from './freeConnect';
 import type { VersionedAgent } from '../shared/agentVersions';
+import { LocalCard } from './localCard';
 import { localModels } from './localModels';
 import { LocalSetup } from './localSetup';
 import { usableModel } from '../shared/modelOrder';
 import type { ConversationProject } from '../shared/conversationProject';
 import { DESCRIBED, FREE_ON, FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, extraProviders, serviceOn, type FreeOn, type FreeConnected, type FreeServiceRow, type FreeView, type LocalSource } from '../shared/freeSources';
+import { conversationTitle } from '../shared/conversationTitle';
 import { AutoService } from './autoService';
 import { TeamService } from './teamService';
 import type { TeamTask } from '../shared/team';
@@ -129,6 +133,9 @@ import { AgentNews, brief, workLine, type AgentNewsItem, type AtWork } from './a
 import { NextMessages } from './nextMessages';
 import { WorkLimits } from './workLimits';
 import { FreeWatch } from './freeWatch';
+import { KeyDates } from './keyDates';
+import { TERMS, TermsWatch } from './termsWatch';
+import { termsWords } from '../shared/freeNotices';
 import { FreeRests } from './freeRests';
 import { AutoScores } from './autoScores';
 import { AppIcon } from './appIcon';
@@ -205,6 +212,8 @@ let auto: AutoService;
 let skills: SkillService;
 let chatSkills: ChatSkills;
 let voice: VoiceService;
+let onlineVoice: OnlineVoice;
+const voiceSetup = () => ({ ...voice.model.view(), online: onlineVoice.view() });
 let team: TeamService;
 /** What agents of ordinary conversations finished lately, for the popups. */
 let teamNews: { chatId: string; title: string; team: true; items: AutoNews[] }[] = [];
@@ -214,12 +223,17 @@ let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
 let workLimits: WorkLimits;
 let freeWatch: FreeWatch;
+let keyDates: KeyDates;
+let termsWatch: TermsWatch;
 const localSetup = new LocalSetup({
   changed: (model) => {
     autoOpenCode.forget();
     void agents.expectModel('ollama', model);
   },
 });
+/** Tests have stand-ins for Ollama and LM Studio, or none: the real ones on this computer are never told to do anything. */
+let localCard: LocalCard | undefined;
+const cardInUse = () => (!process.env.MILO_TEST_DATA || process.env.MILO_TEST_CARD ? localCard ?? null : null);
 // The download is read first: once it is done, the list that comes after it has the model.
 /** The services with free models for the picker, kept so that they are there at once after a restart. */
 function freeServices(): { now: boolean; services: FreeServiceRow[] } {
@@ -241,10 +255,16 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   if (found.length && JSON.stringify(found) !== JSON.stringify(repository.setting('free.services', []))) repository.saveSetting('free.services', found);
   return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
 }
-const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory() });
+const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels({}, process.env.MILO_TEST_DATA ? () => Boolean(process.env.MILO_TEST_CARD) : undefined), card: localCard!.view(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
+const freeNotices = () => {
+  const open = workspace.snapshot().activeId;
+  const connected = open ? agents.snapshot(open).catalogue.providers.filter((p) => p.auth === 'configured').map((p) => p.id) : [];
+  return { keys: keyDates.notices(Date.now(), connected), terms: termsWatch.news };
+};
 const openRouterSignIn = new OpenRouterSignIn((url) => shell.openExternal(url));
 /** One key of a free service: tried at the service itself, then handed to OpenCode, which keeps it. */
 async function connectFree(workspaceId: string, service: string, key: string, account?: string): Promise<FreeConnected> {
+  let number = account;
   const done = await handOver({
     model: (id) => agents.snapshot(workspaceId).catalogue.models.find((m) => m.providerId === id && m.free)?.id,
     use: async (id) => {
@@ -254,10 +274,26 @@ async function connectFree(workspaceId: string, service: string, key: string, ac
       // OpenCode learns about such a service only when it starts.
       if (DESCRIBED.has(id)) await agents.restart();
     },
-    keep: (id, own, fields) => agents.connectKey(workspaceId, id, own, fields),
+    keep: (id, own, fields) => {
+      number = fields.accountId || number;
+      return agents.connectKey(workspaceId, id, own, fields);
+    },
   }, { service, key, account });
   autoOpenCode.forget();
-  return { ...done, view: await freeView() };
+  if (done.state === 'connected') await keyDates.connected(service, key, account);
+  // The same key works for more than models. One that the service did not confirm stays out of there.
+  let also: FreeConnected['also'];
+  if (done.state === 'connected' && done.sure)
+    try {
+      if (service === 'cloudflare-workers-ai' && number) also = (await media.keep('cloudflare', key, number), 'media');
+      else if (service === 'nvidia') also = (await media.keep('nvidia', key), 'pictures');
+      else if (service === 'groq') also = (await onlineVoice.keepGroq(key), 'voice');
+      else if (service === 'agnes') also = (await media.keepVideo(key), 'video');
+      if (also && also !== 'voice') await mediaChanged(media.view());
+    } catch (e) {
+      console.warn('Milo: a key was not kept for media.', (e as Error).message);
+    }
+  return { ...done, ...(also ? { also } : {}), view: await freeView() };
 }
 let awake: number | null = null;
 /** What every agent does, for notifications, the icon by the clock and whoever else wants to know. */
@@ -487,7 +523,10 @@ async function agentDispatch(operation: Operation, input: any) {
     case 'agent.configure':
       return agents.configure(input);
     case 'agent.connectKey':
-      return agents.connectKey(input.workspaceId, input.providerId, input.key, input.fields);
+      return agents.connectKey(input.workspaceId, input.providerId, input.key, input.fields).then(async (done) => {
+        await keyDates.connected(input.providerId, input.key, input.fields?.accountId);
+        return done;
+      });
     case 'agent.oauth':
       return agents.oauth(input, async (url) => void (await shell.openExternal(url)));
     case 'agent.auth':
@@ -498,7 +537,7 @@ async function agentDispatch(operation: Operation, input: any) {
       return agents.testConnection(input);
     case 'agent.detect':
       return agents.detect();
-    case 'agent.place': return openCodePlace(input.chatId);
+    case 'agent.place': return openCodePlace(input.chatId, input.quiet, input.first);
     case 'agent.connect': {
       const connected = await agents.connect(input.workspaceId);
       freeWatch.seen(connected.catalogue.models);
@@ -742,7 +781,7 @@ function sideWorkspace(chatId: string) {
 /** Where a new project's folder goes unless the user picks another place. */
 function newProjectLocation() {
   const last = repository.setting<string>('projects.location', '');
-  return last && existsSync(last) ? last : join(app.getPath('documents'), 'Milo Projects');
+  return last && existsSync(last) ? last : ownFolders();
 }
 /** Where Milo makes a folder for a conversation that needs one while the user chose none: always the same place. */
 const ownFolders = () => join(process.env.MILO_TEST_DATA ? join(process.env.MILO_TEST_DATA, 'Documents') : app.getPath('documents'), 'Milo Projects');
@@ -754,11 +793,17 @@ function takeDirectory(token?: string): string | undefined {
   directoryGrants.delete(token);
   return selectedDirectory(grant.path);
 }
-/** Opens a conversation's folder in the shared tools, where OpenCode works. False: the user kept the one that is open. */
-async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>): Promise<boolean> {
+/** Another folder can be opened in the tools without anything being lost there. */
+const toolsFree = () => !agents.running && !dirtyFiles && !terminals.count;
+/**
+ * Opens a conversation's folder in the shared tools, where OpenCode works. False: the user kept the one that is open.
+ * `quiet`: nobody is asked, so a folder with unsaved files, a terminal or a working agent stays.
+ */
+async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>, quiet = false): Promise<boolean> {
   if (!p.available) throw new Error(p.error);
   const open = workspace.snapshot();
   if (open.recent.some((w) => w.id === open.activeId && w.path.toLowerCase() === p.path.toLowerCase())) return true;
+  if (quiet && !toolsFree()) return false;
   if (agents.running) throw new Error('Stop the active OpenCode task before switching the folder open in the tools.');
   if (dirtyFiles || terminals.count) {
     const result = await dialog.showMessageBox(mainWindow!, {
@@ -779,16 +824,28 @@ async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>):
   terminals.closeAll();
   return true;
 }
+/** A copy of a project is about to be removed. The tools let go of it when nothing there would be lost. */
+async function leaveCopy(folder: string) {
+  const s = workspace.snapshot();
+  const open = s.recent.find((w) => w.id === s.activeId);
+  if (open?.path.toLowerCase() === folder.toLowerCase()) {
+    if (!toolsFree()) return;
+    await agents.disconnect();
+  }
+  workspace.forget(folder);
+}
 /**
  * A folder open in the tools that OpenCode may use for this conversation: its project, the one that is open anyway, or
  * one that Milo makes. Null: the user kept another folder open.
+ * `first`: the message that starts OpenCode here. In Chat "No project" then means what it says: the chat gets a folder
+ * of its own and does not move into whichever one is open. Without it somebody only looks at the models.
  */
-async function openCodePlace(chatId: string): Promise<string | null> {
+async function openCodePlace(chatId: string, quiet = false, first?: string): Promise<string | null> {
   const p = conversationProjects.get(chatId);
   const { activeId } = workspace.snapshot();
-  if (p.kind === 'none' && p.source === 'default' && activeId) return activeId;
-  const project = conversationProjects.place(chatId, 'chat');
-  if (project.kind !== 'folder' || !(await showInTools(project))) return null;
+  if (p.kind === 'none' && p.source === 'default' && activeId && first === undefined) return activeId;
+  const project = conversationProjects.place(chatId, repository.chat(chatId).interfaceMode === 'work' ? 'work' : 'chat', first ? conversationTitle(first) : '');
+  if (project.kind !== 'folder' || !(await showInTools(project, quiet))) return null;
   return workspace.snapshot().activeId;
 }
 /** OpenCode works in the folder that is open in the tools: null when this conversation's project is another one. */
@@ -808,7 +865,7 @@ function createPhone() {
     accounts: () => accountHub.snapshot().accounts,
     setting: store,
     openCode: openCodeHere,
-    toolsOpen: () => Boolean(workspace.snapshot().activeId),
+    toolsFree,
     working: () => {
       const { chats } = repository.snapshot();
       const listed = new Map(chats.map((c) => [c.id, c]));
@@ -1386,6 +1443,7 @@ async function dispatch(operation: Operation, input: any) {
       // Choosing Work in a conversation that never chose a project uses the folder open in the tools,
       // recorded in the conversation and shown on its project chip (it can be changed there).
       if (input.mode === 'work') {
+        conversationProjects.asProject(input.id);
         const p = conversationProjects.get(input.id);
         const open = conversationProjects.toolsPath();
         if (p.kind === 'none' && p.source === 'default' && open && !cliRuntimes.busy(input.id))
@@ -1493,6 +1551,8 @@ async function dispatch(operation: Operation, input: any) {
         logsDirectory: applicationLogs.directory,
         packaged: app.isPackaged,
       };
+    case 'app.storage':
+      return storageView(app.getPath('userData'), join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode'));
     case 'app.openFolder': {
       const target = input.target === 'data' ? app.getPath('userData') : applicationLogs.directory;
       const error = await shell.openPath(target);
@@ -1640,20 +1700,27 @@ async function dispatch(operation: Operation, input: any) {
       return updater.view();
     case 'media.view': return media.view();
     case 'media.connect': return mediaChanged(media.connect(input.service, input.key, input.account));
+    case 'media.video': return mediaChanged(media.connectVideo(input.key));
     case 'media.forget': return mediaChanged(media.forget(input.service));
-    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
+    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : input.page === 'voices-licence' ? 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE' : input.page === 'agnes' ? ONLINE_SOURCES.find((s) => s.id === 'agnes')!.url : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
     case 'media.download': return media.download(input.part, input.action);
     case 'media.answer': return media.answer(input.part, input.yes);
     case 'media.remove': return mediaChanged(media.remove(input.part));
-    case 'media.listen': return media.listen(input.voice);
-    case 'voice.view': return voice.model.view();
+    case 'media.listen': return media.listen(input.voice, input.language);
+    case 'voice.view': return voiceSetup();
+    case 'voice.online':
+      onlineVoice.choose(input.use, input.language);
+      return voiceSetup();
+    case 'voice.groq':
+      await (input.key ? onlineVoice.connectGroq(input.key) : onlineVoice.forgetGroq());
+      return voiceSetup();
     case 'voice.download':
       if (input.action === 'start') voice.model.start();
       else voice.model.cancel();
-      return voice.model.view();
+      return voiceSetup();
     case 'voice.remove':
       await voice.remove();
-      return voice.model.view();
+      return voiceSetup();
     case 'voice.warm': return voice.warm();
     case 'voice.start': return voice.start();
     case 'voice.audio': return voice.audio(input.id, input.pcm, input.cut);
@@ -1709,10 +1776,11 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'free.signInCancel': return openRouterSignIn.cancel();
     case 'free.look':
-      await freeWatch.look();
+      await Promise.all([freeWatch.look(), termsWatch.look()]);
       return freeView();
     case 'free.read':
       freeWatch.read();
+      termsWatch.read();
       return freeView();
     case 'limits.view': return workLimits.view(input.chatId);
     case 'limits.set': return workLimits.set(input.chatId, input.setting);
@@ -1729,7 +1797,32 @@ async function dispatch(operation: Operation, input: any) {
     case 'free.room':
       await localSetup.room(input.model);
       return freeView();
+    case 'free.rest':
+      localCard!.setRest(input.rest);
+      return freeView();
+    case 'free.card':
+      await cardInUse()?.free();
+      return freeView();
+    case 'free.serve':
+      if (input.on) await cardInUse()?.serve();
+      localCard!.setServes(input.on);
+      autoOpenCode.forget();
+      return freeView();
+    case 'free.notices': return freeNotices();
+    case 'free.later':
+      keyDates.later(input.service);
+      termsWatch.read(input.service);
+      return freeNotices();
+    case 'free.keyEnds':
+      if (!ONLINE_SOURCES.some((s) => s.id === input.service)) throw Error('Milo does not know this service.');
+      keyDates.set(input.service, input.day);
+      return freeView();
     case 'free.page': {
+      if (input.terms) {
+        const page = TERMS.find((t) => t.service === input.source && (t.page || t.url) === input.terms);
+        if (!page) throw Error('This page is not in Milo’s list.');
+        return shell.openExternal(page.page || page.url);
+      }
       const url = ONLINE_SOURCES.find((s) => s.id === input.source)?.url || (Object.hasOwn(LOCAL_SOURCES, input.source) ? LOCAL_SOURCES[input.source as LocalSource].url : '');
       if (!url) throw Error('This source has no page.');
       return shell.openExternal(url);
@@ -1834,7 +1927,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'project.showInTools': {
       const p = conversationProjects.get(input.chatId);
       if (p.kind !== 'folder') throw new Error('This conversation has no project.');
-      return showInTools(p);
+      return showInTools(p, input.quiet);
     }
     case 'home.agents': return home.agents();
     case 'home.usage': return home.usage();
@@ -2097,6 +2190,8 @@ if (ownInstance)
       applicationLogs = new ApplicationLogs(app.getPath('userData'), new Set(Object.keys(schemas)));
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
+      const own = ['auto-work', 'team-work'].map((n) => join(app.getPath('userData'), n).toLowerCase() + sep);
+      workspace.passing = (folder) => own.some((o) => folder.toLowerCase().startsWith(o)) || Boolean(conversationProjects?.forChatOnly(folder));
       antigravityCredentials = new AntigravityCredentials(join(app.getPath('userData'), 'credentials'),id=>{connectionProfiles.credentialsChanged(id);antigravity.disconnectProfile(id);closeProfileTerminals(id,keyTerminals.get(id));});
       await antigravityCredentials.load();
       connectionProfiles=new ConnectionProfiles(repository,id=>antigravityCredentials.state(id).keyPresent);
@@ -2234,6 +2329,7 @@ if (ownInstance)
         },
         dropFiles: () => records.dropAll('memory', repository),
         hasFile: (chatId) => repository.setting<string[]>(`chat.readableFiles/${chatId}`, []).includes(records.file(chatId, 'memory')),
+        window: (chatId, runtime) => (runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens ?? null : null),
       });
       /** Milo's notes stay away from a service that may learn, except those of a project that the user opened to such services. */
       const reachOf = (chatId: string, learns: boolean): Reach => {
@@ -2350,10 +2446,14 @@ if (ownInstance)
       });
       conversationProjects = new ConversationProjects(repository, {
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
-        recent: () => workspace.snapshot().recent,
+        // Milo's own copies of a project are never offered to another conversation.
+        recent: () => workspace.snapshot().recent.filter((w) => !workspace.passing(w.path)),
         toolsPath: () => {
           const s = workspace.snapshot();
-          return s.recent.find((x) => x.id === s.activeId)?.path || null;
+          const open = s.recent.find((x) => x.id === s.activeId)?.path;
+          if (!open || !workspace.passing(open)) return open || null;
+          // A chat with a free model has its own folder open: the project from before is still the user's.
+          return s.recent.find((w) => !workspace.passing(w.path) && existsSync(w.path))?.path ?? null;
         },
         busy: (chatId) =>
           cliRuntimes.busy(chatId) ||
@@ -2363,7 +2463,7 @@ if (ownInstance)
         ownPlace: ownFolders,
         placed: (chatId) => {
           const p = conversationProjects.get(chatId);
-          if (p.kind === 'folder') workspace.remember(p.path);
+          if (p.kind === 'folder' && !workspace.passing(p.path)) workspace.remember(p.path);
           push({ type: 'project', chatId });
         },
         dropRecords: (chatId) => {
@@ -2377,9 +2477,10 @@ if (ownInstance)
           void records.dropAll('notebook', repository);
         },
       });
-      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
+      localCard = new LocalCard(repository, { memory: () => localSetup.memory(), ...(process.env.MILO_TEST_DATA ? { serve: async () => (globalThis as { miloTestServe?: () => unknown }).miloTestServe?.() } : {}) });
+      autoOpenCode = new AutoOpenCode(repository, { left: leaveCopy, plugins: () => plugins, connection: openCodeConnection, card: cardInUse, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
       team = new TeamService(repository, {
-        agents: autoAgents(cliRuntimes, autoOpenCode),
+        agents: autoAgents(cliRuntimes, autoOpenCode, (model) => new AutoScores(repository).points('opencode', model) ?? 45),
         projects: conversationProjects,
         modeOf: (chatId) => repository.chat(chatId).interfaceMode || 'chat',
         context: async (chatId, helper, runtime) => {
@@ -2414,16 +2515,31 @@ if (ownInstance)
       });
       // Tests bring a small download and the words that are heard.
       const voiceTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_VOICE ? JSON.parse(process.env.MILO_TEST_VOICE) : null;
+      onlineVoice = new OnlineVoice({
+        repo: repository,
+        secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'voice')),
+        fetch: (url, init) => net.fetch(voiceTest?.services ? url.replace(/^https:\/\/[^/]+/, voiceTest.services) : url, init),
+        get cloudflare() {
+          return media.cloudflare;
+        },
+      });
       voice = new VoiceService(
         new VoiceModel(process.env.MILO_TEST_DATA && process.env.MILO_TEST_VOICE_MODEL || join(app.getPath('userData'), 'voice', 'parakeet-tdt-0.6b-v2'), (url, init) => net.fetch(url, init), voiceTest?.source),
         () => utilityProcess.fork(join(here, 'voice.js'), [], { serviceName: 'Milo voice typing', stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) }),
         voiceTest?.words,
+        undefined,
+        onlineVoice,
       );
       // Tests bring services of their own and a small stand-in for the speech model.
       const mediaTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_MEDIA ? JSON.parse(process.env.MILO_TEST_MEDIA) : null;
-      const mediaModel = (folder: string, part: 'speech' | 'music' | 'drawing' | 'video', source: ModelSource) =>
-        new VoiceModel(join(app.getPath('userData'), part === 'speech' ? 'voice' : 'media', folder), (url, init) => net.fetch(url, init), mediaTest?.sources?.[part] || source, () => mediaMoved());
+      const mediaModel = (folder: string, part: MediaPart, source: ModelSource) =>
+        new VoiceModel(join(app.getPath('userData'), ['speech', 'voices'].includes(part) ? 'voice' : 'media', folder), (url, init) => net.fetch(url, init), mediaTest?.sources?.[part] || source, () => mediaMoved());
       const mediaProcess = (file: string, serviceName: string) => () => utilityProcess.fork(join(here, file), [], { serviceName, stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) });
+      const [tuneModel, effectModel] = [mediaModel('stable-audio-3-small', 'music', MUSIC_MODEL), mediaModel('stable-audio-3-small-sfx', 'effects', EFFECTS_MODEL)];
+      // They share the part that reads words and the part that writes sound.
+      tuneModel.near = [effectModel];
+      effectModel.near = [tuneModel];
+      const humming = (words: string, rate: number) => ({ samples: new Float32Array(words.length * 1200).map((_v, i) => Math.sin(i / 20) * 0.3), rate });
       media = new MediaService({
         repo: repository,
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'media')),
@@ -2432,9 +2548,11 @@ if (ownInstance)
         speech: new Speech(
           mediaModel('kokoro-82m-v1.0', 'speech', KOKORO),
           mediaProcess('speech.js', 'Milo speech'),
-          mediaTest?.spoken ? (text) => ({ samples: new Float32Array(text.length * 1200).map((_v, i) => Math.sin(i / 20) * 0.3), rate: 24_000 }) : undefined,
+          mediaTest?.spoken ? (text) => humming(text, 24_000) : undefined,
         ),
-        music: new Music(mediaModel('stable-audio-3-small', 'music', MUSIC_MODEL), mediaProcess('music.js', 'Milo music')),
+        voices: new Tongues(mediaModel('supertonic-3', 'voices', SUPERTONIC), mediaProcess('speech.js', 'Milo speech'), mediaTest?.spoken ? (text) => humming(text, 44_100) : undefined),
+        music: new Music(tuneModel, mediaProcess('music.js', 'Milo music')),
+        effects: new Music(effectModel, mediaProcess('music.js', 'Milo sound effects'), undefined, EFFECTS),
         painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaTest?.painter && [process.execPath, mediaTest.painter]),
         changed: () => mediaMoved(),
         card: async () => (mediaTest && 'card' in mediaTest ? mediaTest.card : findCard()),
@@ -2581,6 +2699,9 @@ if (ownInstance)
         },
         (n) => agentNews.tell(n),
       );
+      agents.card = cardInUse();
+      // Without its server LM Studio offers no models at all.
+      if (localCard.serves) setTimeout(() => void cardInUse()?.serve().catch((e: Error) => console.warn('Milo:', e.message)), 4000).unref();
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
       const scores = new AutoScores(repository);
       workLimits = new WorkLimits(repository, {
@@ -2596,8 +2717,9 @@ if (ownInstance)
         },
         busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId),
         openCode: openCodeHere,
-        free: async (chatId, allow) => {
-          const models = await autoOpenCode.models(chatId, allow);
+        place: async (chatId, asked) => ((await openCodePlace(chatId, !asked)) ? openCodeHere(chatId) : null),
+        free: async (chatId, allow, points) => {
+          const models = await autoOpenCode.models(chatId, allow, points);
           // The program that asked them is not needed for this conversation.
           if (!autoRuns && !team.atWork().length) void autoOpenCode.close();
           return models;
@@ -2630,7 +2752,18 @@ if (ownInstance)
         list: () => officialModels(process.env.MILO_TEST_MODELS ? async () => new Response(await readFile(process.env.MILO_TEST_MODELS!)) : (url, init) => net.fetch(String(url), init)),
         tell: (news) => notify(news.length === 1 ? 'A free model changed' : `${news.length} free models changed`, news.slice(0, 4).map((n) => `${n.name} (${n.service}) ${n.what === 'gone' ? 'is gone' : 'costs money now'}`).join('\n')),
       });
-      if (app.isPackaged && !process.env.MILO_TEST_DATA) freeWatch.start();
+      keyDates = new KeyDates(repository, {
+        fetch: (url, init) => fetch(url, init),
+        tell: (words) => notify(words.length === 1 ? words[0] : `${words.length} keys need you`, words.length === 1 ? 'Open Milo to put in a new one.' : words.join('\n')),
+      });
+      agents.keyNews = (provider, works) => (works ? keyDates.works(provider) : keyDates.refused(provider));
+      termsWatch = new TermsWatch(repository, {
+        fetch: (url, init) => net.fetch(url, init),
+        used: () => [...new Set([...Object.keys(repository.setting<Record<string, unknown>>('free.known', {})).map((m) => m.split('/')[0]), ...keyDates.all().map((k) => k.service)])],
+        tell: (news) => notify(news.length === 1 ? termsWords(news[0]) : 'Free services changed their rules', news.length === 1 ? 'Open Milo to read them.' : news.map(termsWords).join('\n')),
+      });
+      keyDates.start();
+      if (app.isPackaged && !process.env.MILO_TEST_DATA) freeWatch.start(() => termsWatch.look());
       nextMessages = new NextMessages(repository, {
         busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId) || workLimits.busy(chatId),
         send: sendWaiting,
@@ -2808,7 +2941,7 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData();
   // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
-  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
+  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), cardInUse()?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;

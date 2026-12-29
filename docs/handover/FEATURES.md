@@ -64,6 +64,9 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Rich answers.** Tables, formulas, diagrams (Mermaid), pictures, diffs, plans, steps folded into one list, and questions with choices.
   A **live task list** (`LiveTaskList` in `AgentEventView.tsx`, `deriveTaskList` in `agentSteps.ts`) shows automatically whenever an agent reports 2+ tasks (Codex `turn/plan/updated`, Claude Code `TodoWrite` and `TaskCreate`/`TaskUpdate`, Cursor ACP `plan`) or performs 2+ real actions with no plan (grouped in plain words such as "Reads 4 files"), updates in place with count and elapsed time, stops spinning honestly on stop/failure, folds when finished, persists `startedAt`/`endedAt`, and renders independently on `@` Team cards, phone conversations, and nested inside Milo mode's active step. Quick replies stay clean.
   OpenCode writes one message for each request to its model, so `replySteps` (`agentSteps.ts`) joins the messages of one reply; the list stands at the newest one. **The whole plan first (a.40):** `planNote.ts` asks for every step before the work starts and for honest ticks. Codex gets it as `developerInstructions` (after the user's own, read with `config/read`; if they cannot be read, nothing is written over them) and `tools.update_plan.enabled`, because Codex keeps its list off since 0.152. Claude Code gets it as `--append-system-prompt`, with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and `CLAUDE_CODE_ENABLE_TASKS=0` (new models have no list otherwise; `TodoWrite` takes the whole list in one call); with an API key (`--bare`) there is no list, so `approvalMcp.ts` offers `todowrite`. Cursor gets it at the end of the message, in Work. OpenCode 2 offers its model no to-do tool, so `planPlugin.ts` writes a small OpenCode plugin into Milo's data folder; the tool is allowed only in Work, and the note goes along only where the tool is. Milo mode asks none of this, since the project has a plan of its own. Without a plan the list still comes from real actions ("Steps so far"); Milo never makes up a step. A continued Claude Code session names its tasks by number only; Milo takes their words from the last saved list and shows no task that it cannot name.
+  **One answer (a.46):** `answersOf` (`oneReply.ts`) also joins what those messages say and do into one answer in parts. An answer without a word says so.
+  `circling` finds a model that repeats one step with the same result; `agentService.ts` stops it outside Milo mode. `talks` (`workModels.ts`) leaves out models
+  that hold no conversation. **The live line** (`Says` in `Sitter.tsx`) stands beside the dinosaur: the current step in plain words, and the time after 3 seconds.
   *Tested* with stand-ins in every place, and OpenCode's list with the real program and a stand-in AI service. *Untested:* the lists of real Codex, Claude Code and Cursor accounts.
   A question's answer goes back to the same request, once. Nothing from an agent is run as a page inside Milo.
 - *Untested:* a real Cursor on a new version, very long conversations with real agents, live Claude Code questions and plugins.
@@ -190,7 +193,8 @@ nothing, and misses things that are said in other words.
 - **Project memory** (`projectMemory.ts`): facts, state, what worked, what failed. Agents add lines through a hidden `milo-memory` block at the end of
   an answer; Milo mode writes them from its own records. At most 80 facts, 30 states, 100 and 100. A message gets pinned lines, the main facts and what fits
   it, at most 4,000 characters, later up to three more lines. Agents that can open files also get a file with everything.
-- **Other projects:** up to three lines come along when they clearly fit or the project is named. Each project can keep to itself.
+- **Other projects:** up to three lines, and the notes file, come along only when the user names that project or speaks of their projects (`spokenOf`, a.46). Each project can keep to itself.
+- **Small windows** (a.46): below 32,000 tokens the notes take at most a tenth of the window, half from the memory and half from the notebook (`smallShare`).
 - **Main notebook** (`mainMemory.ts`): 60 lines above all projects, for what helps everywhere.
 - **Which service gets what** (a.45): `AgentService.learns` knows the free services that may learn. `Reach` (`workModels.ts`) is `all`, `own` (only this
   project's lines, once) or `none`; `reachOf` in `index.ts` decides, and `ContextArchive.drop` takes the files with notes away first. A conversation that
@@ -227,7 +231,7 @@ skills.sh and Skills Directory.
 - **Quick** uses new skills without a question, only those that pass everything and never a script. Settings > AI & Agents > Skills switches it off. The project lists what it uses.
 - **Work:** a button in the message box shows and adds them, at most three, with the fixed checks; the user reads one before it is used. **Chat:** one of the user's skills as reading.
 - **On the PC:** the fixed rules also look at the user's own folders. A skill with a doubt is off until the user switches it on, and off again when its files change.
-- **Limits.** Files never change by themselves. Scripts of online skills are left out unless allowed. A package that only a skill asks for is refused in Milo mode
+- **Limits.** Files never change by themselves. Scripts of online skills are left out unless allowed. A package, website or command that only a skill asks for is not allowed by itself (a.47)
   (`approvalPolicy.ts`). Milo runs nothing of a skill itself. A site that is down, slow or changed never stops a project.
 - **Every model** (a.44, `skillForm.ts`). The files of a skill stay as they are; what differs is what the prompt says. A note explains words that belong to another agent (tool names, `$ARGUMENTS`,
   its skill folder, “Claude”), and names left-out scripts with what to do instead. Free and local models get a guide over 8,000 characters in about 5,000: the guide is split into parts,
@@ -252,6 +256,10 @@ Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Ski
   no clear answer means kept with a note. Each service says what to press and copy (`steps` in `freeSources.ts`, from the services' own documents where they say it; the pages of
   NVIDIA, Z.ai, Agnes and FreeAI were not seen). Kilo has two kinds of key: a personal access token (`kilo_pat_`), asked at `gateway/models`, and the old one, asked at `profile`. OpenCode stores the keys (`agent.connectKey`), Milo none. OpenRouter also connects by its own sign-in (PKCE, a callback on this computer). Kilo's sign-in gives only
   short-lived keys, so its key is pasted. Cloudflare needs the account number too, which Milo reads itself when the token may see exactly one account. One switch says that the keys of Google, Groq and Cloudflare are on free plans.
+- **When a key runs out** (a.47; `keyDates.ts`, `freeNotices.ts`, `FreeNotices.tsx`): reminders 7 days and 1 day before, and at the end, in the sidebar, as a notification and on the phone's Home. The day comes from the key (a JWT;
+  Kilo's old keys last 30 days), from the service (OpenRouter, Cloudflare), or from the user (Kilo's new tokens, NVIDIA, Groq). For Kilo and NVIDIA keys without a day Milo asks once. When a service refuses its key while an agent works, that is told too. Only the day is kept, never the key.
+- **When a service changes its rules** (a.47; `termsWatch.ts`): once a day Milo reads the terms and privacy pages of the services that the user uses, compares the date on them (or their text, where there is no date), and says so once. Google's privacy page is not watched.
+- **One key, more uses** (a.47): "Connect all" also keeps a key that the service confirmed for Milo media (Cloudflare, NVIDIA) and for voice typing (Groq), encrypted. Voice typing still stays on this computer until the user chooses otherwise.
 - A price of 0 counts as free only for services where that is true, or when the model's name says so. Google AI Studio, Groq and Cloudflare count only after
   the user confirms that the key is on the free plan. Ollama and LM Studio count when they run on this computer.
 - **Who may learn from what they see** (`privacyOf` in `src/shared/workModels.ts`): each model is "here" (this computer), "private" (the service says that it does not train on
@@ -259,6 +267,9 @@ Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Ski
   work when the project becomes private. A service that Milo does not know counts as shared. Settings shows the label of each source. Checked with the providers' own pages on 2026-12-28.
 - `localSetup.ts` looks at the graphics card, offers fitting Ollama models, downloads only after a click, and makes a copy with a larger context
   (`…-32k`), which takes no extra space. Below 16,000 tokens a local model is not used in Milo mode, and Chat and Work say so.
+- **Models load when they are used and leave afterwards** (a.47, `src/main/localCard.ts`): `hold` puts a model of LM Studio or Ollama into memory before a prompt, a connection test, the sign of life and the small test, and counts who needs it. Without a user it goes after `local.rest` (right away, 5 minutes, when Milo closes). LM Studio gets 64,000, 32,000 or 16,000 tokens, by size and graphics card, and one step less when it does not fit. Only what Milo loaded is taken out (`local.loaded`, also after a crash); what somebody loaded by hand is used as it is. The next model takes the place of one at rest.
+  While a model loads, the conversation says so, Stop works, and OpenCode has nothing of the message yet (`loading` in `agentService.ts`).
+  LM Studio's server is turned on with its own command line tool (`lms server start`), after the button in Settings or the first use of one of its models (`local.serve`). *Untested with the real LM Studio and Ollama:* loading, ejecting and turning the server on.
 - In Milo mode `autoOpenCode.ts` runs a second OpenCode of its own, asks all free models for a sign of life first, and handles silent, circling and
   cut-off answers. Thinking counts as work for up to ten minutes; a model that repeats itself is told so once. A primary agent that only reads
   sees no tools for changes, and none at all in an empty folder.
@@ -292,6 +303,10 @@ A microphone in every message box, or Ctrl+Shift+M. Speech becomes text on this 
 its own (`voice/`). English only. One download of 661 MB from a fixed revision, compared by checksum, can be paused. Words appear while speaking and are sent
 only when the user sends. The sound is neither saved nor sent. A sherpa stream takes `acceptWaveform` only once; a second call ends the process.
 *Untested:* a real microphone and the owner's voice.
+
+**Online** (a.47; `voice/online.ts`, off until the user chooses it): Whisper large v3 turbo at Cloudflare (46.63 units a minute, out of the same free day as pictures) or at Groq (small limits, about 100 requests a day). About 100 languages, found out or chosen.
+Each part is sent once, at a pause (after 5 seconds of speech, at Groq 20), and never when it holds only silence. When the service fails, the words so far stay and Milo says why. The window shows which service listens.
+*Untested:* both services with a real key.
 
 ## 14. Projects
 
@@ -337,15 +352,17 @@ DeepWiki and Microsoft Learn through the gate, and the real programs of the thre
 real models choosing plugins, Codex's real web search.
 
 **Milo media** (a.34, more in a.35) is a plugin inside Milo (transport `milo`, server `milo-media`), there from the start. Tools: `make_picture`, `speak`, `make_sound`, `edit_media`, and since a.35
-`make_video`, `make_music`, `wait_for_media`. In Work it goes through the same gate and asks before each use, except for waiting; Chat never gets it. Setup in Settings > AI & Agents > "Pictures, voice and
+`make_video`, `make_music`, `wait_for_media`, and since a.48 `speak_language` and `make_effect`. In Work it goes through the same gate and asks before each use, except for waiting; Chat never gets it. Setup in Settings > AI & Agents > "Pictures, voice and
 video" (computer only).
 
 | What | With | Needs |
 | --- | --- | --- |
 | Pictures | Cloudflare Workers AI (FLUX.2 klein 4B), the user's own free account; then NVIDIA's trial service, never for a private project (Work counts as private); then Z-Image-Turbo on this computer | a key, or 6.7 GB and a card with 4 GB |
-| Speech | Kokoro 82M through sherpa-onnx, English, 800 characters at a time; unknown words are derived or guessed and named to the agent | 155 MB |
+| Speech | Kokoro 82M through sherpa-onnx, English, 800 characters at a time; unknown words are derived or guessed and named to the agent | 155 MB. Without it (a.47): Deepgram Aura 1 at the user's Cloudflare account, about 7,000 characters a day together with the pictures, no speed setting |
 | Music | Stable Audio 3 Small through onnxruntime-node, up to 120 seconds, no singing | 0.7 GB; its licence is free below 1 million US dollars of income a year |
-| Videos | FastWan 2.2 5B, up to 5 seconds, no sound, wide, tall or square | 9.3 GB, a card with 8 GB, 16 GB of memory; .mp4 needs FFmpeg |
+| Videos | FastWan 2.2 5B, up to 5 seconds, no sound, wide, tall or square | 9.3 GB, a card with 8 GB, 16 GB of memory; .mp4 needs FFmpeg. Without it (a.48): Agnes Video 2.5 Flash (`agnes.ts`), only for shared projects, 4 to 12 seconds there and cut to length with FFmpeg, never from a picture of the project |
+| Sound effects (a.48) | Stable Audio 3 Small SFX in a 4-bit form, 0.5 to 30 seconds. `music.ts` with `EFFECTS`: the same process as the music. The model knows only whole seconds, so Milo makes at least two and cuts (`strike`); an effect begins where it is heard | 0.7 GB, or 0.4 GB beside the music: the parts that both use are linked, not downloaded twice (`near` in `voice/model.ts`). The same licence as the music |
+| Other languages (a.48) | Supertonic 3 through sherpa-onnx, 31 languages without Telugu, three women and three men of its ten voices (`Tongues` in `speech.ts`). It also speaks English when Kokoro is not there, before Cloudflare is asked; amounts of money are written out for it | 145 MB; OpenRAIL-M: free also for work, but not to harm or deceive |
 | Small sounds | computed (`sounds.ts`) | nothing |
 | Cutting and mixing | FFmpeg | FFmpeg |
 
@@ -377,7 +394,16 @@ file again before it starts it, and asks first when agents work or files are uns
 
 Settings > Phone walks through pairing, the relay and a mobile data test. Either device can reconnect. A passed test belongs to the current connection. See [phone setup](../architecture/PHONE.md#using-another-network).
 
+**The message box on the phone** (`Talk` in `Conversation.tsx`, `useWriting` in `Bar.tsx`, `phone.css`): at rest one line that closes the block of the sections. With the cursor in it, or after a tap on its model, it opens with the model, the mode, the context and what is left
+of the plan (`plan` in `desk.ts` asks for that when no answer has told it yet), and the sections step aside. It is one line again after a tap elsewhere or when the keyboard is put away; with a draft, a file or an agent that cannot answer it stays open.
+
 On phone Home you can add, move and remove the four widgets. Projects opens known folders in Files and Agents at work opens a conversation. Only the dates, counts, levels and total of GitHub activity cross the connection. The order is local to the phone.
+
+**Widgets on Android's home screen** (with a.46, `phone/src/homeScreen.ts` and `HomeWidget.java`): Milo with New chat, Agents at work, Plan usage, Projects, GitHub. `homeScreen.ts` turns what the
+computer says into finished words, and Java only draws them in the theme's colours. They hold no titles, no words of a conversation and no account names, because anybody who sees the phone can read them. A tap is a link
+`milo://open/…`, which only ever opens a page. While the app is in front it refreshes them every minute (`homeScreenApp.ts`); otherwise Android starts `WidgetJob.java` about every 30 minutes with a network, or after a tap on the time.
+It loads `widgets.html` in a page without a window, connects like the app, only reads and ends after 25 seconds at the latest. What it needs to connect is encrypted with a key that stays in the phone (`WidgetStore.java`) and is gone
+when the phone is disconnected. When the computer is away, the last state stays with its time. *Limits:* Android decides when the job runs, and a phone that saves battery may wait longer; a live task list or the text of an answer cannot stand there.
 The phone's model window (`AgentSheet.tsx`, a.42) goes in the same steps as the computer's: Codex, Claude Code, Cursor, "Free models" or, when there are any, "Other providers"; then the account or the service; the model; how hard it thinks. The last tap applies it. `phone.agents` names the signed-in accounts (name and plan, never an address or the API key), `phone.catalog` and `phone.choose` take a `route` for one of them, and `phone.free` starts OpenCode when no other folder is open on the computer. Limits belong to the active plan. Services that report no number leave a gap in the available data.
 An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
@@ -386,7 +412,7 @@ are listed in `desk.ts`, and desktop components need `onPhone` for what only a c
 real:* finding the computer again (a.24), the relay in the cloud, the update, and everything of the next paragraph.
 
 The app opens with an empty conversation. All others are in a sidebar (menu button, or a swipe to the right) with search, filter and settings. The bar at the
-bottom has Home (what needs an answer and running projects), Chat (only Chat and Work), Milo (start, pause or continue a project and reopen earlier ones) and Files: the newest files of all known projects, or folder by folder, with
+bottom has Home (Milo and the widgets, a.46; running work shows as a green dot in the side menu), Chat (only Chat and Work), Milo (start, pause or continue a project and reopen earlier ones) and Files: the newest files of all known projects, or folder by folder, with
 a preview for pictures, text and Markdown, and Download, Open and Share. A file that an agent names in an answer opens too. Settings hold the updates, the
 connection, the lock before approvals and plan usage. Files need a computer with a.26 or newer.
 
@@ -416,6 +442,7 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
 
 - Settings: General, Appearance, AI & Agents, Memory, Account Management, Usage & Limits, Workspace, Phone, Data & Privacy, Advanced, About & Legal. A row opens a
   page of its own. Every setting has an entry in `settingsRegistry.ts`, so search finds it.
+- Data & Privacy shows how much room Milo takes, by kind, and OpenCode's own history apart (`storage.ts`). It only looks.
 - Home is the first screen of a new conversation. Widgets (`HomeWidgets.tsx`, `homeService.ts`): GitHub contributions, recent projects, plan usage, agents at work.
   None until added.
 - Performance numbers (`telemetryService.ts`) stay on this computer and hold no text. Milo has no analytics.

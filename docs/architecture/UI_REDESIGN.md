@@ -37,6 +37,12 @@ hopping between them, his line in a speech bubble and the agent's answer above i
 message box. Where there is no room beside it he sits on its edge, and the conversation keeps that
 much space free at its end.
 
+**Positions** (the owner, twice: "positioning issue"): the card, the message box and Chat, Work and Milo stand in the
+middle of the space that a panel leaves. The buttons that are always there (`milo-rail`, `AutoPanel.tsx`) are round at the
+left edge and stretch to their name; in a low window they are one row below the card. A phone keeps them below its
+card, with names. What Milo or an agent says gets shorter, or stays away, before it would touch a button or the card (`Speech`
+in `MiloStage.tsx`). `tests/desktop/middle.spec.ts` measures all of it.
+
 **At the side** (from 940 px of stage): "Happening now" lists who works, on which step, and what it
 does in plain words (`src/shared/doing.ts`; the exact command opens on a click), then the scores of
 the small tests, or the steps: one block for each, and what every waiting step waits for

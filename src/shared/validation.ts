@@ -1,6 +1,6 @@
 import { REPO } from './github';
 import { WIDGETS } from './home';
-import { MEDIA_PARTS, VOICES } from './media';
+import { LANGUAGES, MEDIA_PARTS, VOICES } from './media';
 import { PALETTE_IDS } from './appearance';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
@@ -334,7 +334,7 @@ export const schemas = {
   'antigravity.permission': z.strictObject({ ...acpSession, requestId: id, optionId: acpValue.nullable() }),
   'antigravity.disconnect': z.strictObject(acpSession),
   'agent.detect': empty,
-  'agent.place': z.strictObject({ chatId: id }),
+  'agent.place': z.strictObject({ chatId: id, quiet: z.boolean().optional(), first: z.string().max(400_000).optional() }),
   'agent.connect': z.strictObject({ workspaceId: id }),
   'agent.disconnect': empty,
   'agent.state': z.strictObject({
@@ -673,6 +673,8 @@ export const schemas = {
   'update.act': z.strictObject({ action: z.enum(['look', 'download', 'pause', 'install', 'page', 'later']) }),
   'update.automatic': z.strictObject({ on: z.boolean() }),
   'voice.view': empty,
+  'voice.online': z.strictObject({ use: z.enum(['cloudflare', 'groq']).nullable(), language: z.string().max(5).optional() }),
+  'voice.groq': z.strictObject({ key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.').nullable() }),
   'voice.download': z.strictObject({ action: z.enum(['start', 'cancel']) }),
   'voice.remove': empty,
   'voice.warm': empty,
@@ -705,11 +707,12 @@ export const schemas = {
   'media.view': empty,
   'media.connect': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']), key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.'), account: z.string().trim().max(40).optional() }),
   'media.forget': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']) }),
-  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'ffmpeg', 'music-licence']) }),
+  'media.video': z.strictObject({ key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.').nullable() }),
+  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'agnes', 'ffmpeg', 'music-licence', 'voices-licence']) }),
   'media.download': z.strictObject({ part: z.enum(MEDIA_PARTS), action: z.enum(['start', 'cancel']) }),
   'media.answer': z.strictObject({ part: z.enum(MEDIA_PARTS), yes: z.boolean() }),
   'media.remove': z.strictObject({ part: z.enum(MEDIA_PARTS) }),
-  'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)) }),
+  'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)), language: z.enum(LANGUAGES.map((l) => l.id)).optional() }),
   'free.services': z.strictObject({}),
   'free.view': z.strictObject({}),
   'free.plan': z.strictObject({ provider: z.string().max(100), on: z.boolean() }),
@@ -719,10 +722,16 @@ export const schemas = {
   'free.download': z.strictObject({ model: z.string().min(1).max(200) }),
   'free.cancel': z.strictObject({}),
   'free.room': z.strictObject({ model: z.string().min(1).max(200) }),
+  'free.rest': z.strictObject({ rest: z.enum(['now', 'five', 'keep']) }),
+  'free.card': z.strictObject({}),
+  'free.serve': z.strictObject({ on: z.boolean() }),
   'free.connect': z.strictObject({ workspaceId: id, service: z.string().min(1).max(100), key: z.string().trim().min(8).max(4096), account: z.string().regex(/^[0-9a-f]{32}$/).optional() }),
   'free.signIn': z.strictObject({ workspaceId: id }),
   'free.signInCancel': z.strictObject({}),
-  'free.page': z.strictObject({ source: z.string().max(100) }),
+  'free.page': z.strictObject({ source: z.string().max(100), terms: z.string().max(300).optional() }),
+  'free.notices': z.strictObject({}),
+  'free.later': z.strictObject({ service: z.string().max(100) }),
+  'free.keyEnds': z.strictObject({ service: z.string().max(100), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
   'memory.state': z.strictObject({ chatId: id }),
   'memory.page': z.undefined(),
   'memory.configure': z.strictObject({ enabled: z.boolean() }),
@@ -854,7 +863,7 @@ export const schemas = {
   'project.chooseFolder': z.strictObject({ chatId: id, projectId: id.optional() }),
   'project.newLocation': empty,
   'project.createForChat': z.strictObject({ chatId: id, name, locationToken: id.optional() }),
-  'project.showInTools': z.strictObject({ chatId: id }),
+  'project.showInTools': z.strictObject({ chatId: id, quiet: z.boolean().optional() }),
   'project.image': z.strictObject({ chatId: id, path: z.string().min(1).max(1024) }),
   'hub.switchBranch': z.strictObject({ chatId: id.optional(), branch: z.string().min(1).max(200).regex(/^[A-Za-z0-9._/@+-]+$/), remote: z.boolean().optional() }),
   'hub.openWorktree': z.strictObject({ chatId: id.optional(), path: z.string().min(1).max(1024) }),
@@ -870,6 +879,7 @@ export const schemas = {
   'phone.windows': z.strictObject({ page: z.enum(['network', 'firewall']) }),
   'phone.remove': z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/) }),
   'app.info': empty,
+  'app.storage': z.undefined(),
   'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
   'app.diagnostics': empty,
   'app.zoom': z.strictObject({ action: z.enum(['in', 'out', 'reset']) }),

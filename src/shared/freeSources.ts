@@ -1,3 +1,5 @@
+import type { FreeNotices, KeyDate, TermsNews } from './freeNotices';
+
 /** Where models come from that cost nothing: programs on this computer, and online services with a free plan. */
 export type LocalSource = 'ollama' | 'lmstudio';
 export type OnlineSource = {
@@ -21,18 +23,20 @@ export type OnlineSource = {
   startsOff?: boolean;
   /** OpenCode does not know this service, so Milo describes it to OpenCode while it is on. */
   provider?: object;
+  /** Its keys can have an end, so Milo asks for the day when nothing tells it. */
+  ends?: string;
 };
 
 export const SOURCES_CHECKED = '2026-12-28';
 export const ONLINE_SOURCES: readonly OnlineSource[] = [
-  { id: 'nvidia', name: 'NVIDIA', limits: 'For trying things out. Limits differ by model.', data: 'NVIDIA may use what you send.', url: 'https://build.nvidia.com/settings/api-keys', steps: 'Make an API key there, with any name, and copy it. It starts with nvapi-.', free: 'price', most: 24 },
+  { id: 'nvidia', name: 'NVIDIA', limits: 'For trying things out. Limits differ by model.', data: 'NVIDIA may use what you send.', url: 'https://build.nvidia.com/settings/api-keys', steps: 'Make an API key there, with any name, and copy it. It starts with nvapi-.', free: 'price', most: 24, ends: 'NVIDIA shows the day beside the key.' },
   { id: 'zai', name: 'Z.ai', limits: 'Its GLM Flash models are free. Only a few requests run at the same time.', data: 'Z.ai says that it does not train on what you send unless you agree.', url: 'https://z.ai/manage-apikey/apikey-list', steps: 'Make a standard API key, with any name, and copy it. Not one for the Coding Plan, which costs money.', free: 'price', most: 2 },
   { id: 'openrouter', name: 'OpenRouter', limits: '20 requests a minute and 50 a day. An agent uses many requests for one step.', data: 'How your text is used depends on the service that runs each model.', url: 'https://openrouter.ai/settings/keys', steps: '“Sign in” here is easiest: say yes in the browser, and there is nothing to copy. If it asks for a credit limit, choose the smallest. Free models use none of it.', free: 'price', most: 3 },
-  { id: 'kilo', name: 'Kilo Gateway', limits: 'Its free models change often and share one limit, reported as about 200 requests an hour.', data: 'Some of its free models keep what you send to improve themselves.', url: 'https://app.kilo.ai/profile', steps: 'Under “Personal access tokens” press “New token”, type any name, press “Create token”, and copy what starts with kilo_pat_.', free: 'price', most: 3 },
+  { id: 'kilo', name: 'Kilo Gateway', limits: 'Its free models change often and share one limit, reported as about 200 requests an hour.', data: 'Some of its free models keep what you send to improve themselves.', url: 'https://app.kilo.ai/profile', steps: 'Under “Personal access tokens” press “New token”, type any name, press “Create token”, and copy what starts with kilo_pat_.', free: 'price', most: 3, ends: 'You choose it on Kilo’s page, 90 days unless you change it. The old kind of key, “Legacy API key”, lasts 30 days.' },
   { id: 'google', name: 'Google AI Studio', limits: 'Limits differ by model and are shown in AI Studio.', data: 'Google may train on what you send, except in the EEA, the UK and Switzerland.', url: 'https://aistudio.google.com/apikey', steps: 'Press “Create API key” and copy the key. Leave billing off, so that it stays free.', free: 'plan', most: 4 },
-  { id: 'groq', name: 'Groq', limits: 'Very fast, but only about 100 requests a day for each model, and 8,000 tokens a minute: enough for small steps only.', data: 'Groq does not train on what you send.', url: 'https://console.groq.com/keys', steps: 'Press “Create API Key”, type any name, and copy the key. It starts with gsk_.', free: 'plan', most: 3 },
+  { id: 'groq', name: 'Groq', limits: 'Very fast, but only about 100 requests a day for each model, and 8,000 tokens a minute: enough for small steps only.', data: 'Groq does not train on what you send.', url: 'https://console.groq.com/keys', steps: 'Press “Create API Key”, type any name, and copy the key. It starts with gsk_.', free: 'plan', most: 3, ends: 'Only if you chose a day on Groq’s page.' },
   { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', limits: '10,000 units a day, shared by all its models.', data: 'Cloudflare says that it does not train on what you send.', url: 'https://dash.cloudflare.com/?to=/:account/ai/workers-ai', steps: 'Press “Use REST API”, then “Create a Workers AI API Token” and “Create API Token”. Copy the token and, below it, the account ID, and paste both here.', free: 'plan', most: 3 },
-  { id: 'agnes', name: 'Agnes', limits: 'Its Flash models cost nothing for now, with about 20 requests a minute.', data: 'Milo found no clear word on whether it learns from what you send.', url: 'https://platform.agnes-ai.com', steps: 'Open “API Keys” there, make a key and copy it. It starts with sk-, so Milo asks which service it is from.', free: 'price', most: 2, startsOff: true },
+  { id: 'agnes', name: 'Agnes', limits: 'Its Flash models cost nothing for now, with about 20 requests a minute.', data: 'Its terms let it train on what you send.', url: 'https://platform.agnes-ai.com', steps: 'Open “API Keys” there, make a key and copy it. It starts with sk-, so Milo asks which service it is from.', free: 'price', most: 2, startsOff: true },
   {
     id: 'freeai', name: 'FreeAI', limits: 'No limit of its own. It passes each request to a free model of another service, so the model can change from one answer to the next.', data: 'Some of the services behind it may train on what you send.', url: 'https://www.freeai.com/settings/api', steps: 'Make an API key there and copy it. Milo may ask which service it is from.', free: 'price', most: 1, startsOff: true,
     provider: {
@@ -104,12 +108,17 @@ export function localPicks(memory: number | null) {
 export const roomName = (id: string, context: number) => `${id.includes(':') ? id : `${id}:latest`}-${Math.round(context / 1000)}k`;
 export const roomOf = (id: string) => /^(.+)-\d+k$/.exec(id)?.[1] ?? null;
 export type LocalDownload = { model: string; name: string; /** 0 to 1, null while the size is not known yet. */ part: number | null; state: 'loading' | 'done' | 'stopped' | 'failed'; error: string };
-export type LocalState = { id: LocalSource; running: boolean; models: LocalModel[] };
-export type FreeView = { local: LocalState[]; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Services that are on. */ on: string[]; /** Free models that are gone or cost something now. */ news: FreeNews[]; /** When Milo last looked. */ looked: string | null; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null };
+export type LocalState = { id: LocalSource; running: boolean; models: LocalModel[]; /** Why it does not answer, where Milo can tell. `off`: it is installed, but is closed or has its server off. `locked`: it wants a token. */ why?: 'off' | 'locked' };
+/** When Milo takes a model of this computer out of memory after its last use. */
+export const CARD_REST = ['now', 'five', 'keep'] as const;
+export type CardRest = (typeof CARD_REST)[number];
+/** `loaded`: only what Milo loaded itself. `serves`: Milo turns LM Studio's server on by itself. */
+export type CardView = { rest: CardRest; serves: boolean; loaded: { source: LocalSource; name: string; busy: boolean }[] };
+export type FreeView = { local: LocalState[]; card: CardView; /** Services whose key the user said is on the free plan. */ plans: string[]; /** Services that are on. */ on: string[]; /** Free models that are gone or cost something now. */ news: FreeNews[]; /** When Milo last looked. */ looked: string | null; /** Memory of the graphics card in GB. */ memory: number | null; download: LocalDownload | null; /** When the keys run out, where that is known. */ keys: KeyDate[]; terms: TermsNews[] };
 /** What a service said about a key. `unsure`: it could not be asked, or gave no clear answer. */
 export type KeyCheck = 'works' | 'refused' | 'unsure';
 /** `refused`: the key was not kept. `account`: Cloudflare also needs the number of the account. */
-export type FreeConnected = { state: 'connected' | 'refused' | 'account'; /** The service itself said that the key works. */ sure: boolean; view: FreeView };
+export type FreeConnected = { state: 'connected' | 'refused' | 'account'; /** The service itself said that the key works. */ sure: boolean; /** What else Milo uses the same key for. */ also?: 'media' | 'pictures' | 'voice' | 'video'; view: FreeView };
 /** A service with free models that are ready to use, as the model picker shows it. */
 export type FreeServiceRow = { id: string; name: string; models: number; /** It runs on this computer. */ local: boolean; /** Its limit is used up until then. */ rests: string | null };
 export type FreeOperations = {
@@ -128,13 +137,24 @@ export type FreeOperations = {
   'free.cancel': { input: Record<string, never>; output: FreeView };
   /** Sets an Ollama model up to read enough at once for an agent. */
   'free.room': { input: { model: string }; output: FreeView };
+  'free.rest': { input: { rest: CardRest }; output: FreeView };
+  /** Takes everything out of memory that Milo loaded and nobody uses now. */
+  'free.card': { input: Record<string, never>; output: FreeView };
+  /** LM Studio's server: Milo turns it on now and from now on by itself, or leaves it alone. */
+  'free.serve': { input: { on: boolean }; output: FreeView };
   /** Asks the service whether it knows the key, then hands it to OpenCode. Milo keeps nothing. */
   'free.connect': { input: { workspaceId: string; service: string; key: string; account?: string }; output: FreeConnected };
   /** OpenRouter's own sign-in in the user's browser. Answers when the user is done there. */
   'free.signIn': { input: { workspaceId: string }; output: FreeConnected };
   'free.signInCancel': { input: Record<string, never>; output: void };
-  /** Opens a source's own page for a key or a download, in the user's browser. */
-  'free.page': { input: { source: string }; output: void };
+  /** Opens a source's own page for a key or a download, in the user's browser. `terms`: one of the pages with its rules. */
+  'free.page': { input: { source: string; terms?: string }; output: void };
+  /** Keys that run out, and services that changed their rules. */
+  'free.notices': { input: Record<string, never>; output: FreeNotices };
+  /** The user has seen what Milo said about this service. */
+  'free.later': { input: { service: string }; output: FreeNotices };
+  /** The day a key runs out, as the user knows it. Null: never. Nothing: not known. */
+  'free.keyEnds': { input: { service: string; day?: string | null }; output: FreeView };
 };
 /** A free model that Milo knew is gone, or costs something now. */
 export type FreeNews = { model: string; name: string; service: string; what: 'gone' | 'paid'; at: string };

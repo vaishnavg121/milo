@@ -53,3 +53,18 @@ export const MUSIC_MODEL: ModelSource = {
     music('decoder_q4_chunk_0.data', 44894208, 'd30ef4db0559ac0cb01d1c92816c6a8fceeb5736194636b3dd8aff2a2c7d2e92'),
   ],
 };
+/** Stable Audio 3 Small SFX, its sister for sound effects. It reads words and writes sound with the same files as the music. */
+const effect = (name: string, bytes: number, sha256: string) => ({ name, bytes, sha256, url: hug('phanlipo/stable-audio-3-small-sfx-onnx', '88433a2fd4b51016c924dc98d21b376d760d6c04', `onnx/${name}`) });
+export const EFFECTS_MODEL: ModelSource = {
+  base: '',
+  files: [
+    ...MUSIC_MODEL.files.filter((f) => /^(tokenizer|text_encoder_q4_chunk|decoder)/.test(f.name)),
+    effect('number_conditioner.onnx', 798844, '9169042bd545d619cabe361de3b44bb77cad3e6ab3439db46f02688ef10742de'),
+    effect('text_encoder_q4.onnx', 3019351, '98127d39b6badb2e5cda1add87b94e6d845bc6d6b436261488e6af2b6cda7e57'),
+    effect('dit_q4.onnx', 5929366, '095fd835409a504000d82cd9ab6f9fcee01abfff6bc2e208b63451dcff1634eb'),
+    effect('dit_q4_chunk_0.data', 96468992, '2878bd90edbccab3df4a7b3e67e606ce56a4a23df13595e1e5eca7410e3f4bbe'),
+    effect('dit_q4_chunk_1.data', 99614720, '56f2fd4046c67b20c891c0a6a07c6f99060359d62e3935592969263aee2c12c9'),
+    effect('dit_q4_chunk_2.data', 99614720, '5446c090d193ed8d447e6150408b58b1b7a934c7313236db22451452508a77ad'),
+    effect('dit_q4_chunk_3.data', 84451328, '5a6d4e95e8089da0b3981cfdff6d1f9126117bd6af6e98414f6d46f566ebd26c'),
+  ],
+};

@@ -1,6 +1,7 @@
 import type { PlanStep, PlanStepStatus } from './agentEvents';
 import { settlePlanSteps } from './agentEvents';
 import { plainly } from './doing';
+import { isPart } from './oneReply';
 
 /**
  * How a turn's activity is laid out (v0.11.0). Routine steps (commands, tools, file edits,
@@ -39,18 +40,23 @@ export function groupSteps<T extends Step>(steps: T[]): StepGroup<T>[] {
     if (routine && last?.folded) last.steps.push(step);
     else groups.push({ steps: [step], folded: routine });
   }
-  // One step on its own is already one line.
-  return groups.map((g) => ({ ...g, folded: g.folded && g.steps.length > 1 }));
+  // One step on its own is already one line. A command is folded all the same: its line says in plain words what it does.
+  return groups.map((g) => ({ ...g, folded: g.folded && (g.steps.length > 1 || g.steps[0].kind === 'command') }));
 }
 
 export const stepFailed = (step: Step) =>
   typeof step.exitCode === 'number' ? step.exitCode !== 0 : /^(failed|error)$/i.test(step.status || '');
 
 /** "6 steps · 2 files changed · 3 failed" */
-export function stepsSummary(steps: Step[]) {
+/** Everything that changed, together, after the single changes: something to read, not a step. */
+export const TURN_DIFF = 'All changes in this turn';
+const isTurnDiff = (s: Step) => s.name === TURN_DIFF || s.title === TURN_DIFF;
+
+export function stepsSummary(all: Step[]) {
+  const steps = all.filter((s) => !isTurnDiff(s));
   const files = new Set(steps.filter((s) => s.kind === 'file' || s.kind === 'file-change').flatMap((s) => s.paths || [])).size;
   const failed = steps.filter(stepFailed).length;
-  return [`${steps.length} steps`, files ? `${files} file${files === 1 ? '' : 's'} changed` : '', failed ? `${failed} failed` : ''].filter(Boolean).join(' · ');
+  return [`${steps.length} step${steps.length === 1 ? '' : 's'}`, files ? `${files} file${files === 1 ? '' : 's'} changed` : '', failed ? `${failed} failed` : ''].filter(Boolean).join(' · ');
 }
 
 /** Real elapsed time as m:ss or h:mm:ss. Never estimates time left. */
@@ -114,7 +120,7 @@ function actionBucket(words: string): { key: string; plural: (n: number) => stri
  */
 export function actionsToTaskSteps(steps: Step[], live: boolean, outcome: 'complete' | 'stopped' | 'failed' = 'complete'): PlanStep[] {
   const raw = steps.filter((s) => {
-    if (s.kind === 'plan' || isMetaTaskTool(s)) return false;
+    if (s.kind === 'plan' || isMetaTaskTool(s) || isTurnDiff(s)) return false;
     return !s.kind || ACTION_KINDS.has(s.kind);
   });
   const rows: { key: string; text: string; bucket: ReturnType<typeof actionBucket>; count: number; statuses: PlanStepStatus[]; id: string }[] = [];
@@ -165,7 +171,9 @@ export function deriveTaskList(
   const planEvent = [...activity].reverse().find((s) => s.kind === 'plan' && s.steps && s.steps.length >= 2) || null;
   const latestEnded = activity.reduce<number | null>((max, s) => (typeof s.endedAt === 'number' && (max === null || s.endedAt > max) ? s.endedAt : max), null);
   const earliestStarted = activity.reduce<number | null>((min, s) => (typeof s.startedAt === 'number' && (min === null || s.startedAt < min) ? s.startedAt : min), null);
-  const startedAt = options.startedAt ?? planEvent?.startedAt ?? earliestStarted ?? null;
+  // A finished answer may carry the time of its end; its first step was before that.
+  const starts = [options.startedAt ?? planEvent?.startedAt, earliestStarted].filter((t): t is number => typeof t === 'number');
+  const startedAt = starts.length ? Math.min(...starts) : null;
   const endedAt = live ? null : options.endedAt ?? planEvent?.endedAt ?? latestEnded ?? null;
   const now = options.now ?? Date.now();
   const elapsedMs = live
@@ -210,9 +218,6 @@ export function deriveTaskList(
 export type ReplySteps = { steps: Step[]; live: boolean; outcome: 'complete' | 'stopped' | 'failed'; startedAt: number | null; endedAt: number | null };
 type ReplyMessage = { id: string; role: string; agentId?: string | null; state?: string; content: string; createdAt: string; toolEvents: unknown };
 
-/** These write one message for each reply. OpenCode's own messages carry the name of its agent, such as "build". */
-const ONE_MESSAGE = /^(?:codex|claude-code|cursor|opencode|milo:.*)$/;
-
 /**
  * OpenCode writes a new message for each request to its model, so one reply is many messages with a step or two each.
  * Its task list belongs to the whole reply and stands at the newest message. Returns that list by message id, and null
@@ -241,7 +246,7 @@ export function replySteps(messages: ReplyMessage[], working = false): Map<strin
     reply = [];
   };
   for (const m of messages) {
-    if (m.role === 'assistant' && !ONE_MESSAGE.test(m.agentId || 'opencode')) reply.push(m);
+    if (isPart(m)) reply.push(m);
     else close(false);
   }
   close(true);

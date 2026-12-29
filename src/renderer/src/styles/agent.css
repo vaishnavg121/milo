@@ -200,22 +200,6 @@
 .permission-content h3 {
   color: var(--text);
 }
-.permission-content dd {
-  margin: 6px 0 15px;
-  overflow-wrap: anywhere;
-}
-.permission-risk {
-  border: 1px solid var(--accent-line);
-  background: var(--accent-soft);
-  padding: 12px;
-  border-radius: var(--radius-sm);
-}
-.permission-remember {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  font-size: 12px;
-}
 .session-toolbar {
   display: flex;
   align-items: end;

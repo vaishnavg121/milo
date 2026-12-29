@@ -15,11 +15,11 @@ export type SettingsSection = (typeof settingsSections)[number][0];
 export const settingsRegistry = [
   {section:'phone',label:'Milo on your phone',keywords:'phone mobile android app pair qr code remote connect relay device',selector:'#phone-access'},
   {section:'general',label:'Keep running and notifications',keywords:'background tray close window minimize clock notification notify sound quit',selector:'[aria-label="Keep running when closed"]'},
-  {section:'general',label:'Voice typing',keywords:'voice speech microphone dictation transcribe speak talk parakeet',selector:'#voice-typing'},
+  {section:'general',label:'Voice typing',keywords:'voice speech microphone dictation transcribe speak talk parakeet whisper groq cloudflare language hindi telugu online',selector:'#voice-typing'},
   {section:'accounts',label:'Connections',keywords:'accounts API key profiles authentication onboarding',selector:'#connection-management'},
   {section:'usage',label:'Provider usage & limits',keywords:'quota context retry billing recovery fallback',selector:'#provider-usage'},
   {section:'about',label:'About & Legal',keywords:'licenses privacy policy terms provider troubleshooting version updates',selector:'#provider-information'},
-  {section:'appearance',label:'Typography',keywords:'font fonts comic sans segoe arial cascadia consolas monospace typeface conversation side chat code editor terminal size weight ligatures line spacing',selector:'#typography'},
+  {section:'appearance',label:'Typography',keywords:'interface font fonts family comic sans segoe arial cascadia consolas monospace typeface conversation side chat code editor terminal size weight ligatures line spacing',selector:'#typography'},
   {section:'models',label:'Plugins',keywords:'plugins mcp servers tools extensions github context7 playwright figma notion linear connectors',selector:'#plugin-management'},
   {section:'appearance',label:'Font library',keywords:'font library download fonts google fonts fontsource inter roboto jetbrains mono fira code comic neue import ttf otf woff curated pack license',selector:'#font-library'},
   {section:'models',label:'Approvals in Work mode',keywords:'approve approval permission level ask every time commands serious automatic safety',selector:'#approval-level'},
@@ -38,12 +38,6 @@ export const settingsRegistry = [
   {section:'workspace',label:'Open ordinary links',keywords:'browser default internal external oauth',selector:'[aria-label="Open ordinary links"]'},
   {section:'workspace',label:'Restore browser pages',keywords:'browser restore session tabs history',selector:'[aria-label="Restore browser pages"]'},
   {section:'workspace',label:'Default browser zoom',keywords:'browser page zoom',selector:'[aria-label="Default browser zoom"]'},
-  {
-    section: 'general',
-    label: 'Interface font',
-    keywords: 'font family system segoe arial',
-    selector: '[aria-label="Interface font"]',
-  },
   {
     section: 'general',
     label: 'Application zoom',

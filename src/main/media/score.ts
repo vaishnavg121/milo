@@ -46,3 +46,15 @@ export function finish(sound: Float32Array, seconds: number): Float32Array {
   }
   return out;
 }
+
+/** A sound effect begins when it is heard, so that a game does not wait for it, and is no longer than asked for. */
+export function strike(sound: Float32Array, rate: number, seconds: number): Float32Array {
+  let peak = 0;
+  for (const v of sound) peak = Math.max(peak, Math.abs(v));
+  const first = Math.max(0, Math.floor(sound.findIndex((v) => Math.abs(v) >= peak * 0.03) / 2) - Math.round(rate * 0.01));
+  const count = Math.min(sound.length / 2 - first, Math.round(seconds * rate));
+  const out = sound.slice(first * 2, (first + count) * 2);
+  const soft = Math.max(1, Math.min(count, Math.round(rate * Math.min(0.1, seconds / 8))));
+  for (let i = count - soft; i < count; i++) for (const side of [0, 1]) out[i * 2 + side] *= (count - i) / soft;
+  return out;
+}

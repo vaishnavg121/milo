@@ -580,27 +580,7 @@ export function SettingsView({
             <SettingsGroup icon={<CircleArrowUp size={20} />} title="Updates" description="See whether a newer Milo is out, and install it.">
               <UpdateSettings />
             </SettingsGroup>
-            <SettingsGroup icon={<Monitor size={20} />} title="Interface" description="Font, zoom and sidebar.">
-              <SettingsRow
-                title="Interface font"
-                description="More fonts are under Appearance, Typography."
-              >
-                <select
-                  aria-label="Interface font"
-                  value={preferences.fontFamily || 'system'}
-                  onChange={(e) =>
-                    save({
-                      fontFamily: e.target.value as Preferences['fontFamily'],
-                      // A preset replaces a custom interface font chosen under Appearance → Typography.
-                      ...(preferences.typography?.ui ? { typography: { ...preferences.typography, ui: null } } : {}),
-                    })
-                  }
-                >
-                  <option value="system">Milo default</option>
-                  <option value="segoe">Segoe UI</option>
-                  <option value="arial">Arial</option>
-                </select>
-              </SettingsRow>
+            <SettingsGroup icon={<Monitor size={20} />} title="Interface" description="Zoom and sidebar.">
               <SettingsRow
                 title="Application zoom"
                 description="Ctrl+Plus, Ctrl+Minus and Ctrl+wheel change it one step at a time; Ctrl+0 resets it."

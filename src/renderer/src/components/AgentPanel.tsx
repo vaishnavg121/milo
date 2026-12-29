@@ -1,5 +1,6 @@
 import { withoutSent } from '../../../shared/sentText';
 import { chatCapable } from '../../../shared/modelOrder';
+import { modelTitle } from '../../../shared/modelNames';
 import type { ComponentProps } from 'react';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
@@ -15,13 +16,14 @@ import { Sitter } from '../mascot/Sitter';
 import { HomeWidgets } from './HomeWidgets';
 import { useReportWork } from '../work';
 import { Brand, Button } from './ui';
-import { OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
+import { ChatNotice, OfflineNotice, offlineStatus, useOffline } from './ChatNotice';
 import { NextMessages, useNextMessages } from './NextMessages';
 import { ComposerAction, ComposerStatus, HistoryFrame, useNow } from './ConversationFrame';
 import { NO_EVENT_NOTICE_MS, formatSeconds } from '../../../shared/turnLifecycle';
 import { MentionsInComposer } from './Mentions';
 import { AutoTextarea } from './AutoTextarea';
 import { SessionToolbar } from './ModelPicker';
+import { AgentApprovals } from './AgentApproval';
 import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, ProjectInComposer, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
@@ -59,7 +61,7 @@ function OpenCodePanel({
   compact?: boolean;
   archivedMessages?: Message[];
 }) {
-  const { state, workspace, error, busy, run } = useAgent();
+  const { state, workspace, error, busy, run, refresh: refreshAgent } = useAgent();
   const { data, refresh } = useMilo();
   const submitting = useRef(false);
   const [providerId, setProvider] = useState(
@@ -120,6 +122,21 @@ function OpenCodePanel({
   }, [chatId, workspace?.id]);
   const elsewhere =
     chatId && project?.kind === 'folder' && project.available && project.path.toLowerCase() !== workspace?.path.toLowerCase() ? project : null;
+  // A conversation with a saved session is opened again without a click, once. Nothing is sent by that.
+  const opened = useRef('');
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (!chatId || !session || !matches || opened.current === session.id) return;
+    if (state?.reconciled) return void (opened.current = session.id);
+    if (!workspace || running || busy || !project || elsewhere || state?.installed === false || state?.phase === 'connecting') return;
+    opened.current = session.id;
+    setOpening(true);
+    void request('agent.resume', { workspaceId: workspace.id, id: session.id })
+      .then(refreshAgent)
+      // The button is there for a second try, and says then what is wrong.
+      .catch(() => {})
+      .finally(() => setOpening(false));
+  }, [chatId, session?.id, matches, state?.reconciled, state?.phase, workspace?.id, Boolean(running), busy, project, Boolean(elsewhere)]);
   const keepChoice = useRef(false);
   /** Open this conversation's project in the tools, connect OpenCode there, and reopen its session if it has one. */
   const openProject = () =>
@@ -136,6 +153,18 @@ function OpenCodePanel({
         throw e;
       }
     });
+  // It follows the conversation there by itself, once, when nothing in Tools would be lost. Else the button asks.
+  const followed = useRef('');
+  useEffect(() => {
+    if (!elsewhere || !chatId || busy || running || followed.current === `${chatId} ${elsewhere.path}`) return;
+    followed.current = `${chatId} ${elsewhere.path}`;
+    keepChoice.current = true;
+    void request('project.showInTools', { chatId, quiet: true })
+      .then((there) => {
+        if (!there) keepChoice.current = false;
+      })
+      .catch(() => (keepChoice.current = false));
+  }, [chatId, elsewhere?.path, busy, Boolean(running)]);
   const priorWorkspace = useRef(workspace?.id);
   useEffect(() => {
     if (priorWorkspace.current === workspace?.id) return;
@@ -192,9 +221,18 @@ function OpenCodePanel({
   // What was said before the switch to OpenCode stays on screen; the welcome is only for an empty conversation.
   const history = archivedMessages.filter((m) => m.chatId === chatId);
   const shownError = error || state?.error || (matches && session?.error) || '';
+  // The conversation itself says that the answer failed, and offers the ways to go on.
+  const failed = Boolean(!running && matches && session?.state === 'error' && session.error && !error && !state?.error);
+  const { content: asked = '', createdAt: askedAt = '' } = history.concat(state?.messages.filter((m) => m.chatId === chatId) || []).filter((m) => m.role === 'user').sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1) || {};
   // What it does, for the agent pills and Milo.
   const answer = running ? state?.messages.filter((m) => m.chatId === session?.chatId && m.role === 'assistant' && m.state === 'streaming').at(-1) : undefined;
-  const steps = ((answer?.toolEvents || []) as { name: string; target?: string }[]).map((t) => [t.name, t.target].filter(Boolean).join(' '));
+  const did = (answer?.toolEvents || []) as { name: string; target?: string; status?: string }[];
+  const steps = did.map((t) => [t.name, t.target].filter(Boolean).join(' '));
+  // The service refused, and OpenCode asks it again by itself, without a word in the answer.
+  const again = running && matches ? state?.activity.slice(0, 2).find((a) => a.type === 'session.retry.scheduled') : undefined;
+  const retrying = again && again.at > (session?.lastWordAt || 0) && !answer?.content ? `The service is busy. Trying again (${state!.activity.filter((a) => a.type === 'session.retry.scheduled' && a.at >= Date.parse(askedAt) - 1000).length || 1})` : '';
+  // Agents say something, do the next step and go on: then the step is what happens now.
+  const writes = Boolean(answer?.content) && !/^(running|pending|in_?progress|streaming)$/i.test(did.at(-1)?.status || '');
   useReportWork(
     chatId,
     running && session
@@ -202,11 +240,11 @@ function OpenCodePanel({
           runtime: 'opencode',
           who: selectedModel?.name || session.modelId,
           mode: interfaceMode,
-          state: session.state === 'stopping' ? 'stopping' : session.state === 'permission' ? 'asks' : answer?.content ? 'answering' : steps.length ? 'working' : 'thinking',
-          doing: session.state === 'permission' ? 'Waits for your approval' : answer?.content ? 'Writing its answer' : steps.at(-1) || 'Thinking',
-          before: (answer?.content ? steps : steps.slice(0, -1)).slice(-2).reverse(),
+          state: session.state === 'stopping' ? 'stopping' : session.state === 'permission' ? 'asks' : writes ? 'answering' : steps.length ? 'working' : 'thinking',
+          doing: session.state === 'permission' ? 'Waits for your approval' : writes ? 'Writing its answer' : retrying || steps.at(-1) || 'Thinking',
+          before: (writes ? steps : steps.slice(0, -1)).slice(-2).reverse(),
           files: interfaceMode === 'work' ? (state?.changes || []).map((c) => c.file) : [],
-          startedAt: answer?.createdAt,
+          startedAt: state?.messages.filter((m) => m.chatId === session.chatId && m.role === 'user').at(-1)?.createdAt,
           stop: stopSession,
         }
       : null,
@@ -240,7 +278,9 @@ function OpenCodePanel({
               ),
             }
           : running
-            ? { text: 'OpenCode is working…', tone: 'muted' }
+            ? { text: `${selectedModel?.name || modelTitle(session?.modelId || '') || 'OpenCode'} is working…`, tone: 'muted' }
+            : opening
+            ? { text: 'Opening this conversation…', tone: 'muted' }
             : elsewhere
               ? {
                   text: `OpenCode works in the folder open in Tools. Open ${elsewhere.name} there to continue.`,
@@ -251,7 +291,7 @@ function OpenCodePanel({
                     </button>
                   ),
                 }
-            : shownError
+            : shownError && (running || !chatId) // Otherwise it stands at the end of the conversation.
               ? { text: shownError, tone: 'error' }
               : { text: '', tone: 'muted' };
   async function create() {
@@ -271,10 +311,10 @@ function OpenCodePanel({
     submitting.current = true;
     const result = await run(async () => {
       let workspaceId = workspace.id;
-      // "No project" was chosen, and OpenCode never works without a folder: Milo makes one for this conversation.
-      if (chatId && project?.kind === 'none' && project.source === 'explicit') {
+      // OpenCode never works without a folder: in Work the open one, else one that Milo makes for this conversation.
+      if (chatId && project?.kind === 'none') {
         keepChoice.current = true;
-        const own = await request('agent.place', { chatId });
+        const own = await request('agent.place', { chatId, first: prompt });
         keepChoice.current = Boolean(own && own !== workspaceId);
         if (!own) return undefined;
         if (own !== workspaceId) await request('agent.connect', { workspaceId: own });
@@ -713,7 +753,7 @@ function OpenCodePanel({
               {session.variantId || 'Default'}
             </span>
             <span>{state?.reconciled ? session.state : 'Saved session · resume required'}</span>
-            {!state?.reconciled && (
+            {!state?.reconciled && !opening && (
               <Button
                 disabled={!workspace || busy}
                 onClick={() =>
@@ -752,8 +792,18 @@ function OpenCodePanel({
                 </div>
               )}
               {offline && session.state === 'running' && <OfflineNotice name="OpenCode" />}
-              <LimitNotice chatId={chatId} work={interfaceMode === 'work'} live={Boolean(running)} beat={`${session.state}/${session.error}/${archivedMessages.length}`} pick={() => pickFree(chatId)} />
-              {shownError && !running && <p className="history-error" role="alert">{shownError}</p>}
+              <AgentApprovals sessionId={session.id} />
+              <LimitNotice chatId={chatId} work={interfaceMode === 'work'} live={Boolean(running)} beat={`${session.state}/${session.error}/${archivedMessages.length}`} pick={() => pickFree(chatId)} said={failed ? shownError : undefined}
+                otherwise={failed && (
+                  <ChatNotice tone="error" title={`${selectedModel?.name || modelTitle(session.modelId) || 'OpenCode'} could not answer.`} role="alert">
+                    <p>{shownError}</p>
+                    <div className="limit-actions">
+                      {asked && <Button type="button" variant="primary" disabled={busy || !executionValid || !state?.reconciled} onClick={() => void send(asked)}>Send it again</Button>}
+                      <Button type="button" onClick={() => pickFree(chatId, 'steps')}>Choose another model</Button>
+                    </div>
+                  </ChatNotice>
+                )} />
+              {shownError && !running && !failed && <p className="history-error" role="alert">{shownError}</p>}
             </HistoryFrame>
           ) : (
             <div className="agent-message-scroll">
@@ -766,6 +816,7 @@ function OpenCodePanel({
                   <small>Your next idea starts here.</small>
                 </div>
               )}
+              <AgentApprovals sessionId={session.id} />
               <div ref={end} />
             </div>
           )}
@@ -787,7 +838,6 @@ function OpenCodePanel({
                   aria-label="OpenCode prompt"
                   placeholder="Message Milo…"
                   value={prompt}
-                  disabled={!state?.reconciled || busy}
                   onChange={(e) => setPrompt(e.target.value)}
                 />
               </label>
@@ -801,7 +851,6 @@ function OpenCodePanel({
                   stopping={session.state === 'stopping'}
                   stopDisabled={busy}
                   onStop={stopSession}
-                  label="Start"
                   disabled={!prompt.trim() || !state?.reconciled || !executionValid || busy}
                   next={!busy && Boolean(prompt.trim())}
                 />
@@ -871,7 +920,8 @@ function OpenCodePanel({
             </p>
             <p>Subscription remaining quota: Not exposed by provider.</p>
           </details>
-          {state?.changes.length ? (
+          {/* In a conversation the steps above say which files changed, and Tools shows them. */}
+          {!chatId && state?.changes.length ? (
             <details className="agent-changes" open>
               <summary>Changed files · {state.changes.length}</summary>
               {state.changes.map((c) => (
@@ -931,7 +981,7 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
   const control: RuntimeControl | undefined = props.chatId ? {
     runtime, chatId: props.chatId, setup:props.openSettings,
     select: async next => { const selected = await request('runtime.select', { chatId: props.chatId!, runtime: next }); setRuntime(selected); if (next === 'antigravity') setShowPicker(true); window.dispatchEvent(new CustomEvent('milo:runtime-selected', { detail: { chatId: props.chatId, runtime: selected } })); },
-    adopt: next => { setRuntime(next); void refresh(); },
+    adopt: next => { setRuntime(next); void refresh(); window.dispatchEvent(new CustomEvent('milo:runtime-selected', { detail: { chatId: props.chatId, runtime: next } })); },
     continueTask: () => props.onDraft?.('Continue the unfinished task. Start by checking the current state of the project and what is already done.'),
     beforeSend: props.beforeSend,
     unavailable: props.unavailable,
@@ -940,7 +990,7 @@ export function AgentPanel(props: ComponentProps<typeof OpenCodePanel> & { reope
     returnFromSettings: loaded && props.reopenPicker ? () => props.reopenPicker?.() : undefined,
   } : undefined;
   if ((runtime === 'codex' || runtime === 'claude-code' || runtime === 'cursor') && control)
-    return <>{runtimeError && <p role="alert">{runtimeError}</p>}<CliRuntimePanel interfaceMode={props.interfaceMode} continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} /></>;
+    return <>{runtimeError && <p role="alert">{runtimeError}</p>}<CliRuntimePanel interfaceMode={props.interfaceMode} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} /></>;
   return <>{runtimeError && <p role="alert">{runtimeError}</p>}{runtime === 'antigravity' && control
     ? <AntigravityPanel continued={props.openChat} control={control} draft={props.draft} onDraft={props.onDraft} archivedMessages={props.archivedMessages} />
     : <OpenCodePanel {...props} runtimeControl={control} />}</>;

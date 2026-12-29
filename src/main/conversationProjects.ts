@@ -27,6 +27,7 @@ type Deps = {
 
 /** The project itself, for a conversation whose agent works in a copy of it. */
 export const PROJECT_HOME = (chatId: string) => `project.home/${chatId}`;
+const CHAT_FOLDERS = 'project.chatFolders';
 const KEY = (chatId: string) => `chat.project/${chatId}`;
 type Stored = { kind: 'none' } | { kind: 'folder'; path: string };
 
@@ -62,7 +63,12 @@ export class ConversationProjects {
     if (parent) return this.get(parent);
     const stored = this.repo.setting<Stored | null>(KEY(chatId), null);
     if (stored?.kind === 'none') return { kind: 'none', source: 'explicit' };
-    if (stored?.kind === 'folder') return this.describe(stored.path, 'explicit');
+    if (stored?.kind === 'folder') {
+      const project = this.describe(stored.path, 'explicit');
+      // An agent of Milo mode or side by side works in a copy with a number for a name: the user knows the project.
+      const home = this.repo.setting<string | null>(PROJECT_HOME(chatId), null);
+      return home && project.kind === 'folder' && !same(home, stored.path) ? { ...project, name: this.repo.snapshot().projects.find((p) => p.directory && same(p.directory, home))?.name || path.basename(home) } : project;
+    }
     // Before v0.10.6: the folder an agent of this conversation already ran in.
     const ran = this.repo.runtimeSessions(chatId).filter((r) => r.workspaceId && r.directory).at(-1)?.directory;
     const opencode = (this.repo.db.prepare('SELECT directory FROM agent_sessions WHERE chatId=?').get(chatId) as { directory?: string } | undefined)?.directory;
@@ -135,8 +141,20 @@ export class ConversationProjects {
     const owner = this.parentOf(chatId) || chatId;
     const open = mode === 'work' && now.source === 'default' ? this.deps.toolsPath() : null;
     const project = open && existsSync(open) ? this.set(owner, { kind: 'path', path: open }) : this.own(owner, name);
+    if (mode === 'chat' && project.kind === 'folder') this.repo.saveSetting(CHAT_FOLDERS, [...this.chatFolders(), project.path.toLowerCase()].slice(-500));
     this.deps.placed?.(owner);
     return project;
+  }
+
+  private chatFolders = () => this.repo.setting<string[]>(CHAT_FOLDERS, []);
+  /** A folder that Milo made for one Chat, because its agent needs one. It is no project for any other conversation. */
+  forChatOnly(folder: string) {
+    return this.chatFolders().includes(folder.toLowerCase());
+  }
+  /** The chat turned into work: its folder is a project like any other. */
+  asProject(chatId: string) {
+    const now = this.get(chatId);
+    if (now.kind === 'folder' && this.forChatOnly(now.path)) this.repo.saveSetting(CHAT_FOLDERS, this.chatFolders().filter((f) => f !== now.path.toLowerCase()));
   }
 
   /** The same for Codex, Claude Code and Cursor, which can also work in their private folder. Null: they stay there. */
@@ -210,9 +228,13 @@ export class ConversationProjects {
       /* a draft conversation is linked when it is saved */
     }
     if (changed) {
-      HandoffService.invalidateProjectContext(this.repo, chatId);
-      this.repo.saveSetting(`chat.readableFiles/${chatId}`, []);
-      this.deps.dropRecords?.(chatId);
+      // What was said without any project belongs to none: it goes along into the first one.
+      const first = before.kind === 'none';
+      HandoffService.invalidateProjectContext(this.repo, chatId, first);
+      if (!first) {
+        this.repo.saveSetting(`chat.readableFiles/${chatId}`, []);
+        this.deps.dropRecords?.(chatId);
+      }
       for (const id of sideChats) {
         HandoffService.invalidateProjectContext(this.repo, id);
         const key = `sidechat.config/${id}`;

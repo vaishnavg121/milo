@@ -13,7 +13,7 @@ import { WaySoFar } from './WaySoFar';
 
 export type Job = { id: string; runtime: string; who: string; title: string; doing: string; role: RobotRole; chatId: string };
 type Place = { x: number; y: number };
-type Size = { w: number; h: number; seat: Place; wide: boolean; /** Room for Milo beside the message box while the user talks; without it he sits on the box. */ beside: boolean };
+type Size = { w: number; h: number; /** Where the card and its buttons end. */ top: number; /** The buttons stand at the left edge, and nobody stands or talks there. */ railed: boolean; seat: Place; wide: boolean; /** Room for Milo beside the message box while the user talks; without it he sits on the box. */ beside: boolean };
 
 const SCENE_MS = 4200;
 const VISIT_MS = 5200;
@@ -22,6 +22,11 @@ const SIDE = 292;
 const WIDE = 940;
 /** Below this the landscape would only be in the way, so the conversation has the room to itself. */
 const ROOM = { w: 620, h: 400 };
+/** Between what someone says and the buttons above. */
+const CLEAR = 10;
+/** The buttons at the left edge: the room they take, and one of them with its gap. */
+const RAIL = 52;
+const RAIL_STEP = 48;
 
 /** Where on the stage he works, from left to right. A repair happens where it was built. */
 const SPOT: Record<AutoPart, number> = { discuss: 0.08, plan: 0.25, build: 0.42, repair: 0.42, polish: 0.58, test: 0.75 };
@@ -77,6 +82,7 @@ function lineOf(run: AutoRun, view: AutoView) {
     return last && !last.endedAt && last.pick ? `${last.pick.modelName || last.pick.model} gets “${next.title}”.` : `Who does “${next.title}” best? Let me choose.`;
   }
   const repair = partNow(run) === 'repair';
+  if (!run.lead && ['discuss', 'plan'].includes(run.phase)) return run.options.free ? 'Everyone gets a tiny task. Let me see who leads best.' : 'Who leads this best? Let me choose.';
   return {
     discuss: 'Let me think about your project.', plan: repair ? 'The test found something. We look at how to repair it.' : 'The plan is being written.', work: n > 1 ? `${n} agents work at the same time.` : n ? 'One agent is at work.' : repair ? 'I am getting the next repair ready.' : 'I am getting the next piece ready.',
     check: 'I am running the checks myself.', review: 'We are looking at what came back.', polish: 'Now a look at the whole thing.', test: 'Now everything gets tried out.', finish: 'Almost there.',
@@ -106,11 +112,24 @@ function hops(from: number, to: number, y: number): Keyframe[] {
   return [...frames, { transform: `translate(${to}px, ${y}px)`, offset: 1 }];
 }
 
+/** What someone says, never over the card and its buttons: with little room he says less, and with none the card alone speaks. */
+function Speech({ room, className, style, children }: { /** How tall it may be. */ room: number; className: string; style?: React.CSSProperties; children: ReactNode }) {
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const e = el.current!;
+    for (const fit of ['', 'short', 'brief', 'none']) {
+      e.dataset.fit = fit;
+      if (e.offsetHeight <= room) return;
+    }
+  });
+  return <div ref={el} className={className} style={style}>{children}</div>;
+}
+
 /**
  * Milo at work. He walks along the stages and hands the agents their work; `talking` makes room for the conversation,
  * and he sits on the message box meanwhile. docs/architecture/UI_REDESIGN.md has the rules and the edge cases.
  */
-export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, composer, onRoom, open, team, head, ready, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: { n: number; what: Short }; busy: boolean; panelOpen: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean, wide: boolean) => void; /** Everyone at work, for the column at the side. */ team: ReactNode; open: (chatId: string) => void; head: ReactNode; /** What the user can do with a finished project, right where Milo says so. */ ready: ReactNode; children: ReactNode }) {
+export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, composer, onRoom, open, team, head, rail, ready, children }: { run: AutoRun; view: AutoView; jobs: Job[]; talking: boolean; typing: { n: number; what: Short }; busy: boolean; panelOpen: boolean; composer: RefObject<HTMLElement | null>; onRoom: (enough: boolean, wide: boolean, tight: boolean) => void; /** Everyone at work, for the column at the side. */ team: ReactNode; open: (chatId: string) => void; head: ReactNode; /** The buttons that are always there. A phone has them in the head. */ rail: ReactNode; /** What the user can do with a finished project, right where Milo says so. */ ready: ReactNode; children: ReactNode }) {
   const scenery = useMilo().data.preferences.miloScene || 'subtle';
   const stage = useRef<HTMLElement>(null);
   const milo = useRef<HTMLDivElement>(null);
@@ -133,15 +152,22 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, c
       const c = box.getBoundingClientRect();
       // The head takes one line or several; what stands below it, also beside this stage, starts where it ends.
       const head = stage.current!.querySelector('.auto-status')?.getBoundingClientRect();
-      if (head) stage.current!.closest<HTMLElement>('.auto-body')?.style.setProperty('--head', `${Math.max(84, Math.round(head.bottom - s.top + 12))}px`);
+      const buttons = stage.current!.querySelectorAll('.milo-rail button').length;
+      const card = head ? Math.round(head.bottom - s.top) : 0;
+      // A low window has no room for them below each other: then they are one row, right below the card.
+      const tight = buttons > 0 && s.height - card - 12 < buttons * RAIL_STEP + 24;
+      const top = tight ? card + RAIL_STEP + 4 : card;
+      const body = stage.current!.closest<HTMLElement>('.auto-body');
+      if (head) body?.style.setProperty('--card', `${card + 12}px`);
+      if (head) body?.style.setProperty('--head', `${Math.max(84, top + 12)}px`);
       const enough = s.width >= ROOM.w && s.height >= ROOM.h;
       // A conversation and an open panel each need the same column as the composer.
       const wide = enough && s.width >= WIDE && !talking && !panelOpen;
-      onRoom(enough, wide);
+      onRoom(enough, wide, tight);
       setSize((now) => {
         const beside = enough && s.right - c.right > WIDTH * ART + 56;
-        const next = { w: Math.round(s.width), h: Math.round(s.height), wide, beside, seat: beside ? { x: Math.round(s.width - 28), y: Math.round(c.bottom - s.top) } : { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
-        return now && now.w === next.w && now.h === next.h && now.seat.x === next.seat.x && now.seat.y === next.seat.y && now.wide === wide && now.beside === beside ? now : next;
+        const next = { w: Math.round(s.width), h: Math.round(s.height), top, railed: buttons > 0 && !tight, wide, beside, seat: beside ? { x: Math.round(s.width - 28), y: Math.round(c.bottom - s.top) } : { x: Math.round(c.right - s.left - 40), y: Math.round(c.top - s.top + 4) } };
+        return now && now.w === next.w && now.h === next.h && now.top === next.top && now.railed === next.railed && now.seat.x === next.seat.x && now.seat.y === next.seat.y && now.wide === wide && now.beside === beside ? now : next;
       });
     };
     measure();
@@ -151,6 +177,8 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, c
     if (form) watch.observe(form);
     const status = stage.current!.querySelector('.auto-status');
     if (status) watch.observe(status);
+    const rail = stage.current!.querySelector('.milo-rail');
+    if (rail) watch.observe(rail);
     again.current = measure;
     window.addEventListener('milo:composer-settled', measure);
     return () => {
@@ -215,14 +243,15 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, c
   }, [typing.n]);
   const ground = size ? groundAt(size.h) : 0;
   const inset = size?.wide ? SIDE : 0;
+  const edge = size?.railed ? RAIL : 0;
   const free = (size?.w || 0) - inset;
   const spot = free * (run.status === 'finished' ? 0.92 : SPOT[part]);
-  const clampX = (x: number) => Math.min(Math.max(x, 12), Math.max(12, free - bodyW - 12));
+  const clampX = (x: number) => Math.min(Math.max(x, 12 + edge), Math.max(12 + edge, free - bodyW - 12));
   const home = { x: clampX(spot - bodyW / 2), y: ground - bodyH + art * 2 };
   // The agents stand between the place of work and the house. Who finds no room there is still named at the side.
   const robotW = ROBOT.width * art;
   const right = free - (run.steps.some((s) => s.kind === 'build') ? 250 : 40);
-  const left = Math.max(30, Math.min(free < 860 ? 30 : 300, right - jobs.length * (robotW + 44)));
+  const left = Math.max(30 + edge, Math.min(free < 860 ? 30 : 300, right - jobs.length * (robotW + 44)));
   const shown = jobs.slice(0, Math.max(0, Math.floor((right - left) / (robotW + 14))));
   const robots = shown.map((job, i) => ({ job, x: left + ((right - left) / shown.length) * (i + 0.5) - robotW / 2 + bodyW * 0.3, y: ground - ROBOT.height * art + art * 2 }));
   // He stands at the left of the one he talks to.
@@ -275,13 +304,14 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, c
   const waiting = run.status === 'finished' ? [] : steps.filter((s) => s.status === 'waiting' || (s.status === 'working' && (s.held || s.mine)));
 
   return (
-    <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${size?.wide ? ' is-wide' : ''}${size?.beside ? ' has-room' : ''}`} style={{ '--side': `${inset}px` } as React.CSSProperties} aria-label="Milo at work">
+    <section ref={stage} className={`milo-stage${talking ? ' is-talking' : ''}${size?.wide ? ' is-wide' : ''}${size?.beside ? ' has-room' : ''}${size?.railed ? ' is-railed' : ''}`} style={{ '--side': `${inset}px` } as React.CSSProperties} aria-label="Milo at work">
       {scenery !== 'off' && <Landscape world={worldOf(run, view, farOf(run), talking, inset)} stage={stage} strong={scenery === 'full'} />}
       {head}
+      {rail}
       {robots.map((r) => (
         // The same agents stand at the side with everything one can do; these are their pictures.
         <div key={r.job.id} className={`stage-agent${visited?.job.id === r.job.id ? ' is-visited' : ''}`} aria-hidden="true" title={`${r.job.who}: open its conversation`} onClick={() => open(r.job.chatId)} style={{ left: r.x, top: r.y }}>
-          {visited?.job.id === r.job.id && scene?.reply ? <p key={scene.id} className="agent-says">{scene.reply}</p> : <span className="agent-name">{r.job.who.split(' ')[0]}</span>}
+          {visited?.job.id === r.job.id && scene?.reply ? <Speech key={scene.id} className="agent-says" room={r.y - 6 - (size?.top || 0) - CLEAR}><p>{scene.reply}</p></Speech> : <span className="agent-name">{r.job.who.split(' ')[0]}</span>}
           <Robot runtime={r.job.runtime} model={r.job.who} role={r.job.role} busy size={art} greeted={visited?.job.id === r.job.id} />
         </div>
       ))}
@@ -314,7 +344,7 @@ export function MiloStage({ run, view, jobs, talking, typing, busy, panelOpen, c
         </aside>
       )}
       {/* The panel beside it says the same, and the line would cover the buttons above Milo. */}
-      {size && !talking && !(panelOpen && run.status === 'finished') && <div key={line} className={`milo-line${flip ? ' is-left' : ''}`} style={flip ? { right: Math.min(size.w - mouth, size.w - 296), ...above } : { left: mouth - 24, ...above }}>{line}{why && <small>{why}</small>}{run.status === 'finished' && !scene && ready}</div>}
+      {size && !talking && !(panelOpen && run.status === 'finished') && <Speech key={line} room={size.h - above.bottom - size.top - CLEAR} className={`milo-line${flip ? ' is-left' : ''}`} style={flip ? { right: Math.min(size.w - mouth, size.w - 296 - edge), ...above } : { left: mouth - 24, ...above }}><p>{line}</p>{why && <small>{why}</small>}{run.status === 'finished' && !scene && ready}</Speech>}
       {children}
       <div ref={milo} className="milo-walker"><Milo size={art} move={move} look={look} /></div>
     </section>

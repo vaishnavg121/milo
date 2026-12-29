@@ -1,11 +1,14 @@
 // Milo media: pictures with a daily allowance and what comes after it, speech, sounds, and files that stay inside the
 // project. The services and the speech model are stand-ins; FFmpeg is the real one where this computer has it.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, symlinkSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { AutoPlugins } from '../../src/main/autoPlugins';
@@ -16,19 +19,22 @@ import { sizeFor, unitsFor } from '../../src/main/media/pictures';
 import { MediaService, MEDIA_TOOLS } from '../../src/main/media/service';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav } from '../../src/main/media/sounds';
 import { largestCard, tooSmall, type Card } from '../../src/main/media/card';
-import { DRAWING, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
-import { Music } from '../../src/main/media/music';
+import { DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
+import { EFFECTS, Music } from '../../src/main/media/music';
 import { Painter, frames, localSize, videoArgs } from '../../src/main/media/painter';
-import { finish, latents, reader, schedule } from '../../src/main/media/score';
-import { Speech } from '../../src/main/media/speech';
+import { finish, latents, reader, schedule, strike } from '../../src/main/media/score';
+import { saysFree } from '../../src/main/media/agnes';
+import { fromWav, spokenUnits } from '../../src/main/media/aura';
+import { Speech, Tongues } from '../../src/main/media/speech';
 import { ready, sayNumbers } from '../../src/main/media/words';
 import type { MusicAnswer, MusicJob } from '../../src/main/media/musicProcess';
 import { PluginSecrets } from '../../src/main/pluginSecrets';
 import { PluginService } from '../../src/main/pluginService';
+import { VoiceModel } from '../../src/main/voice/model';
 import { tinyMusic } from '../support/tinyMusic';
 import type { AutoRun } from '../../src/shared/auto';
 import { ordersIn } from '../../src/shared/miloPlugins';
-import { MEDIA, PICTURE_UNITS } from '../../src/shared/media';
+import { LANGUAGES, MEDIA, PICTURE_UNITS } from '../../src/shared/media';
 
 const plain = { encrypt: async (v: string) => Buffer.from(v), decrypt: async (b: Buffer) => b.toString(), valid: () => true };
 const ACCOUNT = '0123456789abcdef0123456789abcdef';
@@ -62,21 +68,28 @@ async function setup({ editor = null as string | null, speech = true, models = '
   const repo = new Repository(path.join(base, 'milo.sqlite3'));
   const asked: Asked[] = [];
   const s = {
-    base, root, repo, asked, free: 100e9, changes: 0, voice: pretend(base, speech ? 'ready' : 'missing'), music: pretend(base, models), drawing: pretend(base, models), video: pretend(base, models), now: Date.parse('2026-12-28T10:00:00Z'), editor,
+    base, root, repo, asked, free: 100e9, changes: 0, voice: pretend(base, speech ? 'ready' : 'missing'), tongues: pretend(base, models), effects: pretend(base, models), music: pretend(base, models), drawing: pretend(base, models), video: pretend(base, models), now: Date.parse('2026-12-28T10:00:00Z'), editor,
     /** What the services say next. */
     cloudflare: () => Response.json({ success: true, result: { image: drawn(1024, 1024).toString('base64') } }),
+    agnes: (_url: string, _body: string): Response => Response.json({}, { status: 500 }),
+    aura: () => new Response(new Uint8Array(wav(new Float32Array(24_000).fill(0.25), 24_000))),
     nvidia: () => Response.json({ artifacts: [{ base64: drawn(1024, 1024).toString('base64'), finishReason: 'SUCCESS' }] }),
   };
+  const said: string[] = [];
   const media = new MediaService({
     repo, secrets: new PluginSecrets(path.join(base, 'keys'), plain), now: () => s.now, editor: () => s.editor,
     speech: new Speech(s.voice as never, () => { throw Error('no process in tests'); }, (text) => ({ samples: new Float32Array(text.length * 100).fill(0.2), rate: 24_000, guessed: text.includes('Zyn') ? ['Zyn'] : [] })),
     music: new Music(s.music as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 })),
+    voices: new Tongues(s.tongues as never, () => { throw Error('no process in tests'); }, (text, language) => (said.push(`${language}: ${text}`), { samples: new Float32Array(/\p{L}/u.test(text) ? 4410 : 0).fill(0.2), rate: 44_100 })),
+    effects: new Music(s.effects as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 }), EFFECTS),
     painter: new Painter(s.drawing as never, s.video as never, [process.execPath, PAINTER]),
-    card: async () => card, free: async () => s.free, changed: () => void s.changes++, waitMs,
+    card: async () => card, free: async () => s.free, changed: () => void s.changes++, waitMs, pollMs: 5,
     fetch: async (url, init) => {
-      asked.push({ url, type: String((init.headers as Record<string, string>)['content-type'] || ''), body: init.body ? Buffer.from(init.body as never).toString('latin1') : '' });
-      const wrong = String((init.headers as Record<string, string>).authorization).includes('wrong');
+      asked.push({ url, type: String(((init.headers || {}) as Record<string, string>)['content-type'] || ''), body: init.body ? Buffer.from(init.body as never).toString('latin1') : '' });
+      const wrong = String(((init.headers || {}) as Record<string, string>).authorization).includes('wrong');
+      if (url.includes('agnes')) return s.agnes(url, String(init.body || ''));
       if (/models/.test(url) || init.body === '{}') return Response.json({}, { status: wrong ? 403 : url.includes('cloudflare') ? 200 : 422 });
+      if (url.includes('aura')) return s.aura();
       return url.includes('cloudflare') ? s.cloudflare() : s.nvidia();
     },
   });
@@ -84,7 +97,7 @@ async function setup({ editor = null as string | null, speech = true, models = '
     const r = await media.call({ root, secret, asks }, name, args as never, AbortSignal.timeout(60_000));
     return { ...r, text: r.content.map((c) => ('text' in c ? c.text : '')).join('\n') };
   };
-  return Object.assign(s, { media, use, done: async () => (media.close(), repo.close(), await rm(base, { recursive: true, force: true })) });
+  return Object.assign(s, { media, use, said, done: async () => (media.close(), repo.close(), await rm(base, { recursive: true, force: true })) });
 }
 
 test('a picture is made at a size the service knows, saved exactly as asked for, and shown to the agent', async () => {
@@ -168,7 +181,7 @@ test('speech is saved with the words that were guessed, and its absence stops no
     assert.ok((await s.use('speak', { text: 'x'.repeat(5000), file: 'a.wav' })).isError);
     s.voice.state = 'missing';
     assert.match((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /only the user can download it.*Go on without/s);
-    assert.deepEqual(Object.keys(s.media.missing()), ['make_picture', 'speak', 'edit_media', 'make_video', 'make_music']);
+    assert.deepEqual(Object.keys(s.media.missing()), ['make_picture', 'speak', 'speak_language', 'edit_media', 'make_video', 'make_music', 'make_effect']);
   } finally {
     await s.done();
   }
@@ -282,7 +295,7 @@ test('it is a plugin like others: there from the start, off in Work until allowe
     for (const t of MEDIA_TOOLS) assert.equal(ordersIn(JSON.stringify(t)), null, t.name);
     await plugins.addOwn();
     const [p] = (await plugins.list()).plugins;
-    assert.deepEqual([p.id, p.health.state, p.discovery?.tools.length, Object.values(p.runtimes).some(Boolean)], [MEDIA, 'ready', 7, false]);
+    assert.deepEqual([p.id, p.health.state, p.discovery?.tools.length, Object.values(p.runtimes).some(Boolean)], [MEDIA, 'ready', 9, false]);
     await assert.rejects(plugins.install({ name: 'Fake', transport: 'milo' }), /not a tool of Milo/);
     const chat = s.repo.createChat('Work').id;
     assert.deepEqual((await plugins.forRuntime(chat, 'codex', 'work', s.root)).included, []);
@@ -320,7 +333,7 @@ test('a plan shows what is missing, and what the user sets up meanwhile comes on
   const plugins = new PluginService(s.repo, { secrets: new PluginSecrets(path.join(s.base, 'secrets'), plain), workspace: () => null, media: s.media });
   try {
     await plugins.addOwn();
-    assert.match(plugins.offers(s.repo.createChat('x').id).find((o) => o.id === MEDIA)!.about, /asks the user to download or connect what these need: make_picture, speak, edit_media, make_video, make_music/);
+    assert.match(plugins.offers(s.repo.createChat('x').id).find((o) => o.id === MEDIA)!.about, /asks the user to download or connect what these need: make_picture, speak, speak_language, edit_media, make_video, make_music, make_effect/);
     const auto = new AutoPlugins(() => plugins, { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => s.root, talking: () => true });
     const run = { chatId: s.repo.createChat('y').id, awaiting: 'approval', options: { share: false }, plugins: [], steps: [] } as unknown as AutoRun;
     await auto.plan(run, AbortSignal.timeout(20_000), { steps: [{ title: 'a', plugins: ['media'] }], plugins: [{ name: 'media', why: 'pictures', tools: ['make_picture', 'make_sound'] }] } as never, true);
@@ -328,7 +341,7 @@ test('a plan shows what is missing, and what the user sets up meanwhile comes on
     assert.ok(tool('make_picture').blocked && tool('make_picture').wanted && !tool('make_picture').on && tool('make_sound').on && tool('wait_for_media').on && !tool('make_music').on);
     await s.media.connect('cloudflare', 'token-token', ACCOUNT);
     await auto.refresh(run, MEDIA);
-    assert.ok(!tool('make_picture').blocked && tool('make_picture').on && !tool('make_picture').wanted && tool('speak').blocked && !tool('speak').on);
+    assert.ok(!tool('make_picture').blocked && tool('make_picture').on && !tool('make_picture').wanted && !tool('speak').blocked && tool('make_music').blocked && !tool('make_music').on);
     await s.media.forget('cloudflare');
     await auto.refresh(run, MEDIA);
     assert.ok(tool('make_picture').blocked && !tool('make_picture').on);
@@ -349,7 +362,7 @@ test('the graphics card is read from Windows, and what is too small is said plai
   assert.match(tooSmall('video', { name: 'RTX 3050', memory: 4 * GB }, memory), /^Your graphics card is too small for this\. RTX 3050 has 4 GB, and this needs 8 GB\.$/);
   assert.match(tooSmall('drawing', null, memory), /found none/);
   assert.match(tooSmall('video', CARD, 8 * GB), /16 GB of memory in the computer\. Yours has 8 GB/);
-  for (const m of [DRAWING, VIDEO_MODEL, MUSIC_MODEL]) for (const f of m.files) assert.match(`${f.url} ${f.sha256}`, /^https:\/\/(huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}|github\.com\/leejet\/stable-diffusion\.cpp\/releases\/download\/master-1352-400a530)\/\S+ [0-9a-f]{64}$/);
+  for (const m of [DRAWING, VIDEO_MODEL, MUSIC_MODEL, EFFECTS_MODEL]) for (const f of m.files) assert.match(`${f.url} ${f.sha256}`, /^https:\/\/(huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}|github\.com\/leejet\/stable-diffusion\.cpp\/releases\/download\/master-1352-400a530)\/\S+ [0-9a-f]{64}$/);
 });
 
 test('without a service, or when it has none left, the model on this computer makes the picture, also for a private project', async () => {
@@ -395,6 +408,62 @@ test('music and videos are saved, and slow ones go on between the calls of an ag
     assert.deepEqual([frames(1), frames(5), videoArgs('f', 'x', [832, 480], 3, 'o.avi', 1, 'p.png').slice(-4)], [25, 121, ['--init-img', 'p.png', '-o', 'o.avi']]);
   } finally {
     await s.done();
+  }
+});
+
+test('sound effects and other languages come from their own models, and each says what to do without it', async () => {
+  const s = await setup({ speech: false });
+  try {
+    assert.match((await s.use('make_effect', { prompt: 'a door creaks', file: 'door.wav' })).text, /only the user can download it.*comes close.*whoosh.*say so in your report/s);
+    assert.match((await s.use('speak_language', { text: 'नमस्ते', language: 'hi', file: 'hi.wav' })).text, /only the user can download it.*Go on without/s);
+    Object.assign(s.effects, { state: 'ready' });
+    Object.assign(s.tongues, { state: 'ready' });
+    assert.match((await s.use('make_effect', { prompt: 'a door creaks', file: 'door.wav', seconds: 1.5 })).text, /^Saved door\.wav \(1\.5 seconds\).*cannot hear it.*Powered by Stability AI/s);
+    assert.equal((await readFile(path.join(s.root, 'door.wav'))).length, 44 + 1.5 * 8000 * 4);
+    const hindi = await s.use('speak_language', { text: 'आपका ऑर्डर मंगलवार को पहुँचेगा।', language: 'hi', file: 'hi.wav', voice: 'george' });
+    assert.match(hindi.text, /^Saved hi\.wav \(0\.1 seconds, Hindi, a man\)/);
+    assert.match((await s.use('speak_language', { text: 'నమస్కారం', language: 'te', file: 'te.wav' })).text, /Choose one of these languages: hi \(Hindi\).*on the screen instead/s);
+    assert.match((await s.use('speak_language', { text: '...', language: 'de', file: 'no.wav' })).text, /found nothing to say/);
+    assert.ok(!existsSync(path.join(s.root, 'no.wav')));
+    // English too, when its own model is not here: amounts are written out for it.
+    assert.equal(s.media.missing().speak, undefined);
+    assert.equal(s.media.gets().speak, undefined);
+    assert.match((await s.use('speak', { text: 'It costs $42.50.', file: 'en.wav' })).text, /English, a woman/);
+    assert.match(s.said.at(-1)!, /^en: It costs forty two dollars and fifty cents\s*\.$/);
+    assert.equal(s.asked.length, 0, 'nothing was sent anywhere');
+    assert.equal(new Uint8Array(await s.media.listen('fenrir', 'ja')).length, 44 + 4410 * 2);
+    assert.match(s.said.at(-1)!, /^ja: こんにちは/);
+    const names = LANGUAGES.map((l) => l.name);
+    assert.deepEqual([names.length, names[0], names.slice(1)], [31, 'Hindi', names.slice(1).toSorted()]);
+  } finally {
+    await s.done();
+  }
+});
+
+test('two models that share files do not download them twice, and each stays whole when the other goes', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'milo-near-'));
+  try {
+    const sum = (d: string) => createHash('sha256').update(d).digest('hex');
+    const file = (name: string, data: string) => ({ name, bytes: data.length, sha256: sum(data), url: `https://x.test/${data}` });
+    const asked: string[] = [];
+    const get = async (url: string) => (asked.push(url), new Response(url.split('/').pop()));
+    const ended: (() => void)[] = [];
+    const make = (folder: string, files: ReturnType<typeof file>[]) => new VoiceModel(path.join(base, folder), get, { base: '', files }, () => ended.shift()?.());
+    const load = (m: VoiceModel) => new Promise<void>((r) => (ended.push(r), m.start()));
+    // The same name with another content is another file.
+    const music = make('music', [file('words', 'shared-words'), file('heart', 'music-heart')]);
+    const effects = make('effects', [file('words', 'shared-words'), file('heart', 'effect-hearts')]);
+    music.near = [effects];
+    effects.near = [music];
+    assert.equal(effects.view().total, 25);
+    await load(music);
+    assert.deepEqual(effects.view(), { state: 'missing', done: 0, total: 13, error: null });
+    await load(effects);
+    assert.deepEqual([effects.ready, effects.view().error, asked.length], [true, null, 3]);
+    await music.remove();
+    assert.deepEqual([effects.ready, effects.view().done, await readFile(path.join(base, 'effects', 'words'), 'utf8'), music.view().total], [true, 25, 'shared-words', 11]);
+  } finally {
+    await rm(base, { recursive: true, force: true });
   }
 });
 
@@ -473,7 +542,7 @@ test('nothing is downloaded that does not fit on the disk or cannot run on this 
     await s.media.view();
     await assert.rejects(s.media.download('video', 'start'), /too small.*GTX 1650 has 4 GB/);
     assert.match(s.media.missing().make_video, /too small/);
-    assert.deepEqual(Object.keys(s.media.gets()).sort(), ['make_music', 'make_picture']);
+    assert.deepEqual(Object.keys(s.media.gets()).sort(), ['make_effect', 'make_music', 'make_picture', 'speak_language']);
     s.free = 1e9;
     await assert.rejects(s.media.download('music', 'start'), /not enough free space.*needs 0\.7 GB.*Make 0\.4 GB free/);
     assert.equal(s.music.state, 'missing');
@@ -547,6 +616,14 @@ test('the numbers behind the music: words, steps, length and the soft end', () =
   assert.throws(() => finish(new Float32Array(1000), 1), /silence/);
 });
 
+test('a sound effect begins where it is heard, and ends softly', () => {
+  const sound = new Float32Array(2 * 1000 * 3);
+  sound.fill(0.5, 1000, 5000);
+  const cut = strike(sound, 1000, 1);
+  assert.deepEqual([cut.length, cut[0], cut[20], cut[1800], cut.at(-1)! > 0 && cut.at(-1)! < 0.01], [2000, 0, 0.5, 0.5, true]);
+  assert.equal(strike(sound, 1000, 3).length, (3000 - 490) * 2, 'not longer than what there is');
+});
+
 test('the music process runs its models one after another', async () => {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'milo-tiny-music-'));
   let hear = (_e: { data: MusicJob }) => {};
@@ -561,5 +638,118 @@ test('the music process runs its models one after another', async () => {
   } finally {
     delete (process as { parentPort?: unknown }).parentPort;
     await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('Cloudflare speaks while the model is not on this computer, out of the same free day', async () => {
+  const s = await setup({ speech: false });
+  try {
+    await s.media.connect('cloudflare', 'token-token', ACCOUNT);
+    assert.ok(!('speak' in s.media.missing()) && !('speak' in s.media.gets()));
+    const r = await s.use('speak', { text: 'Welcome to the bakery.', file: 'voice/hello.wav', voice: 'emma', speed: 1.2 }, true);
+    assert.ok(!r.isError, r.text);
+    assert.match(r.text, /1\.0 seconds.*spoken by Cloudflare.*only its normal speed/s);
+    const ask = s.asked.at(-1)!;
+    assert.match(ask.url, new RegExp(`/accounts/${ACCOUNT}/ai/run/@cf/deepgram/aura-1$`));
+    assert.deepEqual(JSON.parse(ask.body), { text: 'Welcome to the bakery.', speaker: 'athena', encoding: 'linear16', container: 'wav', sample_rate: 24_000 });
+    const file = await readFile(path.join(s.root, 'voice/hello.wav'));
+    assert.deepEqual([file.toString('latin1', 0, 4), file.length], ['RIFF', 44 + 48_000]);
+    const units = () => s.repo.setting<{ units: number }>('media.used', { units: 0 }).units;
+    assert.equal(units().toFixed(1), spokenUnits('Welcome to the bakery.').toFixed(1));
+
+    const before = units();
+    s.aura = () => new Response('not a sound');
+    assert.match((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /not a WAV file.*Go on without/s);
+    assert.equal(units(), before, 'what did not work costs nothing');
+    s.aura = () => Response.json({ errors: [{ code: 3036 }] }, { status: 429 });
+    assert.match((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /used up for today/);
+    const asked = s.asked.length;
+    await s.use('speak', { text: 'Hello', file: 'a.wav' });
+    assert.equal(s.asked.length, asked, 'nothing more is asked for on that day');
+    // The model on this computer goes first as soon as it is there.
+    s.voice.state = 'ready';
+    assert.doesNotMatch((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /Cloudflare/);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a WAV file that was sent while it was made is read to its end', () => {
+  const file = wav(new Float32Array(100).fill(0.5), 24_000);
+  file.writeUInt32LE(0xffffffff, 40);
+  const { samples, rate } = fromWav(file);
+  assert.deepEqual([samples.length, rate, Math.round(samples[99] * 10)], [100, 24_000, 5]);
+  assert.throws(() => fromWav(Buffer.from('ID3 and then an MP3 file of some length, which Milo cannot read here')), /not a WAV/);
+});
+
+const FREE_PAGE = '> List price `$0.025 / second`; Angel User Trial Price `$0 / second`\n| Output resolution | List price | Angel User Trial Price |\n| 720P | `$0.025 / second` | **`$0 / second`** |';
+test('a price page counts as free only when it says so', () => {
+  assert.equal(saysFree(FREE_PAGE), true);
+  assert.equal(saysFree(FREE_PAGE.replace('Price `$0 / second`', 'Price `$0.01 / second`')), false);
+  assert.equal(saysFree('The page has moved.'), false);
+});
+
+test('Agnes makes a video for a shared project while it costs nothing, and never for a private one', async () => {
+  const s = await setup();
+  const film = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(2000, 1)]);
+  let page = FREE_PAGE;
+  let ends: object = { status: 'completed', url: 'https://files.agnes.example/out.mp4' };
+  let polls = 0;
+  const sent: any[] = [];
+  s.agnes = (url, body) => {
+    if (url.includes('wiki')) return new Response(page);
+    if (url.endsWith('/v1/models')) return Response.json({});
+    if (url.endsWith('/v1/videos')) return sent.push(JSON.parse(body)), polls = 0, Response.json({ video_id: 'video 1' });
+    if (url.includes('/agnesapi')) return ++polls === 1 ? Response.json({}, { status: 503 }) : Response.json(polls === 2 ? { status: 'in_progress' } : ends);
+    return new Response(new Uint8Array(film));
+  };
+  try {
+    assert.equal((await s.media.connectVideo('agnes-key-123')).films, true);
+    assert.ok(!('make_video' in s.media.missing()));
+    assert.match((await s.use('make_video', { prompt: 'waves at dawn', file: 'a.mp4' }, true)).text, /No video was made/, 'a private project');
+    assert.equal(sent.length, 0);
+    assert.match((await s.use('make_video', { prompt: 'waves at dawn', file: 'a.webm' })).text, /ends in \.mp4/);
+    const r = await s.use('make_video', { prompt: 'waves at dawn', file: 'a.mp4', seconds: 2, shape: 'tall' });
+    assert.ok(!r.isError, r.text);
+    assert.match(r.text, /made by Agnes/);
+    assert.deepEqual(sent, [{ model: 'agnes-video-2.5-flash', prompt: 'waves at dawn', seconds: '4', mode: 'text', size: '720P', aspect_ratio: '9:16' }]);
+    assert.deepEqual(await readFile(path.join(s.root, 'a.mp4')), film);
+    assert.ok(s.asked.some((a) => a.url.endsWith('video_id=video%201&model_name=agnes-video-2.5-flash')));
+    ends = { status: 'failed', error: { message: 'not allowed' } };
+    assert.match((await s.use('make_video', { prompt: 'waves at dawn', file: 'b.mp4' })).text, /Agnes made no video: not allowed.*Go on without/s);
+    assert.equal((await s.media.connectVideo(null)).films, false);
+  } finally {
+    await s.done();
+  }
+  // Somewhere else the page no longer says that it is free.
+  const t = await setup();
+  page = FREE_PAGE.replaceAll('$0 /', '$0.02 /');
+  t.agnes = s.agnes;
+  try {
+    await t.media.connectVideo('agnes-key-123');
+    assert.match((await t.use('make_video', { prompt: 'waves at dawn', file: 'a.mp4' })).text, /could not confirm that videos at Agnes are still free/);
+    assert.equal(sent.length, 2, 'nothing was ordered');
+  } finally {
+    await t.done();
+  }
+});
+
+test('with FFmpeg a video of Agnes gets the length and kind that was asked for', { skip: !findFfmpeg() }, async () => {
+  const program = findFfmpeg()!;
+  const s = await setup({ editor: program });
+  try {
+    const raw = path.join(s.base, 'raw.mp4');
+    await promisify(execFile)(program, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x176:rate=12:duration=4', '-pix_fmt', 'yuv420p', raw]);
+    const film = await readFile(raw);
+    s.agnes = (url) => url.includes('wiki') ? new Response(FREE_PAGE) : url.endsWith('/videos') ? Response.json({ video_id: 'v' }) : url.includes('/agnesapi') ? Response.json({ status: 'completed', url: 'https://files.agnes.example/out.mp4' }) : url.endsWith('/models') ? Response.json({}) : new Response(new Uint8Array(film));
+    await s.media.connectVideo('agnes-key-123');
+    const r = await s.use('make_video', { prompt: 'waves at dawn', file: 'a.webm', seconds: 2 });
+    assert.ok(!r.isError, r.text);
+    assert.equal(r.content[1]?.type, 'image', 'the agent sees a picture from its middle');
+    const info = (await s.use('edit_media', { action: 'info', inputs: ['a.webm'] })).text;
+    assert.match(info, /2(\.\d+)? seconds|00:00:02/);
+    assert.deepEqual(await readdir(s.root), ['a.webm']);
+  } finally {
+    await s.done();
   }
 });

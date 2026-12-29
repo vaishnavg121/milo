@@ -82,8 +82,8 @@ export async function cliRuntimeJourney(
   await draft.fill('Please edit calc.py to add an add function.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const approval = page.getByRole('region', { name: 'Codex approval request' });
-  await expect(approval.getByText('Edit files')).toBeVisible({ timeout: 20000 });
-  await expect(approval.getByText(path.join(project, 'calc.py'))).toBeVisible();
+  await expect(approval.getByText('Change this file?')).toBeVisible({ timeout: 20000 });
+  await expect(approval.getByText('calc.py', { exact: true })).toBeVisible();
   await shot(page, 'codex-approval.png');
   await approval.getByRole('button', { name: 'Approve once', exact: true }).click();
   await expect(page.getByText('Done with the request.')).toBeVisible({ timeout: 20000 });
@@ -99,7 +99,7 @@ export async function cliRuntimeJourney(
   // A denied command does not run.
   await draft.fill('Now run tests please.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(approval.getByText('Run: python -m unittest')).toBeVisible({ timeout: 20000 });
+  await expect(approval.getByText('python -m unittest')).toBeVisible({ timeout: 20000 });
   await approval.getByRole('button', { name: 'Deny', exact: true }).click();
   await expect.poll(log, { timeout: 20000 }).toContain('command-decision:decline');
 
@@ -154,13 +154,13 @@ export async function cliRuntimeJourney(
   await claudeConnect.getByRole('button', { name: 'Use this sign-in', exact: true }).click();
   await expect(claudeConnect).toBeHidden({ timeout: 20000 });
   // Back at the models, right where the sign-in was started.
-  await takeModel(claudePicker, /Opus \(alias\)/);
+  await takeModel(claudePicker, /^Opus/);
   await expect(claudePicker).toBeHidden();
   await page.getByRole('button', { name: 'Work', exact: true }).click();
   await page.getByLabel('Claude Code draft message').fill('Please edit notes.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   const claudeApproval = page.getByRole('region', { name: 'Claude Code approval request' });
-  await expect(claudeApproval.getByText(/^Write: .*notes\.md$/)).toBeVisible({ timeout: 20000 });
+  await expect(claudeApproval.getByText("notes.md", { exact: true })).toBeVisible({ timeout: 20000 });
   await shot(page, 'claude-approval.png');
   await claudeApproval.getByRole('button', { name: 'Deny', exact: true }).click();
   await expect(page.getByText('Claude stub reply.').first()).toBeVisible({ timeout: 20000 });

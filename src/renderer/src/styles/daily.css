@@ -176,9 +176,7 @@ html[data-theme='light'] textarea {
   font-size: 12px;
 }
 .message .copy-message,
-.message .message-detail,
-.execution-details,
-.execution-details p {
+.message .message-detail {
   font-size: 12px;
 }
 .agent-tool,
@@ -1095,23 +1093,6 @@ html[data-theme='light'] textarea {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.context-chip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  min-height: 30px;
-  cursor: pointer;
-}
-.context-chip:hover {
-  background: var(--hover);
-  color: var(--text);
 }
 .context-meter {
   width: 14px;

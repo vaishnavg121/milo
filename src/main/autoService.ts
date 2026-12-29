@@ -7,7 +7,7 @@ import type { Repository } from './database';
 import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { AutoAgents } from './autoOpenCode';
 import { NoFree, nowDoing } from './autoOpenCode';
-import { FreeRests, isBusy, serviceName } from './freeRests';
+import { FreeRests, isAway, isBusy, serviceName } from './freeRests';
 import { fewRequests, guessWork, privacyOf, rankOf, shortOnly, smallHere, type Privacy, type WorkKind } from '../shared/workModels';
 import { PROJECT_HOME, type ConversationProjects } from './conversationProjects';
 import { AutoRouter, costOf, describeModel, newest, pointsOf, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
@@ -18,12 +18,12 @@ import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { changesSince, openGit, saveStep } from './autoGit';
-import { canCopy, closePlace, joinPlace, openPlace, refreshPlace } from './autoPlaces';
+import { canCopy, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from './autoPlaces';
 import { addSettings } from './autoSettings';
 import { AutoSkills, type SkillUse } from './autoSkills';
 import { AutoPlugins } from './autoPlugins';
 import type { PluginService } from './pluginService';
-import type { PluginGrant } from '../shared/miloPlugins';
+import type { Asked, PluginGrant } from '../shared/miloPlugins';
 import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { projectFacts, projectNews } from '../shared/autoFacts';
 import { allChecks, answerBrief, answerRequest, foundRequest, handoff, goOn, leadBrief, namedFiles, planRequest, polishRequest, reviewRequest, skillsGiven, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
@@ -427,14 +427,15 @@ export class AutoService {
     const live = this.live.get(chatId);
     if (!live) return undefined;
     const at = this.stepAt(live);
-    return at && this.plugins.grant(at.run, at.step, (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`));
+    const grant = at && this.plugins.grant(at.run, at.step, (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`));
+    return grant && { ...grant, onlySkill: (asked) => this.skills.onlyAsked(at.run, at.step, asked) };
   }
 
   /** For CliRuntimeService: this conversation is being run by Auto Mode right now. */
   unattended(chatId: string): Unattended | null {
     const live = this.live.get(chatId);
     const at = live && this.stepAt(live);
-    return live ? { ...(at ? { onlySkill: (packages: string[]) => this.skills.onlyAsked(at.run, at.step, packages) } : {}), ...(live.role === 'reader' ? { readOnly: true, noTools: true } : {}), ...(['lead', 'talk'].includes(live.role) ? {} : { web: this.webFor(live) ? { secret: !this.read(live.parent)?.options.share } : null }), installs: ['worker', 'tester'].includes(live.role) && Boolean(this.read(live.parent)?.options.installs), ...(['lead', 'talk'].includes(live.role) ? { readOnly: true } : {}), refused: (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`) } : null;
+    return live ? { ...(at ? { onlySkill: (asked: Asked) => this.skills.onlyAsked(at.run, at.step, asked) } : {}), ...(live.role === 'reader' ? { readOnly: true, noTools: true } : {}), ...(['lead', 'talk'].includes(live.role) ? {} : { web: this.webFor(live) ? { secret: !this.read(live.parent)?.options.share } : null }), installs: ['worker', 'tester'].includes(live.role) && Boolean(this.read(live.parent)?.options.installs), ...(['lead', 'talk'].includes(live.role) ? { readOnly: true } : {}), refused: (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`) } : null;
   }
   private working(chatId: string) {
     return [...this.live.values()].filter((l) => l.parent === chatId);
@@ -1683,6 +1684,12 @@ export class AutoService {
     await this.deps.cli.leave?.(place);
     await closePlace(root, place);
   }
+  /** The step is joined already. Windows may still hold its copy for a moment, which is no news for the user. */
+  private async leaveLater(root: string, place: string, waits = [60_000, 300_000]) {
+    await this.leave(root, place).catch(() => {
+      if (waits.length) setTimeout(() => void this.leaveLater(root, place, waits.slice(1)), waits[0]).unref();
+    });
+  }
   /** Copies of steps that are not going on. */
   private async dropPlaces(run: AutoRun) {
     const root = this.folder(run.chatId);
@@ -1762,7 +1769,7 @@ export class AutoService {
         if (state.commit) step.commit = await joinPlace(root, run.git!, state.commit);
         delete step.place;
         delete step.holds;
-        await this.leave(root, place).catch((e: Error) => this.log(run, e.message.split('\n')[0]));
+        await this.leaveLater(root, place);
         return true;
       }
       step.holds = run.steps.filter((s) => s.status === 'done').map((s) => s.id);
@@ -1825,6 +1832,8 @@ export class AutoService {
       limit.unref();
       this.enough.set(run.chatId, new Promise<void>((r) => (start = r)));
       signal.addEventListener('abort', () => start(), { once: true });
+      // Who did well in an earlier project need not be waited for: the tests of the others run beside the plan.
+      if (this.scores.good(GOOD_POINTS).filter((m) => allow(m, false)).length >= 2) start();
       const free = (async () => {
         const folder = path.join(base, 'free');
         await tryoutFolder(folder);
@@ -1837,6 +1846,7 @@ export class AutoService {
             // The limit of its service says nothing about the model: it is tested another time.
             if (d.limited) return void this.log(run, `${d.name} is not tested now: its free limit is used up.`);
             if (!d.text && isBusy(d.error)) return void this.log(run, `${d.name} is not tested now: its service has too much to do.`);
+            if (!d.text && isAway(d.error)) return void this.log(run, `${d.name} is not tested now: its service does not offer it at the moment.`);
             const test = !d.text && !(await readdir(d.folder).catch(() => [])).length ? noAnswer(d.error.slice(0, 160)) : await judge(d.folder, d.text, d.seconds, { look, env, signal });
             // What it did explains the points better than its own words.
             if (d.error && d.text && test.points < GOOD_POINTS) test.note = `${test.note}. ${d.error}`.slice(0, 400);
@@ -1846,6 +1856,10 @@ export class AutoService {
           }).catch((e: Error) => this.log(run, `${d.name} could not be scored: ${e.message.split('\n')[0].slice(0, 200)}`));
         }, reminder, { allow });
         await line;
+        // The harder tests are beside the work too.
+        start();
+        // Who answers is known before a step asks for it.
+        if (!run.options.free && !signal.aborted) void this.deps.cli.models('opencode', 'subscription', run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45, true).catch(() => {});
         await this.tryHard(run, signal, path.join(base, 'hard'), note);
         // Interrupted: what is missing is tested when the project goes on.
         if (signal.aborted) run.tried = false;
@@ -1864,7 +1878,7 @@ export class AutoService {
       if (!route) continue;
       const models = newest(await this.deps.cli.models(agent.runtime, route, run.chatId).catch(() => []));
       for (const m of models.filter((x) => x.id !== 'default' && costOf(agent.runtime, x) < 4 && this.scores.due(agent.runtime, x.id)).slice(0, TRIED_AT_ONCE))
-        due.push({ runtime: agent.runtime, route, model: m.id, modelName: m.name.replace(/ \(alias\)$/, ''), effort: m.efforts.includes('low') ? 'low' : null, cost: costOf(agent.runtime, m), by: 'rules', why: 'Milo tests every model once.' });
+        due.push({ runtime: agent.runtime, route, model: m.id, modelName: m.name, effort: m.efforts.includes('low') ? 'low' : null, cost: costOf(agent.runtime, m), by: 'rules', why: 'Milo tests every model once.' });
     }
     if (due.length) this.log(run, `Milo gives ${due.length} model${due.length === 1 ? '' : 's'} a tiny task, once, to know what each one is good for.`);
     // Some end by themselves without an answer. Those are tried once more, one after another.
@@ -1917,7 +1931,7 @@ export class AutoService {
     const env = runtimeEnvironment('codex', { route: 'subscription' });
     await this.deps.cli.tryout!(folder, HARD_TRYOUT, due, signal, (d) => {
       line = line.then(async () => {
-        if (signal.aborted || d.limited || (!d.text && isBusy(d.error))) return;
+        if (signal.aborted || d.limited || (!d.text && (isBusy(d.error) || isAway(d.error)))) return;
         const test = await judgeHard(d.folder, d.text, d.seconds, { env, signal });
         if (signal.aborted) return;
         this.scores.hardTested(d.model, test);
@@ -2248,6 +2262,7 @@ export class AutoService {
       if (second.ok || !answer.ok) answer = second;
       if (second.ok) attempt.report = result.text.slice(-20_000);
     }
+    if (root && run.git?.on) await dropReports(root, Date.parse(attempt.startedAt));
     if (!answer.ok) {
       attempt.problem ||= `Its result could not be read. ${answer.error}`;
       if (step.attempts.filter((a) => !a.interrupted).length < 2) {
@@ -2390,7 +2405,7 @@ export class AutoService {
       const used = usable.map((a) => a.usedPercent).filter((n): n is number => n !== null);
       for (const { route } of usable) {
         const { allow, kept } = this.allow(run);
-        const models = await this.deps.cli.models(runtime, route, run.chatId, allow).catch((e: Error) => {
+        const models = await this.deps.cli.models(runtime, route, run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45, paid).catch((e: Error) => {
           problem = e.message;
           if (e instanceof NoFree && e.until) tight.push(e.until);
           return [];
@@ -2422,7 +2437,7 @@ export class AutoService {
           const knows = since ? step!.attempts[since - 1] : null;
           const tiny = runtime === 'opencode' && this.privacyOf(m.id) === 'here' && smallHere(m.id) && (!step || step.difficulty === 'hard' || work === 'hard');
           (tiny ? small : weak || (runtime === 'opencode' && shortOnly(m.id)) ? reserve : out).push({
-            runtime, route, model: m.id, modelName: m.name.replace(/ \(alias\)$/, ''), ...describeModel(runtime, m), efforts: m.efforts,
+            runtime, route, model: m.id, modelName: m.name, ...describeModel(runtime, m), efforts: m.efforts,
             usedPercent: used.length ? Math.max(...used) : null,
             contextWindow: m.contextWindow ?? this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${m.id}`, null),
             session: knows ? { chatId: knows.chatId, contextPercent: this.repo.setting<number | null>(`auto.context/${knows.chatId}`, null) } : null,

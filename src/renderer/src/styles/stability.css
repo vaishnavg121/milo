@@ -98,7 +98,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.has-history-frame .composer-bottom > .context-chip,
 .has-history-frame .composer-bottom > .cli-usage {
   flex-shrink: 0;
 }
@@ -323,6 +322,10 @@ input[type='checkbox']:not([role='switch']):disabled {
 .chat-notice.is-project,
 .chat-notice.is-info {
   --notice: var(--accent-text);
+}
+/* One box about a limit is enough: the one with the ways to go on. */
+.message:has(+ .chat-notice.is-limit) .chat-notice.is-error {
+  display: none;
 }
 .history-scroll > .chat-notice {
   width: min(720px, 100%);

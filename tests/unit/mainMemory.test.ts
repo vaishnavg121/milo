@@ -112,10 +112,11 @@ test('tidied out, never thrown away: outdated, replaced and unused lines can be 
   assert.deepEqual(past(), []);
 });
 
-test('projects at a glance: without a project, or when the user asks about their projects', async () => {
+test('projects at a glance: only when the user asks about their projects, with or without one', async () => {
   const { memory, chat, told } = make();
   memory.learn(chat('/work/planner'), 'Codex', report({ facts: [{ name: 'What it does', value: 'Plans the term' }], state: 'Printing is left' }));
-  assert.match(await told(chat(null), 'Begin'), /the user’s projects[^\n]+\n- planner: Plans the term\. Now: “A chat”: Printing is left/);
+  assert.match(await told(chat(null), 'What do my other projects need?'), /the user’s projects[^\n]+\n- planner: Plans the term\. Now: “A chat”: Printing is left/);
+  assert.doesNotMatch(await told(chat(null), 'Begin'), /planner/);
   assert.doesNotMatch(await told(chat('/work/shop'), 'Fix the button'), /user’s projects, for/);
   assert.match(await told(chat('/work/shop'), 'Which of my projects are unfinished?'), /- planner: Plans the term/);
 });

@@ -158,8 +158,9 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, picker, shares, close
                 <Choice name="who" checked={!free && a.openCode} set={() => set({ free: false, openCode: true })} title={TEAM.helped.name}>{TEAM.helped.about}</Choice>
                 <Choice name="who" checked={free} set={() => set({ free: true, openCode: true })} title={TEAM.free.name}>{TEAM.free.about}</Choice>
                 <Choice name="who" checked={!free && !a.openCode} set={() => set({ free: false, openCode: false })} title={TEAM.paid.name}>{TEAM.paid.about}</Choice>
-                {shares && a.openCode && <Switch checked={a.share} set={(share) => set({ share })} title={SHARE.name}>{SHARE.about}</Switch>}
               </div>
+              {/* A yes or no of its own, not a fourth choice of the three. */}
+              {shares && a.openCode && <div className="start-rows"><Switch checked={a.share} set={(share) => set({ share })} title={SHARE.name}>{SHARE.about}</Switch></div>}
             </fieldset>
           )}
           <div className="start-rows">{picker}</div>

@@ -1,6 +1,7 @@
+import { plainName } from '../../src/shared/modelNames';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { plainly } from '../../src/shared/doing';
+import { plainly, shellInner } from '../../src/shared/doing';
 
 const said: [string, string][] = [
   [String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command 'Get-Content -Raw docs\timetable.txt'`, 'Reads timetable.txt'],
@@ -19,6 +20,8 @@ const said: [string, string][] = [
   ['Edit: src/pages/exam.tsx', 'Edits exam.tsx'],
   ['WebSearch', 'Searches the web'],
   ['write index.html', 'Writes index.html'],
+  ['Bash: echo hi > note.txt', 'Writes note.txt'],
+  ['Bash: echo start && cat .git 2>/dev/null', 'Runs a command'],
   ['grep timetable', 'Searches the files'],
   ['src/grid.ts', 'Edits grid.ts'],
   ['src/grid.ts, src/clash.ts', 'Edits 2 files'],
@@ -33,4 +36,32 @@ test('words that are already plain stay as they are', () => {
 test('the exact command stays available', () => {
   assert.equal(plainly('npm test').exact, 'npm test');
   assert.equal(plainly('Bash: npm test').exact, 'npm test');
+});
+
+test('a command is shown whole, only without the shell that every command runs in', () => {
+  const ps = '"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe" -Command ';
+  assert.equal(shellInner(`${ps}'Get-Content lamps.html'`), 'Get-Content lamps.html');
+  // The program quotes as a POSIX shell would: 'a'"'"'b' is a'b.
+  assert.equal(shellInner(`${ps}'$p = '"'"'lamps.html'"'"'; rm $p'`), "$p = 'lamps.html'; rm $p");
+  assert.equal(shellInner('bash -lc "echo \\"hi\\" && ls"'), 'echo "hi" && ls');
+  // Anything that is not surely only a shell and its command stays as it is.
+  for (const line of ['rm notes.txt', 'python -m unittest', `${ps}'open`, 'powershell -ExecutionPolicy Bypass -Command ls', 'bash script.sh now']) assert.equal(shellInner(line), line);
+});
+
+test('a file that is built first and written at the end is said by its name', () => {
+  assert.equal(plainly("$ @'\n<h1>Lamps</h1>\n'@ | Set-Content lamps.html").words, 'Writes lamps.html');
+});
+
+test('a file by its whole Windows path is a file, not a command', () => {
+  assert.equal(plainly('C:\\Users\\me\\Test shop\\catalogue.html').words, 'Edits catalogue.html');
+});
+
+test('the folder of a copy that Milo made is not named by its number', () => {
+  assert.equal(plainly('read: C:\\data\\auto-work\\932e93e7\\3a5bbbd5').words, 'Looks through the folder');
+  assert.equal(plainly('read: C:\\data\\auto-work\\932e93e7\\3a5bbbd5\\index.html').words, 'Reads index.html');
+});
+
+test('a free model goes by its own name, without its maker and without “free”', () => {
+  assert.equal(plainName('NVIDIA: Nemotron 3.5 Super VL (free)'), 'Nemotron 3.5 Super VL');
+  assert.equal(plainName('GLM-4.5-Flash'), 'GLM-4.5-Flash');
 });

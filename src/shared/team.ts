@@ -58,7 +58,9 @@ export type TeamAgent = {
   account: string;
   ready: boolean;
   reason: string;
-  models: { id: string; name: string; efforts: string[]; cost: number | null }[];
+  /** Its plan is used up until then. */
+  full?: string | null;
+  models: { id: string; name: string; efforts: string[]; cost: number | null; service?: string }[];
   /** The model that is used unless the user picks another one. */
   usual: string;
 };

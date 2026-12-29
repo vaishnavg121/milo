@@ -177,6 +177,9 @@ export type AgentTool = {
   startedAt?: number;
   endedAt?: number;
 };
+/** What the user is asked, in their words. Anything else is a tool of a plugin, which has its own name. */
+export const permissionTitle = (action: string) =>
+  ({ read: 'Read this?', glob: 'Look for these files?', grep: 'Search for this in the project?', edit: 'Change these files?', shell: 'Run this command?' })[action] || `Use ${action}?`;
 export type AgentPermission = {
   id: string;
   sessionId: string;
@@ -287,7 +290,7 @@ export interface AgentOperations {
     output: { installed: boolean; version: string; compatible: boolean };
   };
   /** Sees to it that a folder is open where OpenCode may work for this conversation. Null: the user kept another one open. */
-  'agent.place': { input: { chatId: string }; output: string | null };
+  'agent.place': { input: { chatId: string; quiet?: boolean; first?: string }; output: string | null };
   'agent.connect': { input: { workspaceId: string }; output: AgentSnapshot };
   'agent.disconnect': { input: undefined; output: boolean };
   'agent.state': {
