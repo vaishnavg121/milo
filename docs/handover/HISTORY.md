@@ -63,6 +63,7 @@ requests and the lessons.
 | 54 | a.42: choosing a model on the phone step by step | merged |
 | 55 | a.43: Version 2 of the skills, chosen and checked | merged |
 | 56 | a.44: Version 3 of the skills, for every model | merged |
+| 57 | Handover: the branches in work, and the decisions of 2026-12-29 | merged |
 
 Voice typing's branch was once force-pushed with the owner's yes. Never bring back `e55a4b0` or `9d225b1`.
 
