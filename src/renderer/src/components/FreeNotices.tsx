@@ -36,7 +36,7 @@ export function FreeNotices({ onPhone }: { onPhone?: boolean }) {
         <article className="auto-popup is-login" key={n.url}>
           <FileText size={16} aria-hidden="true" />
           {onPhone ? <div className="auto-popup-body"><strong>{termsWords(n)}</strong><span>Read them on your computer.</span></div>
-            : <button type="button" className="auto-popup-body" onClick={() => void request('free.page', { source: n.service, terms: n.url }).catch(() => {})}><strong>{termsWords(n)}</strong><span>Read them, and switch the service off if you do not agree</span></button>}
+            : <button type="button" className="auto-popup-body" onClick={() => void request('free.page', { source: n.service, terms: n.url }).catch(() => {})}><strong>{termsWords(n)}</strong><span>Read them on its page</span></button>}
           <button type="button" className="auto-popup-close" aria-label={`Dismiss: ${termsWords(n)}`} onClick={() => later(n.service)}><X size={14} aria-hidden="true" /></button>
         </article>
       ))}
