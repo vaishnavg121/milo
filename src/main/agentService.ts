@@ -24,7 +24,7 @@ import { OpenCodeConnection } from './opencodeConnection';
 import { AgentRepository, agentMessageId } from './agentRepository';
 import { pluginRules, providerError, readableRules, safeDetail, sessionRules } from './agentPolicy';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
-import { refusesWeb } from '../shared/miloPlugins';
+import { noPermission, refusesWeb, sitesIn } from '../shared/miloPlugins';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
 import { limitIssue, limitOf, serviceName } from './freeRests';
 import { FREE_ON, FREE_PLANS, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
@@ -1137,7 +1137,10 @@ export class AgentService {
       const actions = openCodeActions(request);
       const working = () => session.state !== 'stopping' && this.selected?.id === session.id && this.client === client;
       if (auto?.web && WEB_TOOLS.includes(request.action) && request.sessionID === session.remoteId && working()) {
-        const refused = request.resources.length ? request.resources.map((r) => refusesWeb(r, request.action === 'webfetch', auto.web!.secret)).find(Boolean) : 'Milo cannot see what it asks for';
+        const refused = request.resources.length ? request.resources.map((r) => {
+          const foreign = request.action === 'webfetch' && auto.onlySkill?.({ sites: sitesIn(r) });
+          return refusesWeb(r, request.action === 'webfetch', auto.web!.secret) || (foreign && noPermission(foreign));
+        }).find(Boolean) : 'Milo cannot see what it asks for';
         await client.permission.reply({ sessionID: session.remoteId, requestID: request.id, ...(refused ? { decision: 'reject' as const, message: `Refused by Milo: ${refused}. Go on without it, or ask in another way.` } : { decision: 'once' as const }) });
         this.asked.delete(request.id);
         if (refused) auto.refused(`${request.action}: ${request.resources.join(', ')}`.slice(0, 300), refused);
@@ -1145,7 +1148,7 @@ export class AgentService {
       }
       if (request.sessionID === session.remoteId && !(await this.blocked(session, request))) {
         for (const action of actions) {
-          const verdict = await reviewAction(level, session.directory, action);
+          const verdict = await reviewAction(level, session.directory, action, auto?.onlySkill);
           const install = verdict.ask && action.kind === 'command' ? await mayInstall(auto, session.directory, action.command, action.shell) : { yes: false, why: '' };
           if (verdict.ask && !install.yes) why = install.why || verdict.why || 'This tool always asks.';
           if (auto?.readOnly && action.kind !== 'read') why = 'You only read here, and another agent makes the changes. Your written answer is all that is needed: give it now, without a tool';

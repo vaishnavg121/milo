@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { type z } from 'zod';
 import { readAnswer, type AutoCandidate, type AutoPick, type AutoPlan, type AutoRun, type AutoStep } from '../shared/auto';
+import type { Asked } from '../shared/miloPlugins';
 import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { skillsGiven, unreadable } from './autoPrompts';
 import type { Repository } from './database';
@@ -8,7 +9,7 @@ import { chosenSchema } from './skillForm';
 import { examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
 import type { GivenSkill, ReadSkill, SkillOffer, SkillService } from './skillService';
 
-export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'quick' | 'shorten' | 'usedIn'>;
+export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'words' | 'quick' | 'shorten' | 'usedIn'>;
 type Hooks = {
   log: (run: AutoRun, text: string) => void;
   folder: (chatId: string) => string | null;
@@ -182,20 +183,40 @@ export class AutoSkills {
       if (step.skills?.includes(id) && run.skills?.some((k) => k.id === id && k.on)) this.service()?.helped(id, s.helped, { chatId: run.chatId, step: step.title });
     }
   }
-  /** A package that only a skill asks for: the user approved a guide, not what it wants to have installed. */
-  onlyAsked(run: AutoRun, step: AutoStep, packages: string[]): string | null {
-    const skills = (run.skills || []).filter((s) => s.on && s.origin !== 'own' && step.skills?.includes(s.id));
-    if (!skills.length || !packages.length) return null;
-    const plan = JSON.stringify([run.statement, run.discussion, run.summary, run.design, run.contract, run.features, run.acceptance, run.steps.map((s) => [s.title, s.goal, s.prompt, s.checks])]).toLowerCase();
-    const guides = skills.map((s) => {
+  /**
+   * What only a skill asks for: a package, a website, or a program to start. The user approved a guide, not what it wants
+   * to have installed, opened or run. What the user or the plan names as well is theirs.
+   */
+  onlyAsked(run: AutoRun, step: AutoStep, { packages = [], commands = [], sites = [] }: Asked): string | null {
+    if (!packages.length && !commands.length && !sites.length) return null;
+    const words = (s: PlanSkill) => {
       try {
-        return this.service()!.text(s.id, this.hooks.folder(run.chatId), s.origin === 'online' ? run.chatId : null).text.toLowerCase();
+        return this.service()!.words(s.id, this.hooks.folder(run.chatId), s.origin === 'online' ? run.chatId : null).toLowerCase();
       } catch {
         return '';
       }
-    }).join('\n');
-    const names = (text: string, name: string) => new RegExp(`(^|[^\\w@/-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w/-])`).test(text);
-    return packages.find((p) => names(guides, p.toLowerCase()) && !names(plan, p.toLowerCase())) ?? null;
+    };
+    const skills = (run.skills || []).filter((s) => s.on && s.origin !== 'own' && step.skills?.includes(s.id));
+    if (!skills.length) return null;
+    const guides = skills.map((s) => ({ scripts: s.scripts, text: words(s) }));
+    const plan = JSON.stringify([run.statement, run.discussion, run.summary, run.design, run.contract, run.features, run.acceptance, run.steps.map((s) => [s.title, s.goal, s.prompt, s.checks])]).toLowerCase();
+    const names = (text: string, name: string, before: string, after: string) => new RegExp(`(^|${before})${name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|${after})`).test(text);
+    const only = (guide: (text: string) => boolean, own: boolean, scripts = false) => !own && guides.some((g) => !(scripts && g.scripts) && guide(g.text));
+    for (const p of packages) {
+      const is = (text: string) => names(text, p, '[^\\w@/-]', '[^\\w/-]');
+      if (only(is, is(plan))) return `the package ${p}`;
+    }
+    for (const site of sites) {
+      // A site stands in an address or alone. `docs.a.com` is another one than `a.com`.
+      const is = (text: string) => names(text, site, '[^\\w.-]|www\\.', '[^\\w.-]|\\.(?!\\w)');
+      if (only(is, is(plan))) return `the website ${site}`;
+    }
+    for (const c of commands) {
+      const is = (list: string[]) => (text: string) => list.some((name) => names(text, name, '[^\\w.-]', '[^\\w-]'));
+      // Scripts that the user allowed for a skill may be started.
+      if (only(is(c.guide), is(c.plan)(plan), true)) return c.say;
+    }
+    return null;
   }
 
   // ---------- the model that reads them ----------

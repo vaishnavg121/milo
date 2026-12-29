@@ -50,7 +50,7 @@ import { splitMemory, withoutMemory, type MemoryReport } from '../shared/project
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { onlyWaits } from '../shared/media';
-import { refusesWeb } from '../shared/miloPlugins';
+import { noPermission, refusesWeb, sitesIn, type Asked } from '../shared/miloPlugins';
 import { same, type ConversationProjects } from './conversationProjects';
 
 /**
@@ -80,7 +80,7 @@ export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: stri
 /** Nobody is there to approve: refused actions are reported, never approved. */
 /** A model that reads a skill has nothing to open or run. */
 const NO_TOOL = 'You have no tools here. Everything you need is in the message: give your written answer now';
-export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Of these packages, one that only a skill asks for. */ onlySkill?: (packages: string[]) => string | null; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; /** The user watches this agent, so it shows its whole plan. In Milo mode the project has one already. */ plan?: boolean; refused: (action: string, why: string) => void };
+export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Of these packages, commands and websites, one that only a skill asks for. */ onlySkill?: (asked: Asked) => string | null; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; /** The user watches this agent, so it shows its whole plan. In Milo mode the project has one already. */ plan?: boolean; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
@@ -1942,7 +1942,8 @@ export class CliRuntimeService {
       const target = String(input.query || input.url || '').slice(0, 300);
       const auto = this.unattended(run);
       if (auto?.web) {
-        const refused = refusesWeb(String(input.query || input.url || ''), toolName === 'WebFetch', auto.web.secret);
+        const foreign = toolName === 'WebFetch' && auto.onlySkill?.({ sites: sitesIn(input.url) });
+        const refused = refusesWeb(String(input.query || input.url || ''), toolName === 'WebFetch', auto.web.secret) || (foreign && noPermission(foreign));
         if (!refused) return run.state.turn === 'running' ? { behavior: 'allow' as const } : { behavior: 'deny' as const, message: 'This run is no longer active.' };
         auto.refused(`${toolName}: ${target}`, refused);
         return { behavior: 'deny' as const, message: `Refused by Milo: ${refused}. Go on without it, or ask in another way.` };
@@ -2017,7 +2018,7 @@ export class CliRuntimeService {
     // in its read-only sandbox. Codex asks before those too, and here nobody is there to answer.
     const reads = Boolean(this.unattended(run)) && run.state.mode === 'chat' && action.kind === 'command' && !unsandboxed;
     const level = chosen === 'serious' && (unsandboxed || reads) ? 'commands' : chosen;
-    const verdict = await reviewAction(level, root, action);
+    const verdict = await reviewAction(level, root, action, this.unattended(run)?.onlySkill);
     // Settling the checks took a moment: never allow an action for a turn that was stopped meanwhile.
     if (run.state.turn !== 'running' || (run.state.mode !== 'work' && !reads)) return { ask: true, why: verdict.why };
     if (!verdict.ask) {
