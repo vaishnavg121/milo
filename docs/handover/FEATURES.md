@@ -223,7 +223,7 @@ skills.sh and Skills Directory.
 - **Quick** uses new skills without a question, only those that pass everything and never a script. Settings > AI & Agents > Skills switches it off. The project lists what it uses.
 - **Work:** a button in the message box shows and adds them, at most three, with the fixed checks; the user reads one before it is used. **Chat:** one of the user's skills as reading.
 - **On the PC:** the fixed rules also look at the user's own folders. A skill with a doubt is off until the user switches it on, and off again when its files change.
-- **Limits.** Files never change by themselves. Scripts of online skills are left out unless allowed. A package that only a skill asks for is refused in Milo mode
+- **Limits.** Files never change by themselves. Scripts of online skills are left out unless allowed. A package, website or command that only a skill asks for is not allowed by itself (a.46)
   (`approvalPolicy.ts`). Milo runs nothing of a skill itself. A site that is down, slow or changed never stops a project.
 - **Every model** (a.44, `skillForm.ts`). The files of a skill stay as they are; what differs is what the prompt says. A note explains words that belong to another agent (tool names, `$ARGUMENTS`,
   its skill folder, “Claude”), and names left-out scripts with what to do instead. Free and local models get a guide over 8,000 characters in about 5,000: the guide is split into parts,
@@ -248,6 +248,10 @@ Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Ski
   no clear answer means kept with a note. Each service says what to press and copy (`steps` in `freeSources.ts`, from the services' own documents where they say it; the pages of
   NVIDIA, Z.ai, Agnes and FreeAI were not seen). Kilo has two kinds of key: a personal access token (`kilo_pat_`), asked at `gateway/models`, and the old one, asked at `profile`. OpenCode stores the keys (`agent.connectKey`), Milo none. OpenRouter also connects by its own sign-in (PKCE, a callback on this computer). Kilo's sign-in gives only
   short-lived keys, so its key is pasted. Cloudflare needs the account number too, which Milo reads itself when the token may see exactly one account. One switch says that the keys of Google, Groq and Cloudflare are on free plans.
+- **When a key runs out** (a.46; `keyDates.ts`, `freeNotices.ts`, `FreeNotices.tsx`): reminders 7 days and 1 day before, and at the end, in the sidebar, as a notification and on the phone's Home. The day comes from the key (a JWT;
+  Kilo's old keys last 30 days), from the service (OpenRouter, Cloudflare), or from the user (Kilo's new tokens, NVIDIA, Groq). For Kilo and NVIDIA keys without a day Milo asks once. When a service refuses its key while an agent works, that is told too. Only the day is kept, never the key.
+- **When a service changes its rules** (a.46; `termsWatch.ts`): once a day Milo reads the terms and privacy pages of the services that the user uses, compares the date on them (or their text, where there is no date), and says so once. Google's privacy page is not watched.
+- **One key, more uses** (a.46): "Connect all" also keeps a key that the service confirmed for Milo media (Cloudflare, NVIDIA) and for voice typing (Groq), encrypted. Voice typing still stays on this computer until the user chooses otherwise.
 - A price of 0 counts as free only for services where that is true, or when the model's name says so. Google AI Studio, Groq and Cloudflare count only after
   the user confirms that the key is on the free plan. Ollama and LM Studio count when they run on this computer.
 - **Who may learn from what they see** (`privacyOf` in `src/shared/workModels.ts`): each model is "here" (this computer), "private" (the service says that it does not train on
@@ -288,6 +292,10 @@ A microphone in every message box, or Ctrl+Shift+M. Speech becomes text on this 
 its own (`voice/`). English only. One download of 661 MB from a fixed revision, compared by checksum, can be paused. Words appear while speaking and are sent
 only when the user sends. The sound is neither saved nor sent. A sherpa stream takes `acceptWaveform` only once; a second call ends the process.
 *Untested:* a real microphone and the owner's voice.
+
+**Online** (a.46; `voice/online.ts`, off until the user chooses it): Whisper large v3 turbo at Cloudflare (46.63 units a minute, out of the same free day as pictures) or at Groq (small limits, about 100 requests a day). About 100 languages, found out or chosen.
+Each part is sent once, at a pause (after 5 seconds of speech, at Groq 20), and never when it holds only silence. When the service fails, the words so far stay and Milo says why. The window shows which service listens.
+*Untested:* both services with a real key.
 
 ## 14. Projects
 
@@ -339,7 +347,7 @@ video" (computer only).
 | What | With | Needs |
 | --- | --- | --- |
 | Pictures | Cloudflare Workers AI (FLUX.2 klein 4B), the user's own free account; then NVIDIA's trial service, never for a private project (Work counts as private); then Z-Image-Turbo on this computer | a key, or 6.7 GB and a card with 4 GB |
-| Speech | Kokoro 82M through sherpa-onnx, English, 800 characters at a time; unknown words are derived or guessed and named to the agent | 155 MB |
+| Speech | Kokoro 82M through sherpa-onnx, English, 800 characters at a time; unknown words are derived or guessed and named to the agent | 155 MB. Without it (a.46): Deepgram Aura 1 at the user's Cloudflare account, about 7,000 characters a day together with the pictures, no speed setting |
 | Music | Stable Audio 3 Small through onnxruntime-node, up to 120 seconds, no singing | 0.7 GB; its licence is free below 1 million US dollars of income a year |
 | Videos | FastWan 2.2 5B, up to 5 seconds, no sound, wide, tall or square | 9.3 GB, a card with 8 GB, 16 GB of memory; .mp4 needs FFmpeg |
 | Small sounds | computed (`sounds.ts`) | nothing |

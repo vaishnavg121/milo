@@ -118,3 +118,17 @@ test('every service has a page with its rules that Milo can watch', () => {
   for (const s of ONLINE_SOURCES) assert.ok(TERMS.some((t) => t.service === s.id), s.id);
   assert.ok(TERMS.every((t) => t.url.startsWith('https://')));
 });
+
+test('for a key that was there before, Milo asks once when it runs out', async () => {
+  const dates = new KeyDates(store(), { fetch: nobody, tell: () => assert.fail('a question is no news') });
+  const now = Date.now();
+  const asked = () => dates.notices(now, ['kilo', 'groq', 'openrouter']).map((n) => [n.service, n.stage]);
+  assert.deepEqual(asked(), [['kilo', 'ask']], 'only where keys usually end');
+  dates.look(now);
+  dates.later('kilo', now);
+  assert.deepEqual(asked(), []);
+  await dates.connected('kilo', 'kilo_pat_abcdefghijk');
+  assert.deepEqual(asked(), [['kilo', 'ask']], 'a new key is a new question');
+  dates.set('kilo', '2030-01-20');
+  assert.deepEqual(asked(), []);
+});

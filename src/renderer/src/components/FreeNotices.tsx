@@ -19,14 +19,16 @@ export function FreeNotices({ onPhone }: { onPhone?: boolean }) {
     };
   }, []);
   const later = (service: string) => void request('free.later', { service }).then(setAll).catch(() => {});
-  if (!all?.keys.length && !all?.terms.length) return null;
+  // The phone cannot answer, so it is not asked.
+  const keys = all?.keys.filter((n) => !onPhone || n.stage !== 'ask') || [];
+  if (!all || (!keys.length && !all.terms.length)) return null;
   return (
     <div className="auto-popups free-notices" role="status">
-      {all.keys.map((n) => (
+      {keys.map((n) => (
         <article className="auto-popup is-login" key={n.service}>
           <KeyRound size={16} aria-hidden="true" />
           {onPhone ? <div className="auto-popup-body"><strong>{keyWords(n)}</strong><span>Put in a new one at your computer.</span></div>
-            : <button type="button" className="auto-popup-body" onClick={() => getFreeModels('opencode')}><strong>{keyWords(n)}</strong><span>Put in a new one</span></button>}
+            : <button type="button" className="auto-popup-body" onClick={() => getFreeModels('opencode')}><strong>{keyWords(n)}</strong><span>{n.stage === 'ask' ? 'Say it once, and Milo reminds you before that day' : 'Put in a new one'}</span></button>}
           <button type="button" className="auto-popup-close" aria-label={`Dismiss: ${keyWords(n)}`} onClick={() => later(n.service)}><X size={14} aria-hidden="true" /></button>
         </article>
       ))}

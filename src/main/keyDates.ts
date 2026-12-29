@@ -1,5 +1,5 @@
 import { ONLINE_SOURCES } from '../shared/freeSources';
-import { endOfDay, keyWords, nameOfService, stageOf, type KeyDate, type KeyNotice, type KeyStage } from '../shared/freeNotices';
+import { KEYS_END, endOfDay, keyWords, nameOfService, stageOf, type KeyDate, type KeyNotice, type KeyStage } from '../shared/freeNotices';
 import type { Repository } from './database';
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -7,6 +7,7 @@ type Kept = KeyDate & { /** The last stage that Milo told about, and the last on
 type All = Record<string, Kept>;
 const KEYS = 'free.keyDates';
 const REFUSED = 'free.keyRefused';
+const ASKED = 'free.keyAsked';
 
 /** The date inside a key that carries one (a JWT). Kilo's old keys last 30 days from the day they were made. */
 export function dateInKey(service: string, key: string): string | null {
@@ -62,6 +63,7 @@ export class KeyDates {
   async connected(service: string, key: string, account?: string) {
     if (!ONLINE_SOURCES.some((s) => s.id === service)) return;
     this.save(service, null);
+    this.repo.saveSetting(ASKED, this.repo.setting<string[]>(ASKED, []).filter((s) => s !== service));
     this.repo.saveSetting(REFUSED, this.refusals().filter((r) => r.service !== service));
     const inside = dateInKey(service, key);
     if (inside) return this.save(service, { service, ends: inside, from: 'key' });
@@ -85,18 +87,23 @@ export class KeyDates {
   works(service: string) {
     if (this.refusals().some((r) => r.service === service)) this.repo.saveSetting(REFUSED, this.refusals().filter((r) => r.service !== service));
   }
-  notices(now = Date.now()): KeyNotice[] {
+  /** `connected`: the services that have a key now. */
+  notices(now = Date.now(), connected: string[] = []): KeyNotice[] {
     const refused = this.refusals().filter((r) => !r.read).map((r): KeyNotice => ({ service: r.service, name: nameOfService(r.service), ends: null, stage: 'refused' }));
     const dated = Object.values(this.kept).flatMap((k): KeyNotice[] => {
       const stage = stageOf(k.ends, now);
       return stage === null || stage === k.read || refused.some((r) => r.service === k.service) ? [] : [{ service: k.service, name: nameOfService(k.service), ends: k.ends, stage }];
     });
-    return [...refused, ...dated];
+    const asked = this.repo.setting<string[]>(ASKED, []);
+    const open = KEYS_END.filter((s) => connected.includes(s) && !this.kept[s] && !asked.includes(s) && !refused.some((r) => r.service === s));
+    return [...refused, ...dated, ...open.map((service): KeyNotice => ({ service, name: nameOfService(service), ends: null, stage: 'ask' }))];
   }
   /** The user has seen it: the next stage speaks up again. */
   later(service: string, now = Date.now()) {
     this.repo.saveSetting(REFUSED, this.refusals().map((r) => (r.service === service ? { ...r, read: true } : r)));
     const k = this.kept[service];
+    // Asked once: who puts the question away does not want to say.
+    if (!k && KEYS_END.includes(service)) this.repo.saveSetting(ASKED, [...new Set([...this.repo.setting<string[]>(ASKED, []), service])]);
     const stage = k && stageOf(k.ends, now);
     if (k && stage !== null) this.save(service, { ...k, read: stage });
   }

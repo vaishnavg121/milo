@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0-stage-a.46
+
+- **Milo reminds you before a key runs out**, 7 days and 1 day before, and when it is over, with a button for the new one. It reads the day from the key or asks the service where that is possible. Otherwise you say it once. For a Kilo or NVIDIA key that you connected earlier, Milo asks you when it ends.
+- **Milo tells you when a free service changes its terms or privacy rules.** It looks once a day, and the notice opens the page.
+- **Voice typing without a download.** Settings, General, Voice typing can now use Cloudflare or Groq, with your own free key. They understand about 100 languages, among them Hindi and Telugu. It is off until you choose it, because the sound of your voice goes to that service while you speak.
+- **A voice for your projects without a download.** When the speech model is not on your computer, agents can use a voice at Cloudflare, out of the same free day as your pictures.
+- **One key does more.** A Cloudflare, NVIDIA or Groq key that you give to “Connect all” is also used for pictures or offered for voice typing.
+- **A skill cannot open doors.** When an agent wants a website or a command that only a skill asks for, and nothing in your task does, Milo does not allow it by itself.
+- **Fixed:** when voice typing broke off, words that were heard last could be lost.
+
 ## 0.11.0-stage-a.45
 
 - **Skills have a page of their own**, in the sidebar under Plugins. Browse yours by kind of work, search them, read them and switch them on or off.

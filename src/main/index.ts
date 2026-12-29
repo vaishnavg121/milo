@@ -249,7 +249,11 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
 }
 const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
-const freeNotices = () => ({ keys: keyDates.notices(), terms: termsWatch.news });
+const freeNotices = () => {
+  const open = workspace.snapshot().activeId;
+  const connected = open ? agents.snapshot(open).catalogue.providers.filter((p) => p.auth === 'configured').map((p) => p.id) : [];
+  return { keys: keyDates.notices(Date.now(), connected), terms: termsWatch.news };
+};
 const openRouterSignIn = new OpenRouterSignIn((url) => shell.openExternal(url));
 /** One key of a free service: tried at the service itself, then handed to OpenCode, which keeps it. */
 async function connectFree(workspaceId: string, service: string, key: string, account?: string): Promise<FreeConnected> {
