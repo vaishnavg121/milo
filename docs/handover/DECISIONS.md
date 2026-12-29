@@ -29,6 +29,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 
 ## What Milo is and stays
 
+- Open source, for Windows, with the Android app beside it. No iPhone and no Linux version. Made for students and enthusiasts. It may become a product later, but
+  that is not the aim now. The license is decided later (2026-12-29).
 - An installed Windows desktop app. It stays on Electron and TypeScript. A move to Rust was considered and not done:
   most of the memory is the browser engine, which would stay.
 - Native ability first: use the agents' own official programs and sign-ins, unmodified, and show what they can really do.
@@ -123,9 +125,13 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - Sharing between projects is **on by default** (the owner's wish, kept after a reviewer suggested off). "Off" and "clear" must
   really work.
 - Lines about the user, and lasting rules, need the user's yes.
+- The memory works in the background and never shows in the conversation (2026-12-29).
+- **Obsidian, planned, not built** (2026-12-29): Milo reads only the folders of a vault that the user picks, and writes only in a folder of its own there. Notes from a vault
+  never go to services that may learn from them, also not through Milo's memory or the notebook.
 
 ## Phone
 
+- Home shows only the mascot and the widgets. The sidebar stays as it is: its dots say enough about what runs. The same widgets are wanted on Android's home screen (2026-12-29).
 - The phone should keep new chats clear, show distinct project names and put Milo projects in one place. The proposed four sections are in a.28 for the owner to try. The user wants a staged model choice, home widgets, full project controls within the phone limits, and guided reconnection.
 
 - The phone works only through the computer. Same look as the desktop app. It must also connect on different networks.
