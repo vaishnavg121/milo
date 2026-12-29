@@ -4,6 +4,7 @@ process.env.MILO_JOURNEYS_PACKAGED = '1';
 export default defineConfig({
   testDir: 'tests',
   testMatch: ['packaged/**/*.spec.ts', 'desktop/files.spec.ts', 'desktop/skills.spec.ts', 'desktop/voice.spec.ts', 'desktop/media.spec.ts'],
+  globalSetup: './tests/support/startMenu.ts',
   workers: 1,
   timeout: 60000,
   expect: { timeout: 10000 },
