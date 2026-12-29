@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
-import type { VoiceView } from '../../../shared/voice';
+import type { VoiceSetup, VoiceView } from '../../../shared/voice';
 import { request } from '../state';
 import { Button } from './ui';
 
 const mb = (bytes: number) => Math.round(bytes / 1e6);
 
 /** The one download that voice typing needs, how far it is, and how to stop it. */
-export function VoiceDownload({ view, change }: { view: VoiceView; change: (v: VoiceView) => void }) {
+export function VoiceDownload({ view, change }: { view: VoiceView; change: (v: VoiceSetup) => void }) {
   const busy = view.state === 'downloading' || view.state === 'checking';
   useEffect(() => {
     if (!busy) return;

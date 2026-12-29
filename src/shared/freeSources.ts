@@ -113,7 +113,7 @@ export type FreeView = { local: LocalState[]; /** Services whose key the user sa
 /** What a service said about a key. `unsure`: it could not be asked, or gave no clear answer. */
 export type KeyCheck = 'works' | 'refused' | 'unsure';
 /** `refused`: the key was not kept. `account`: Cloudflare also needs the number of the account. */
-export type FreeConnected = { state: 'connected' | 'refused' | 'account'; /** The service itself said that the key works. */ sure: boolean; view: FreeView };
+export type FreeConnected = { state: 'connected' | 'refused' | 'account'; /** The service itself said that the key works. */ sure: boolean; /** What else Milo uses the same key for. */ also?: 'media' | 'pictures' | 'voice'; view: FreeView };
 /** A service with free models that are ready to use, as the model picker shows it. */
 export type FreeServiceRow = { id: string; name: string; models: number; /** It runs on this computer. */ local: boolean; /** Its limit is used up until then. */ rests: string | null };
 export type FreeOperations = {

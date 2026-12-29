@@ -5,10 +5,12 @@ import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/cl
 import type { Repository } from '../database';
 import type { PluginSecrets } from '../pluginSecrets';
 import { CLOUDFLARE_MOST, MEDIA, MEDIA_PARTS, MOST_MUSIC_SECONDS, MOST_SPOKEN, MOST_VIDEO_SECONDS, MEDIA_WORDS, MODEL_OF, PICTURE_SERVICES, VIDEO_SHAPES, VOICES, WAIT_TOOL, picturesIn, type MediaPart, type MediaView, type PictureService, type VideoShape, type VoiceId } from '../../shared/media';
+import type { CloudflareDay } from '../voice/online';
 import { tooSmall, type Card } from './card';
 import { AUDIO, EDITS, PICTURE, VIDEO, edit, ffmpegVersion, type Edit } from './edit';
 import type { Music } from './music';
 import { VIDEO_SIZES, type Painter } from './painter';
+import { SPEAKERS, askAura, spokenUnits } from './aura';
 import { NoPicture, askCloudflare, askNvidia, checkKey, roomFor, shape, sizeFor, small, unitsFor, type Fetch, type PictureType, type Wish } from './pictures';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav, type SoundKind } from './sounds';
 import type { Speech } from './speech';
@@ -64,8 +66,8 @@ export const MEDIA_TOOLS = [
     }, ['prompt', 'file']),
   },
   {
-    name: 'speak', title: 'Speak a text', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    description: 'Speaks an English text on this computer and saves it in the project. Free and without a limit. A longer text needs several files.',
+    name: 'speak', title: 'Speak a text', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    description: 'Speaks an English text and saves it in the project, on this computer without a limit, or through Cloudflare for as long as the speech model is not here. No private details. A longer text needs several files.',
     inputSchema: object({
       text: text('What is said.', { minLength: 1, maxLength: MOST_SPOKEN }),
       file: text('Where to save it, inside the project, such as assets/welcome.wav. Ends in .wav, or .mp3 and .ogg where FFmpeg is there.', { maxLength: 200 }),
@@ -191,7 +193,7 @@ export class MediaService {
   /** What can be downloaded for a tool that does not work yet. */
   gets(): Record<string, { bytes: number; loading?: boolean }> {
     return Object.fromEntries(Object.entries(MODEL_OF).flatMap(([tool, part]) => {
-      if (this.can(part) || this.blocked(part) || (part === 'drawing' && this.connected.length)) return [];
+      if (this.can(part) || this.blocked(part) || (part === 'drawing' && this.connected.length) || (part === 'speech' && this.cloudflare.connected())) return [];
       const { done, total } = this.model(part).view();
       return [[tool, { bytes: Math.max(0, total - done), ...(this.loading(part) ? { loading: true } : {}) }]];
     }));
@@ -247,10 +249,22 @@ export class MediaService {
   async connect(service: PictureService, key: string, account = '') {
     if (service === 'cloudflare' && !/^[0-9a-f]{32}$/i.test(account)) throw Error('The account ID has 32 letters and digits. Cloudflare shows it on the Workers AI page.');
     await checkKey(this.deps.fetch, service, key, account);
-    await this.deps.secrets.set(MEDIA, service, JSON.stringify({ key, account }));
-    this.deps.repo.saveSetting(CONNECTED, [...this.connected.filter((s) => s !== service), service]);
+    await this.keep(service, key, account);
     return this.view();
   }
+  /** A key that was tried a moment ago, from “Connect all free services”. */
+  async keep(service: PictureService, key: string, account = '') {
+    await this.deps.secrets.set(MEDIA, service, JSON.stringify({ key, account }));
+    this.deps.repo.saveSetting(CONNECTED, [...this.connected.filter((s) => s !== service), service]);
+  }
+  /** The free day at Cloudflare, for everything that uses it. */
+  readonly cloudflare: CloudflareDay = {
+    connected: () => this.connected.includes('cloudflare'),
+    access: () => this.key('cloudflare'),
+    take: (units) => roomFor(this.used, units) && (this.use(units), true),
+    giveBack: (units) => this.use(-Math.min(units, this.used)),
+    empty: () => this.use(Math.max(0, CLOUDFLARE_MOST - this.used)),
+  };
   async forget(service: PictureService) {
     this.deps.repo.saveSetting(CONNECTED, this.connected.filter((s) => s !== service));
     await this.deps.secrets.remove(MEDIA, service);
@@ -291,7 +305,7 @@ export class MediaService {
     const on = (part: MediaPart) => this.can(part) || this.loading(part);
     return {
       ...(this.connected.length || on('drawing') ? {} : { make_picture: 'Connect a service for pictures first, in Settings > AI & Agents.' }),
-      ...(on('speech') ? {} : { speak: 'Download the speech model first, in Settings > AI & Agents.' }),
+      ...(on('speech') || this.cloudflare.connected() ? {} : { speak: 'Download the speech model or connect Cloudflare first, in Settings > AI & Agents.' }),
       ...(this.deps.editor() ? {} : { edit_media: 'This needs FFmpeg on your computer. See Settings > AI & Agents.' }),
       ...(on('video') ? {} : { make_video: this.blocked('video') || 'Download the video model first, in Settings > AI & Agents.' }),
       ...(on('music') ? {} : { make_music: 'Download the music model first, in Settings > AI & Agents.' }),
@@ -560,6 +574,12 @@ export class MediaService {
     const words = String(args.text || '').trim();
     if (!words || words.length > MOST_SPOKEN) throw new Told(`Give a text of up to ${MOST_SPOKEN} characters. Split a longer one into several files.`);
     const instead = 'Do not try again now. Go on without the voice, for example with the text on the screen, and say so in your report.';
+    if (!this.can('speech') && this.cloudflare.connected()) {
+      const far = await this.farVoice(turn, args, file, words).catch((e: Error) => e);
+      if (!(far instanceof Error)) return far;
+      turn.signal.throwIfAborted();
+      if (!this.maybe('speech', place)) throw new Told(`Nothing was spoken: ${far.message} ${instead}`);
+    }
     if (!this.maybe('speech', place)) throw new Told(`Nothing was spoken: the speech model is not on this computer, and only the user can download it. ${instead}`);
     if (!/\.wav$/i.test(file)) this.editor();
     const voice = VOICES.find((v) => v.id === args.voice)?.id || VOICES[0].id;
@@ -573,6 +593,23 @@ export class MediaService {
     return this.slow(turn, file, String(args.file), (stop) => this.there('speech', place, stop).catch((e: Error) => {
       throw new Told(`Nothing was spoken: ${e.message} ${instead}`);
     }).then(() => say(stop)));
+  }
+  /** The voice at Cloudflare, for as long as the model is not on this computer. */
+  private async farVoice({ place, signal }: Turn, args: Record<string, any>, file: string, words: string): Promise<Content[]> {
+    if (!/\.wav$/i.test(file)) this.editor();
+    const voice = VOICES.find((v) => v.id === args.voice)?.id || VOICES[0].id;
+    const access = await this.key('cloudflare');
+    if (!access) throw Error('Cloudflare is not connected.');
+    const units = spokenUnits(words);
+    if (!this.cloudflare.take(units)) throw Error('Cloudflare’s free voice is used up for today.');
+    const spoken = await askAura(this.deps.fetch, access, words, SPEAKERS[voice], AbortSignal.any([signal, AbortSignal.timeout(45_000)])).catch((e: Error & { usedUp?: boolean }) => {
+      if (e.usedUp) this.cloudflare.empty();
+      else this.cloudflare.giveBack(units);
+      throw e;
+    });
+    await this.sound(place.root, file, spoken.samples, spoken.rate, signal);
+    const speed = Number(args.speed) || 1;
+    return [{ type: 'text', text: `Saved ${String(args.file)} (${(spoken.samples.length / spoken.rate).toFixed(1)} seconds, voice “${voice}”), spoken by Cloudflare because the speech model is not on this computer.${speed === 1 ? '' : ' This voice has only its normal speed.'}` }];
   }
   private async effect({ place, signal }: Turn, args: Record<string, any>): Promise<Content[]> {
     const file = await this.file(place.root, args.file, AUDIO, true);

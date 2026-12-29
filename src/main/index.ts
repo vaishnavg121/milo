@@ -45,6 +45,7 @@ import { BrowserPreview } from './browserPreview';
 import { AttachmentService } from './attachments';
 import { SeparateReader } from './files/reader';
 import { VoiceModel, type ModelSource } from './voice/model';
+import { OnlineVoice } from './voice/online';
 import { VoiceService } from './voice/service';
 import { ConnectionProfiles } from './connectionProfiles';
 import { LEGACY_CONNECTION } from '../shared/connections';
@@ -207,6 +208,8 @@ let auto: AutoService;
 let skills: SkillService;
 let chatSkills: ChatSkills;
 let voice: VoiceService;
+let onlineVoice: OnlineVoice;
+const voiceSetup = () => ({ ...voice.model.view(), online: onlineVoice.view() });
 let team: TeamService;
 /** What agents of ordinary conversations finished lately, for the popups. */
 let teamNews: { chatId: string; title: string; team: true; items: AutoNews[] }[] = [];
@@ -250,6 +253,7 @@ const freeNotices = () => ({ keys: keyDates.notices(), terms: termsWatch.news })
 const openRouterSignIn = new OpenRouterSignIn((url) => shell.openExternal(url));
 /** One key of a free service: tried at the service itself, then handed to OpenCode, which keeps it. */
 async function connectFree(workspaceId: string, service: string, key: string, account?: string): Promise<FreeConnected> {
+  let number = account;
   const done = await handOver({
     model: (id) => agents.snapshot(workspaceId).catalogue.models.find((m) => m.providerId === id && m.free)?.id,
     use: async (id) => {
@@ -259,11 +263,25 @@ async function connectFree(workspaceId: string, service: string, key: string, ac
       // OpenCode learns about such a service only when it starts.
       if (DESCRIBED.has(id)) await agents.restart();
     },
-    keep: (id, own, fields) => agents.connectKey(workspaceId, id, own, fields),
+    keep: (id, own, fields) => {
+      number = fields.accountId || number;
+      return agents.connectKey(workspaceId, id, own, fields);
+    },
   }, { service, key, account });
   autoOpenCode.forget();
   if (done.state === 'connected') await keyDates.connected(service, key, account);
-  return { ...done, view: await freeView() };
+  // The same key works for more than models. One that the service did not confirm stays out of there.
+  let also: FreeConnected['also'];
+  if (done.state === 'connected' && done.sure)
+    try {
+      if (service === 'cloudflare-workers-ai' && number) also = (await media.keep('cloudflare', key, number), 'media');
+      else if (service === 'nvidia') also = (await media.keep('nvidia', key), 'pictures');
+      else if (service === 'groq') also = (await onlineVoice.keepGroq(key), 'voice');
+      if (also === 'media' || also === 'pictures') await mediaChanged(media.view());
+    } catch (e) {
+      console.warn('Milo: a key was not kept for media.', (e as Error).message);
+    }
+  return { ...done, ...(also ? { also } : {}), view: await freeView() };
 }
 let awake: number | null = null;
 /** What every agent does, for notifications, the icon by the clock and whoever else wants to know. */
@@ -1655,14 +1673,20 @@ async function dispatch(operation: Operation, input: any) {
     case 'media.answer': return media.answer(input.part, input.yes);
     case 'media.remove': return mediaChanged(media.remove(input.part));
     case 'media.listen': return media.listen(input.voice);
-    case 'voice.view': return voice.model.view();
+    case 'voice.view': return voiceSetup();
+    case 'voice.online':
+      onlineVoice.choose(input.use, input.language);
+      return voiceSetup();
+    case 'voice.groq':
+      await (input.key ? onlineVoice.connectGroq(input.key) : onlineVoice.forgetGroq());
+      return voiceSetup();
     case 'voice.download':
       if (input.action === 'start') voice.model.start();
       else voice.model.cancel();
-      return voice.model.view();
+      return voiceSetup();
     case 'voice.remove':
       await voice.remove();
-      return voice.model.view();
+      return voiceSetup();
     case 'voice.warm': return voice.warm();
     case 'voice.start': return voice.start();
     case 'voice.audio': return voice.audio(input.id, input.pcm, input.cut);
@@ -2428,10 +2452,20 @@ if (ownInstance)
       });
       // Tests bring a small download and the words that are heard.
       const voiceTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_VOICE ? JSON.parse(process.env.MILO_TEST_VOICE) : null;
+      onlineVoice = new OnlineVoice({
+        repo: repository,
+        secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'voice')),
+        fetch: (url, init) => net.fetch(voiceTest?.services ? url.replace(/^https:\/\/[^/]+/, voiceTest.services) : url, init),
+        get cloudflare() {
+          return media.cloudflare;
+        },
+      });
       voice = new VoiceService(
         new VoiceModel(process.env.MILO_TEST_DATA && process.env.MILO_TEST_VOICE_MODEL || join(app.getPath('userData'), 'voice', 'parakeet-tdt-0.6b-v2'), (url, init) => net.fetch(url, init), voiceTest?.source),
         () => utilityProcess.fork(join(here, 'voice.js'), [], { serviceName: 'Milo voice typing', stdio: 'ignore', env: Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))) }),
         voiceTest?.words,
+        undefined,
+        onlineVoice,
       );
       // Tests bring services of their own and a small stand-in for the speech model.
       const mediaTest = process.env.MILO_TEST_DATA && process.env.MILO_TEST_MEDIA ? JSON.parse(process.env.MILO_TEST_MEDIA) : null;

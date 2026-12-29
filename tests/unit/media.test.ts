@@ -20,6 +20,7 @@ import { DRAWING, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
 import { Music } from '../../src/main/media/music';
 import { Painter, frames, localSize, videoArgs } from '../../src/main/media/painter';
 import { finish, latents, reader, schedule } from '../../src/main/media/score';
+import { fromWav, spokenUnits } from '../../src/main/media/aura';
 import { Speech } from '../../src/main/media/speech';
 import { ready, sayNumbers } from '../../src/main/media/words';
 import type { MusicAnswer, MusicJob } from '../../src/main/media/musicProcess';
@@ -65,6 +66,7 @@ async function setup({ editor = null as string | null, speech = true, models = '
     base, root, repo, asked, free: 100e9, changes: 0, voice: pretend(base, speech ? 'ready' : 'missing'), music: pretend(base, models), drawing: pretend(base, models), video: pretend(base, models), now: Date.parse('2026-12-28T10:00:00Z'), editor,
     /** What the services say next. */
     cloudflare: () => Response.json({ success: true, result: { image: drawn(1024, 1024).toString('base64') } }),
+    aura: () => new Response(new Uint8Array(wav(new Float32Array(24_000).fill(0.25), 24_000))),
     nvidia: () => Response.json({ artifacts: [{ base64: drawn(1024, 1024).toString('base64'), finishReason: 'SUCCESS' }] }),
   };
   const media = new MediaService({
@@ -77,6 +79,7 @@ async function setup({ editor = null as string | null, speech = true, models = '
       asked.push({ url, type: String((init.headers as Record<string, string>)['content-type'] || ''), body: init.body ? Buffer.from(init.body as never).toString('latin1') : '' });
       const wrong = String((init.headers as Record<string, string>).authorization).includes('wrong');
       if (/models/.test(url) || init.body === '{}') return Response.json({}, { status: wrong ? 403 : url.includes('cloudflare') ? 200 : 422 });
+      if (url.includes('aura')) return s.aura();
       return url.includes('cloudflare') ? s.cloudflare() : s.nvidia();
     },
   });
@@ -328,7 +331,7 @@ test('a plan shows what is missing, and what the user sets up meanwhile comes on
     assert.ok(tool('make_picture').blocked && tool('make_picture').wanted && !tool('make_picture').on && tool('make_sound').on && tool('wait_for_media').on && !tool('make_music').on);
     await s.media.connect('cloudflare', 'token-token', ACCOUNT);
     await auto.refresh(run, MEDIA);
-    assert.ok(!tool('make_picture').blocked && tool('make_picture').on && !tool('make_picture').wanted && tool('speak').blocked && !tool('speak').on);
+    assert.ok(!tool('make_picture').blocked && tool('make_picture').on && !tool('make_picture').wanted && !tool('speak').blocked && tool('make_music').blocked && !tool('make_music').on);
     await s.media.forget('cloudflare');
     await auto.refresh(run, MEDIA);
     assert.ok(tool('make_picture').blocked && !tool('make_picture').on);
@@ -562,4 +565,45 @@ test('the music process runs its models one after another', async () => {
     delete (process as { parentPort?: unknown }).parentPort;
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test('Cloudflare speaks while the model is not on this computer, out of the same free day', async () => {
+  const s = await setup({ speech: false });
+  try {
+    await s.media.connect('cloudflare', 'token-token', ACCOUNT);
+    assert.ok(!('speak' in s.media.missing()) && !('speak' in s.media.gets()));
+    const r = await s.use('speak', { text: 'Welcome to the bakery.', file: 'voice/hello.wav', voice: 'emma', speed: 1.2 }, true);
+    assert.ok(!r.isError, r.text);
+    assert.match(r.text, /1\.0 seconds.*spoken by Cloudflare.*only its normal speed/s);
+    const ask = s.asked.at(-1)!;
+    assert.match(ask.url, new RegExp(`/accounts/${ACCOUNT}/ai/run/@cf/deepgram/aura-1$`));
+    assert.deepEqual(JSON.parse(ask.body), { text: 'Welcome to the bakery.', speaker: 'athena', encoding: 'linear16', container: 'wav', sample_rate: 24_000 });
+    const file = await readFile(path.join(s.root, 'voice/hello.wav'));
+    assert.deepEqual([file.toString('latin1', 0, 4), file.length], ['RIFF', 44 + 48_000]);
+    const units = () => s.repo.setting<{ units: number }>('media.used', { units: 0 }).units;
+    assert.equal(units().toFixed(1), spokenUnits('Welcome to the bakery.').toFixed(1));
+
+    const before = units();
+    s.aura = () => new Response('not a sound');
+    assert.match((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /not a WAV file.*Go on without/s);
+    assert.equal(units(), before, 'what did not work costs nothing');
+    s.aura = () => Response.json({ errors: [{ code: 3036 }] }, { status: 429 });
+    assert.match((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /used up for today/);
+    const asked = s.asked.length;
+    await s.use('speak', { text: 'Hello', file: 'a.wav' });
+    assert.equal(s.asked.length, asked, 'nothing more is asked for on that day');
+    // The model on this computer goes first as soon as it is there.
+    s.voice.state = 'ready';
+    assert.doesNotMatch((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /Cloudflare/);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a WAV file that was sent while it was made is read to its end', () => {
+  const file = wav(new Float32Array(100).fill(0.5), 24_000);
+  file.writeUInt32LE(0xffffffff, 40);
+  const { samples, rate } = fromWav(file);
+  assert.deepEqual([samples.length, rate, Math.round(samples[99] * 10)], [100, 24_000, 5]);
+  assert.throws(() => fromWav(Buffer.from('ID3 and then an MP3 file of some length, which Milo cannot read here')), /not a WAV/);
 });

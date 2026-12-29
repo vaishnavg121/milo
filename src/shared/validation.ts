@@ -673,6 +673,8 @@ export const schemas = {
   'update.act': z.strictObject({ action: z.enum(['look', 'download', 'pause', 'install', 'page', 'later']) }),
   'update.automatic': z.strictObject({ on: z.boolean() }),
   'voice.view': empty,
+  'voice.online': z.strictObject({ use: z.enum(['cloudflare', 'groq']).nullable(), language: z.string().max(5).optional() }),
+  'voice.groq': z.strictObject({ key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.').nullable() }),
   'voice.download': z.strictObject({ action: z.enum(['start', 'cancel']) }),
   'voice.remove': empty,
   'voice.warm': empty,

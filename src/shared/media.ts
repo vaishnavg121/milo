@@ -17,7 +17,7 @@ export const picturesIn = (units: number) => Math.max(0, Math.floor(units / PICT
 
 export type PictureService = 'cloudflare' | 'nvidia';
 export const PICTURE_SERVICES: { id: PictureService; name: string; about: string; url: string; private: boolean }[] = [
-  { id: 'cloudflare', name: 'Cloudflare', about: 'About 90 pictures a day for nothing. Cloudflare says that it neither keeps nor trains on what you send.', url: 'https://dash.cloudflare.com/?to=/:account/ai/workers-ai', private: true },
+  { id: 'cloudflare', name: 'Cloudflare', about: 'About 90 pictures a day for nothing. It also speaks texts when the speech model is not on this computer. Cloudflare says that it neither keeps nor trains on what you send.', url: 'https://dash.cloudflare.com/?to=/:account/ai/workers-ai', private: true },
   { id: 'nvidia', name: 'NVIDIA', about: 'Takes over when Cloudflare’s free pictures are used up. For trying things out, and NVIDIA may use what you send, so private projects never use it.', url: 'https://build.nvidia.com/settings/api-keys', private: false },
 ];
 

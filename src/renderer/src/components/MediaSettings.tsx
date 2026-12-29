@@ -5,7 +5,7 @@ import { request } from '../state';
 import { SettingsGroup } from './SettingsControls';
 import { Button } from './ui';
 
-function Key({ service, done, cancel }: { service: PictureService; done: (view: MediaView) => void; cancel: () => void }) {
+export function Key({ service, done, cancel }: { service: PictureService; done: (view: MediaView) => void; cancel: () => void }) {
   const [key, setKey] = useState('');
   const [account, setAccount] = useState('');
   const [busy, setBusy] = useState(false);
