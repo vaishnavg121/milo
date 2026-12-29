@@ -42,6 +42,8 @@ const isCli = (r: CodingRuntime): r is CliRuntimeId => (CLI as readonly string[]
 const MOST_MESSAGES = 60;
 const MOST_COMING = 3;
 const COMING_MS = 2 * 60_000;
+/** How long the numbers of a plan count while nobody works. */
+const PLAN_MS = 2 * 60_000;
 const id = z.uuid();
 const chatId = z.strictObject({ chatId: id });
 const folder = z.string().min(1).max(1000);
@@ -243,14 +245,29 @@ export class PhoneDesk implements Desk {
     return [...(await Promise.all(cli)), { runtime: 'opencode', name: 'OpenCode', ready: true, reason: '' }];
   }
 
+  private plans = new Map<string, { at: number; limits: CliRuntimeState['rateLimits'] }>();
+  /** What is left of the account's plan, before an answer of this conversation told it. Asked beside, so nobody waits for it. */
+  private plan(s: CliRuntimeState) {
+    if (!isPlanRoute(s.route) || !s.account.signedIn || isLive(s.turn)) return [];
+    const key = `${s.runtime}/${s.route}`;
+    const last = this.plans.get(key);
+    if (!last || Date.now() - last.at > PLAN_MS) {
+      const now = { at: Date.now(), limits: last?.limits || [] };
+      this.plans.set(key, now);
+      void this.deps.desktop('cliRuntime.status', { runtime: s.runtime, route: s.route }).then((v) => void (now.limits = v.rateLimits)).catch(() => {});
+    }
+    return this.plans.get(key)!.limits;
+  }
   private async chat(chat: string, most = MOST_MESSAGES): Promise<PhoneChat> {
     const detail = this.deps.chat(chat);
     const runtime = detail.runtime || 'opencode';
     const project = await this.deps.desktop('project.forChat', { chatId: chat });
     let messages: Message[] = detail.messages;
     let agent: PhoneAgent;
-    if (isCli(runtime)) agent = cliAgent(await this.deps.desktop('cliRuntime.state', { runtime, chatId: chat }));
-    else if (runtime === 'opencode') {
+    if (isCli(runtime)) {
+      const s = await this.deps.desktop('cliRuntime.state', { runtime, chatId: chat });
+      agent = cliAgent(s.rateLimits.length ? s : { ...s, rateLimits: this.plan(s) });
+    } else if (runtime === 'opencode') {
       const open = this.deps.openCode(chat);
       agent = this.openCodeAgent(chat, open?.snapshot || null, project.kind === 'folder' ? project.name : null, detail.messages.length > 0 && !detail.chat.agentSessionId && !detail.pendingAgent && !detail.messages.some((m) => m.agentId), Boolean(detail.chat.agentSessionId) && this.startable(chat));
       if (open?.snapshot.selected && open.snapshot.messages.length >= messages.length) messages = open.snapshot.messages;

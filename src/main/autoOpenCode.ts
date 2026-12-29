@@ -257,18 +257,20 @@ export class AutoOpenCode {
   /** What the models are does not depend on the folder: one list serves every copy of a project for a while. */
   private listed: { at: number; models: AgentModel[]; providers: Map<string, string> } | null = null;
   private listing: Promise<unknown> = Promise.resolve();
-  models(chatId: string, allow?: Allow): Promise<CliModel[]> {
+  /** `best`: somebody waits for one model now, so the best by these points are asked first, and the first answers are enough. */
+  models(chatId: string, allow?: Allow, best?: (model: string) => number): Promise<CliModel[]> {
     // Several steps may ask at the same moment: the second one finds the answer of the first.
-    const mine = this.listing.then(() => this.list(chatId, allow), () => this.list(chatId, allow));
+    const mine = this.listing.then(() => this.list(chatId, allow, best), () => this.list(chatId, allow, best));
     this.listing = mine.catch(() => {});
     return mine;
   }
-  private async list(chatId: string, allow?: Allow): Promise<CliModel[]> {
+  private async list(chatId: string, allow?: Allow, best?: (model: string) => number): Promise<CliModel[]> {
     const key = id;
     const fresh = (m: AgentModel) => Date.now() - (this.asked.get(key(m))?.at ?? 0) < ANSWER_VALID_MS || (!m.local && Boolean(this.rests.until(key(m))));
     // Which models may be used differs between projects; what each one answered counts for all of them.
     let free = this.listed && Date.now() - this.listed.at < ANSWER_VALID_MS ? this.free(this.listed.models, allow) : [];
-    if (!free.length || !free.every(fresh)) {
+    const enough = () => Boolean(best) && free.some((m) => fresh(m) && this.asked.get(key(m))?.answers);
+    if (!free.length || !(enough() || free.every(fresh))) {
       const slot = this.slot(chatId, true);
       slot.used++;
       try {
@@ -284,7 +286,8 @@ export class AutoOpenCode {
         }
         free = this.free(catalogue.models, allow);
         const unknown = free.filter((m) => !fresh(m) && !m.local);
-        for (let i = 0; i < unknown.length; i += AT_ONCE) {
+        if (best) unknown.sort((a, b) => best(key(b)) - best(key(a)));
+        for (let i = 0; i < unknown.length && !enough(); i += AT_ONCE) {
           // Another model of the same service may just have heard that its limit is used up.
           const some = unknown.slice(i, i + AT_ONCE).filter((m) => !allow || allow(key(m), false));
           const limited = new Set<string>();
@@ -293,6 +296,7 @@ export class AutoOpenCode {
           for (const m of some) this.asked.set(key(m), { at: limited.has(key(m)) ? 0 : Date.now(), answers: quick.has(key(m)) });
         }
         for (const m of free.filter((m) => m.local && !fresh(m))) {
+          if (enough()) break;
           const done = await this.turn(() => false);
           try {
             const quick = await agent.answering(slot.workspaceId, [m], LOCAL_ANSWER_MS);
@@ -311,7 +315,7 @@ export class AutoOpenCode {
     const { providers } = this.listed!;
     const offered = free;
     free = offered.filter((m) => this.asked.get(key(m))?.answers && (!allow || allow(key(m), Boolean(m.local)))).slice(0, MOST_MODELS);
-    const small = offered.find((m) => m.local && (this.asked.get(key(m))!.context ?? LEAST_CONTEXT) < LEAST_CONTEXT);
+    const small = offered.find((m) => m.local && (this.asked.get(key(m))?.context ?? LEAST_CONTEXT) < LEAST_CONTEXT);
     if (!free.length) {
       if (small) throw new NoFree(`${small.name} on this computer reads too little at once for an agent. Settings > AI & Agents > Free models shows what to change.`, null);
       // Nothing was asked: this project may use none of them now, and it knows why.

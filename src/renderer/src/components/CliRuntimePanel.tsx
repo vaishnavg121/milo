@@ -2,6 +2,7 @@ import { withoutSent } from '../../../shared/sentText';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 // Streaming replies render as Markdown too (incomplete fences simply stay open until closed).
 const LiveMarkdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
+import { plainly } from '../../../shared/doing';
 import type { CliActivity, CliModel, CliRoute, CliRuntimeId, CliRuntimeState } from '../../../shared/runtimes';
 import { isPlanRoute, runtimeLabel } from '../../../shared/runtimes';
 import type { CodingRuntime } from '../../../shared/antigravity';
@@ -403,7 +404,7 @@ export function CliRuntimePanel({
                 steps={state!.activity}
                 live
                 startedAt={state!.clock.startedAt}
-                current={(item) => item.command || item.title}
+                current={(item) => plainly(item.command || item.title).words}
                 render={(item) => <ActivityCard item={item} runtime={runtime} />}
               />
               {state!.text ? (

@@ -124,7 +124,7 @@ export function plainly(raw: string): Doing {
   const known = command(line);
   if (known) return { words: known, exact: line };
   // Only paths: files that were changed.
-  if (/^(?:[\w.@~()[\]-]+(?: [\w.@()[\]-]+)*[\\/])*[\w.@()[\]-]+\.\w{1,6}(?:, .+)?$/.test(line)) {
+  if (/^(?:[A-Za-z]:[\\/]|[\\/]{1,2})?(?:[\w.@~()[\]-]+(?: [\w.@()[\]-]+)*[\\/])*[\w.@()[\]-]+\.\w{1,6}(?:, .+)?$/.test(line)) {
     const files = line.split(', ');
     return { words: files.length === 1 ? `Edits ${base(line)}` : `Edits ${files.length} files`, exact: line };
   }

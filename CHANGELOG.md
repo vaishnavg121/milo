@@ -5,6 +5,12 @@
 - **Videos without a download.** With your own free Agnes key, agents can have short videos made online when the video model is not on your computer. Agnes may train on what you send, so private projects and Work never use it. Milo reads Agnes’ price page first and stops when videos there no longer cost nothing.
 - **Real sound effects.** Agents describe a sound, such as a creaking door, steps on gravel or thunder, and your computer makes it, up to 30 seconds long. One download of 0.7 GB, or 0.4 GB when the music model is already there (Stable Audio 3 Small SFX, powered by Stability AI). Free for people and companies below 1 million US dollars of income a year.
 - **Voices for 31 languages**, among them Hindi, Spanish, Arabic and Japanese, on your computer. One download of 145 MB (Supertonic 3). You can hear each language in Settings, AI & Agents, Pictures, voice and video. Telugu is not one of them.
+- **On the phone, the message line and the tabs are one block.** At rest it is one slim line. Tap it, and it opens with the model, the context and what is left of your plan, while the tabs make room for the keyboard.
+- **A free model takes over by itself in more cases.** Milo opens the project it needs, knows Claude's weekly limit, and asks the best free models first, so the next one starts sooner.
+- **Questions in plain words.** When an agent wants to run a command or change files, Milo shows just that command or those files, in the conversation. Free models no longer ask before each look at a file of the project.
+- **A finished answer lists its steps once**, with the right time.
+- The font is only in Settings, Appearance, Typography.
+- **Fixed:** the tabs on the phone jumped up and down when you changed them. After a restart you had to resume a conversation by hand. The model's name was cut off in the message box. An overloaded free model stayed silent for a long time and offered no way on.
 
 ## 0.11.0-stage-a.47
 

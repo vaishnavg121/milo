@@ -122,7 +122,9 @@ export function ConversationMessages({ messages, working = false }: { messages: 
 
 /** The step in plain words. What exactly was called stands inside. */
 function stepWords(tool: AgentTool) {
-  if ((tool.kind || 'tool') !== 'tool' || !tool.target || !/^[a-z_]+$/i.test(tool.name)) return tool;
+  if ((tool.kind || 'tool') !== 'tool' || !/^[a-z_]+$/i.test(tool.name)) return tool;
+  // It has only just begun, and what it is about is not known yet.
+  if (!tool.target) return { ...tool, name: plainly(tool.name.toLowerCase()).words };
   const { words } = plainly(`${tool.name.toLowerCase()}: ${tool.target}`);
   return words === tool.name ? tool : { ...tool, name: words, detail: [tool.paths?.includes(tool.target) ? '' : tool.target, tool.detail].filter(Boolean).join('\n\n') };
 }

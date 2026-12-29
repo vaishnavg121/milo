@@ -24,8 +24,8 @@ type Deps = {
   openCode: (chatId: string) => { workspaceId: string; snapshot: AgentSnapshot } | null;
   /** Opens this conversation's project there. Only when the user `asked` are they asked about unsaved files and terminals. */
   place: (chatId: string, asked: boolean) => Promise<{ workspaceId: string; snapshot: AgentSnapshot } | null>;
-  /** Free models that answer now, among those that `allow` lets through. */
-  free: (chatId: string, allow: Allow) => Promise<CliModel[]>;
+  /** Free models that answer now, among those that `allow` lets through. The ones with the most `points` are asked first. */
+  free: (chatId: string, allow: Allow, points: (model: string) => number) => Promise<CliModel[]>;
   points: (model: string, work: WorkKind) => number | null;
   accounts: (runtime: CliRuntimeId) => { route: CliRoute }[];
   status: (runtime: CliRuntimeId, route: CliRoute) => Promise<{ installed: boolean; signedIn: boolean; blocked: string; limits: CliRateLimit[] }>;
@@ -234,11 +234,11 @@ export class WorkLimits {
       unsure = true;
       return false;
     };
-    const models = await this.deps.free(chatId, allow);
-    stop();
     // One that was never tested is taken by its place in Milo's list for this work.
-    const points = (m: CliModel) => this.deps.points(m.id, work) ?? 80 - 4 * (rankOf(m.id, work) ?? (isListed(m.id) ? 5 : 10));
-    const best = models.filter((m) => allow(m.id, m.privacy === 'here')).sort((a, b) => points(b) - points(a))[0];
+    const points = (id: string) => this.deps.points(id, work) ?? 80 - 4 * (rankOf(id, work) ?? (isListed(id) ? 5 : 10));
+    const models = await this.deps.free(chatId, allow, points);
+    stop();
+    const best = models.filter((m) => allow(m.id, m.privacy === 'here')).sort((a, b) => points(b.id) - points(a.id))[0];
     if (!best) throw Error(unsure ? 'The free models that answer may learn from what they get, and this project is private.' : 'No free model can go on right now.');
     const slash = best.id.indexOf('/');
     const [providerId, modelId] = [best.id.slice(0, slash), best.id.slice(slash + 1)];

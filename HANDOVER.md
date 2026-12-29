@@ -110,6 +110,14 @@ can first"). So a.46, a.47 and a.48 are **written** and are tested and published
 | a.47 | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for, local models that load when they are used and leave the graphics card afterwards | The check with the real OpenCode program (`tests/live/localWork.test.ts`, alone) and with the owner's LM Studio, which they allowed. Its window tests passed |
 | a.48 | Videos at Agnes, sound effects, voices for 31 languages | The last two ran with the real models outside of Milo; Agnes only with a stand-in |
 
+**The window with the owner's real agents (2026-12-29, evening).** In Chat one conversation went from Codex to Claude Code to a free
+model to Cursor, and each knew what was said. In Work both real limits were met: Claude's weekly one (until 1 January) and Codex's 5-hour one in the
+middle of a page; a free model took over each time and finished. Tried too: Stop, a waiting message, a picture and a table file, a
+long text, a restart. Every fault found there is fixed (CHANGELOG a.48). Open: a narrow window, Side by side, Milo mode, the phone with real agents.
+
+**The phone's message box** (the owner's request of 2026-12-29) is one block with the sections: FEATURES.md 20. Tested in a
+phone-sized window, not on a phone.
+
 Then: all unit, window and packaged tests, the release, and real projects: with Codex until 31 December, with free models only
 from 1 January (the last free run stopped after 76 minutes, probably because the disk was full; find out first). And a short
 list for the owner of what only they can try for real.
@@ -152,8 +160,9 @@ list for the owner of what only they can try for real.
   it), an iPhone app.
 - Milo mode on several projects at once: there is one active run at a time.
 - Voice typing in other languages than English. Words in pictures are read in English only.
-- **A connection to an Obsidian vault** (the owner's idea of 2026-12-29). Turning exported chats into a vault is a separate project in its own repository; do not start it here.
-  Milo's side comes here after a.45. Its rules are in DECISIONS.md under Memory.
+- **A connection to an Obsidian vault** (the owner's idea of 2026-12-29). Turning exported chats into a vault is a separate project in its own repository; do not start it here, and do not change that repository.
+  Milo's side comes here **after a.48 is published**, on a branch of its own. Its rules are in DECISIONS.md under Memory. Build it against a made-up vault only. The owner's vault stays closed
+  until they say that private notes have their mark, and the note format is not final: keep the part that reads it small and separate.
 - Suggested on 2026-12-29 for later, not decided: four or five small test projects in every setup of Milo mode, with measurements; notifications when the phone app is closed;
   a guide for setting up; a test on a clean computer; reports of problems; and from the list above backup, recovery and undo.
 - Ideas that were only suggested: going back to an earlier message with its files, a numbered stream of changes instead of

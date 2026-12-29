@@ -260,10 +260,10 @@ html,
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
-  margin: 4px 14px 10px;
+  margin: 4px 10px 10px;
   padding: 6px;
   border-radius: 32px;
-  background: var(--surface);
+  background: var(--raised);
   box-shadow: var(--raised-box);
 }
 .phone-bar button {
@@ -285,7 +285,7 @@ html,
   background: var(--secondary-container);
   color: var(--on-secondary-container);
 }
-.phone-bar i {
+.phone-bar button i {
   position: relative;
   display: flex;
 }
@@ -511,9 +511,101 @@ html,
   max-width: 100%;
   min-height: 28px;
 }
-.phone-chat .conversation-agent.has-history-frame > .agent-configuration {
+/* The message box and the sections are one block. At rest it is one line over the sections; a tap on it opens it. */
+#root .phone-chat .conversation-agent.has-history-frame > .agent-configuration {
   width: auto;
-  margin: 0 10px 28px;
+  /* Its panel keeps 16px at the sides and below. */
+  margin: 0 -6px -6px;
+  padding: 8px;
+  border-radius: 32px;
+}
+#root .phone-chat .agent-configuration textarea {
+  min-height: 46px;
+  border-radius: 24px;
+  font-size: 16px;
+}
+#root .phone-chat .agent-configuration.is-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+.phone-chat .is-line > * {
+  grid-column: 1 / -1;
+}
+.phone-chat .is-line > .setup-draft {
+  grid-row: 6;
+}
+#root .phone-chat .is-line textarea {
+  height: 46px !important;
+  padding-left: 48px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.phone-chat .is-line :is(.composer-bottom, .attachment-tray) {
+  display: contents;
+}
+.phone-chat .is-line :is(.attachment-menu-container, .composer-end) {
+  position: relative;
+  z-index: 1;
+  grid-row: 6;
+}
+.phone-chat .is-line .attachment-menu-container {
+  grid-column: 1;
+}
+.phone-chat .is-line .composer-end {
+  grid-column: 3;
+  padding-right: 3px;
+}
+#root .phone-chat .is-line :is(.session-toolbar, .composer-limits, .composer-next) {
+  display: none;
+}
+#root .phone-chat .is-line .composer-action {
+  min-height: 40px;
+  height: 40px;
+  border-radius: 20px;
+}
+#root .phone-chat .is-line.agent-configuration .composer-action[type='submit'] {
+  width: 40px;
+  min-width: 40px;
+}
+#root .phone-chat .agent-configuration > .composer-status {
+  position: static;
+  margin: 6px 10px 2px;
+  padding: 0;
+}
+.phone-chat .composer-status .composer-status-text {
+  white-space: normal;
+}
+/* The sections close the block below. Each part keeps its shadow on its own side of the seam. */
+#root .phone-shell:has(> .phone-bar) .conversation-agent.has-history-frame > .agent-configuration {
+  margin-bottom: -16px;
+  padding-bottom: 4px;
+  border-radius: 32px 32px 0 0;
+  clip-path: inset(-300px -60px 0 -60px);
+}
+.phone-shell:has(.phone-chat .agent-configuration) > .phone-bar {
+  /* The lit upper edge of the sections lies under the box. */
+  margin-top: -2px;
+  border-radius: 0 0 32px 32px;
+  clip-path: inset(2px -60px -60px -60px);
+}
+/* While somebody writes, the box has the place of the sections. */
+.phone-shell:has(.agent-configuration.is-writing) > .phone-bar {
+  display: none;
+}
+#root .phone-shell:has(.phone-chat) .conversation-agent.has-history-frame > .agent-configuration.is-writing {
+  margin-bottom: -6px;
+  padding-bottom: 8px;
+  border-radius: 28px;
+  clip-path: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .phone-chat .is-writing :is(.session-toolbar, .composer-limits, .phone-remaining) {
+    animation: phone-box-opens 180ms ease-out;
+  }
+  @keyframes phone-box-opens {
+    from { opacity: 0; translate: 0 6px; }
+  }
 }
 .phone-chat .history-frame > .history-scroll {
   padding-bottom: 60px;
@@ -597,11 +689,21 @@ html,
   width: 19px;
   height: 19px;
 }
+.phone-remaining span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.phone-remaining .context-ring {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
 .phone-remaining {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 14px;
-  padding: 6px 10px 0;
+  gap: 3px 14px;
+  padding: 8px 10px 2px;
   color: var(--secondary);
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -1207,4 +1309,11 @@ html,
 .phone-android h3 {
   margin: 0;
   font-size: 14px;
+}
+/* Nothing written yet: the arrow is only a hint. */
+#root .phone-chat .is-line .composer-action[type='submit']:disabled {
+  background: none;
+  color: var(--muted);
+  box-shadow: none;
+  opacity: 1;
 }

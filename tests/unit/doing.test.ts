@@ -48,3 +48,7 @@ test('a command is shown whole, only without the shell that every command runs i
 test('a file that is built first and written at the end is said by its name', () => {
   assert.equal(plainly("$ @'\n<h1>Lamps</h1>\n'@ | Set-Content lamps.html").words, 'Writes lamps.html');
 });
+
+test('a file by its whole Windows path is a file, not a command', () => {
+  assert.equal(plainly('C:\\Users\\me\\Test shop\\catalogue.html').words, 'Edits catalogue.html');
+});

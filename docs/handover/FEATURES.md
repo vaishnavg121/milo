@@ -394,6 +394,9 @@ file again before it starts it, and asks first when agents work or files are uns
 
 Settings > Phone walks through pairing, the relay and a mobile data test. Either device can reconnect. A passed test belongs to the current connection. See [phone setup](../architecture/PHONE.md#using-another-network).
 
+**The message box on the phone** (`Talk` in `Conversation.tsx`, `useWriting` in `Bar.tsx`, `phone.css`): at rest one line that closes the block of the sections. With the cursor in it, or after a tap on its model, it opens with the model, the mode, the context and what is left
+of the plan (`plan` in `desk.ts` asks for that when no answer has told it yet), and the sections step aside. It is one line again after a tap elsewhere or when the keyboard is put away; with a draft, a file or an agent that cannot answer it stays open.
+
 On phone Home you can add, move and remove the four widgets. Projects opens known folders in Files and Agents at work opens a conversation. Only the dates, counts, levels and total of GitHub activity cross the connection. The order is local to the phone.
 
 **Widgets on Android's home screen** (with a.46, `phone/src/homeScreen.ts` and `HomeWidget.java`): Milo with New chat, Agents at work, Plan usage, Projects, GitHub. `homeScreen.ts` turns what the

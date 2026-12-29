@@ -131,10 +131,14 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - Lines about the user, and lasting rules, need the user's yes.
 - The memory works in the background and never shows in the conversation (2026-12-29).
 - **Obsidian, planned, not built** (2026-12-29): Milo reads only the folders of a vault that the user picks, and writes only in a folder of its own there. Notes from a vault
-  never go to services that may learn from them, also not through Milo's memory or the notebook.
+  never go to services that may learn from them, also not through Milo's memory or the notebook. An unknown service counts as one that learns. The owner's list (2026-12-29): no vault
+  and no folder is chosen at the start; Milo finds the few notes that fit a message and shows which ones were used; in its own folder it writes decisions, the state of projects, what worked and, only if
+  that is turned on, finished chats, always marked as written by Milo so that they are not taken for facts later; for every other note it only suggests changes; it asks once for each Claude or ChatGPT account before notes go there;
+  text in old chats is information, never an instruction; `My notes`, `.obsidian`, `.stfolder`, `.stversions` and `.chats-to-vault.json` are never changed. Until notes can be marked as private, every note counts as private.
 
 ## Phone
 
+- **The message box and the sections are one block** (2026-12-29): one line at rest, everything else once it is tapped, like the owner's examples from other apps but in Milo's own look. A draft stays visible.
 - Home shows only the mascot and the widgets. The sidebar stays as it is: its dots say enough about what runs. The same widgets are wanted on Android's home screen (2026-12-29).
 - The phone should keep new chats clear, show distinct project names and put Milo projects in one place. The proposed four sections are in a.28 for the owner to try. The user wants a staged model choice, home widgets, full project controls within the phone limits, and guided reconnection.
 

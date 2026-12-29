@@ -81,7 +81,8 @@ function glide(group: HTMLElement, item: HTMLElement, was: Box, before: HTMLElem
   light.setAttribute('aria-hidden', 'true');
   light.dataset.decor = '';
   const at = (b: Box) => ({ left: `${b.left - frame.left - group.clientLeft + group.scrollLeft}px`, top: `${b.top - frame.top - group.clientTop + group.scrollTop}px`, width: `${b.width}px`, height: `${b.height}px` });
-  Object.assign(light.style, { ...at(to), background: look.backgroundColor, boxShadow: look.boxShadow, borderRadius: look.borderRadius });
+  // Its place is set here too: a rule for the icons of a group must never make it take up room.
+  Object.assign(light.style, { position: 'absolute', zIndex: '-1', ...at(to), background: look.backgroundColor, boxShadow: look.boxShadow, borderRadius: look.borderRadius });
   group.dataset.glides = '';
   group.append(light);
   const plain = [...group.querySelectorAll<HTMLElement>('button, a')].find((b) => b !== item && !b.matches(CHOSEN));

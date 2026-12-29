@@ -1,3 +1,4 @@
+import { plainly } from '../../src/shared/doing';
 import { withoutSent } from '../../src/shared/sentText';
 import { FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ import { request, useMilo } from '../../src/renderer/src/state';
 import { useReportWork, type Work } from '../../src/renderer/src/work';
 import { shortEffort } from '../../src/shared/modelCost';
 import { AgentSheet } from './AgentSheet';
-import { MenuButton } from './Bar';
+import { MenuButton, useWriting } from './Bar';
 import { ask, tell, usePlace, useWatch } from './bridge';
 import { NEW_CHAT, type Page } from './pages';
 import { confirmOwner } from './Settings';
@@ -172,6 +173,8 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
   const [text, setText] = useState(() => localStorage.getItem(draftOf(id)) || '');
   const [files, setFiles] = useState<string[]>([]);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const [writing, written] = useWriting(form);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [choosing, setChoosing] = useState<'all' | 'free' | null>(null);
@@ -204,6 +207,8 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
   async function send() {
     const value = text.trim();
     if (!value) return;
+    // The answer gets the room.
+    written();
     if (agent.live) {
       // It waits on the computer, and goes when the agent is done.
       if (await next.add(value, undefined, files)) setText(withoutSent(value));
@@ -239,6 +244,9 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
       : agent.reason
         ? { text: agent.reason, tone: 'muted' as const }
         : { text: mode === 'work' ? 'Agents may change files, with your approval' : 'Chat mode reads only', tone: 'muted' as const };
+  const says = away || error || agent.reason;
+  // One line at rest. What is written or added stays in sight, and so does the way to another agent when this one cannot answer.
+  const open = writing || Boolean(text) || files.length > 0 || (!away && Boolean(agent.reason));
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${agent.name} conversation`}>
       <HistoryFrame label="Conversation" attention={agent.questions.length ? 'Answer needed' : agent.approvals.length ? 'Approval needed' : undefined}>
@@ -271,7 +279,8 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
         {agent.error && !chat.messages.at(-1)?.content.includes(agent.error) && <p className="history-error" role="alert">{agent.error}</p>}
       </HistoryFrame>
       <form
-        className="agent-configuration"
+        ref={form}
+        className={`agent-configuration ${open ? 'is-open' : 'is-line'}${writing ? ' is-writing' : ''}`}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
@@ -296,17 +305,31 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
           <LimitControl chatId={id} work={mode === 'work'} disabled={busy || away} />
           <ComposerAction compact live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
         </div>
-        {away || error || agent.reason || (agent.contextPercent == null && !agent.limits?.length) ? (
+        {says ? (
           <ComposerStatus text={status.text} tone={status.tone} />
-        ) : (
+        ) : open && (
           <div className="phone-remaining" aria-label="Available for this chat">
-            {agent.contextPercent != null && <span>Context {Math.max(0, 100 - agent.contextPercent)}% left</span>}
-            {agent.limits?.map((l) => <span key={l.label}>{l.label} · {l.left}% left</span>)}
+            <span>{status.text}</span>
+            {agent.contextPercent != null && <Left name="Context" left={Math.max(0, 100 - agent.contextPercent)} />}
+            {agent.limits?.map((l) => <Left key={l.label} name={l.label} left={l.left} />)}
           </div>
         )}
       </form>
       {choosing && <AgentSheet free={choosing === 'free'} chatId={id} agent={agent} talked={chat.messages.length > 0} close={() => setChoosing(null)} />}
     </div>
+  );
+}
+
+/** The same ring as at the computer's message box: it fills with what is used. */
+function Left({ name, left }: { name: string; left: number }) {
+  return (
+    <span>
+      <svg className="context-ring" data-tone={left <= 10 ? 'danger' : left <= 25 ? 'warning' : 'normal'} viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="11" className="context-track" />
+        <circle cx="14" cy="14" r="11" className="context-fill" strokeDasharray={`${(100 - left) * 0.69115} 69.115`} transform="rotate(-90 14 14)" />
+      </svg>
+      {name} {left}% left
+    </span>
   );
 }
 
@@ -321,7 +344,7 @@ function Live({ agent }: { agent: PhoneAgent }) {
           steps={agent.activity}
           live={agent.live}
           startedAt={agent.startedAt}
-          current={(item) => item.command || item.title}
+          current={(item) => plainly(item.command || item.title).words}
           render={step}
         />
         {agent.text ? (

@@ -39,7 +39,7 @@ import { HandoffService } from './handoffService';
 import { ProjectIntelService } from './projectIntelService';
 import { AgentVersions } from './agentVersions';
 import { applyTaskToolUpdate, formatPlanText, normalizePlanSteps, parsePlanSteps, rebindTaskId, settlePlanSteps, type PlanStep } from '../shared/agentEvents';
-import { deriveTaskList } from '../shared/agentSteps';
+import { deriveTaskList, TURN_DIFF } from '../shared/agentSteps';
 import type { TelemetryService } from './telemetryService';
 import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
@@ -1570,7 +1570,7 @@ export class CliRuntimeService {
         break;
       }
       case 'turn/diff/updated':
-        this.activity(run, { id: 'turn-diff', kind: 'file', title: 'All changes in this turn', text: '', diff: String(p.diff || '').slice(0, 400_000) });
+        this.activity(run, { id: 'turn-diff', kind: 'file', title: TURN_DIFF, text: '', diff: String(p.diff || '').slice(0, 400_000) });
         break;
       case 'thread/tokenUsage/updated': {
         const u = p.tokenUsage || {};

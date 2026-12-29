@@ -48,10 +48,15 @@ export const stepFailed = (step: Step) =>
   typeof step.exitCode === 'number' ? step.exitCode !== 0 : /^(failed|error)$/i.test(step.status || '');
 
 /** "6 steps · 2 files changed · 3 failed" */
-export function stepsSummary(steps: Step[]) {
+/** Everything that changed, together, after the single changes: something to read, not a step. */
+export const TURN_DIFF = 'All changes in this turn';
+const isTurnDiff = (s: Step) => s.name === TURN_DIFF || s.title === TURN_DIFF;
+
+export function stepsSummary(all: Step[]) {
+  const steps = all.filter((s) => !isTurnDiff(s));
   const files = new Set(steps.filter((s) => s.kind === 'file' || s.kind === 'file-change').flatMap((s) => s.paths || [])).size;
   const failed = steps.filter(stepFailed).length;
-  return [`${steps.length} steps`, files ? `${files} file${files === 1 ? '' : 's'} changed` : '', failed ? `${failed} failed` : ''].filter(Boolean).join(' · ');
+  return [`${steps.length} step${steps.length === 1 ? '' : 's'}`, files ? `${files} file${files === 1 ? '' : 's'} changed` : '', failed ? `${failed} failed` : ''].filter(Boolean).join(' · ');
 }
 
 /** Real elapsed time as m:ss or h:mm:ss. Never estimates time left. */
@@ -115,7 +120,7 @@ function actionBucket(words: string): { key: string; plural: (n: number) => stri
  */
 export function actionsToTaskSteps(steps: Step[], live: boolean, outcome: 'complete' | 'stopped' | 'failed' = 'complete'): PlanStep[] {
   const raw = steps.filter((s) => {
-    if (s.kind === 'plan' || isMetaTaskTool(s)) return false;
+    if (s.kind === 'plan' || isMetaTaskTool(s) || isTurnDiff(s)) return false;
     return !s.kind || ACTION_KINDS.has(s.kind);
   });
   const rows: { key: string; text: string; bucket: ReturnType<typeof actionBucket>; count: number; statuses: PlanStepStatus[]; id: string }[] = [];

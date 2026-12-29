@@ -2698,8 +2698,8 @@ if (ownInstance)
         busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId),
         openCode: openCodeHere,
         place: async (chatId, asked) => ((await openCodePlace(chatId, !asked)) ? openCodeHere(chatId) : null),
-        free: async (chatId, allow) => {
-          const models = await autoOpenCode.models(chatId, allow);
+        free: async (chatId, allow, points) => {
+          const models = await autoOpenCode.models(chatId, allow, points);
           // The program that asked them is not needed for this conversation.
           if (!autoRuns && !team.atWork().length) void autoOpenCode.close();
           return models;

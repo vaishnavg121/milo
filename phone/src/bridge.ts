@@ -167,7 +167,7 @@ export function useWatch<K extends keyof PhoneOperations>(op: K, input: PhoneOpe
     // The conversation as it was last, until the computer answers.
     const chat = op === 'phone.chat' ? `chat/${(latest.current as { chatId: string }).chatId}` : null;
     let on = true;
-    if (chat && link.state.at !== 'ready') void lastSeen<PhoneOperations[K]['output']>(chat).then((value) => on && value && setState((now) => (now.key === key && now.value ? now : { key, value: resting(value), error: '' })));
+    if (chat) void lastSeen<PhoneOperations[K]['output']>(chat).then((value) => on && value && setState((now) => (now.key === key && now.value ? now : { key, value: resting(value), error: '' })));
     const end = link.watch(
       op, latest.current,
       (value) => {
