@@ -18,13 +18,15 @@ export async function stubOpenCode(app: ElectronApplication, root: string, initi
       { id: 'nvidia', name: 'NVIDIA', integrationId: 'nvidia', inProject: true, enabled: true, connected: false, auth: 'required', methods: [{ id: null, type: 'key', label: 'API key' }], profiles: [] },
       { id: 'google', name: 'Google', integrationId: 'google', inProject: true, enabled: true, connected: false, auth: 'required', methods: [{ id: 'gsignin', type: 'oauth', label: 'Sign in with Google' }], profiles: [] },
     ];
-    const models = () => providers.flatMap((p) => [model('fast', p.id, p.auth)]);
+    // The free ones are those that a test names: provider, id and until when its service is at its limit.
+    const free = () => ((globalThis as any).oc?.free || []).map(([providerId, id, rests]: any) => ({ ...model(id, providerId, 'configured'), name: id, free: 'free', rests }));
+    const models = () => [...providers.flatMap((p) => [model('fast', p.id, p.auth)]), ...free()];
     const state: any = {
       phase: (initial as any).phase, installed: (initial as any).installed, version: 'fixture-2.0.32', error: '',
       catalogue: { providers, models: models(), agents: [{ id: 'build', name: 'Build', mode: 'primary' }], revision: 1, source: 'fixture', retrievedAt: 'test' },
       selected: null, sessions: [], messages: [], permissions: [], activity: [], changes: [], revision: 1, filesRevision: 0, reconciled: true,
     };
-    const f: any = ((globalThis as any).oc = { calls: [], failKeyOnce: false, state });
+    const f: any = ((globalThis as any).oc = { calls: [], failKeyOnce: false, state, refresh: () => refresh() });
     const refresh = () => {
       state.catalogue = { ...state.catalogue, providers: [...providers], models: models(), revision: state.catalogue.revision + 1 };
       state.revision++;
@@ -39,11 +41,16 @@ export async function stubOpenCode(app: ElectronApplication, root: string, initi
         refresh();
         return { ok: true, value: state };
       }
+      if (op === 'free.services') {
+        const services = [...new Set(free().map((m: any) => m.providerId))].map((id) => {
+          const own = free().filter((m: any) => m.providerId === id);
+          return { id, name: providers.find((p) => p.id === id)?.name || id, models: own.length, local: false, rests: own.every((m: any) => m.rests) ? own[0].rests : null };
+        });
+        return { ok: true, value: { now: ['ready', 'setup-required'].includes(state.phase), services: state.phase === 'ready' ? services : [] } };
+      }
       if (op === 'agent.refresh') return { ok: true, value: state };
       if (op === 'agent.models') {
-        // The free ones are those that a test names: provider, id and until when its service is at its limit.
-        const free = (f.free || []).map(([providerId, id, rests]: any) => ({ ...model(id, providerId, 'configured'), name: id, free: 'free', rests }));
-        const eligible = input.filter === 'free' ? free : state.catalogue.models.filter((m: any) => m.auth === 'configured');
+        const eligible = input.filter === 'free' ? free() : state.catalogue.models.filter((m: any) => m.auth === 'configured');
         return { ok: true, value: { items: eligible, total: eligible.length } };
       }
       if (op === 'agent.connectKey') {
@@ -56,6 +63,20 @@ export async function stubOpenCode(app: ElectronApplication, root: string, initi
         providers.find((p) => p.id === input.providerId).auth = 'configured';
         refresh();
         return { ok: true, value: state };
+      }
+      // Settings > Free models > Connect all: `f.says` answers for the services.
+      if (op === 'free.connect' || op === 'free.signIn') {
+        const service = op === 'free.signIn' ? 'openrouter' : input.service;
+        f.calls.push(op === 'free.signIn' ? 'signIn' : `free:${service}:${input.key}${input.account ? `:${input.account}` : ''}`);
+        if (op === 'free.signIn') await new Promise((r) => setTimeout(r, 300));
+        const said = (service === 'cloudflare-workers-ai' && !input.account && 'account') || f.says?.[service] || 'connected';
+        if (said === 'connected') {
+          const known = providers.find((p) => p.id === service);
+          if (known) known.auth = 'configured';
+          else providers.push({ id: service, name: service, integrationId: service, inProject: true, enabled: true, connected: true, auth: 'configured', methods: [], profiles: [] });
+          refresh();
+        }
+        return { ok: true, value: { state: said, sure: true, view: (await original(e, 'free.view', {})).value } };
       }
       if (op === 'agent.oauth') {
         f.calls.push(`oauth:${input.action}:${input.providerId}`);

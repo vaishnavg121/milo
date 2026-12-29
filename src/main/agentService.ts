@@ -42,6 +42,7 @@ import type { Repository } from './database';
 import { STOP_CONFIRM_MS } from '../shared/turnLifecycle';
 import { HandoffService } from './handoffService';
 import { withContext, withoutContext } from '../shared/handoff';
+import { PLAN_TOOL } from '../shared/planNote';
 import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { declinedInAuto, mayInstall, openCodeActions, reviewAction } from './approvalPolicy';
 import type { Unattended } from './cliRuntimeService';
@@ -660,6 +661,8 @@ export class AgentService {
       // Each one is looked at before it leaves this computer.
       ...(auto?.web ? WEB_TOOLS.map((action) => ({ action, resource: '*', effect: 'ask' as const })) : []),
       ...pluginRules(this.offered.get(sessionId) || [], mode),
+      // Its own list of steps. In Milo mode the project has a plan already, and Chat only answers.
+      ...(mode === 'work' && (!auto || auto.plan) ? [{ action: PLAN_TOOL, resource: '*', effect: 'allow' as const }] : []),
       ...readableRules(this.repo.setting<string[]>(`chat.readableFiles/${chatId}`, []).slice(-60)),
     ];
   }

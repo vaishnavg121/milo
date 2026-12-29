@@ -46,7 +46,16 @@ export function installFakeAgy(localAppData: string, signedIn: FakeAgyState['sig
   writeFileSync(path.join(bin, 'state.json'), JSON.stringify({ signedIn, log: [] }));
   return {
     exe,
-    state: (): FakeAgyState => JSON.parse(readFileSync(path.join(bin, 'state.json'), 'utf8')),
+    state(): FakeAgyState {
+      // The stand-in may be in the middle of writing it.
+      for (let tries = 0; ; tries++)
+        try {
+          return JSON.parse(readFileSync(path.join(bin, 'state.json'), 'utf8'));
+        } catch (e) {
+          if (tries > 20) throw e;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+        }
+    },
     set(signedInNow: FakeAgyState['signedIn']) {
       const s = this.state();
       s.signedIn = signedInNow;

@@ -177,6 +177,8 @@ export interface CliRuntimeOperations {
   'cliRuntime.favorite': { input: { runtime: CliRuntimeId; model: string; favorite: boolean }; output: string[] };
   /** Cached model lists of the CLI runtimes, for search across runtimes. Starts nothing. */
   'cliRuntime.catalog': { input: undefined; output: { runtime: CliRuntimeId; models: CliModel[]; ready: boolean }[] };
+  /** The models of one account, before a conversation uses it. Changes nothing. */
+  'cliRuntime.offer': { input: { runtime: CliRuntimeId; route: CliRoute }; output: { signedIn: boolean; error: string; models: CliModel[] } };
   'cliRuntime.status': {
     input: { runtime: CliRuntimeId; refresh?: boolean; route?: CliRoute };
     output: { detection: CliDetection; account: CliAccount; keyPresent: boolean; gate: CliGate; rateLimits: CliRateLimit[] };

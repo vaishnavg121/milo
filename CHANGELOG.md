@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0-stage-a.39
+## 0.11.0-stage-a.43
 
 - **Milo chooses skills for your project and checks them first.** While a project is planned, it looks for the best guides for each kind of work in it, checks who made them, what security scanners say and every file, and has a model without any tools read them. One that does not pass is dropped, and the next one takes its place.
 - **The plan shows it all:** which skills the team gets, why, what was checked, and which ones were left out and why. One yes covers the plan and its skills.
@@ -9,6 +9,36 @@
 - **In Chat** you can add one of your skills for the agent to read.
 - **Your own skill folders are looked at too.** A skill with something suspicious in it stays off until you switch it on.
 - A skill cannot have packages installed that nobody else asked for.
+
+## 0.11.0-stage-a.42
+
+- **Choosing a model on the phone goes step by step**, as on the computer: first who offers it, then the account if you have several, then the model, then how hard it thinks. Only the last tap changes something, and Back takes one step away.
+- **Free models have a place of their own on the phone.** You see the services you connected, how many models each has, who may learn from what you send, and until when a used-up limit rests. If nothing is open on your computer, Milo starts them from there, in a folder that it makes.
+- Your accounts are shown by the name you gave them. Addresses and keys never go to the phone, and an API key stays a choice on the computer.
+- This needs the new phone app and this version on the computer. An older one on either side keeps working as before.
+
+## 0.11.0-stage-a.41
+
+- **Connect all free services in one place.** Settings > AI & Agents > Free models > "Connect all" goes through all nine services one after another. Open a service's page, copy your key and paste it. You can also paste all your keys at once, or a whole list with names.
+- **Milo sorts the keys.** It sees which service a key belongs to by how it looks or by the name beside it, and asks you when it cannot tell. Keys that cost money for each request are left out, with the reason.
+- **Every key is tried first.** Milo asks the service itself whether it knows the key. A refused key is not kept. The others go to OpenCode, which stores them; Milo keeps none.
+- **OpenRouter connects without a key to copy**: say yes on its page in your browser.
+- "Connect free models" in the model picker opens this window directly. You make the accounts yourself, and any service can be skipped.
+
+## 0.11.0-stage-a.40
+
+- **The whole plan at the start.** For a task with more than two steps, Codex, Claude Code, Cursor and the free models are asked to write down every step before they begin. You see all of them right away, and each one is ticked off when it is done.
+- **Free models have a task list too.** OpenCode has none for its models, so Milo gives them one in Work.
+- **Codex and Claude Code show their plans again.** Newer versions of both keep their task list switched off, so Milo could only show "Steps so far". Milo switches it on for its own conversations. Your settings of Codex and Claude Code stay as they are.
+- A question or a small change gets no list. If an agent makes no plan, Milo still shows the steps so far and never makes up steps.
+
+## 0.11.0-stage-a.39
+
+- **Free models have a button of their own**, right beside the model button in Chat and Work. It lists NVIDIA, Google and the other free services, with nothing to start or set up first. If none is connected yet, it shows where to connect one. In the @ list they are called "Free models" too, and `@Free` calls one.
+- **Choosing a model goes step by step**: first the provider, then the account if you have several, then the model, then how hard it thinks. Only the last click changes something, so you can go back or close it at any time. The button shows the logo, the model and its thinking level in short.
+- **No folder chosen? Milo makes one.** When an agent needs a folder and you chose none, Milo creates one in Documents > Milo Projects, named after your task. You can still choose your own.
+- **Side by side also for agents that you call one after another.** As soon as two agents have answered in a conversation, you can switch between "Conversation" and "Side by side". Milo remembers your choice for each conversation.
+- After you removed an account that a conversation used, you can choose the one that is left. An agent's card always follows its newest words, and the @ list no longer opens again behind "@Claude".
 
 ## 0.11.0-stage-a.38
 

@@ -6,6 +6,8 @@ export type Push =
   | { type: 'next'; chatId: string; sent: boolean }
   /** The agent of this conversation reached its limit, or another one took over (`moved`). */
   | { type: 'limits'; chatId: string; moved: boolean }
+  /** Milo gave this conversation a folder, because its agent needs one. */
+  | { type: 'project'; chatId: string }
   /** A newer Milo was found, or whether it is there changed. */
   | { type: 'update' }
   /** An agent asks for a model, or a download of one began or ended. */

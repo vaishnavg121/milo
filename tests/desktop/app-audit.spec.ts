@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { pickAgent } from '../support/choices';
+import { openCliModelPicker, pickAgent } from '../support/choices';
 
 const out = 'artifacts/v0.10.3-verification';
 
@@ -90,9 +90,8 @@ test('application audit: screens, accessibility basics, runtime errors and IPC i
     const picker = page.getByRole('dialog', { name: 'Choose model' });
     await check('model picker (OpenCode)');
     await pickAgent(picker, 'Codex');
-    if (!(await picker.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Choose Codex model', exact: true }).click();
+    await openCliModelPicker(page.getByRole('button', { name: 'Choose Codex model', exact: true }));
     await check('model picker (Codex)');
-    await picker.getByRole('option', { name: /Stub Model/ }).first().click();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.getByLabel('Codex draft message').fill('rich reply please');

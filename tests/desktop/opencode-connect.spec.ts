@@ -15,13 +15,10 @@ async function openPicker(page: Page) {
   await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
   const chip = page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first();
   await chip.click();
-  const picker = page.getByRole('dialog', { name: 'Choose model' });
-  await picker.getByRole('button', { name: 'OpenCode', exact: true }).click().catch(() => {});
-  if (!(await picker.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-  return picker;
+  return page.getByRole('dialog', { name: 'Choose model' });
 }
 
-test('OpenCode not checked yet: never shown as "Not installed"; Connect connects in place, no Settings', async () => {
+test('OpenCode not checked yet: never shown as missing; opening the picker starts it, without Settings', async () => {
   test.setTimeout(120000);
   await mkdir(out, { recursive: true });
   const root = await mkdtemp(path.join(tmpdir(), 'milo-oc-unchecked-'));
@@ -30,11 +27,9 @@ test('OpenCode not checked yet: never shown as "Not installed"; Connect connects
   try {
     await stub(app, root, { installed: null, phase: 'disconnected' });
     const picker = await openPicker(page);
-    await expect(picker).toContainText('Checking OpenCode…');
-    await expect(picker).not.toContainText('Not installed');
-    await picker.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
-    await expect(picker.getByRole('group', { name: 'Needs sign-in' })).toBeVisible({ timeout: 10000 });
-    expect(await calls(app)).toEqual(['connect']);
+    await expect(picker).not.toContainText('Set up OpenCode');
+    await expect(picker.getByText(/^None is connected yet/)).toBeVisible({ timeout: 15000 });
+    expect((await calls(app))[0]).toBe('connect');
     expect(await inSettings(page)).toBe(0);
   } finally {
     await app.close();
@@ -54,15 +49,14 @@ test('OpenCode initialized: providers connect inline from the picker (key, failu
     await draft.fill('A draft that must survive provider setup.');
     const picker = await openPicker(page);
     // Connected provider's models are selectable; disconnected providers are listed with Connect.
-    const waiting = picker.getByRole('group', { name: 'Needs sign-in' });
+    await picker.getByRole('button', { name: 'Other providers' }).click();
+    await expect(picker.getByRole('group', { name: 'Others' }).getByRole('button', { name: 'OpenCode Zen' })).toContainText('1 model');
+    await expect(picker.getByRole('button', { name: 'NVIDIA' })).toHaveCount(0);
+    await picker.getByRole('button', { name: 'Connect another provider' }).click();
+    const waiting = picker.getByRole('list', { name: 'Providers' });
     await expect(waiting).toContainText('NVIDIA');
     await expect(waiting).toContainText('Google');
-    await expect(waiting).not.toContainText('OpenCode Zen');
     await page.screenshot({ path: `${out}/oc-01-needs-sign-in.png` });
-    // Search finds an unconnected provider by its model name.
-    await picker.getByLabel('Search models').fill('nvidia fast');
-    await expect(picker.getByRole('group', { name: 'Needs sign-in' })).toContainText('NVIDIA');
-    await picker.getByLabel('Search models').fill('');
     // Connect NVIDIA: inline key panel, cancel returns to the list.
     await waiting.getByRole('button', { name: 'Connect NVIDIA', exact: true }).click();
     await expect(picker.getByLabel('NVIDIA API key')).toBeVisible();
@@ -82,15 +76,17 @@ test('OpenCode initialized: providers connect inline from the picker (key, failu
     await expect(picker).toContainText('NVIDIA is connected', { timeout: 10000 });
     await page.screenshot({ path: `${out}/oc-03-connected.png` });
     // A second provider after the first: browser sign-in completing on its own.
-    await picker.getByRole('group', { name: 'Needs sign-in' }).getByRole('button', { name: 'Connect Google', exact: true }).click();
+    if (!(await picker.getByRole('button', { name: 'Connect another provider' }).isVisible())) await picker.getByRole('button', { name: 'Other providers' }).click();
+    await expect(picker.getByRole('button', { name: 'NVIDIA', exact: true })).toBeVisible();
+    await picker.getByRole('button', { name: 'Connect another provider' }).click();
+    await picker.getByRole('button', { name: 'Connect Google', exact: true }).click();
     await picker.getByRole('button', { name: 'Sign in with Google', exact: true }).click();
     await expect(picker).toContainText('Google is connected', { timeout: 15000 });
-    await expect(picker.getByRole('group', { name: 'Needs sign-in' })).toHaveCount(0);
     // Never Settings, never the terminal, one key call per click (the double click while busy was ignored).
     expect(await inSettings(page)).toBe(0);
     expect(await calls(app)).toEqual(['key:nvidia', 'key:nvidia', 'oauth:start:google', 'oauth:status:google']);
-    // Advanced settings is still there when explicitly asked for, and the way back keeps the draft.
-    await picker.getByRole('button', { name: 'Advanced settings', exact: true }).click();
+    // The settings open only when asked for, and the way back keeps the draft.
+    await picker.getByRole('button', { name: /^(Get more|Connect) free models$/ }).click();
     await expect(page.locator('.settings-page')).toHaveCount(1);
     await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
     await page.keyboard.press('Escape');
@@ -108,8 +104,7 @@ test('OpenCode genuinely not installed: the picker sends first-time setup to its
   try {
     await stub(app, root, { installed: false, phase: 'disconnected' });
     const picker = await openPicker(page);
-    await expect(picker).toContainText('Connect OpenCode to see your models.');
-    await picker.getByRole('button', { name: 'Connect OpenCode', exact: true }).click();
+    await picker.getByRole('button', { name: 'Set up OpenCode', exact: true }).click();
     await expect(page.locator('.settings-page')).toHaveCount(1);
     await expect(page.locator('#provider-management, #runtime-management').first()).toBeVisible();
   } finally {

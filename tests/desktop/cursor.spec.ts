@@ -39,7 +39,7 @@ test('Cursor: connect, models with fixed effort, Chat (Ask) turn, Work blocked, 
     const chip = page.getByRole('button', { name: 'Choose Cursor model', exact: true });
     // Milo checks an existing sign-in by itself, so Connect can go away at any moment; Manage stays.
     await openCliModelPicker(chip);
-    await picker.getByLabel('Cursor account').getByRole('button', { name: 'Manage', exact: true }).click();
+    await picker.getByRole('button', { name: 'Accounts', exact: true }).click();
     const connect = page.getByRole('dialog', { name: 'Connect Cursor' });
     await expect(connect.getByText('Cursor 2026.11.22-e9042b2 found')).toBeVisible({ timeout: 20000 });
     await expect(connect.getByText(/Signed in · Cursor Free · stub@example\.invalid/)).toBeVisible({ timeout: 20000 });
@@ -48,13 +48,12 @@ test('Cursor: connect, models with fixed effort, Chat (Ask) turn, Work blocked, 
     await expect(connect).toBeHidden({ timeout: 20000 });
 
     // Models come from Cursor itself; effort is shown as fixed by Cursor.
-    await chip.click();
     await expect(picker.getByRole('option', { name: /Auto \(Cursor chooses\)/ })).toBeVisible({ timeout: 20000 });
-    await expect(picker.getByRole('option', { name: /stub-sonnet.*effort high, fixed by Cursor/ })).toBeVisible();
+    await expect(picker.getByRole('option', { name: 'stub-sonnet' })).toContainText('Thinks: High');
     await page.screenshot({ path: `${out}/models.png` });
     await picker.getByRole('option', { name: /stub-sonnet/ }).click();
     await expect(picker).toBeHidden();
-    await expect(chip).toHaveText('Cursor · stub-sonnet · High (set by Cursor)');
+    await expect(chip).toHaveAttribute('title', 'Cursor · stub-sonnet · High (set by Cursor)');
 
     // Chat mode: Cursor's Ask mode; nothing written; a command request is declined by Milo.
     const draft = page.getByLabel('Cursor draft message');

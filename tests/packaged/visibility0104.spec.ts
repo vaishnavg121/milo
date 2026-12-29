@@ -1,5 +1,6 @@
 // v0.10.4 Checkpoint H: every new entry point is reachable in the packaged Milo.exe (not a mock-up,
 // not the development build). STUB CLIs, disposable Git project. Screenshots: artifacts/v0.10.4-verification/packaged/.
+import { pickAgent } from '../support/choices';
 import { openPage } from '../support/ui';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
@@ -68,14 +69,8 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: /New chat/ }).click();
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
-    const option = picker.getByRole('option', { name: /Stub Model/ }).first();
-    for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {
-      if (!(await picker.isVisible().catch(() => false)) && (await chip.isVisible().catch(() => false))) await chip.click();
-      await page.waitForTimeout(500);
-    }
-    await option.click({ timeout: 60000 });
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     const main = page.locator('.chat-view');
@@ -99,7 +94,7 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     if ((await sideChip.getAttribute('aria-label')) !== 'Choose Claude Code model') {
       await sideChip.click();
       const p = page.getByRole('dialog', { name: 'Choose model' });
-      await p.getByRole('button', { name: 'Claude Code', exact: true }).click();
+      await pickAgent(p, 'Claude Code');
       await expect(side.getByRole('button', { name: 'Choose Claude Code model', exact: true })).toBeVisible({ timeout: 20000 });
       for (let i = 0; i < 3 && (await p.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
     }

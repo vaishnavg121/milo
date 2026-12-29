@@ -4,7 +4,7 @@ import type { AutoRun } from './auto';
 import type { ChatDetail, ChatKind, Message } from './contracts';
 import type { Patch } from './phonePatch';
 import type { AgentQuestion, QuestionAnswers } from './questions';
-import type { CliActivity, CliApproval } from './runtimes';
+import type { CliActivity, CliApproval, CliRoute } from './runtimes';
 
 /** Milo on the phone: what the two say to each other inside the encrypted connection (phoneChannel.ts). */
 export const PHONE_VERSION = 1;
@@ -93,6 +93,8 @@ export type PhoneAgent = {
   live: boolean;
   stopping: boolean;
   startedAt: number | null;
+  /** The account that this conversation uses. Absent on older computers. */
+  route?: CliRoute;
   model: string | null;
   modelName: string;
   effort: string | null;
@@ -122,7 +124,9 @@ export type PhoneChat = {
   parent: string | null;
 };
 export type PhoneWork = { chatId: string; title: string; kind: ChatKind; runtime: CodingRuntime | 'milo'; who: string; doing: string; state: 'working' | 'asks' | 'waiting' | 'paused'; startedAt: number | null };
-export type PhoneAgentChoice = { runtime: CodingRuntime; name: string; ready: boolean; reason: string };
+/** A signed-in account on the computer: what the user calls it, and its plan. Never its address or a key. */
+export type PhoneAccount = { route: CliRoute; name: string; about: string };
+export type PhoneAgentChoice = { runtime: CodingRuntime; name: string; ready: boolean; reason: string; /** Absent on older computers. */ accounts?: PhoneAccount[] };
 
 /** A file of a project on the computer. */
 export type PhoneFileKind = 'page' | 'picture' | 'document' | 'code' | 'other';
@@ -148,7 +152,10 @@ export interface PhoneOperations {
   /** A round trip on an authenticated connection. Mobile is reported by the phone. */
   'phone.check': { input: { mobile: boolean }; output: boolean };
   'phone.working': { input: undefined; output: PhoneWork[] };
-  'phone.catalog': { input: { chatId: string; runtime: CodingRuntime }; output: Pick<PhoneAgent, 'models' | 'reason'> };
+  /** `startable`: `phone.free` can start OpenCode for this conversation. */
+  'phone.catalog': { input: { chatId: string; runtime: CodingRuntime; route?: CliRoute }; output: Pick<PhoneAgent, 'models' | 'reason'> & { startable?: true } };
+  /** Starts OpenCode for the free models, in the conversation's folder or in one that Milo makes. */
+  'phone.free': { input: { chatId: string }; output: boolean };
   'phone.agents': { input: undefined; output: PhoneAgentChoice[] };
   'phone.send': { input: { chatId: string; text: string; attachments?: string[] }; output: boolean };
   /** One part of a file for the message, in order. True when it was the last one and Milo has the file. */
@@ -156,7 +163,7 @@ export interface PhoneOperations {
   'phone.stop': { input: { chatId: string }; output: boolean };
   'phone.approve': { input: { chatId: string; approvalId: string; decision: 'accept' | 'acceptForSession' | 'decline' }; output: boolean };
   'phone.answer': { input: { chatId: string; questionId: string; answers: QuestionAnswers | null }; output: boolean };
-  'phone.choose': { input: { chatId: string; model: string | null; effort: string | null }; output: boolean };
+  'phone.choose': { input: { chatId: string; model: string | null; effort: string | null; route?: CliRoute }; output: boolean };
   /** Another agent goes on with this conversation. With history, `sent` says how much of it goes along. */
   'phone.switch': { input: { chatId: string; runtime: CodingRuntime }; output: { tokens: number | null } };
   /** Deletes a conversation. The phone has asked the user. */

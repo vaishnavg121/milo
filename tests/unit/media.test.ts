@@ -421,6 +421,12 @@ test('what an agent started ends with its connection, and what the user started 
 
 test('a model that is missing: the user is asked where they can be, the work waits for the download, and a no is respected', async () => {
   const s = await setup({ speech: false, waitMs: 150 });
+  /** An agent that hears "still being made" asks again; on a busy computer that can happen in between. */
+  const end = async (call: Promise<{ text: string }>) => {
+    let { text } = await call;
+    for (let i = 0; i < 40 && /Still being made/.test(text); i++) ({ text } = await s.use('wait_for_media', {}, true, true));
+    return text;
+  };
   try {
     // In a project of Milo mode nobody is asked by a tool: the plan does that.
     assert.match((await s.use('make_music', { prompt: 'calm piano', file: 'a.wav' })).text, /only the user can download it.*Go on without/s);
@@ -437,7 +443,7 @@ test('a model that is missing: the user is asked where they can be, the work wai
     const spoken = s.use('speak', { text: 'Hello', file: 'b.wav' }, true, true);
     await new Promise((r) => setTimeout(r, 30));
     await s.media.answer('speech', false);
-    assert.match((await spoken).text, /Nothing was spoken.*did not download it now.*Go on without/s);
+    assert.match(await end(spoken), /Nothing was spoken.*did not download it now.*Go on without/s);
     assert.equal(s.voice.state, 'missing');
     // One question for two agents: when one of them stops, the other still gets its answer.
     const gone = new AbortController();
@@ -448,7 +454,7 @@ test('a model that is missing: the user is asked where they can be, the work wai
     await one;
     assert.deepEqual((await s.media.view()).asks, ['speech']);
     await s.media.answer('speech', false);
-    assert.match((await two).text, /did not download it now/);
+    assert.match(await end(two), /did not download it now/);
     assert.deepEqual((await s.media.view()).asks, []);
     // A download that fails is said, too.
     await s.media.download('speech', 'start');

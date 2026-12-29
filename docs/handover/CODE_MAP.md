@@ -40,14 +40,14 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `urlRouting.ts` where a link opens · `toolLaunches.ts` requests to open a tool tab · `fonts.ts`, `fontLibrary.ts` fonts
 
 **OpenCode**
-- `opencodeConnection.ts` finds and runs its server · `agentService.ts` sessions, turns, models · `agentRepository.ts` saves them
+- `opencodeConnection.ts` finds and runs its server · `planPlugin.ts` the plugin that gives its models a list of steps · `agentService.ts` sessions, turns, models · `agentRepository.ts` saves them
 - `agentPolicy.ts` permission rules · `modelCatalogue.ts` models and providers · `nativeAuth.ts` its own sign-in window · `contextUsage.ts` context fill
 
 **Codex, Claude Code, Cursor**
 - `cliRuntimeService.ts` turns, sessions, accounts, sending · `codexAppServer.ts`, `claudeCodeRunner.ts`, `cursorAcp.ts` the three protocols
 - `jsonLineRpc.ts` JSON-RPC over stdio · `cliDiscovery.ts` finds the programs · `cliRuntimeEnv.ts` clean environment, refused arguments
 - `cliRuntimeSecrets.ts` API keys · `signInLink.ts` copied sign-in links · `accountHub.ts` one account status for all screens
-- `approvalMcp.ts` Claude Code's approval tool · `approvalPolicy.ts` approval levels · `connectionErrors.ts` errors in plain words
+- `approvalMcp.ts` Claude Code's approval tool, and a list of steps when it has none · `approvalPolicy.ts` approval levels · `connectionErrors.ts` errors in plain words
 - `agentVersions.ts`, `agentCheck.ts`, `standInModel.ts` new versions of agents
 
 **Antigravity** (setup only)
@@ -69,7 +69,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `autoService.ts` the state machine · `autoPrompts.ts` what agents are told · `autoRouter.ts` choosing models · `autoScores.ts` tests and points
 - `autoBudget.ts` plan usage · `autoChecks.ts` checks · `autoPlaces.ts` worktrees for steps · `autoGit.ts` saving steps · `autoMap.ts` project map
 - `autoPlugins.ts` plugins of a project: plan, yes, clicks, results · `pluginGate.ts` the gate between agent and plugin
-- `autoOpenCode.ts` free models · `freeRests.ts` which free service has used up its limit, and until when · `freeWatch.ts` daily look at which free models still exist · `workLimits.ts` who goes on in Work at a limit · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page
+- `autoOpenCode.ts` free models · `freeRests.ts` which free service has used up its limit, and until when · `freeWatch.ts` daily look at which free models still exist · `workLimits.ts` who goes on in Work at a limit · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page · `freeConnect.ts` tries a free service's key and gives it to OpenCode, OpenRouter's sign-in
 - `pageLook.ts`, `pageCss.ts`, `pageTry.ts` looking at a page and using it
 
 **The rest**
@@ -95,18 +95,18 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Contracts: `contracts.ts`, `validation.ts`, `push.ts`, `workspace.ts`, `tools.ts`, `browser.ts`, `attachments.ts`, `connections.ts`, `accounts.ts`,
   `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `media.ts` services, models, voices and limits of Milo media, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`,
   `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`, `sentText.ts` (what stays in the message box after sending)
-- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps,
-  `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `notices.ts`, `doing.ts` commands in plain words
+- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps, `planNote.ts` asks for the whole plan first,
+  `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `modelCost.ts` what a model costs in words and short names of thinking levels, `notices.ts`, `doing.ts` commands in plain words
 - Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary, `miloPlugins.ts` which plugin may do what,
   `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)
-- Other logic: `freeSources.ts` what is free, `workLimits.ts` the choices at a limit, `workModels.ts` kinds of work, the list of free models for each, and who may learn from what they see, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout,
+- Other logic: `freeSources.ts` what is free, `workLimits.ts` the choices at a limit, `workModels.ts` kinds of work, the list of free models for each, and who may learn from what they see, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout, `freeKeys.ts` sorts pasted keys by service.
   `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `logo.ts` Milo's logo, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
 - Phone: `phone.ts`, `phoneChannel.ts` encryption, `phoneClient.ts` the phone's direct and relay connections, `phoneFind.ts` finding the computer, `phonePatch.ts` only what changed
 
 ## src/renderer/src
 
 **Frame**
-- `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `workspaceState.ts` open files, `theme.ts`, `fontFaces.ts`,
+- `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `modelChoice.ts` saving the choice of a model for any agent, `workspaceState.ts` open files, `theme.ts`, `fontFaces.ts`,
   `settingsRegistry.ts`, `device.ts` (`onPhone`), `work.ts` who works now, `chatScope.ts`, `openFile.ts`, `openRepo.ts`, `openCodeDraft.ts`,
   `composerGlide.ts`, `highlightGlide.ts` the highlight on its way, `desk.ts` places of agent cards, `voiceCapture.ts`
 - `views/`: `Chat.tsx`, `Home.tsx`, `Library.tsx` (conversations and projects), `Project.tsx`, `Plugins.tsx`, `Settings.tsx`, `WorkingMode.tsx` (the tools)
@@ -118,7 +118,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Conversation: `ConversationFrame.tsx`, `ConversationMessage.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`, `AutoTextarea.tsx`, `AttachmentTray.tsx`, `Markdown.tsx`,
   `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
   `VoiceButton.tsx`, `VoiceDownload.tsx`
-- Choosing agents: `ModelPicker.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`, `FreeList.tsx` free models grouped by service, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `FreeMark.tsx`,
+- Choosing agents: `ModelSteps.tsx` the window that goes provider, account, model, thinking, and the button of the free models, `SessionToolbar.tsx` its buttons for OpenCode, `FreeList.tsx` what a free model is good at, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `ModelPicker.tsx` the list for checking a model in Settings,
   `RuntimeSwitch.tsx`, `HandoffPanel.tsx`, `AgentLogo.tsx`, `ProviderSetup.tsx`, `CliConnect.tsx`, `AccountPanel.tsx`, `RuntimeAccounts.tsx`, `AgentVersion.tsx`
 - Several agents: `Mentions.tsx`, `TeamDesk.tsx`, `TeamStrip.tsx`, `AgentCard.tsx`, `SideChatPanel.tsx`, `AskSideSelection.tsx`
 - Milo mode: `AutoPanel.tsx`, `MiloSetup.tsx`, `MiloStage.tsx`, `AutoLive.tsx` live team and model selection, `AutoControls.tsx`, `AutoPopups.tsx`, `AutoRecap.tsx`, `MiloPlugins.tsx` plugins in the plan and waiting clicks, `WaySoFar.tsx`, `ProjectClock.tsx`,
@@ -126,7 +126,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Tools: `DockWorkspace.tsx`, `WorkToolMenu.tsx`, `FileExplorer.tsx`, `CodeEditor.tsx`, `WorkspaceTerminal.tsx`, `BrowserPreview.tsx`, `WorkspaceHub.tsx`,
   `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`
 - Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx`
-- Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`,
+- Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window.
   `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,
   `ProjectIntelSettings.tsx`, `PhoneSettings.tsx`, `VoiceSettings.tsx`, `MediaSettings.tsx` pictures, voices and FFmpeg, `DataSettings.tsx`, `MiloUpdate.tsx`, `ThemeStudio.tsx`, `TypographySettings.tsx`,
   `ConnectionManager.tsx`, `ConnectionRecovery.tsx`, `AntigravityAccountCard.tsx`, `AntigravityConnect.tsx`, `AntigravityPanel.tsx`, `AntigravitySettings.tsx`

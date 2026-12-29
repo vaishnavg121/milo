@@ -55,11 +55,15 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Account status** has one source (`accountHub.ts`) that all screens read. "Signed in" comes only from the CLI's own answer.
 - **Models, thinking levels and limits** come from the agents. Choices are kept for each conversation and agent, with favorites and recent
   ones. Usage and context are shown only when the agent reports them; Claude Code reports its limits only after an answer.
+- **Choosing a model** (`ModelSteps.tsx`, a.39) goes in steps, in the look of the `@` window: who offers it (Codex, Claude Code, Cursor, "Free models"; paid
+  OpenCode providers and Antigravity are folded under "Other providers"), then the account if there is more than one, the model, and how hard it thinks. All of it is a draft:
+  only the last click changes the conversation, Back and Escape change nothing. The button in the message box shows the logo, the name and a short level. An agent with
+  messages from another one still gets a handoff that is looked at first. The phone still has its older picker.
 - **Turns** (`src/shared/turnLifecycle.ts`) always end in exactly one way: complete, stopped or error. After a quiet time Milo says that
   no answer came. Stop counts only when confirmed, or after a time limit that is said openly.
 - **Rich answers.** Tables, formulas, diagrams (Mermaid), pictures, diffs, plans, steps folded into one list, and questions with choices.
   A **live task list** (`LiveTaskList` in `AgentEventView.tsx`, `deriveTaskList` in `agentSteps.ts`) shows automatically whenever an agent reports 2+ tasks (Codex `turn/plan/updated`, Claude Code `TodoWrite` and `TaskCreate`/`TaskUpdate`, Cursor ACP `plan`) or performs 2+ real actions with no plan (grouped in plain words such as "Reads 4 files"), updates in place with count and elapsed time, stops spinning honestly on stop/failure, folds when finished, persists `startedAt`/`endedAt`, and renders independently on `@` Team cards, phone conversations, and nested inside Milo mode's active step. Quick replies stay clean.
-  OpenCode writes one message for each request to its model, so `replySteps` (`agentSteps.ts`) joins the messages of one reply; the list stands at the newest one. OpenCode 2.0.32 offers its model no to-do tool, so its list comes from its real actions (`todowrite` is still understood, should a version or plugin offer it). A continued Claude Code session names its tasks by number only; Milo takes their words from the last saved list and shows no task that it cannot name.
+  OpenCode writes one message for each request to its model, so `replySteps` (`agentSteps.ts`) joins the messages of one reply; the list stands at the newest one. **The whole plan first (a.40):** `planNote.ts` asks for every step before the work starts and for honest ticks. Codex gets it as `developerInstructions` (after the user's own, read with `config/read`; if they cannot be read, nothing is written over them) and `tools.update_plan.enabled`, because Codex keeps its list off since 0.152. Claude Code gets it as `--append-system-prompt`, with `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` and `CLAUDE_CODE_ENABLE_TASKS=0` (new models have no list otherwise; `TodoWrite` takes the whole list in one call); with an API key (`--bare`) there is no list, so `approvalMcp.ts` offers `todowrite`. Cursor gets it at the end of the message, in Work. OpenCode 2 offers its model no to-do tool, so `planPlugin.ts` writes a small OpenCode plugin into Milo's data folder; the tool is allowed only in Work, and the note goes along only where the tool is. Milo mode asks none of this, since the project has a plan of its own. Without a plan the list still comes from real actions ("Steps so far"); Milo never makes up a step. A continued Claude Code session names its tasks by number only; Milo takes their words from the last saved list and shows no task that it cannot name.
   *Tested* with stand-ins in every place, and OpenCode's list with the real program and a stand-in AI service. *Untested:* the lists of real Codex, Claude Code and Cursor accounts.
   A question's answer goes back to the same request, once. Nothing from an agent is run as a page inside Milo.
 - *Untested:* a real Cursor on a new version, very long conversations with real agents, live Claude Code questions and plugins.
@@ -117,11 +121,13 @@ room. Files: `sideChatService.ts`, `SideChatPanel.tsx`, `AskSideSelection.tsx`.
 
 ## 7. Several agents with @
 
-- Type `@` in the message box, choose Codex, Claude Code, OpenCode (free models) or, in Chat mode, Cursor, then account, model and thinking
+- Type `@` in the message box, choose Codex, Claude Code, the free models (`@Free`, before a.39 `@OpenCode`, which still works) or, in Chat mode, Cursor, then account, model and thinking
   level in a popup, then write the task. Up to four in one message. `@Codex-2` is a second Codex. Words before the first name are for all.
 - The same account, model and level goes on with what that helper knows. Any other choice starts a new one.
 - **Side by side** (`TeamDesk.tsx`, `desk.ts`): cards with live output, changed files and a line to answer. Zoom one with tabs, drag to swap,
   drag the edges, four arrangements, put aside. Kept for each conversation in the window's local storage. "Conversation" brings the chat back.
+  Agents that were called one after another can stand side by side too (`sideBySide` in `TeamStrip.tsx`): the switch is there once two have answered, the conversation is what one
+  sees first, and the choice stays for that conversation (`milo.cards/<id>`).
 - In Work mode each works in its own full copy of the project (`teamCopy.ts`), uncommitted work included. **Add to project** brings its
   changes in as uncommitted ones, all or none. Files it deleted are only named.
 - The main agent hears the others' answers with its next turn.
@@ -208,7 +214,7 @@ nothing, and misses things that are said in other words.
 Guides (`SKILL.md`) for one kind of work. Sources: the project, folders the user adds, their home folder, earlier approved ones, and online
 skills.sh and Skills Directory.
 
-- **Choosing** (a.39). While a project is planned, the primary agent names up to four kinds of work in general words. For each, Milo takes the best three (known maker,
+- **Choosing** (a.43). While a project is planned, the primary agent names up to four kinds of work in general words. For each, Milo takes the best three (known maker,
   then installs or stars), eight in all, checks them and gives a dropped one's place to the next. The plan proposes at most two for a step, says why, shows what was checked
   and which ones were left out and why. One yes covers the plan and its skills. Skills that helped before are named first.
 - **Five checks.** Who made it (age of the project, borrowed names); what the sites say (grade, scanners of skills.sh); every file by fixed rules (`skillCheck.ts`); a model
@@ -227,6 +233,10 @@ Files: `skillService.ts`, `autoSkills.ts`, `chatSkills.ts`, `Skills.tsx`. *Teste
 ## 11. Free and local models
 
 - Settings > AI & Agents > Free models lists all sources with their limits (`src/shared/freeSources.ts`). They run through OpenCode.
+- **Connect all** (`ConnectFree.tsx`, a.41; also behind "Connect free models" in the model picker): one window that goes through all online services in order. Keys are pasted one by one or all at once
+  (`freeKeys.ts` sorts them by form or by the name beside them; unclear ones are asked about, paid ones left out). `freeConnect.ts` asks each service whether it knows the key: refused means not kept,
+  no clear answer means kept with a note. OpenCode stores the keys (`agent.connectKey`), Milo none. OpenRouter also connects by its own sign-in (PKCE, a callback on this computer). Kilo's sign-in gives only
+  short-lived keys, so its key is pasted. Cloudflare needs the account number too, which Milo reads itself when the token may see exactly one account. One switch says that the keys of Google, Groq and Cloudflare are on free plans.
 - A price of 0 counts as free only for services where that is true, or when the model's name says so. Google AI Studio, Groq and Cloudflare count only after
   the user confirms that the key is on the free plan. Ollama and LM Studio count when they run on this computer.
 - **Who may learn from what they see** (`privacyOf` in `src/shared/workModels.ts`): each model is "here" (this computer), "private" (the service says that it does not train on
@@ -239,7 +249,7 @@ Files: `skillService.ts`, `autoSkills.ts`, `chatSkills.ts`, `Skills.tsx`. *Teste
   sees no tools for changes, and none at all in an empty folder.
 - **Services can be switched off** (`free.on`, `serviceOn`): then nothing of them counts as free, and `allowedService` in `agentService.ts` refuses a prompt to them in an open conversation too.
   Agnes and FreeAI start off. OpenCode does not know FreeAI, so Milo describes it when it starts OpenCode (`extraProviders`, `withProviders`); the user's own OpenCode settings win.
-- **Chat only offers** (`FreeList.tsx`, `SessionToolbar.tsx`, `OtherAgent.tsx`): the list "Free" is grouped by service, with what each model is good at (`goodAt`), its privacy and until when its service rests.
+- **Chat only offers** (`ModelSteps.tsx`): "Free models" is a button of its own beside the model (a.39), and a group in the model's window. It lists the services, and in each its models with what they are good at (`goodAt`), their privacy and until when the service rests. The services are remembered (`free.services`), and Milo starts OpenCode by itself. In an empty conversation without a folder one click is enough; in one with messages Milo asks for a second click, because the conversation gets a folder then.
 - **Still free?** (`freeWatch.ts`): once a day the public list of models.dev is compared with the free models seen in OpenCode. One that is gone or has a price now is told once and stays in Settings until read.
   Changed terms in words are not noticed.
 - **When a limit is reached, in Work** (`src/main/workLimits.ts`, `src/shared/workLimits.ts`, `LimitControl.tsx`): stop and ask (the start), free models, or free models and ticked agents in an order. Each conversation can differ (`limits.chat/<id>`,
@@ -270,7 +280,9 @@ only when the user sends. The sound is neither saved nor sent. A sherpa stream t
 
 ## 14. Projects
 
-A project is a folder with a name. Every conversation has its own project or none (`conversationProjects.ts`); without one it works in a private folder. One
+A project is a folder with a name. Every conversation has its own project or none (`conversationProjects.ts`); without one it works in a private folder. When an agent
+needs a real folder and none was chosen (Work, a project in Milo mode, OpenCode), `place` makes one in `Documents/Milo Projects`, named after the task or the date; looking around makes none, and
+an existing folder is never taken. One
 picker (`ProjectPicker.tsx`) creates and chooses them in every mode. An OpenCode conversation stays in its folder, so choosing another project opens a
 new conversation. Removing a project never removes files. `projectIntelService.ts` reads languages, commands and structure from fixed files, without an agent.
 
@@ -351,7 +363,7 @@ file again before it starts it, and asks first when agents work or files are uns
 Settings > Phone walks through pairing, the relay and a mobile data test. Either device can reconnect. A passed test belongs to the current connection. See [phone setup](../architecture/PHONE.md#using-another-network).
 
 On phone Home you can add, move and remove the four widgets. Projects opens known folders in Files and Agents at work opens a conversation. Only the dates, counts, levels and total of GitHub activity cross the connection. The order is local to the phone.
-The phone previews models by agent and applies a choice at the last step. Limits belong to the active plan. Services that report no number leave a gap in the available data.
+The phone's model window (`AgentSheet.tsx`, a.42) goes in the same steps as the computer's: Codex, Claude Code, Cursor, "Free models" or, when there are any, "Other providers"; then the account or the service; the model; how hard it thinks. The last tap applies it. `phone.agents` names the signed-in accounts (name and plan, never an address or the API key), `phone.catalog` and `phone.choose` take a `route` for one of them, and `phone.free` starts OpenCode when no other folder is open on the computer. Limits belong to the active plan. Services that report no number leave a gap in the available data.
 An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
 the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>` (`phone-v0.1.55` is the first published one, signed with `MILO_PHONE_KEY` from the main-only `phone-release` GitHub environment). New operations are refused on the phone until they

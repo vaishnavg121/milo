@@ -6,7 +6,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openPage } from '../support/ui';
-import { pickAgent } from '../support/choices';
+import { pickAgent, toProviders } from '../support/choices';
 
 async function start() {
   const root = await mkdtemp(path.join(tmpdir(), 'milo-polish-'));
@@ -111,8 +111,9 @@ test('picker → exact Settings section (in view, highlighted, focused) → back
     const { picker, chip } = await toCodex(page);
     await page.getByLabel('Codex draft message').fill('Keep this draft.');
     await chip.click();
-    await picker.getByRole('list', { name: 'Runtimes that need attention' }).getByRole('listitem').filter({ hasText: 'Antigravity' }).getByRole('button', { name: 'Learn why' }).click();
-    const section = page.locator('#antigravity-management');
+    await toProviders(picker);
+    await picker.getByRole('button', { name: /^(Get more|Connect) free models$/ }).click();
+    const section = page.locator('#free-models');
     await expect(section).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'AI & Agents', exact: true })).toHaveAttribute('aria-pressed', 'true');
     // At the top of the content area, not behind the header and not at the page top.

@@ -168,6 +168,27 @@ function fakeCodex(account: object, onRequest: (m: any, send: (o: object) => voi
   return child as any;
 }
 
+test('Codex shows its whole plan: its list is switched on, and the user’s own instructions stay', async () => {
+  for (const reads of [true, false]) {
+    const started: any[] = [];
+    const child = fakeCodex({ type: 'chatgpt', planType: 'plus' }, (m, send) => {
+      if (m.method === 'config/read') return send(reads ? { id: m.id, result: { config: { developer_instructions: 'USE-TABS' } } } : { id: m.id, error: { code: -1, message: 'no' } });
+      if (m.method === 'thread/resume') { started.push(m.params); send({ id: m.id, result: {} }); }
+    });
+    const server = new CodexAppServer('C:\\codex.exe', { route: 'subscription' }, () => {}, () => child);
+    child.stdin.on('data', (d: Buffer) => String(d).trim().split('\n').forEach((l) => { const m = JSON.parse(l); if (m.method === 'thread/start') started.push(m.params); }));
+    await server.start();
+    const events = { notification: () => {}, approval: async () => 'decline' as const };
+    await server.startThread(os.tmpdir(), 'work', null, events, {}, undefined, true);
+    await server.resumeThread('thread-1', os.tmpdir(), 'work', null, events, {}, undefined, true);
+    await server.startThread(os.tmpdir(), 'work', null, events);
+    assert.deepEqual(started.map((p) => p.config['tools.update_plan.enabled']), [true, true, undefined]);
+    // When Milo cannot read the user's own instructions, it does not write over them.
+    for (const p of started.slice(0, 2)) assert.match(p.developerInstructions || 'none', reads ? /^USE-TABS\n\n.*whole plan with your update_plan tool/ : /^none$/);
+    assert.equal(started[2].developerInstructions, undefined);
+  }
+});
+
 test('Codex adapter: tool isolation, route check and workspace containment for approvals', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'milo-codex-unit-'));
   try {

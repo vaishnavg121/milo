@@ -24,6 +24,8 @@ export function useBottomAnchor<T extends HTMLElement>() {
   /** Until when a jump holds the end, whatever still scrolls. */
   const held = useRef(0);
   const ride = useRef(0);
+  /** Where it was last put. A scroll that ends there was not the reader's. */
+  const put = useRef(-1);
   const [below, setBelow] = useState(false);
   useEffect(() => {
     const el = ref.current;
@@ -33,6 +35,7 @@ export function useBottomAnchor<T extends HTMLElement>() {
     const greets = () => Boolean(el.querySelector(':scope > .conversation-welcome'));
     const toEnd = () => {
       el.scrollTop = greets() ? 0 : el.scrollHeight;
+      put.current = el.scrollTop;
     };
     const onScroll = () => {
       // Folded away: nothing here was scrolled by anyone.
@@ -41,6 +44,8 @@ export function useBottomAnchor<T extends HTMLElement>() {
         if (distance() > 1) toEnd();
         return;
       }
+      // More came between being put at the end and hearing of it: the reader did not go anywhere.
+      if (pinned.current && !greets() && Math.abs(el.scrollTop - put.current) < 1) return follow();
       pinned.current = distance() < PINNED_PX;
       setBelow(!greets() && distance() > FAR_PX);
     };

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { openCliModelPicker, pickAgent } from '../support/choices';
+import { openCliModelPicker, openPicker, pickAgent, toProviders } from '../support/choices';
 import { openPage } from '../support/ui';
 
 const out = 'evidence/local/082/picker-accounts';
@@ -55,62 +55,53 @@ async function toCodex(page: Page) {
   return codex;
 }
 
-test('model picker: loading, error and Retry, favorites, recents, search across runtimes, keyboard, 200% zoom (STUB CLIs)', async () => {
+test('model picker: an error and a second try, favorites, keyboard, 200% zoom (STUB CLIs)', async () => {
   test.setTimeout(300000);
   const { app, page, setCodex } = await launch();
   try {
     // Install the failure before native status triggers the first catalogue read.
     setCodex({ modelsFailOnce: true });
-    const chip = await toCodex(page);
-    const picker = page.getByRole('dialog', { name: 'Choose model' });
-    // Runtimes that cannot run say why, in one line, with one action.
-    await openCliModelPicker(chip);
-    await expect(picker.getByRole('list', { name: 'Runtimes that need attention' }).getByText(/Antigravity · Coding not available yet/)).toBeVisible();
+    await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().waitFor({ timeout: 20000 });
+    const picker = await openPicker(page.locator('.conversation-agent .model-chip').first());
+    await toProviders(picker);
+    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    // What went wrong stands there, with one action.
     await expect(picker.getByRole('alert')).toContainText('Codex did not return its model list', { timeout: 20000 });
     await page.screenshot({ path: `${out}/models-error.png` });
-    await picker.getByRole('button', { name: 'Retry', exact: true }).click();
-    await expect(picker.getByRole('option', { name: /Stub Model/ })).toBeVisible({ timeout: 20000 });
-    // No choice yet: the chip says what will actually run (Codex's own default model and effort).
-    await expect(chip).toHaveText('Codex · Default (Stub Model) · Default (Low)');
+    await picker.getByRole('button', { name: 'Try again', exact: true }).click();
+    await expect(picker.getByRole('option', { name: 'Stub Model' })).toBeVisible({ timeout: 20000 });
 
-    // Keyboard only: search, arrow to the list, Enter chooses; the thinking levels come from that model.
-    await picker.getByLabel('Search models').fill('fast');
-    await picker.getByLabel('Search models').press('ArrowDown');
-    await expect(picker.getByRole('option', { name: /Stub Fast/ })).toBeFocused();
+    // With the keys alone: down to the model, Enter, then across its thinking levels.
+    await picker.getByRole('option', { name: 'Stub Fast' }).focus();
     await page.keyboard.press('Enter');
     const levels = picker.getByRole('listbox', { name: 'Thinking level' });
     await expect(levels.getByRole('option')).toHaveText(['Default (Low)', 'Low']);
     await expect(levels.getByRole('option', { name: 'Default (Low)' })).toBeFocused();
-    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowRight');
+    await expect(levels.getByRole('option', { name: 'Low', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
     await expect(picker).toBeHidden();
-    await expect(chip).toHaveText('Codex · Stub Fast · Default (Low)');
-    await expect(chip).toBeFocused();
+    const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
+    await expect(chip).toHaveAttribute('title', 'Codex · Stub Fast · Default (Low)');
+    await expect(chip.locator('.model-choice-label')).toHaveText('Stub Fast');
 
-    // Favorites and recents, and search across runtimes.
-    await chip.click();
+    // A favourite stands on top from now on.
+    await openCliModelPicker(chip);
+    await expect(picker.getByRole('option').first()).toHaveAccessibleName('Stub Fast');
+    await picker.getByRole('option', { name: 'Stub Model' }).hover();
     await picker.getByRole('button', { name: 'Favorite Stub Model', exact: true }).click();
-    await picker.getByRole('button', { name: 'Favorites', exact: true }).click();
-    await expect(picker.locator('.quick-model-list').getByRole('option')).toHaveCount(1);
-    await picker.getByRole('button', { name: 'Recent', exact: true }).click();
-    await expect(picker.getByRole('option', { name: /Stub Fast/ })).toBeVisible();
-    await picker.getByRole('button', { name: 'Available', exact: true }).click();
-    await picker.getByLabel('Search models').fill('opus');
-    await expect(picker.getByRole('group', { name: 'Other runtimes' }).getByRole('option', { name: /Opus \(alias\).*Claude Code · switches runtime/ })).toBeVisible();
-    await page.screenshot({ path: `${out}/search-across-runtimes.png` });
-    // The account, the same as everywhere else.
-    await expect(picker.getByLabel('Codex account')).toContainText('Signed in · ChatGPT Plus · stub@example.invalid');
-    // The first Escape clears the search; the second closes the picker.
-    await page.keyboard.press('Escape');
-    await expect(picker.getByLabel('Search models')).toHaveValue('');
+    await expect(picker.getByRole('option').first()).toHaveAccessibleName('Stub Model');
     await page.keyboard.press('Escape');
     await expect(picker).toBeHidden();
+    await expect(chip).toBeFocused();
 
     // 200% zoom: the picker fits; nothing scrolls sideways; long labels truncate with a tooltip.
     await zoom(app, 2);
     await page.waitForTimeout(300);
     await chip.click();
     const fits = await page.evaluate(() => {
-      const popover = document.querySelector('.composer-popover')!.getBoundingClientRect();
+      const popover = document.querySelector('.model-steps')!.getBoundingClientRect();
       return { inside: popover.left >= 0 && popover.right <= innerWidth + 1, noSideScroll: document.documentElement.scrollWidth <= innerWidth + 1 };
     });
     expect(fits).toEqual({ inside: true, noSideScroll: true });
@@ -129,10 +120,9 @@ test('accounts: one status everywhere, sign-out confirmed and verified, change a
   try {
     const chip = await toCodex(page);
     const picker = await openCliModelPicker(chip);
-    await picker.getByLabel('Codex account').getByRole('button', { name: 'Manage', exact: true }).click();
+    await picker.getByRole('button', { name: 'Accounts', exact: true }).click();
     await page.getByRole('dialog', { name: 'Connect Codex' }).getByRole('button', { name: 'Use this sign-in', exact: true }).click();
 
-    // Settings shows the same evidence the picker footer shows.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI & Agents', exact: true }).click();
     await openPage(page, 'Codex');
@@ -153,9 +143,10 @@ test('accounts: one status everywhere, sign-out confirmed and verified, change a
 
     // The picker (another view) shows the same status without being refreshed by hand.
     await page.getByRole('button', { name: 'New chat', exact: false }).first().click();
-    const again = await toCodex(page);
-    await openCliModelPicker(again);
-    await expect(picker.getByLabel('Codex account')).toContainText('Signed out');
+    await openPicker(page.locator('.conversation-agent .model-chip').first());
+    await toProviders(picker);
+    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await expect(picker).toContainText('is not signed in.');
     await expect(picker.getByRole('button', { name: 'Connect Codex', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
 

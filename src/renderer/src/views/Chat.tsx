@@ -49,7 +49,15 @@ export function ChatView({
   const homeSize = useHomeSize();
   const mainWork = useWork(id);
   /** Several agents side by side instead of the conversation. Null until there was a reason for either. */
+  /** Cards or the conversation, right now. Null: as the user last chose for this conversation. */
   const [split, setSplit] = useState<boolean | null>(null);
+  const [cards, setCards] = useState(() => localStorage.getItem(`milo.cards/${id}`) === 'yes');
+  function chooseSplit(on: boolean) {
+    setSplit(on);
+    setCards(on);
+    if (on) localStorage.setItem(`milo.cards/${id}`, 'yes');
+    else localStorage.removeItem(`milo.cards/${id}`);
+  }
   const composer = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState(false);
   const [detail, setDetail] = useState<ChatDetail | null>(null),
@@ -229,7 +237,7 @@ export function ChatView({
   useEffect(() => {
     if (together) setSplit((now) => now ?? true);
   }, [together]);
-  const isSplit = Boolean(split) && pane.length > 1;
+  const isSplit = (split ?? cards) && pane.length > 1;
   async function startTeam() {
     const { tasks } = calls;
     if (!tasks || starting) return;
@@ -492,7 +500,7 @@ export function ChatView({
                 {calls.tasks && <Button type="button" variant="primary" disabled={starting} onClick={() => void startTeam()}>{calls.tasks.length > 1 ? `Start ${calls.tasks.length} agents` : `Start ${nameOf(calls.mentions[0])}`}</Button>}
               </div>
             ) : null}>
-            {pane.length > 1 && (isSplit || pane.some(matters) || messages.findLast((m) => m.role === 'user')?.agentId === 'milo:team') && <TeamSwitch team={pane} desk={desk} split={isSplit} set={setSplit} main={mainWork ? { who: mainWork.who, asks: mainWork.state === 'asks' } : null} />}
+            {pane.length > 1 && <TeamSwitch team={pane} desk={desk} split={isSplit} set={chooseSplit} main={mainWork ? { who: mainWork.who, asks: mainWork.state === 'asks' } : null} />}
             {isSplit ? <TeamSplit chatId={id} team={team} helpers={pane} desk={desk} openChat={opened} /> : <TeamBoard chatId={id} team={team} openChat={opened} />}
             <MemoryCard chatId={id} turn={messages.at(-1)?.id || ''} />
             {!auto.view?.parent && <UnfinishedCard chatId={id} turn={messages.at(-1)?.id || ''} goOn={(go) => setText((now) => (now.trim() ? `${now}\n\n${go}` : go))} showAll={() => setRecord(true)} />}

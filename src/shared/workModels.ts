@@ -69,6 +69,8 @@ export function goodAt(model: string): string {
   const works = WORK_KINDS.map((k) => ({ k, rank: rankOf(model, k) })).filter((w): w is { k: WorkKind; rank: number } => w.rank !== null).sort((a, b) => a.rank - b.rank).slice(0, 2);
   return works.length ? `Good at: ${works.map((w) => WORK[w.k].name.toLowerCase()).join('; ')}.` : 'Not on Milo’s list of the best yet.';
 }
+/** The models of one online service on Milo's list, by the names that the service itself uses. */
+export const listedOf = (service: string) => Object.values(MODELS).flatMap((m) => (typeof m === 'string' && m.startsWith(`${service}/`) ? [m.slice(service.length + 1)] : []));
 /** On Milo's list at all: tried before other free models. */
 export const isListed = (model: string) => Boolean(nameOf(model));
 /** Its place in the order for this work, from 0; null when it is not named there. */

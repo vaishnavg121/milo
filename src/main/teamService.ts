@@ -34,7 +34,7 @@ export class TeamService {
     private repo: Repository,
     private deps: {
       agents: AutoAgents;
-      projects: Pick<ConversationProjects, 'get' | 'set'>;
+      projects: Pick<ConversationProjects, 'get' | 'set' | 'place'>;
       modeOf: (chatId: string) => 'chat' | 'work';
       /** What was said in the conversation so far, short. Null for a new one. */
       context: (chatId: string, helper: string, runtime: TeamRuntime, mode: 'chat' | 'work') => Promise<string | null>;
@@ -73,6 +73,7 @@ export class TeamService {
     const helper = this.read(working.parent).find((h) => h.id === chatId);
     return {
       installs: false,
+      plan: true,
       ...(helper?.mode === 'work' ? {} : { readOnly: true }),
       refused: (action, why) => {
         const now = this.read(working.parent).find((h) => h.id === chatId);
@@ -128,7 +129,6 @@ export class TeamService {
         const status = await agents.status(runtime, false, route);
         if (!status.account.signedIn || status.account.expired) return { ...out, ready: false, reason: 'Not signed in.' };
         if (!status.gate.executionEnabled) return { ...out, ready: false, reason: status.gate.reason };
-        if (runtime === 'opencode' && this.deps.projects.get(chatId).kind !== 'folder') return { ...out, ready: false, reason: 'OpenCode needs a project folder.' };
         const list = await agents.models(runtime, route, chatId);
         const offered = runtime === 'codex' ? newest(list) : list;
         const models = offered.map((m) => ({ id: m.id, name: m.name, efforts: m.efforts, cost: runtime === 'cursor' ? null : costOf(runtime, m) }));
@@ -151,7 +151,6 @@ export class TeamService {
     if (busy + tasks.length > TEAM_MOST) throw Error(`At most ${TEAM_MOST} agents work at the same time in one conversation.`);
     const mode = this.deps.modeOf(chatId);
     const project = this.deps.projects.get(chatId);
-    if (mode === 'work' && project.kind !== 'folder') throw Error('Choose a project first: in Work mode the agents change its files.');
     if (project.kind === 'folder' && !project.available) throw Error('The project folder is not available.');
     // Only those that get a task are asked: OpenCode's free models can take a minute to answer.
     const offered = await this.agents(chatId, tasks.map((t) => t.runtime));
@@ -163,6 +162,8 @@ export class TeamService {
       if (!model) throw Error(`${agent.name} does not offer this model right now.`);
       return { ...t, t, agent, model, effort: t.effort && model.efforts.includes(t.effort) ? t.effort : null };
     });
+    // Whoever changes files needs a folder, and OpenCode never works without one: Milo makes one when none was chosen.
+    if (project.kind !== 'folder' && (mode === 'work' || chosen.some((c) => c.runtime === 'opencode'))) this.deps.projects.place(chatId, mode, message.trim() || chosen[0].text);
     // Before anything is saved: a file that cannot be used stops the message, not half of the agents.
     const given = new Map<TeamRuntime, Given>();
     if (attachments.length && this.deps.attachments)

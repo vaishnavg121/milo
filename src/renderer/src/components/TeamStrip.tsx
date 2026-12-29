@@ -88,11 +88,18 @@ export const matterOf = (h: TeamHelper) =>
   : h.status === 'stopped' ? h.problem || 'Stopped. Its work so far is kept.'
   : h.removed.length && !h.addedAt ? `It also removed ${h.removed.join(', ')}; Milo leaves that to you.` : '';
 
-/** Those of the latest message, and whoever still has something to decide. Empty when nobody would stand beside another. */
+/** So many stand beside each other when they were called one after another. */
+const BESIDE = 4;
+/**
+ * Those of the latest message, and whoever still has something to decide. Were they called one after another, the latest
+ * four can stand beside each other as well. Empty when nobody would stand beside another.
+ */
 export function sideBySide(view: TeamView): TeamHelper[] {
-  const newest = view.helpers.filter((h) => h.round && h.round === view.helpers.at(-1)?.round);
-  const all = view.helpers.filter((h) => newest.includes(h) || matters(h));
-  return all.length > 1 ? all : [];
+  const { helpers } = view;
+  const now = helpers.filter((h) => (h.round && h.round === helpers.at(-1)?.round) || matters(h));
+  if (now.length > 1) return now;
+  const all = new Set([...now, ...helpers.slice(-BESIDE)]);
+  return all.size > 1 ? helpers.filter((h) => all.has(h)) : [];
 }
 
 export function TeamBoard({ chatId, team, openChat }: { chatId: string; team: Team; openChat: (id: string) => void }) {

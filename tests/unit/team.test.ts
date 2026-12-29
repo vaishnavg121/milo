@@ -27,7 +27,7 @@ test('mentions while they are written: names without a task yet, a second agent 
   assert.deepEqual(mentionAt('Hello @', 7), { start: 6, query: '' });
   assert.deepEqual(mentionAt('@Co fix', 3), { start: 0, query: 'co' });
   assert.deepEqual(mentionAt('@claude c', 9), { start: 0, query: 'claude c' });
-  for (const [text, at] of [['me@co', 5], ['@codex ', 7], ['@nobody', 7], ['@codex', 3], ['no', 2]] as const) assert.equal(mentionAt(text, at), null, text);
+  for (const [text, at] of [['me@co', 5], ['@codex ', 7], ['@claude ', 8], ['@Free ', 6], ['@nobody', 7], ['@codex', 3], ['no', 2]] as const) assert.equal(mentionAt(text, at), null, text);
 });
 
 async function folders() {
@@ -83,6 +83,13 @@ for (const withGit of [true, false])
       await close();
     }
   });
+
+test('the free models are called by what they are, and the older name still works', () => {
+  assert.equal(freeToken('', 'opencode'), '@Free');
+  assert.deepEqual(readMentions('@Free write tests. @OpenCode check them'), [{ runtime: 'opencode', text: 'write tests.' }, { runtime: 'opencode', text: 'check them' }]);
+  for (const typed of ['@fr', '@free models', '@open']) assert.ok(mentionAt(typed, typed.length), typed);
+  assert.equal(mentionsIn('It is @freely given').length, 0);
+});
 
 test('copies: a clash writes nothing at all; a renewed copy holds both sides with marks', async () => {
   const { root, project, put, read, close } = await folders();

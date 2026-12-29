@@ -58,12 +58,6 @@ async function newCodexChat(page: Page) {
   const picker = page.getByRole('dialog', { name: 'Choose model' });
   await pickAgent(picker, 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
-  const option = picker.getByRole('option', { name: /Stub Model/ }).first();
-  for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {
-    if (!(await picker.isVisible().catch(() => false)) && (await chip.isVisible().catch(() => false))) await chip.click();
-    await page.waitForTimeout(500);
-  }
-  await option.click({ timeout: 60000 });
   for (let i = 0; i < 3 && (await picker.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
 }
 const capture = async (app: ElectronApplication, name: string) => {

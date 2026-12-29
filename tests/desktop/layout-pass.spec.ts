@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { closeMilo, environment } from './helpers';
-import { closePicker, pickAgent, setUpMilo } from '../support/choices';
+import { closePicker, pickAgent, setUpMilo, toProviders } from '../support/choices';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { listFaults, showLayout, sweepLayout, type FoundFault, type LayoutView } from '../support/layoutCheck';
 
@@ -140,7 +140,10 @@ test('layout: a conversation, its panels and its windows', async () => {
     await showLayout(app, page, wide);
     await button(page, 'Choose Codex model').click();
     await look('model window');
-    await closePicker(page.getByRole('dialog', { name: 'Choose model', exact: true }));
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+    await toProviders(picker);
+    await look('model window, providers');
+    await closePicker(picker);
     await showLayout(app, page, wide);
     await button(page, 'Workspace hub').click();
     await look('overview');

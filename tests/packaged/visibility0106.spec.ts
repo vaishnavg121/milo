@@ -1,5 +1,6 @@
 // v0.10.6 packaged check: the new entry points work in the packaged Milo.exe. STUB CLIs, two
 // disposable Git projects. Screenshots: artifacts/v0.10.6-verification/packaged/.
+import { pickAgent } from '../support/choices';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -56,14 +57,8 @@ test('packaged 0.10.6: Chat without a project, per-conversation project picker, 
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: /New chat/ }).click();
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
-    const option = picker.getByRole('option', { name: /Stub Model/ }).first();
-    for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {
-      if (!(await picker.isVisible().catch(() => false)) && (await chip.isVisible().catch(() => false))) await chip.click();
-      await page.waitForTimeout(500);
-    }
-    await option.click({ timeout: 60000 });
     for (let i = 0; i < 3 && (await picker.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
     const main = page.locator('.chat-view');
     const projectChip = main.getByRole('button', { name: /^Project: .*Change project$/ });

@@ -1,7 +1,7 @@
 // Auto Mode through Milo's real main process, IPC, approvals, checks and database. Only the CLIs are
 // stand-ins (tests/fixtures/fake-cli); nothing reaches a provider.
 import { expect, test, _electron as electron, type ElectronApplication } from '@playwright/test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -121,14 +121,14 @@ test('several agents at once in a conversation: called with @ in the message box
     expect(await app.evaluate(() => (globalThis as any).askedFor.includes('opencode'))).toBe(false);
     await page.keyboard.type(' @op');
     await page.keyboard.press('Tab');
-    const free = page.getByRole('dialog', { name: 'Model of OpenCode' });
-    await expect(free.getByRole('status')).toContainText('Trying its free models');
+    const free = page.getByRole('dialog', { name: 'Model of Free models' });
+    await expect(free.getByRole('status')).toContainText('Trying the free models');
     await app.evaluate(() => (globalThis as any).answerOpenCode());
     await free.getByRole('button', { name: 'Second account' }).click();
-    await expect(chips.getByRole('button', { name: /^OpenCode:/ })).toContainText('Second account · Free Model');
+    await expect(chips.getByRole('button', { name: /^Free models:/ })).toContainText('Second account · Free Model');
     await shot('mention-accounts');
     await page.keyboard.press('Escape');
-    await chips.getByRole('button', { name: 'Leave OpenCode out' }).click();
+    await chips.getByRole('button', { name: 'Leave Free models out' }).click();
     await expect(box).toHaveValue('@Codex TEAMPART week. @claude TEAMPART marks. ');
     await shot('mention-ready');
     // The choice outlives a look at another page.
@@ -394,6 +394,56 @@ test('the agents on their desk: one fills it, they swap places, share the room, 
     await away.getByRole('button', { name: /^Codex/ }).click();
     await expect(away).toHaveCount(0);
     await expect.poll(names).toEqual(['Claude', 'OpenCode', 'Codex']);
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
+test('agents called one after another can stand side by side too, the choice stays, and work without a project gets a folder of its own', async () => {
+  test.setTimeout(150_000);
+  const { root, app, page, delay } = await setup('milo-cards-');
+  try {
+    delay(300);
+    const box = page.locator('.agent-configuration textarea, .agent-composer textarea').first();
+    const send = async (text: string) => {
+      await box.fill(text);
+      await page.locator('.mention-bar').getByRole('button', { name: /^Start / }).click();
+    };
+    const view = page.getByRole('group', { name: 'What you see' });
+    const panes = page.getByRole('region', { name: 'Agents side by side' });
+    await send('@Codex What is a closure?');
+    await expect(page.locator('.history-frame').getByText(/Done with the request|stub/i).first()).toBeVisible({ timeout: 30_000 });
+    // One agent has nobody to stand beside.
+    await expect(view).toHaveCount(0);
+    await send('@Claude What is a closure?');
+    await expect(view).toBeVisible({ timeout: 30_000 });
+    // The conversation stays as it is until the user wants the cards.
+    await expect(view.getByRole('button', { name: 'Conversation' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Both agents are done')).toBeVisible({ timeout: 30_000 });
+    await view.getByRole('button', { name: 'Side by side' }).click();
+    await expect(panes.getByRole('article')).toHaveCount(2);
+    if (shots) await page.screenshot({ path: path.join(shots, 'cards-one-by-one.png') });
+    // Another page and back: it stays that way, and so it does when one of them gets the next question.
+    await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Milo home', exact: true }).click();
+    await expect(panes.getByRole('article')).toHaveCount(2);
+    await send('@Codex And in one sentence?');
+    await expect(panes.getByRole('article', { name: /Codex/ }).locator('.team-pane-task')).toHaveText('And in one sentence?', { timeout: 20_000 });
+    await expect(panes.getByRole('article')).toHaveCount(2);
+    await view.getByRole('button', { name: 'Conversation' }).click();
+    await expect(panes).toHaveCount(0);
+
+    // Work without a project: a folder with the name of the task, and nobody is stopped.
+    const own = path.join(root, 'data', 'Documents', 'Milo Projects');
+    expect(existsSync(own)).toBe(false);
+    await page.getByRole('button', { name: 'New chat', exact: false }).first().click();
+    await page.getByRole('button', { name: 'Work', exact: true }).click();
+    await send('@Codex TEAMPART week.');
+    await expect.poll(() => (existsSync(own) ? readdirSync(own) : []), { timeout: 20_000 }).toEqual(['TEAMPART week']);
+    await expect(page.locator('.chat-view').getByRole('button', { name: /^Project: TEAMPART week/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Add to project' }).click({ timeout: 30_000 });
+    await expect.poll(() => existsSync(path.join(own, 'TEAMPART week', 'week.js'))).toBe(true);
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

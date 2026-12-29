@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { openCliModelPicker, pickAgent } from '../support/choices';
+import { closePicker, openCliModelPicker, pickAgent } from '../support/choices';
 
 const out = 'evidence/local/082/composer';
 
@@ -43,11 +43,10 @@ async function launch(root: string) {
   await pickAgent(page.getByRole('dialog', { name: 'Choose model', exact: true }), 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
   const picker = await openCliModelPicker(chip);
-  await picker.getByLabel('Codex account').getByRole('button', { name: 'Manage', exact: true }).click();
+  await picker.getByRole('button', { name: 'Accounts', exact: true }).click();
   await page.getByRole('dialog', { name: 'Connect Codex' }).getByRole('button', { name: 'Use this sign-in', exact: true }).click();
-  await openCliModelPicker(chip);
-  await picker.getByRole('option', { name: /Stub Model/ }).click();
-  await page.keyboard.press('Escape');
+  await expect(picker).toBeVisible();
+  await closePicker(picker);
   return { app, page };
 }
 

@@ -51,7 +51,7 @@ export async function readabilityJourney(
         });
         const form = page.locator('.conversation-agent .agent-configuration');
         const controls = page.locator('.conversation-agent .composer-bottom');
-        expect(await controls.locator('.session-toolbar button').count()).toBe(1);
+        expect(await controls.locator('.session-toolbar .model-chip').count()).toBe(1);
         await expect(page.locator('.conversation-agent>.session-toolbar')).toHaveCount(0);
         const metrics = await page.evaluate(() => ({
           width: innerWidth,
@@ -98,7 +98,7 @@ export async function readabilityJourney(
       await expect(page.getByLabel('Draft message')).toHaveValue('line one\nline two');
     } finally {
       await app.close();
-      await rm(data, { recursive: true, force: true });
+      await rm(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   }
   await writeFile(

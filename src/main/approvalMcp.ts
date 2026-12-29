@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
+import { PLAN_TOOL, PLAN_TOOL_ABOUT, PLAN_TOOL_ANSWER, PLAN_TOOL_INPUT } from '../shared/planNote';
 
 /**
  * Claude Code's `--permission-prompt-tool` contract: the CLI calls the tool with the tool name
@@ -12,6 +13,8 @@ type Handler = (request: PermissionRequest) => Promise<PermissionAnswer>;
 
 export const APPROVAL_TOOL = 'approve';
 export const APPROVAL_SERVER = 'milo';
+/** With an API key Claude Code has no list of steps of its own, so it gets Milo's. */
+export const CLAUDE_PLAN_TOOL = `mcp__${APPROVAL_SERVER}__${PLAN_TOOL}`;
 
 /**
  * How long Claude Code waits for an answer, in ms. Without a per-server value it gives up after 60
@@ -27,7 +30,7 @@ const KEEP_ALIVE_MS = 15_000;
  */
 export class ApprovalMcpServer {
   private server: http.Server | null = null;
-  private runs = new Map<string, Handler>();
+  private runs = new Map<string, { handler: Handler; plan: boolean }>();
   private port = 0;
 
   async start() {
@@ -40,11 +43,11 @@ export class ApprovalMcpServer {
     this.port = (this.server.address() as AddressInfo).port;
   }
 
-  /** Register one run; returns the MCP config JSON for `--mcp-config` and a release function. */
-  async register(handler: Handler) {
+  /** Register one run; returns the MCP config JSON for `--mcp-config` and a release function. `plan`: it also gets Milo's list of steps. */
+  async register(handler: Handler, plan = false) {
     await this.start();
     const secret = randomBytes(24).toString('hex');
-    this.runs.set(secret, handler);
+    this.runs.set(secret, { handler, plan });
     const config = JSON.stringify({
       mcpServers: { [APPROVAL_SERVER]: { type: 'http', url: `http://127.0.0.1:${this.port}/mcp/${secret}`, timeout: APPROVAL_WAIT_MS } },
     });
@@ -53,8 +56,8 @@ export class ApprovalMcpServer {
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
     const match = /^\/mcp\/([0-9a-f]{48})$/.exec(req.url || '');
-    const handler = match ? this.runs.get(match[1]) : undefined;
-    if (!handler || req.method !== 'POST') {
+    const run = match ? this.runs.get(match[1]) : undefined;
+    if (!run || req.method !== 'POST') {
       res.writeHead(req.method === 'POST' ? 404 : 405).end();
       return;
     }
@@ -80,13 +83,13 @@ export class ApprovalMcpServer {
       res.write(': waiting\n\n');
       const alive = setInterval(() => res.write(': waiting\n\n'), KEEP_ALIVE_MS);
       res.on('close', () => clearInterval(alive));
-      for (const reply of (await Promise.all(messages.map((m) => this.reply(m, handler)))).filter(Boolean))
+      for (const reply of (await Promise.all(messages.map((m) => this.reply(m, run)))).filter(Boolean))
         if (!res.destroyed) res.write(`event: message\ndata: ${JSON.stringify(reply)}\n\n`);
       clearInterval(alive);
       res.end();
       return;
     }
-    const replies = (await Promise.all(messages.map((m) => this.reply(m, handler)))).filter(Boolean);
+    const replies = (await Promise.all(messages.map((m) => this.reply(m, run)))).filter(Boolean);
     if (!replies.length) {
       res.writeHead(202).end();
       return;
@@ -95,7 +98,7 @@ export class ApprovalMcpServer {
     res.end(JSON.stringify(Array.isArray(message) ? replies : replies[0]));
   }
 
-  private async reply(message: any, handler: Handler) {
+  private async reply(message: any, { handler, plan }: { handler: Handler; plan: boolean }) {
     if (!message || typeof message !== 'object' || message.id === undefined) return null; // Notification.
     const ok = (result: unknown) => ({ jsonrpc: '2.0', id: message.id, result });
     switch (message.method) {
@@ -119,9 +122,11 @@ export class ApprovalMcpServer {
                 required: ['tool_name', 'input'],
               },
             },
+            ...(plan ? [{ name: PLAN_TOOL, description: PLAN_TOOL_ABOUT, inputSchema: PLAN_TOOL_INPUT }] : []),
           ],
         });
       case 'tools/call': {
+        if (plan && message.params?.name === PLAN_TOOL) return ok({ content: [{ type: 'text', text: PLAN_TOOL_ANSWER }] });
         if (message.params?.name !== APPROVAL_TOOL)
           return { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'Unknown tool' } };
         const args = message.params?.arguments || {};

@@ -18,10 +18,9 @@ test('packaged: with OpenCode initialized, a provider connects from the picker a
     await page.getByRole('textbox').first().fill('Draft kept through provider setup.');
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'OpenCode', exact: true }).click().catch(() => {});
-    if (!(await picker.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
-    const waiting = picker.getByRole('group', { name: 'Needs sign-in' });
-    await waiting.getByRole('button', { name: 'Connect NVIDIA', exact: true }).click();
+    await picker.getByRole('button', { name: 'Other providers' }).click();
+    await picker.getByRole('button', { name: 'Connect another provider' }).click();
+    await picker.getByRole('button', { name: 'Connect NVIDIA', exact: true }).click();
     await picker.getByLabel('NVIDIA API key').fill('nvapi-fixture-not-real-000');
     await picker.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(picker).toContainText('NVIDIA is connected', { timeout: 10000 });

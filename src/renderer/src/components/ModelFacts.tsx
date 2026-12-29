@@ -22,7 +22,7 @@ export function ThinkingLevels({ levels, value, disabled, choose }: { levels: { 
       <span className="fact-name">Thinking</span>
       <div className="thinking-levels" role="listbox" aria-label="Thinking level" aria-orientation="horizontal" onKeyDown={modelKeys}>
         {levels.map((l) => (
-          <button key={l.id} type="button" role="option" data-value={l.id} aria-selected={l.id === value} disabled={disabled} onClick={() => l.id !== value && choose(l.id)}>
+          <button key={l.id} type="button" role="option" data-value={l.id} aria-selected={l.id === value} disabled={disabled} onClick={() => choose(l.id)}>
             {l.name}
           </button>
         ))}

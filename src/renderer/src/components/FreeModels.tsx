@@ -3,8 +3,10 @@ import { Download, ExternalLink, RefreshCw, Gift } from 'lucide-react';
 import { LEAST_CONTEXT, LOCAL_PICKS, LOCAL_SOURCES, localPicks, ONLINE_SOURCES, SOURCES_CHECKED, roomName, roomOf, type FreeView, type LocalSource, type LocalState } from '../../../shared/freeSources';
 import { PRIVACY, privacyOf } from '../../../shared/workModels';
 import { useAgent } from '../agentState';
+import { connectAll } from '../modelChoice';
 import { request } from '../state';
 import { ProviderConnect } from './ProviderSetup';
+import { ConnectFree } from './ConnectFree';
 import { SettingsGroup } from './SettingsControls';
 import { Button } from './ui';
 
@@ -101,6 +103,8 @@ export function FreeModels() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(connectAll.wanted);
+  useEffect(() => void (connectAll.wanted = false), []);
   const check = useCallback(async () => {
     setChecking(true);
     setError('');
@@ -172,6 +176,7 @@ export function FreeModels() {
           <span className="free-actions">
             <Button variant="ghost" aria-busy={looking} disabled={looking} title={view?.looked ? `Last looked ${new Date(view.looked).toLocaleString()}` : undefined} onClick={look}><RefreshCw size={14} aria-hidden="true" /> Are they still free?</Button>
             {!ready && <Button disabled={busy} aria-busy={busy} onClick={connectOpenCode}>Connect OpenCode</Button>}
+            <Button variant="primary" disabled={!view} onClick={() => (setNotice(''), setAll(true))}>Connect all</Button>
           </span>
         </div>
         {Boolean(view?.news.length) && (
@@ -212,6 +217,7 @@ export function FreeModels() {
           );
         })}
       </div>
+      {all && view && <ConnectFree view={view} setView={setView} close={() => setAll(false)} />}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert" className="inline-error">{error}</p>}
     </SettingsGroup>

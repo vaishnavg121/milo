@@ -429,3 +429,26 @@
 .media-key small { color: var(--muted); }
 .media-voice { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 @media (max-width: 760px) { .free-source-head { flex-wrap: wrap; } }
+
+/* All free services in one place */
+.dialog:has(.connect-free) { width: min(720px, calc(100vw - 32px)); }
+.connect-free { display: grid; gap: var(--space-4); }
+.connect-free p { margin: 0; line-height: 1.5; }
+.connect-free > p, .connect-free li p { color: var(--muted); font-size: 13px; }
+.connect-free .inline-error { color: var(--danger); }
+.connect-free-box { display: grid; gap: var(--space-2); }
+.connect-free-box textarea { width: 100%; min-height: 76px; resize: vertical; font-family: var(--font-mono, monospace); font-size: 13px; }
+.connect-free-go, .connect-free-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.connect-free-end { color: var(--muted); font-size: 13px; }
+.connect-free-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; }
+.connect-free-ask input { flex: 1 1 280px; }
+.connect-free-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.connect-free-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+.connect-free-list h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+.connect-free-list li.is-skipped > div { opacity: 0.6; }
+.connect-free-mark { display: grid; place-items: center; width: 18px; height: 18px; color: var(--muted); }
+.connect-free-mark > span { width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 50%; }
+.connect-free-list li[aria-current] .connect-free-mark > span { border-color: var(--accent); background: var(--accent); }
+.connect-free-mark.is-done { color: var(--success); }
+.connect-free-mark:is(.is-refused, .is-failed) { color: var(--danger); }
+@media (max-width: 620px) { .connect-free-list li { grid-template-columns: 18px minmax(0, 1fr); } .connect-free-list .free-actions { grid-column: 2; } }

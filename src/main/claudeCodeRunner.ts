@@ -3,7 +3,8 @@ import { promisify } from 'node:util';
 import os from 'node:os';
 import type { CliAccount, CliModel, CliRateLimit, CliRoute } from '../shared/runtimes';
 import { assertSafeArguments, runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
-import { APPROVAL_SERVER, APPROVAL_TOOL } from './approvalMcp';
+import { APPROVAL_SERVER, APPROVAL_TOOL, CLAUDE_PLAN_TOOL } from './approvalMcp';
+import { planNote } from '../shared/planNote';
 const execute = promisify(execFile);
 
 /** Documented Claude Code efforts (`claude --help`, 2.1.332). */
@@ -32,6 +33,8 @@ export type ClaudeTurnOptions = {
   mcpConfig: string;
   /** Plugin secrets for this turn only, referenced from the MCP config as ${MILO_P_…}. */
   pluginEnv?: Record<string, string>;
+  /** The user watches: show the whole plan first, then tick it off. */
+  plan?: boolean;
 };
 
 /**
@@ -51,7 +54,19 @@ const CLAUDE_CHAT_NOTE =
 
 const NO_ATTRIBUTION = JSON.stringify({ attribution: { commit: '', pr: '' } });
 
+/**
+ * Claude Code offers its list of steps to newer models only when asked, and never with `--bare`. `TodoWrite` takes the
+ * whole list in one call. https://code.claude.com/docs/en/agent-sdk/todo-tracking
+ */
+const CLAUDE_LIST = 'TodoWrite';
+const CLAUDE_LIST_ENV = { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', CLAUDE_CODE_ENABLE_TASKS: '0' };
+
 export function claudeArguments(o: ClaudeTurnOptions) {
+  const own = o.plan && o.route !== 'api-key';
+  const notes = [
+    o.mode === 'chat' ? CLAUDE_CHAT_NOTE : '',
+    o.plan ? planNote(own ? `your ${CLAUDE_LIST} tool${o.mode === 'work' ? ' (load it with ToolSearch if you do not see it)' : ''}` : `the ${CLAUDE_PLAN_TOOL} tool`) : '',
+  ].filter(Boolean);
   const args = [
     '-p',
     '--output-format', 'stream-json',
@@ -67,7 +82,10 @@ export function claudeArguments(o: ClaudeTurnOptions) {
     // Commits and pull requests are the user's: no "Co-Authored-By" or "Generated with" lines.
     '--settings', NO_ATTRIBUTION,
     ...(o.route === 'api-key' ? ['--bare'] : []),
-    ...(o.mode === 'chat' ? ['--tools', CLAUDE_CHAT_TOOLS.join(','), '--append-system-prompt', CLAUDE_CHAT_NOTE] : []),
+    ...(o.mode === 'chat' ? ['--tools', [...CLAUDE_CHAT_TOOLS, ...(own ? [CLAUDE_LIST] : [])].join(',')] : []),
+    // It only shows the list, so nobody has to approve it.
+    ...(o.plan && !own ? ['--allowedTools', CLAUDE_PLAN_TOOL] : []),
+    ...(notes.length ? ['--append-system-prompt', notes.join('\n\n')] : []),
     ...(o.model && o.model !== 'default' ? ['--model', o.model] : []),
     ...(o.effort && CLAUDE_EFFORTS.includes(o.effort) ? ['--effort', o.effort] : []),
     ...(o.resume ? ['--resume', o.sessionId] : ['--session-id', o.sessionId]),
@@ -256,7 +274,7 @@ export class ClaudeTurn {
   start(text: string) {
     const args = claudeArguments(this.options);
     const pluginEnv = Object.fromEntries(Object.entries(this.options.pluginEnv || {}).filter(([k]) => k.startsWith('MILO_P_')));
-    this.child = this.spawnProcess(this.executable, args, { ...runtimeEnvironment('claude-code', this.credential), ...pluginEnv }, this.cwd);
+    this.child = this.spawnProcess(this.executable, args, { ...runtimeEnvironment('claude-code', this.credential), ...(this.options.plan ? CLAUDE_LIST_ENV : {}), ...pluginEnv }, this.cwd);
     let buffer = '';
     let gotResult = false;
     const receive = (line: string) => {

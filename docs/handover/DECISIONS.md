@@ -61,7 +61,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - Then the skill section, in four versions, each tested and published before the next: real downloads, choose and check, every model, skills page (2026-12-28). While a project
   is planned, Milo looks for the skills that fit it and are rated best, checks that they are safe, drops a risky one for another, and every agent works with them, whoever they were
   written for. Quick projects may use new online skills without a question once every made-up bad test skill is dropped, and never run their scripts. One small real test with free
-  models only belongs to it, no Codex or Claude plan. Version 1 is a.37, Version 2 is a.39. Versions 3 and 4 are not built yet.
+  models only belongs to it, no Codex or Claude plan. Version 1 is a.37, Version 2 is a.43. Versions 3 and 4 are not built yet.
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
 
@@ -87,6 +87,15 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - Called with **@** in the normal message box, then a popup for account, model and thinking level, then the task. No separate
   window for it.
 - They stand side by side as cards and behave like windows on a desktop: zoom in, swap, resize, arrange, put aside.
+- Agents that are called one after another can be seen as cards too, when the user wants that.
+- The whole plan of a task is to be shown at the start and ticked off, for every agent where that is possible (2026-12-29). Steps are never invented.
+- All free services are connected in one place: the user gives everything there, and Milo connects to all of them (2026-12-29). Milo never makes accounts and never holds passwords; accounts and keys are the user's own step.
+
+## Choosing a model and a folder
+
+- First the provider, then the account, then the model, then the effort. Not all at once, and no huge window. Like the window of `@`.
+- The free models have a place of their own with a clear name, beside the model button and in the `@` list. Nobody has to know what OpenCode is to find them.
+- Without a chosen folder Milo makes one in an organised place instead of stopping.
 
 ## Look
 
@@ -135,6 +144,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Chat and Work | up to 4 agents called with @; "@Codex-2" for a second one; no freely overlapping windows |
 | Free services | Mistral is left out, although the plan named it: its own page on usage limits says that the free mode has no use through a key. Agnes and FreeAI start switched off |
 | Work at a limit | Starts with "Stop and ask me"; at most four takeovers for one message; an hour until Milo offers to go back when the service names no time; free models only in the folder that is open in the tools |
+| Task plan | Every agent in Chat and Work is asked for its whole plan first (a.40); not in Milo mode, which has one, and not for free models in Chat, which have no tools there. The steps are the agent's own, never Milo's |
 | Pictures, voice and sound | Milo media is added by itself, once; whoever removes it stays without it. Work counts as private. Milo stops 200 units before Cloudflare's free ones end. The plan's online voices (MeloTTS) were not built: the agent goes on without a voice. NVIDIA is only the second choice for pictures |
 | Music, video and 3D | stable-diffusion.cpp instead of ComfyUI, and Stable Audio 3 Small instead of ACE-Step: one small program and no Python on the user's computer. FastWan 2.2 5B, because the large Wan 2.2 does not fit on 8 GB. Without a word, a project goes on without the part. Blender through the Blender Lab's own server, DaVinci Resolve through a community one; both only in Work |
 | Look | One-tone presets beside the two- and three-tone ones. Lists are cut off at their ends instead of fading. The shading inside buttons went with the gradients; their edges and the shadow below stay. The icon's ground is always dark, as on the phone. The shortcuts to Milo change their icon with the theme, because Windows shows the shortcut's icon in the Start menu and for a pinned Milo |

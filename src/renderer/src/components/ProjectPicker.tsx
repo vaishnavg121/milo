@@ -11,6 +11,8 @@ export type ProjectView = ConversationProjectView;
 export const ComposerProject = createContext<ReactNode>(null);
 export const ProjectInComposer = () => useContext(ComposerProject);
 
+// Milo gave a conversation a folder by itself: whoever shows its project reads it again.
+window.milo?.onPush?.((p) => void (p.type === 'project' && window.dispatchEvent(new CustomEvent(PROJECT_CHANGED, { detail: { chatId: p.chatId } }))));
 /** Fires when a conversation's project changes, so the Hub and composer reload their project data. */
 export const PROJECT_CHANGED = 'milo:project-changed';
 
@@ -54,7 +56,9 @@ export function ProjectChip({ chatId, mode, locked, notes, moved }: { chatId: st
         ? `Work mode will use ${project.toolsPath}, the folder open in the tools, when you send. Choose another project or No project here.`
         : project.linked
           ? `${project.linked} has no folder yet. Agents work in an empty Milo folder until you choose one here.`
-          : 'This conversation has no project: agents work in an empty Milo folder of their own.';
+          : mode === 'work' && project.source === 'default'
+            ? 'No project yet: with your first message Milo makes a folder for this conversation in Documents > Milo Projects. Choose another one here.'
+            : 'This conversation has no project: agents work in an empty Milo folder of their own.';
   return (
     <>
       <button

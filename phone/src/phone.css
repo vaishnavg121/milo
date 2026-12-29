@@ -622,6 +622,8 @@ html,
   overflow-wrap: anywhere;
 }
 .phone-options {
+  /* A long list scrolls; its rows keep their height. */
+  grid-auto-rows: max-content;
   overflow-y: auto;
   max-height: 48dvh;
   padding: 6px;
@@ -656,6 +658,15 @@ html,
   background: var(--primary-container);
   color: var(--on-primary-container);
 }
+
+.phone-gift {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--primary);
+}
+.phone-gift svg { fill: none; }
 
 /* ---------- Files ---------- */
 #root .phone-list > .phone-chats.sidebar {

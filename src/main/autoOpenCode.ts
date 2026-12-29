@@ -159,7 +159,7 @@ export class AutoOpenCode {
   constructor(
     private repo: Repository,
     private deps: {
-      projects: Pick<ConversationProjects, 'get'>;
+      projects: Pick<ConversationProjects, 'get' | 'root'>;
       unattended: (chatId: string) => Unattended | null;
       /** The approved plugins of an agent's step. */
       plugins?: () => PluginService | null;
@@ -216,8 +216,10 @@ export class AutoOpenCode {
     const auto = this.deps.unattended(chatId);
     return auto?.readOnly && this.answersOnly.has(chatId) ? { ...auto, noTools: true } : auto;
   }
-  private slot(chatId: string): Slot {
-    const project = this.deps.projects.get(chatId);
+  private slot(chatId: string, looks = false): Slot {
+    const found = this.deps.projects.get(chatId);
+    // To list its models OpenCode needs any folder: without a project that is the conversation's own empty one.
+    const project = looks && found.kind === 'none' ? { kind: 'folder' as const, available: true, path: this.deps.projects.root(chatId).root, name: 'Milo' } : found;
     if (project.kind !== 'folder' || !project.available) throw Error('The project folder is not available any more.');
     const free = this.slots.find((s) => s.folder === project.path && !s.running);
     if (free) return free;
@@ -265,7 +267,7 @@ export class AutoOpenCode {
     // Which models may be used differs between projects; what each one answered counts for all of them.
     let free = this.listed && Date.now() - this.listed.at < ANSWER_VALID_MS ? this.free(this.listed.models, allow) : [];
     if (!free.length || !free.every(fresh)) {
-      const slot = this.slot(chatId);
+      const slot = this.slot(chatId, true);
       slot.used++;
       try {
         const agent = await this.connect(slot);
