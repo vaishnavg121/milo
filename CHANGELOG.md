@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0-stage-a.45
+
+- **Skills have a page of their own**, in the sidebar under Plugins. Browse yours by kind of work, search them, read them and switch them on or off.
+- **See where a skill was used and whether it helped**, with a link to the project or conversation.
+- **Find more skills there, without a project.** Milo checks each one, you read it, and then you keep it for later projects.
+- **Newer versions wait for your yes.** Once a day, when you open the page, Milo looks whether a skill from the internet has changed. A newer one goes through the same checks, and Milo shows you what is new, line by line. Until you say yes, agents keep the version you approved.
+- **On the phone:** read your skills and switch them on or off. New skills, newer versions and scripts are decided on the computer. Needs the phone app of the same day.
+- **The highlight stretches.** When you choose something else, its front edge reaches the new choice while its back edge stays, and then the back follows. It does so at Chat / Work / Milo, the side menu, tabs, settings, pickers and on the phone.
+- **Connect all says what to press and copy** for each service. Its button for Cloudflare opens the page that shows the token and the account number together.
+- **Fixed:** Milo did not know Kilo’s new kind of key, a personal access token, and could refuse a good one.
+- **Theme presets are two short lists** instead of a page of tiles: how many tones, and which theme. Your own colours are one button beside them.
+- **Fixed:** in chats with free models and others in OpenCode, your own message showed the background notes that Milo sends along. You now see only what you typed, also in older conversations, on the phone, in search and in titles.
+- **Fixed, privacy:** Milo's notes about you and your projects went to every model in OpenCode, also at services that may learn from what they get. Now such a service gets none of them and cannot open Milo's files with notes. Only a project that you opened to these services shares its own notes, and never those of your other projects. A conversation that already holds notes does not go on with such a model: Milo says so and sends nothing.
+- **Fixed:** the menu of a conversation in the sidebar could end up half hidden when the conversation moved to the top of the list just then.
+- A greeting such as “hello” no longer takes background along. It comes with your first real message.
+- Free models answer under their own name, such as “GLM 4.5 Flash”, and “Response details” stands only under answers.
+
 ## 0.11.0-stage-a.44
 
 - **Skills work for every model.** A guide that was written for one agent names its tools and habits. Milo now explains each agent what those words mean for it, such as “where it says TodoWrite, use your own task list”.

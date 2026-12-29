@@ -59,11 +59,13 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - After Version 5 of the free models plan and before the skill section, changes to the look (2026-12-28): switches that squash when they flip; a highlight that glides
   from one item to the next, also at Chat / Work / Milo; no gradients anywhere, only flat colours, with presets of two or three tones; the app's icon becomes the
   same dinosaur logo as the phone app's, not a newly drawn one, and takes the colours of the chosen theme. Built in a.36.
+- The gliding highlight stretches: "as one end reaches a different menu the other stays till it reaches then follows", everywhere (2026-12-29). Built in a.45.
+- Theme presets are two lists, single, double or triple in one and the themes in the other, and a custom option (2026-12-29). Built in a.45.
 - Every type of file can be added, whatever its ending: "every type of file possible should be addable" (2026-12-29). Built in a.38, before Version 2 of the skill section.
 - Then the skill section, in four versions, each tested and published before the next: real downloads, choose and check, every model, skills page (2026-12-28). While a project
   is planned, Milo looks for the skills that fit it and are rated best, checks that they are safe, drops a risky one for another, and every agent works with them, whoever they were
   written for. Quick projects may use new online skills without a question once every made-up bad test skill is dropped, and never run their scripts. One small real test with free
-  models only belongs to it, no Codex or Claude plan. Version 1 is a.37, Version 2 is a.43, Version 3 is a.44. Version 4 is not built yet.
+  models only belongs to it, no Codex or Claude plan. Version 1 is a.37, Version 2 is a.43, Version 3 is a.44, Version 4 is a.45. Looking for newer versions once a day, when the page is opened, was chosen by an agent.
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
 
@@ -156,6 +158,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Look | One-tone presets beside the two- and three-tone ones. Lists are cut off at their ends instead of fading. The shading inside buttons went with the gradients; their edges and the shadow below stay. The icon's ground is always dark, as on the phone. The shortcuts to Milo change their icon with the theme, because Windows shows the shortcut's icon in the Start menu and for a pinned Milo |
 | Skills | at least 100 installs or 50 stars, grade B or better, no scanner on skills.sh that sees a high risk, 2 per step, 3 per conversation, online scripts off. The best three for each kind of work, eight in all, up to three replacements for each. Free and local models get guides over 8,000 characters cut to about 5,000. A GitHub project newer than 90 days counts as too young, unless its maker is on the list in `skillCheck.ts`. A skill that no scanner and no grade speaks for is dropped, unless its maker is known. Without a model that passed the reader's test, only skills of known makers are used. In Chat one skill of the user's own can be added as reading, with no search |
 | Files | Milo never starts or unpacks an added file. A file that usually holds passwords or keys needs a click before an agent may read it, instead of being refused. 100 MiB for each file stays the limit |
+| Memory and services | A free service that may learn gets no notes at all; with the project opened to such services, only that project's own. A conversation that holds notes of more than its project refuses such a model instead of cutting its history. A greeting takes no background along (a.45) |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
 | GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |
 | Home widgets | none until added; they stand on the first screen of a conversation |

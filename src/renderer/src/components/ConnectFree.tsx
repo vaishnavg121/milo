@@ -161,6 +161,7 @@ export function ConnectFree({ view, setView, close }: { view: FreeView; setView:
                 <div>
                   <h3>{s.name}<span className={`free-label is-${label}`} title={PRIVACY[label].about}>{PRIVACY[label].name}</span></h3>
                   <p role={now ? 'status' : undefined}>{now?.words || (done ? 'Connected' : skip ? 'Skipped' : s.data)}</p>
+                  {!done && !skip && <p className="connect-free-steps">{s.steps}</p>}
                 </div>
                 <span className="free-actions">
                   {!done && !skip && s.id === 'openrouter' && !signingIn && <Button disabled={!ready || working} onClick={signIn}>Sign in</Button>}

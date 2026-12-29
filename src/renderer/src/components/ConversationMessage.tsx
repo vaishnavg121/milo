@@ -12,6 +12,7 @@ import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
 import { fullDate, request, useMilo } from '../state';
 import { splitNotice } from '../../../shared/notices';
+import { modelTitle } from '../../../shared/modelNames';
 import { ChatNotice } from './ChatNotice';
 import { isGoOn } from '../../../shared/workLimits';
 const Markdown = lazy(() => import('./Markdown').then((m) => ({ default: m.Markdown })));
@@ -122,6 +123,8 @@ export function ConversationMessage({ message, reply }: { message: Message; repl
     connected = Boolean(message.agentId);
   // Messages from CLI runtimes carry the runtime id as their agent.
   const runtimeName = message.agentId === 'codex' ? 'Codex' : message.agentId === 'claude-code' ? 'Claude Code' : message.agentId === 'cursor' ? 'Cursor' : message.agentId === 'milo:auto' ? 'Milo' : message.agentId === 'opencode' ? 'OpenCode' : message.agentId === 'milo:team' ? 'Several agents' : null;
+  const model = message.execution?.modelId || message.modelId || '';
+  const ownName = !runtimeName || runtimeName === 'OpenCode';
   const { body, notice } = agent
     ? message.state === 'error' && runtimeName && !/_\s*$/.test(message.content)
       ? { body: '', notice: { tone: 'error' as const, title: `${runtimeName} could not finish`, text: message.content } }
@@ -136,23 +139,10 @@ export function ConversationMessage({ message, reply }: { message: Message; repl
       )}
       <div className="message-body">
         <div className="message-meta">
-          <strong>{agent ? runtimeName || 'OpenCode' : 'You'}</strong>
-          {/* The model that answered. Your own messages and a runtime's default model need no label. */}
-          {(!runtimeName || (agent && message.modelId)) && (
-            <span
-              title={
-                message.execution
-                  ? `${message.execution.providerId}/${message.execution.modelId} · ${message.execution.agentId} · ${message.execution.variantId || 'Default'}`
-                  : undefined
-              }
-            >
-              {runtimeName
-                ? message.modelId
-                : connected
-                ? `${message.execution?.agentId || message.agentId} · ${(message.execution?.modelId || message.modelId || '').split('/').at(-1)}`
-                : 'Local note'}
-            </span>
-          )}
+          <strong title={agent && model ? `${message.execution ? `${message.execution.providerId}/` : ''}${model}` : undefined}>{!agent ? 'You' : ownName && model ? modelTitle(model) : runtimeName || 'OpenCode'}</strong>
+          {/* Beside Codex, Claude Code and Cursor stands the model that answered; OpenCode's models answer under their own name. */}
+          {agent && !ownName && message.modelId && <span>{message.modelId}</span>}
+          {!agent && !connected && <span>Local note</span>}
           <time title={fullDate(message.createdAt)}>
             {new Date(message.createdAt).toLocaleTimeString([], {
               hour: '2-digit',
@@ -219,7 +209,7 @@ export function ConversationMessage({ message, reply }: { message: Message; repl
             {notice.text}
           </ChatNotice>
         )}
-        {message.execution && (
+        {agent && message.execution && (
           <details className="execution-details">
             <summary>Response details</summary>
             <p>

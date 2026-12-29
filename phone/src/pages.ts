@@ -9,6 +9,7 @@ export type Page =
   | { page: 'files'; project?: { path: string; name: string }; path?: string }
   | { page: 'file'; file: PhoneFile }
   | { page: 'chat'; id: string; fromProject?: boolean }
+  | { page: 'skills' }
   | { page: 'settings' };
 export const NEW_CHAT: Page = { page: 'start' };
 /** How many steps back the first page is. */

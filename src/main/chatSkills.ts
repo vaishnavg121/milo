@@ -125,7 +125,7 @@ export class ChatSkills {
       this.deps.skills.drop(this.stage(chatId));
     }
     const skill = this.list(root, true).find((s) => s.id === id);
-    if (!skill) throw Error('This skill is not there any more, or it is switched off in Settings.');
+    if (!skill) throw Error('This skill is not there any more, or it is switched off on the Skills page.');
     this.repo.saveSetting(`chat.skills/${chatId}`, [...before, { id, name: skill.name, scripts }]);
     return this.view(chatId);
   }
@@ -174,6 +174,7 @@ export class ChatSkills {
       text, files: known?.files || [],
       delivered: () => {
         known?.delivered();
+        for (const g of given) this.deps.skills.usedIn(g.id, { chatId, step: null });
         this.repo.saveSetting(key, { place: root || '', skills: [...left, ...given.map((g) => ({ id: g.id, name: g.name }))] } satisfies Sent);
       },
     };

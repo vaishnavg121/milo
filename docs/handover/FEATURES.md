@@ -192,6 +192,10 @@ nothing, and misses things that are said in other words.
   it, at most 4,000 characters, later up to three more lines. Agents that can open files also get a file with everything.
 - **Other projects:** up to three lines come along when they clearly fit or the project is named. Each project can keep to itself.
 - **Main notebook** (`mainMemory.ts`): 60 lines above all projects, for what helps everywhere.
+- **Which service gets what** (a.45): `AgentService.learns` knows the free services that may learn. `Reach` (`workModels.ts`) is `all`, `own` (only this
+  project's lines, once) or `none`; `reachOf` in `index.ts` decides, and `ContextArchive.drop` takes the files with notes away first. A conversation that
+  holds more (`holdsNotes`) refuses such a model. A greeting (`isGreeting`) takes nothing along. OpenCode keeps the notes in the user's message, so
+  `withoutContext` cuts them for display, and `Repository.ownWords` cleaned what was stored before.
 - **Tidying** moves outdated, replaced or unused lines out of use (`memory_past`). They stay searchable and can be brought back.
 - **Notebook** (`notebook.ts`): a short note for each answer and a full-text index of all conversations, made from Milo's records without an agent.
   It feeds the Notebook handoff and adds fitting older passages to messages.
@@ -229,6 +233,12 @@ skills.sh and Skills Directory.
   its skill folder, “Claude”), and names left-out scripts with what to do instead. Free and local models get a guide over 8,000 characters in about 5,000: the guide is split into parts,
   and the model that reads skills names the parts that stay, once for each text (`skills.shorter`). It writes none of it, so nothing can be added. A heading and an “Avoid:” stay with
   what follows them. Without an answer, and in Work, rules choose (`cutByRules`). The reading window shows both. An agent that takes over a step gets the skills again in its own form.
+- **The Skills page** (a.45, `views/Skills.tsx`): kinds of work (`SKILL_KINDS`, by the name first, then the description), search, read, switch, and the last twelve places where each skill
+  was used, with what the primary agent said about it (`skills.places`; in Work nobody judges it). **Find more** looks online, checks and shows one skill, and keeps it after a yes.
+  **Newer versions:** `lookForNews` compares the approved files with GitHub, at most once a day when the page opens, or with a button. A newer version goes through the checks except the
+  model that reads (the page says so) and waits in `proposed/skills-newer`; the page shows old and new line by line, and only the files that were seen replace the approved ones. One that does
+  not pass, or that is gone, changes nothing. Settings keeps the Quick switch and the folders. **Phone:** `skills.view`, `skills.set` and `skills.text`, without the folders' places; a skill
+  with a doubt is switched on only at the computer.
 - What GitHub says about a repository is kept for a day in `skills/looked`, because it answers only 60 questions an hour without a sign-in.
 
 Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Skills.tsx`. *Tested:* 28 made-up bad skills, all dropped (`tests/support/badSkills.ts`). *For real, opt-in:*
@@ -239,7 +249,8 @@ Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Ski
 - Settings > AI & Agents > Free models lists all sources with their limits (`src/shared/freeSources.ts`). They run through OpenCode.
 - **Connect all** (`ConnectFree.tsx`, a.41; also behind "Connect free models" in the model picker): one window that goes through all online services in order. Keys are pasted one by one or all at once
   (`freeKeys.ts` sorts them by form or by the name beside them; unclear ones are asked about, paid ones left out). `freeConnect.ts` asks each service whether it knows the key: refused means not kept,
-  no clear answer means kept with a note. OpenCode stores the keys (`agent.connectKey`), Milo none. OpenRouter also connects by its own sign-in (PKCE, a callback on this computer). Kilo's sign-in gives only
+  no clear answer means kept with a note. Each service says what to press and copy (`steps` in `freeSources.ts`, from the services' own documents where they say it; the pages of
+  NVIDIA, Z.ai, Agnes and FreeAI were not seen). Kilo has two kinds of key: a personal access token (`kilo_pat_`), asked at `gateway/models`, and the old one, asked at `profile`. OpenCode stores the keys (`agent.connectKey`), Milo none. OpenRouter also connects by its own sign-in (PKCE, a callback on this computer). Kilo's sign-in gives only
   short-lived keys, so its key is pasted. Cloudflare needs the account number too, which Milo reads itself when the token may see exactly one account. One switch says that the keys of Google, Groq and Cloudflare are on free plans.
 - A price of 0 counts as free only for services where that is true, or when the model's name says so. Google AI Studio, Groq and Cloudflare count only after
   the user confirms that the key is on the free plan. Ollama and LM Studio count when they run on this computer.
@@ -390,9 +401,11 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
 - Milo is pixel art made of parts (`mascot/sprite.ts`) with 29 moves and 16 outfits, picked from a shuffled bag (`reactions.ts`), and only for real events.
 - **No gradients** (a.36): a unit test in `appearance.test.ts` refuses them, apart from four shapes with hard edges. Presets have one, two or three tones
   (`palettes`); the second colour is what is selected (`--secondary-container`), the third is for labels (`--tertiary-container`). `ThemeStudio` is version 4, and
-  `studioForLegacy` turns what older versions saved into it.
-- `highlightGlide.ts` lets the highlight of any group of choices glide to the new one: it notes where it stands on a click or key, and moves a stand-in under the words.
-  A new kind of group is one more entry in its list. The knob of a switch is drawn from one number, `--flip` (`material.css`), which runs a little past the end.
+  `studioForLegacy` turns what older versions saved into it. Presets are chosen in two lists (a.45), the number of tones and the theme, with
+  Custom beside them. Another number of tones alone changes nothing yet.
+- `highlightGlide.ts` lets the highlight of any group of choices stretch to the new one (a.45): its front edge arrives first while the back edge stays, then the back edge
+  follows (`wayBetween`). It notes where it stands on a click or key, and moves a stand-in under the words; the next click goes on from there. Groups in its list are found by
+  name, others by themselves: things around the clicked one of which exactly one is chosen. To another line it moves without stretching. The knob of a switch is drawn from one number, `--flip` (`material.css`), which runs a little past the end.
 - **Icon:** `src/shared/logo.ts` is the phone app's logo, taken from `sprite.ts`. `appIcon.ts` draws it in the colours of the theme and gives it to the window, the place by
   the clock and, only in the installed app, to the shortcuts that start this Milo (Start menu, desktop, taskbar). Each colour is its own file in `icon` in Milo's data
   folder, because Windows remembers icons by name. Milo's own green is the icon that comes with the program.

@@ -3,7 +3,7 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFi
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { inspectSkill, isCode, isDisguised, readSkill, skillId, SKILL_LIMITS, type DroppedSkill, type PlanSkill, type Skill, type SkillsView, type SkillText } from '../shared/skills';
+import { guideDiff, inspectSkill, isCode, isDisguised, readSkill, skillId, SKILL_LIMITS, type DroppedSkill, type FetchedSkill, type PlanSkill, type Skill, type SkillNews, type SkillPlace, type SkillsView, type SkillText, type SkillUpdate } from '../shared/skills';
 import type { Repository } from './database';
 import { borrowedName, checkFiles, knownMaker, type SkillFile } from './skillCheck';
 import { blocksOf, chosenBlocks, cutByRules, LONG, shortRequest, textOf, type Block } from './skillForm';
@@ -44,6 +44,16 @@ const HASHES = 'skills.hashes';
 /** Which parts of a long guide stay for a small model, by the hash of its text. */
 const SHORTER = 'skills.shorter';
 const USED = 'skills.used';
+/** Where each skill was used last, without the names of the conversations: those can change. */
+const PLACES = 'skills.places';
+type Place = Omit<SkillPlace, 'title'>;
+const MOST_PLACES = 12;
+const NEWS = 'skills.news';
+type News = { at: string; problem: string; list: SkillNews[] };
+/** Where the page for skills keeps what is being read, apart from every conversation. */
+const PAGE = 'skills-page';
+const NEWER = 'skills-newer';
+const REFUSED = 'Milo does not use this skill.';
 const MAIN = 'SKILL.md';
 /** One search takes no longer than this in all: a plan never waits for a slow site. */
 const SEARCH_MS = 25_000;
@@ -105,6 +115,17 @@ function filesOf(dir: string) {
   }
   return files.sort((a, b) => a.path.localeCompare(b.path));
 }
+/** The files of a skill on GitHub that Milo loads. */
+function wantedOf(entries: Entry[]) {
+  let size = 0;
+  return entries
+    .filter((e) => safe(e.path) && TEXT.test(e.path) && e.size <= MOST.file && e.path !== 'milo.json')
+    .sort((a, b) => Number(b.path === MAIN) - Number(a.path === MAIN) || a.path.split('/').length - b.path.split('/').length || a.size - b.size)
+    .filter((e) => (size += e.size) <= MOST.bytes)
+    .slice(0, MOST.files);
+}
+/** A file's mark as GitHub lists it. */
+const blobOf = (data: Buffer) => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
 function hashOf(dir: string) {
   const hash = createHash('sha256');
   for (const f of filesOf(dir)) if (f.path !== 'milo.json') hash.update(`${f.path}\0${f.size}\0`).update(readFileSync(path.join(dir, f.path)));
@@ -141,7 +162,7 @@ export class SkillService {
   /** Until then GitHub answers no more questions about repositories. */
   private shut = 0;
 
-  constructor(private repo: Repository, private deps: { root: string; home: string | null; fetch: Fetch }) {}
+  constructor(private repo: Repository, private deps: { root: string; home: string | null; fetch: Fetch; /** The names of all conversations. */ titles?: () => Map<string, string> }) {}
 
   // ---------- skills on this computer ----------
 
@@ -232,8 +253,15 @@ export class SkillService {
     const used = this.repo.setting<Record<string, { times: number; helped: number }>>(USED, {})[id];
     return used ? { used } : {};
   }
+  /** An agent got it in this conversation or step; later, whether it helped there. */
+  usedIn(id: string, at: { chatId: string; step: string | null }, helped: boolean | null = null) {
+    const all = this.repo.setting<Record<string, Place[]>>(PLACES, {});
+    const others = (all[id] || []).filter((p) => p.chatId !== at.chatId || p.step !== at.step);
+    this.repo.saveSetting(PLACES, { ...all, [id]: [{ chatId: at.chatId, step: at.step, at: new Date().toISOString(), helped }, ...others].slice(0, MOST_PLACES) });
+  }
   /** The primary agent judged a step that was built with this skill. */
-  helped(id: string, yes: boolean) {
+  helped(id: string, yes: boolean, at?: { chatId: string; step: string | null }) {
+    if (at) this.usedIn(id, at, yes);
     const all = this.repo.setting<Record<string, { times: number; helped: number }>>(USED, {});
     const was = all[id] || { times: 0, helped: 0 };
     this.repo.saveSetting(USED, { ...all, [id]: { times: was.times + 1, helped: was.helped + Number(yes) } });
@@ -254,7 +282,12 @@ export class SkillService {
   }
 
   view(): SkillsView {
+    const titles = this.deps.titles?.() || new Map<string, string>();
+    const places = this.repo.setting<Record<string, Place[]>>(PLACES, {});
+    const news = this.repo.setting<News | null>(NEWS, null);
     return {
+      news: (news?.list || []).filter((n) => existsSync(path.join(this.kept(n.id), MAIN))),
+      looked: news && { at: news.at, problem: news.problem },
       quick: this.quick,
       folders: this.folders().map((f) => ({ path: f, count: new Set(this.places(f).flatMap((p) => this.in(p)).map((s) => s.id)).size })),
       skills: [...this.all(null).values()].flatMap((s) => {
@@ -262,7 +295,9 @@ export class SkillService {
         if (!skill) return [];
         const { parts: _parts, ...rest } = skill;
         const { doubts } = this.doubts(s.dir);
-        return [{ ...rest, ...(doubts.length ? { doubts } : {}), on: this.isOn(s.id, s.dir) }];
+        // One in a conversation that was deleted since is not shown.
+        const used = (places[s.id] || []).flatMap((p) => (titles.has(p.chatId) ? [{ ...p, title: titles.get(p.chatId)! }] : []));
+        return [{ ...rest, ...(used.length ? { places: used } : {}), ...(doubts.length ? { doubts } : {}), on: this.isOn(s.id, s.dir) }];
       }),
     };
   }
@@ -325,6 +360,7 @@ export class SkillService {
   remove(id: string) {
     if (skillId(id) !== id || !existsSync(path.join(this.kept(id), 'milo.json'))) throw Error('This skill is in a folder of yours. Remove the folder from the list, or switch the skill off.');
     rmSync(this.kept(id), { recursive: true, force: true });
+    this.told(id, null);
     return this.set(id, true);
   }
 
@@ -413,7 +449,7 @@ export class SkillService {
   /** A file exactly as GitHub lists it: one that changed since then is not taken. */
   private async file(repo: string, name: string, sha: string, max: number, signal: AbortSignal) {
     const data = await this.get(`${RAW}/${repo}/HEAD/${name.split('/').map(encodeURIComponent).join('/')}`, max, signal);
-    if (createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex') !== sha) throw Error(`${name} ${CHANGED}`);
+    if (blobOf(data) !== sha) throw Error(`${name} ${CHANGED}`);
     return data;
   }
   private async look(repo: string, name: string, installs: number | null, signal: AbortSignal): Promise<FoundSkill | null> {
@@ -605,11 +641,127 @@ export class SkillService {
     if (said?.note.doubts.length) wrong.push(`${said.by} read it and had doubts: ${said.note.doubts.join(' ')}`);
     if (wrong.length || !got) {
       this.found.delete(id);
-      throw Error(`Milo does not use this skill. ${wrong.join(' ')}`);
+      throw Error(`${REFUSED} ${wrong.join(' ')}`);
     }
     const more = { checks: [...checks, ...(said ? [`${said.by} read it and found nothing wrong.`] : [])], ...(said ? { teaches: said.note.teaches, reader: said.by } : {}) };
     this.sign(this.staged(chatId, id), more);
     return { ...got, ...more };
+  }
+
+  // ---------- the page for skills ----------
+
+  /** Those that the user has already are left out, also the ones that are switched off. */
+  async find(words: string) {
+    const { offers, dropped, problem } = await this.search([words], this.view().skills.map((s) => s.id));
+    return { skills: offers.map(({ parts: _parts, ...s }): Skill => s), dropped, problem };
+  }
+  /** Downloaded and checked to be read. No agent has it. */
+  async open(id: string, place = PAGE): Promise<FetchedSkill> {
+    const { hash, ...got } = await this.fetch(place, id);
+    return { skill: { ...this.offered(id)!, ...got }, hash, text: this.text(id, null, place) };
+  }
+  /** The user read it and wants it for later projects. */
+  keepRead(id: string, hash: string) {
+    this.keepFrom(PAGE, id, hash);
+    return this.view();
+  }
+  private keepFrom(place: string, id: string, hash: string) {
+    if (skillId(id) !== id || !existsSync(path.join(this.staged(place, id), MAIN))) throw Error('Open this skill again first.');
+    this.keep(place, id, hash);
+    this.drop(place);
+  }
+
+  private told(id: string, now: SkillNews | null) {
+    const news = this.repo.setting<News | null>(NEWS, null);
+    if (news) this.repo.saveSetting(NEWS, { ...news, list: [...news.list.filter((n) => n.id !== id), ...(now ? [now] : [])] } satisfies News);
+  }
+  private looking: Promise<void> | null = null;
+  /**
+   * Whether GitHub has a newer version of the skills the user approved. A newer one goes through the same checks and
+   * waits for their yes; until then, and when it does not pass, agents work with the files they approved.
+   */
+  async lookForNews(now: boolean) {
+    const last = this.repo.setting<News | null>(NEWS, null);
+    const mine = this.in(path.join(this.deps.root, 'approved'));
+    if (mine.length && (now || !last || Date.now() - Date.parse(last.at) > (last.problem ? DAY / 24 : DAY))) {
+      this.looking ??= this.lookAll(mine.map((s) => s.id), now).finally(() => (this.looking = null));
+      await this.looking;
+    }
+    return this.view();
+  }
+  private async lookAll(ids: string[], fresh: boolean) {
+    const list: SkillNews[] = [];
+    let problem = '';
+    const waiting = [...ids];
+    const before = this.repo.setting<News | null>(NEWS, null)?.list || [];
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let id = waiting.shift(); id; id = waiting.shift()) {
+        const news = await this.newer(id, fresh).catch((e: Error) => {
+          problem = why(e);
+          // What was found before still waits.
+          return before.find((n) => n.id === id && (n.state !== 'waiting' || existsSync(path.join(this.staged(NEWER, id!), MAIN)))) || null;
+        });
+        if (news) list.push(news);
+      }
+    }));
+    this.repo.saveSetting(NEWS, { at: new Date().toISOString(), problem, list } satisfies News);
+  }
+  private async newer(id: string, fresh: boolean): Promise<SkillNews | null> {
+    const dir = this.kept(id);
+    const saved = JSON.parse(readFileSync(path.join(dir, 'milo.json'), 'utf8')) as Partial<Skill>;
+    if (!saved.source || !fromGitHub(saved.source)) return null;
+    const signal = AbortSignal.timeout(SEARCH_MS);
+    const gone: SkillNews = { id, state: 'gone', why: 'Milo does not find it at its old place any more. It stays as you approved it.' };
+    let now: FoundSkill | null;
+    try {
+      now = await this.lookAt(await this.files(saved.source, signal, fresh), saved.source, id, saved.installs ?? null, signal);
+    } catch (e) {
+      if ((e as Error).message === GONE) return gone;
+      throw e;
+    }
+    if (!now) return gone;
+    const here = new Map(filesOf(dir).filter((f) => f.path !== 'milo.json').map((f) => [f.path, blobOf(readFileSync(path.join(dir, f.path)))]));
+    const there = wantedOf(now.entries);
+    if (here.size === there.length && there.every((e) => here.get(e.path) === e.sha)) {
+      rmSync(this.staged(NEWER, id), { recursive: true, force: true });
+      return null;
+    }
+    // The grade may have changed as well. Its page is known only by a search.
+    const slug = saved.grade === undefined ? null : (await this.listGraded(id.replace(/-/g, ' '), signal).catch(() => [])).find((s) => s.id === id && s.source.toLowerCase() === saved.source!.toLowerCase())?.slug;
+    this.found.set(id, { ...now, ...(saved.stars ? { stars: saved.stars } : {}), ...(saved.grade === undefined ? {} : { grade: slug ? await this.grade(slug, signal) : null }) });
+    try {
+      await this.fetch(NEWER, id);
+      return { id, state: 'waiting', why: '' };
+    } catch (e) {
+      if (!(e as Error).message.startsWith(REFUSED)) throw e;
+      return { id, state: 'refused', why: (e as Error).message.slice(REFUSED.length).trim() };
+    }
+  }
+  /** The newer version beside the one that agents have now. */
+  news(id: string): SkillUpdate {
+    const dir = this.staged(NEWER, id);
+    const old = this.kept(id);
+    const skill = skillId(id) === id && existsSync(path.join(dir, MAIN)) && existsSync(path.join(old, MAIN)) ? this.describe(id, dir, 'online', '') : null;
+    if (!skill) throw Error('This newer version is not here any more. Look for newer versions again.');
+    const { parts: _parts, ...rest } = skill;
+    const sums = (d: string) => new Map(filesOf(d).filter((f) => f.path !== 'milo.json' && f.path !== MAIN).map((f) => [f.path, blobOf(readFileSync(path.join(d, f.path)))]));
+    const [was, is] = [sums(old), sums(dir)];
+    const guide = (d: string) => start(path.join(d, MAIN), MOST.text);
+    return {
+      skill: rest, hash: hashOf(dir), text: this.text(id, null, NEWER), lines: guideDiff(guide(old), guide(dir)),
+      files: [
+        ...[...is].flatMap(([file, sum]) => (was.get(file) === sum ? [] : [{ path: file, what: was.has(file) ? ('changed' as const) : ('new' as const) }])),
+        ...[...was.keys()].filter((f) => !is.has(f)).map((f) => ({ path: f, what: 'gone' as const })),
+      ],
+    };
+  }
+  /** The user's yes to the newer version, for exactly the files they saw. */
+  update(id: string, hash: string) {
+    if (skillId(id) !== id || !existsSync(path.join(this.staged(NEWER, id), MAIN))) throw Error('This newer version is not here any more. Look for newer versions again.');
+    this.keep(NEWER, id, hash);
+    rmSync(this.staged(NEWER, id), { recursive: true, force: true });
+    this.told(id, null);
+    return this.view();
   }
 
   /** What the searches found, for each kind of work the best first. */
@@ -744,12 +896,7 @@ export class SkillService {
   }
   private async download(chatId: string, s: FoundSkill, signal: AbortSignal) {
     const { id } = s;
-    let size = 0;
-    const wanted = s.entries
-      .filter((e) => safe(e.path) && TEXT.test(e.path) && e.size <= MOST.file && e.path !== 'milo.json')
-      .sort((a, b) => Number(b.path === MAIN) - Number(a.path === MAIN) || a.path.split('/').length - b.path.split('/').length || a.size - b.size)
-      .filter((e) => (size += e.size) <= MOST.bytes)
-      .slice(0, MOST.files);
+    const wanted = wantedOf(s.entries);
     const files = new Map<string, Buffer>([[MAIN, Buffer.from(s.text)]]);
     const rest = wanted.filter((e) => e.path !== MAIN);
     while (rest.length) await Promise.all(rest.splice(0, 8).map(async (e) => void files.set(e.path, await this.file(s.repo, s.dir + e.path, e.sha, MOST.file, signal))));

@@ -20,6 +20,8 @@ const FORMS: { service: string; form: RegExp }[] = [
   { service: 'google', form: /^(?:AIza[\w-]{30,}|AQ\.[\w-]{20,})$/ },
   { service: 'cloudflare-workers-ai', form: /^cf[ua]t_\w{30,}$/ },
   { service: 'zai', form: /^[0-9a-f]{32}\.\w{16}$/ },
+  // Its new tokens, those of an organization, and the old key, which it still gives out.
+  { service: 'kilo', form: /^kilo_(?:pat|bot)_[\w-]{10,}$/ },
   { service: 'kilo', form: /^eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}$/ },
 ];
 /** Keys that cost money or open far more than models. */

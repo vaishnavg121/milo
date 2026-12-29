@@ -77,8 +77,8 @@ export const settingsRegistry = [
   {
     section: 'appearance',
     label: 'Theme presets',
-    keywords: 'palette forest aurora oceanic sunset cosmic arctic obsidian custom',
-    selector: '.palette-options button',
+    keywords: 'palette one two three tones forest aurora oceanic sunset cosmic arctic obsidian custom',
+    selector: '.palette-row button',
   },
   {
     section: 'appearance',

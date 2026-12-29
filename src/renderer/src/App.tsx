@@ -17,6 +17,7 @@ import { ProjectView } from './views/Project';
 import { SettingsView } from './views/Settings';
 import { AgentProvider } from './agentState';
 import { AgentPanel } from './components/AgentPanel';
+import { SkillsPage } from './views/Skills';
 import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
 import type { ToolLaunch } from '../../shared/tools';
@@ -410,6 +411,7 @@ function Desktop() {
                 <Button onClick={() => setRoute({ page: 'projects' })}>Open projects</Button>
               </div>
             ))}
+          {route.page === 'skills' && <SkillsPage />}
           {route.page === 'plugins' && <PluginsView key={pluginsTarget.at} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
           {route.page === 'settings' && (
             <SettingsView

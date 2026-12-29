@@ -41,7 +41,6 @@
   .sidebar .new-chat-action,
   .agent-slot .agent-card:not(:hover, :focus, :focus-within, .is-open),
   .side-pill,
-  .theme-studio .palette-option,
   .start-way,
   .status-card,
   .hub-section .hub-row:not(.is-compact),
@@ -64,7 +63,6 @@
   .chat-header-actions .tools-trigger:is([aria-pressed='true'], [aria-expanded='true']),
   .sidebar .new-chat-action:active,
   .side-pill:active,
-  .theme-studio .palette-option:is(:active, .selected),
   .start-way:active,
   .hub-section .hub-row:not(.is-compact):active,
   .hub-tabs button[aria-selected='true'],
@@ -104,11 +102,6 @@
     .sidebar .recent-item:not(.selected, :active):hover {
       box-shadow: var(--raised-part);
     }
-  }
-
-  /* Room for the shadows, which the page would cut off at its edge. */
-  .theme-studio .palette-options {
-    padding: 0 6px 10px 0;
   }
 
   /* ---------- Hollow ---------- */

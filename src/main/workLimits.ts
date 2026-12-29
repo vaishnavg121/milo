@@ -31,6 +31,8 @@ type Deps = {
   known: (runtime: CliRuntimeId) => { ready: boolean; reason: string };
   route: (runtime: CliRuntimeId, chatId: string) => CliRoute;
   shares: (chatId: string) => boolean | null;
+  /** Milo's notes about more than this project went into its conversation with OpenCode. */
+  holdsNotes: (chatId: string) => boolean;
   share: (chatId: string, on: boolean) => void;
   switchTo: (chatId: string, runtime: CodingRuntime, why: string) => Promise<void>;
   /** Something the window shows changed; `moved`: another agent has the conversation. */
@@ -225,7 +227,7 @@ export class WorkLimits {
     let unsure = false;
     const allow: Allow = (model, local) => {
       if (tried.has(`free/${model.split('/')[0]}`) || this.rests.until(model)) return false;
-      if (shares || privacyOf(model, local) !== 'shared') return true;
+      if (privacyOf(model, local) !== 'shared' || (shares && !this.deps.holdsNotes(chatId))) return true;
       unsure = true;
       return false;
     };

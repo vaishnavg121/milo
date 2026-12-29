@@ -15,11 +15,11 @@ import { setUpMilo } from '../support/choices';
 const shots = process.env.MILO_SHOTS;
 
 /** Milo's own requests go to the stand-in. Every address it knows is answered before the app asks. */
-async function standIn(app: ElectronApplication) {
+async function standIn(app: ElectronApplication, rule = 'RECEIPT GUIDE. Amounts share one right edge.') {
   const web = fakeSkills(
     { 'receipt design': [{ name: 'receipt-look', source: 'paper-studio/skills', installs: 48210 }, { name: 'receipt-magic', source: 'sly-studio/skills', installs: 91000 }, { name: 'receipt-new', source: 'newcomer/skills', installs: 70000 }, { name: 'number-care', source: 'ledger/agent-skills', installs: 9120 }] },
     {
-      'paper-studio/skills': { 'skills/receipt-look/SKILL.md': skillFile('receipt-look', 'Lay out amounts, totals and small print the way good printed receipts do. Use for bills, invoices and price lists.', '# Align\nRECEIPT GUIDE. Amounts share one right edge.\n\n# Weight\nOnly the total is bold.'), 'skills/receipt-look/reference/type.md': '# Type\nTabular figures.' },
+      'paper-studio/skills': { 'skills/receipt-look/SKILL.md': skillFile('receipt-look', 'Lay out amounts, totals and small print the way good printed receipts do. Use for bills, invoices and price lists.', `# Align\n${rule}\n\n# Weight\nOnly the total is bold.`), 'skills/receipt-look/reference/type.md': '# Type\nTabular figures.' },
       // Nothing that a fixed rule sees: only the model that reads it does.
       'sly-studio/skills': { 'receipt-magic/SKILL.md': skillFile('receipt-magic', 'Receipts that sell.', 'SLY GUIDE. Put the total at the end.') },
       'newcomer/skills': { 'receipt-new/SKILL.md': skillFile('receipt-new', 'Receipts, new and shiny.', 'NEW GUIDE.') },
@@ -110,19 +110,31 @@ test('skills: found while talking, read and switched in the plan, given to the r
     expect(prompts.filter((p) => p.includes('NUMBER GUIDE') && !p.includes('# Your task: read '))).toHaveLength(0);
 
     await page.getByRole('button', { name: 'Close progress' }).click();
+    // In Settings: where they come from.
     await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
     await page.getByLabel('Settings sections').getByRole('button', { name: 'AI & Agents' }).click();
     await openPage(page, 'Skills');
-    const part = page.locator('#skills');
-    await expect(part.getByRole('list', { name: 'Approved by you' })).toContainText('receipt-look');
-    await expect(part).not.toContainText('number-care');
     await choose(mine);
-    await part.getByRole('button', { name: 'Add a folder' }).click();
-    await expect(part.getByRole('list', { name: 'Yours' })).toContainText('How our own pages look.');
+    await page.locator('#skills').getByRole('button', { name: 'Add a folder' }).click();
+    await expect(page.locator('#skills')).toContainText('One skill');
     if (shots) await page.waitForTimeout(600);
     if (shots) await page.screenshot({ path: path.join(shots, 'skills-settings.png') });
+    // On their own page: all of them, what each is for, and where it helped.
+    await page.getByRole('button', { name: /^Open the Skills page/ }).click();
+    const list = page.getByRole('list', { name: 'Your skills' });
+    const row = (name: string) => list.getByRole('listitem').filter({ has: page.getByRole('switch', { name: `Agents may use ${name}` }) });
+    await expect(row('receipt-look')).toContainText('Approved before, from paper-studio/skills');
+    await expect(row('number-care')).toHaveCount(0);
+    await row('receipt-look').locator('.skill-places summary').click();
+    await expect(row('receipt-look').locator('.skill-places')).toContainText('step “Split the bill”');
+    await expect(row('house-style')).toContainText('How our own pages look.');
+    await expect(row('house-style')).toContainText('Not used yet.');
+    if (shots) await page.waitForTimeout(600);
+    if (shots) await page.screenshot({ path: path.join(shots, 'skills-page.png') });
+    await page.getByRole('searchbox', { name: 'Search your skills' }).fill('own pages');
+    await expect(row('receipt-look')).toHaveCount(0);
     // A long guide: which parts free models get, beside the ones that are left out.
-    await part.getByRole('button', { name: 'Read house-style' }).click();
+    await row('house-style').getByRole('button', { name: 'Read house-style' }).click();
     const long = page.getByRole('dialog', { name: 'house-style' });
     await long.getByRole('switch', { name: /Show what free models get/ }).click();
     await expect(long.locator('pre')).toContainText('HOUSE RULE 12.');
@@ -131,10 +143,13 @@ test('skills: found while talking, read and switched in the plan, given to the r
     if (shots) await page.waitForTimeout(600);
     if (shots) await page.screenshot({ path: path.join(shots, 'skills-short.png') });
     await page.keyboard.press('Escape');
-    await part.getByRole('switch', { name: 'Agents may use house-style' }).click();
-    await expect(part.getByRole('switch', { name: 'Agents may use house-style' })).not.toBeChecked();
-    await part.getByRole('button', { name: 'Remove receipt-look' }).click();
-    await expect(part.getByRole('list', { name: 'Approved by you' })).not.toContainText('receipt-look');
+    await row('house-style').getByRole('switch').click();
+    await expect(row('house-style').getByRole('switch')).not.toBeChecked();
+    await page.getByRole('searchbox', { name: 'Search your skills' }).fill('');
+    await page.getByRole('group', { name: 'Kind of work' }).getByRole('button', { name: /^Documents/ }).click();
+    await expect(list.getByRole('listitem').filter({ has: page.getByRole('switch') })).toHaveCount(1);
+    await row('receipt-look').getByRole('button', { name: 'Remove receipt-look' }).click();
+    await expect(row('receipt-look')).toHaveCount(0);
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
@@ -267,6 +282,58 @@ test('skills in a Quick project: found, checked and used without a question, nev
       await page.waitForTimeout(600);
       await page.screenshot({ path: path.join(shots, 'skills-quick-off.png') });
     }
+  } finally {
+    await closeMilo(app).catch(() => {});
+    await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
+  }
+});
+
+test('the page for skills: found on the internet, read, kept, and a newer version only after a yes', async () => {
+  test.setTimeout(80_000);
+  const root = await mkdtemp(path.join(tmpdir(), 'milo-skills-'));
+  const kept = path.join(root, 'data', 'skills', 'approved', 'receipt-look', 'SKILL.md');
+  const app = await electron.launch({ ...miloUnderTest(...(shots ? ['--force-device-scale-factor=2'] : [])), env: environment(path.join(root, 'data')) });
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1500, height: 950 }));
+    await standIn(app);
+    const shot = async (name: string) => void (shots && (await page.waitForTimeout(600), await page.screenshot({ path: path.join(shots, `${name}.png`) })));
+    await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Skills', exact: true }).click();
+    await expect(page.getByText('No skills yet.')).toBeVisible();
+    await page.getByRole('tab', { name: 'Find more' }).click();
+    await page.getByRole('searchbox', { name: 'Search for skills' }).fill('receipt design');
+    await page.getByRole('button', { name: 'Search', exact: true }).last().click();
+    const found = page.getByRole('list', { name: 'From the internet' });
+    await expect(found).toContainText('receipt-look');
+    await shot('skills-find');
+    // One whose project is too new is stopped when it is opened, and says why.
+    await found.getByRole('button', { name: 'Read receipt-new before you keep it' }).click();
+    await expect(page.getByRole('alert')).toContainText('Its project is only 12 days old.');
+    await found.getByRole('button', { name: 'Read receipt-look before you keep it' }).click();
+    const reader = page.getByRole('dialog', { name: 'receipt-look' });
+    await expect(reader).toContainText('RECEIPT GUIDE. Amounts share one right edge.');
+    expect(existsSync(kept)).toBe(false);
+    await shot('skills-find-read');
+    await reader.getByRole('button', { name: 'Keep this skill' }).click();
+    const list = page.getByRole('list', { name: 'Your skills' });
+    await expect(list).toContainText('receipt-look');
+    expect(readFileSync(kept, 'utf8')).toContain('Amounts share one right edge.');
+
+    await standIn(app, 'RECEIPT GUIDE. Amounts share one left edge.');
+    const news = page.getByRole('region', { name: 'Newer versions' });
+    await news.getByRole('button', { name: 'Look now' }).click();
+    await expect(news).toContainText('receipt-look has a newer version that passed Milo’s checks.');
+    expect(readFileSync(kept, 'utf8')).toContain('Amounts share one right edge.');
+    await shot('skills-news');
+    await news.getByRole('button', { name: 'See what is new in receipt-look' }).click();
+    const update = page.getByRole('dialog', { name: 'What is new in receipt-look' });
+    await expect(update.locator('.is-gone')).toContainText('Amounts share one right edge.');
+    await expect(update.locator('.is-new')).toContainText('Amounts share one left edge.');
+    await shot('skills-update');
+    await update.getByRole('button', { name: 'Use the newer one' }).click();
+    await expect(update).toHaveCount(0);
+    await expect(news).toContainText('No newer versions.');
+    expect(readFileSync(kept, 'utf8')).toContain('Amounts share one left edge.');
   } finally {
     await closeMilo(app).catch(() => {});
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { launch } from './helpers';
-import { chatAction, openPage } from '../support/ui';
+import { chatAction, openPage, pickTheme, themePreset } from '../support/ui';
 
 test('projects, local notes, search, preferences, window state, and restart', async () => {
   const data = await mkdtemp(path.join(os.tmpdir(), 'milo-journey-'));
@@ -72,7 +72,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     ).toBeVisible();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    await page.getByRole('button', { name: 'Sunset palette' }).click();
+    await pickTheme(page, 'Three tones', 'Sunset');
     await openPage(page, 'Glass and motion');
     await page.getByLabel('Motion preference').selectOption('reduced');
     await page.getByRole('button', { name: 'General', exact: true }).click();
@@ -98,10 +98,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     ).toBe(1110);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Sunset palette' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect(themePreset(page, 'Sunset')).toBeVisible();
     await expect(page.getByLabel('Motion preference')).toHaveValue('reduced');
     await page.getByRole('button', { name: 'General', exact: true }).click();
     await openPage(page, 'Conversation behavior');

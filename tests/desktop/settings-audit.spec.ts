@@ -67,7 +67,7 @@ export function measureSettings(page: Page, section: string) {
         add('stretched button', `"${text}" ${Math.round(r.width)}px of ${Math.round(parent.width)}px`);
       // 3. Stretched vertically.
       const lh = parseFloat(getComputedStyle(b).fontSize) * 1.25;
-      if (r.height > Math.max(48, lh * 2.6) && !b.matches('.base-options *, .theme-swatch, .settings-categories *, [role=radio], .studio-tile, [aria-label$=" palette"]'))
+      if (r.height > Math.max(48, lh * 2.6) && !b.matches('.base-options *, .theme-swatch, .settings-categories *, [role=radio], .studio-tile'))
         add('tall button', `"${text}" ${Math.round(r.height)}px`);
       // 4. Touching or crossing its card's padding edge.
       // The nearest box that is actually drawn (a flattened panel without a border is not a box).

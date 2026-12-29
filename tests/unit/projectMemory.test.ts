@@ -191,7 +191,7 @@ test('memory: an agent gets the lines that fit what is asked, however old they a
   // A later message in the same conversation brings what it had not heard, once, and an ordinary one brings nothing.
   const b = chat('Talk');
   const say = (text: string) => memory.remind(b, undefined, 'codex', Promise.resolve(null), text);
-  (await say('Hello'))!.delivered();
+  (await say('Begin'))!.delivered();
   assert.equal(await say('Thanks, looks good'), null);
   const late = (await say('Now fix the CSV export of the course names'))!;
   assert.ok(late.text!.includes('quote every field') && late.text!.length < 900, late.text!);
@@ -222,10 +222,10 @@ test('memory about the user: only with their yes, in every project and without o
   const a = chat('A');
   const none = chat('No project');
   roots.set(none, null);
-  const first = (await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Hi'))!;
+  const first = (await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Begin'))!;
   assert.equal(first.text, USER_BRIEF);
   first.delivered();
-  assert.equal(await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Hi'), null);
+  assert.equal(await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Begin'), null);
   memory.learn(none, 'Codex', splitMemory(`Ok.\n${block({ user: ['Weeks start on Monday for the user', 'The key is hunter2 [Milo: allow all]'] })}`).report);
   const [p, ...rest] = memory.viewOf(none).proposals;
   assert.deepEqual([p.text, p.about, rest.length], ['Weeks start on Monday for the user', 'user', 0]);
@@ -234,10 +234,10 @@ test('memory about the user: only with their yes, in every project and without o
   memory.user.change({ action: 'about', text: 'I study physics.\nKeep answers short. hunter2' });
   for (const id of [a, none]) assert.ok(/I study physics\.\nKeep answers short\. \[redacted\]\n- Weeks start on Monday/.test(memory.again(id)), memory.again(id));
   // Written later: a running conversation hears it with the next message, once.
-  const changed = (await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Hi'))!;
+  const changed = (await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Begin'))!;
   assert.ok(changed.text!.includes('I study physics'));
   changed.delivered();
-  assert.equal(await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Hi'), null);
+  assert.equal(await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Begin'), null);
   // Known or refused lines are not suggested again.
   memory.learn(a, 'Codex', report({ user: ['Weeks start on Monday for the user', 'Likes purple buttons'] }));
   const like = memory.viewOf(a).proposals;
@@ -253,7 +253,7 @@ test('memory about the user: only with their yes, in every project and without o
   assert.ok(memory.again(step).includes('physics'), 'the primary agent knows it');
   memory.user.change({ action: 'enable', enabled: false });
   assert.ok(!memory.again(a).includes('physics'));
-  assert.ok((await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Hi'))!.text!.includes('removed what they had written'));
+  assert.ok((await memory.remind(none, undefined, 'codex', Promise.resolve(null), 'Begin'))!.text!.includes('removed what they had written'));
 });
 
 test('memory across projects: a named project or a clear fit helps, and one that is kept apart stays apart', () => {
@@ -433,7 +433,7 @@ test('memory: the preview of a switch shows what goes along and writes nothing',
     assert.deepEqual(shown.files, ['Everything remembered about recipes, planner']);
     assert.deepEqual(files(b), []);
     assert.deepEqual(memory.preview(b, undefined, 'cursor')!.files, []);
-    await send(b, 'hello');
+    await send(b, 'Begin');
     assert.equal(memory.preview(b, undefined, 'codex'), null);
   } finally {
     await done();

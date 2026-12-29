@@ -37,6 +37,16 @@ test('only a clear no is a no', async () => {
   assert.equal(await checkKey({ service: 'cloudflare-workers-ai', key: 'k' }, says(200).fetch), 'unsure');
 });
 
+test('Kilo’s two kinds of key are asked in the place that knows them', async () => {
+  for (const [key, address] of [['kilo_pat_abc', 'https://api.kilo.ai/api/gateway/models'], ['eyJa.eyJb.c', 'https://api.kilo.ai/api/profile']]) {
+    const f = says(200);
+    assert.equal(await checkKey({ service: 'kilo', key }, f.fetch), 'works');
+    assert.equal(f.asked[0].url, address);
+  }
+  assert.equal(await checkKey({ service: 'kilo', key: 'kilo_pat_abc' }, says(401, { error: 'invalid_token' }).fetch), 'refused');
+  assert.equal(await checkKey({ service: 'kilo', key: 'kilo_pat_abc' }, says(403, { error: 'insufficient_scope' }).fetch), 'unsure');
+});
+
 test('Cloudflare’s account is taken only when there is exactly one', async () => {
   assert.equal(await cloudflareAccount('k', says(200, { result: [{ id: ACCOUNT }] }).fetch), ACCOUNT);
   assert.equal(await cloudflareAccount('k', says(200, { result: [{ id: ACCOUNT }, { id: ACCOUNT }] }).fetch), null);

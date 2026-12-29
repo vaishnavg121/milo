@@ -8,7 +8,7 @@ import { chosenSchema } from './skillForm';
 import { examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
 import type { GivenSkill, ReadSkill, SkillOffer, SkillService } from './skillService';
 
-export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'quick' | 'shorten'>;
+export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'quick' | 'shorten' | 'usedIn'>;
 type Hooks = {
   log: (run: AutoRun, text: string) => void;
   folder: (chatId: string) => string | null;
@@ -139,7 +139,7 @@ export class AutoSkills {
       const skill = run.skills?.find((s) => s.id === id && s.on);
       if (!skill) continue;
       const got = await skills.give(skill, this.hooks.folder(run.chatId), place, run.chatId).catch((e: Error) => (this.hooks.log(run, `The skill “${skill.name}” could not be given to “${step.title}”: ${e.message.split('\n')[0].slice(0, 200)}`), undefined));
-      if (got) given.push(got);
+      if (got) (given.push(got), skills.usedIn(id, { chatId: run.chatId, step: step.title }));
       else if (got === null) this.hooks.log(run, `The skill “${skill.name}” is not there any more, so “${step.title}” is built without it.`);
     }
     if (given.length) this.hooks.log(run, `“${step.title}” is built with ${given.length === 1 ? 'the skill' : 'the skills'} ${given.map((s) => s.name).join(' and ')}.`);
@@ -179,7 +179,7 @@ export class AutoSkills {
   judged(run: AutoRun, step: AutoStep, said: { name: string; helped: boolean }[] | null | undefined) {
     for (const s of said || []) {
       const id = skillId(s.name);
-      if (step.skills?.includes(id) && run.skills?.some((k) => k.id === id && k.on)) this.service()?.helped(id, s.helped);
+      if (step.skills?.includes(id) && run.skills?.some((k) => k.id === id && k.on)) this.service()?.helped(id, s.helped, { chatId: run.chatId, step: step.title });
     }
   }
   /** A package that only a skill asks for: the user approved a guide, not what it wants to have installed. */

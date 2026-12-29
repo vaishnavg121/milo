@@ -4,12 +4,13 @@ import type { HandoffService } from './handoffService';
 import { ProjectIntelService } from './projectIntelService';
 import { redactSecrets } from './secretRedaction';
 import { MEMORY_BRIEF, MEMORY_LABEL, PAST_LABEL, USER_BRIEF, memoryLine, type MemoryEntry, type MemoryKind, type MemoryPage, type MemoryPreview, type MemoryProposal, type MemoryReport, type MemoryView, type ProjectGlance, type ProjectMemoryChange } from '../shared/projectMemory';
-import { match, sameMeaning, words } from './memoryMatch';
+import { isGreeting, match, sameMeaning, words } from './memoryMatch';
 import { MainMemory, PastLines, stale } from './mainMemory';
 import { UserMemory } from './userMemory';
 import type { Notebook } from './notebook';
 import type { Recipes } from './recipes';
 import { checkText, type AutoRun } from '../shared/auto';
+import type { Reach } from '../shared/workModels';
 import type { CodingRuntime } from '../shared/antigravity';
 
 type Remind = ReturnType<HandoffService['remind']>;
@@ -670,13 +671,35 @@ export class ProjectMemory {
     }
   }
 
+  /** For a service that may learn, in a project that the user opened to it: what is noted about this project, once, and nothing else. */
+  private async ownOnly(chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, other: Remind, asked: string): Remind {
+    const known = await other.catch(() => null);
+    const key = `chat.ownMemorySent/${chatId}/${runtime}`;
+    const root = this.enabled() ? this.deps.root(chatId, workspaceId) : null;
+    const place = root ? ProjectIntelService.key(root) : '';
+    if (!root || this.repo.setting(key, '') === place) return known;
+    const text = [this.opening(root, chatId, this.topic(chatId, asked)), this.reports(chatId) ? MEMORY_BRIEF : ''].filter(Boolean).join('\n\n');
+    if (!text) return known;
+    return {
+      text: [known?.text, text].filter(Boolean).join('\n\n'), files: known?.files || [],
+      delivered: () => {
+        known?.delivered();
+        this.repo.saveSetting(key, place);
+      },
+    };
+  }
+
   /**
    * Joins the memory with what Milo tells the agent anyway: at the start for each agent of a conversation, after its
    * session was summarised, and when what the user wrote about themselves changed. Later messages bring a line only
    * when it clearly fits them. `asked` is the user's message.
    */
-  async remind(chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, other: Remind, asked = ''): Remind {
+  async remind(chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, other: Remind, asked = '', reach: Reach = 'all'): Remind {
+    if (reach === 'none') return other;
+    if (reach === 'own') return this.ownOnly(chatId, workspaceId, runtime, other, asked);
     const compacted = Boolean(this.repo.setting<string | null>(`chat.compacted/${chatId}/${runtime}`, null));
+    // A greeting needs none of it: it comes with the first message that is about something.
+    if (!compacted && isGreeting(asked)) return other;
     const known = await other.catch(() => null);
     const key = `chat.memorySent/${chatId}/${runtime}`;
     const root = this.enabled() ? this.deps.root(chatId, workspaceId) : null;

@@ -56,10 +56,10 @@ const SAME = {
   'limits.view': 1500, 'limits.set': null, 'limits.share': null, 'limits.go': null, 'limits.cancel': null, 'limits.back': null,
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.plugin': null, 'auto.click': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
-  'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null,
+  'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null, 'skills.view': null, 'skills.set': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -122,10 +122,15 @@ export class PhoneDesk implements Desk {
       if (![...known.projects, ...known.folders].some((f) => f.path === input.target.path)) throw new Error('Choose this folder on your computer first.');
     }
     if (op === 'skills.text') {
-      if (!input.chatId) throw new Error('Open the plan first.');
-      const { run } = await this.deps.desktop('auto.state', { chatId: input.chatId });
-      if (!run?.skills?.some((s) => s.id === input.id && run.steps.some((step) => step.skills?.includes(s.id))))
+      const { run } = input.chatId ? await this.deps.desktop('auto.state', { chatId: input.chatId }) : { run: null };
+      if (!input.chatId) {
+        if (!(await this.deps.desktop('skills.view', {})).skills.some((s) => s.id === input.id)) throw new Error('This skill is not there any more.');
+      } else if (!run?.skills?.some((s) => s.id === input.id && run.steps.some((step) => step.skills?.includes(s.id))))
         throw new Error('Read only skills listed in this project plan.');
+    }
+    if (op === 'skills.set' && input.on) {
+      const skill = (await this.deps.desktop('skills.view', {})).skills.find((s) => s.id === input.id);
+      if (!skill || skill.doubts?.length) throw new Error('This one can be switched on at your computer, where you see what Milo found in it.');
     }
     if (op === 'auto.skill' && input.scripts) throw new Error('Allow scripts on your computer.');
     if (op === 'auto.plugin' && input.add) throw new Error('Add plugins on your computer.');
@@ -144,6 +149,8 @@ export class PhoneDesk implements Desk {
       const { chats, projects, preferences } = value as Snapshot;
       return { chats, projects: projects.map((p) => ({ ...p, directory: null })), activity: [], preferences: Object.fromEntries(SHOWN.map((k) => [k, preferences[k]])) };
     }
+    // Where the folders are on the computer is not the phone's business.
+    if (op === 'skills.view' || op === 'skills.set') return { ...(value as Operations['skills.view']['output']), folders: [] };
     if (op === 'app.info') return { version: (value as Operations['app.info']['output']).version };
     return value;
   }

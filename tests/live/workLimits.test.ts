@@ -90,6 +90,7 @@ test('a daily limit in Work with real OpenCode: the next free service goes on in
       points: () => null,
       accounts: () => [], status: async () => ({ installed: false, signedIn: false, blocked: '', limits: [] }), known: () => ({ ready: false, reason: '' }), route: () => 'subscription',
       shares: () => true, share: () => {},
+      holdsNotes: () => false,
       switchTo: async () => assert.fail('OpenCode stays the agent'),
       changed: () => {}, told: () => {},
     });

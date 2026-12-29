@@ -1,4 +1,4 @@
-import { Search, Settings as Gear, SquarePen } from 'lucide-react';
+import { GraduationCap, Search, Settings as Gear, SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListedChat } from '../../src/shared/contracts';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from '../../src/renderer/src/components/ChatKind';
@@ -144,6 +144,12 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
         {!found.length && <p className="sidebar-hint">{!ready && !data.chats.length ? 'Your conversations appear here once your computer is connected.' : needle ? `Nothing matches “${query.trim()}”.` : filter === 'all' ? 'Your conversations appear here.' : KIND[filter].none}</p>}
       </section>
       <footer>
+        {ready && (
+          <button type="button" className="phone-me" onClick={() => to({ page: 'skills' })}>
+            <GraduationCap size={20} aria-hidden="true" />
+            <span><strong>Skills</strong><small>Guides for your agents</small></span>
+          </button>
+        )}
         <button type="button" className="phone-me" onClick={() => to({ page: 'settings' })}>
           <Gear size={20} aria-hidden="true" />
           <span>

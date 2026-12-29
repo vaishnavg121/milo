@@ -1,10 +1,11 @@
 import { SidebarMenu } from './SidebarMenu';
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import {
   Bot,
   Puzzle,
   ChevronRight,
   Folder,
+  GraduationCap,
   MessageSquarePlus,
   Minus,
   PanelLeftClose,
@@ -88,12 +89,26 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   const [menu, setMenu] = useState<string | null>(null),
     [menuAbove, setMenuAbove] = useState(false),
     [rename, setRename] = useState<{ id: string; title: string } | null>(null);
+  /** Above the conversation only when it does not fit below, and the list has that much above it to scroll to. */
+  const placeMenu = (row: Element) => {
+    const list = row.closest('.sidebar-scroll')!,
+      at = row.getBoundingClientRect(),
+      around = list.getBoundingClientRect();
+    setMenuAbove(at.bottom + 140 > around.bottom && at.top - around.top + list.scrollTop >= 140);
+  };
   function openMenu(id: string, target: HTMLElement) {
-    const row = target.closest('.sidebar-chat-row')!;
-    const scroll = row.closest('.sidebar-scroll')!;
-    setMenuAbove(row.getBoundingClientRect().bottom + 130 > scroll.getBoundingClientRect().bottom);
+    placeMenu(target.closest('.sidebar-chat-row')!);
     setMenu(id);
   }
+  // A new title or message moves the conversation to the top, and its open menu with it.
+  useLayoutEffect(() => {
+    const row = menu && aside.current?.querySelector(`[data-chat-id="${CSS.escape(menu)}"]`);
+    if (row) placeMenu(row);
+  }, [menu, data.chats]);
+  // In a low window the list is hardly higher than the menu.
+  useLayoutEffect(() => {
+    if (menu) aside.current?.querySelector('.sidebar-context')?.scrollIntoView({ block: 'nearest' });
+  }, [menu, menuAbove, data.chats]);
   useEffect(() => {
     if (!menu) return;
     const escape = (event: KeyboardEvent) => {
@@ -377,6 +392,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           >
             <Puzzle size={18} />
             <span>Plugins</span>
+          </button>
+          <button
+            className={`nav-item ${route.page === 'skills' ? 'active' : ''}`}
+            aria-label="Skills"
+            title="Skills: guides for your agents"
+            onClick={() => navigate({ page: 'skills' })}
+          >
+            <GraduationCap size={18} />
+            <span>Skills</span>
           </button>
           <button className="nav-item" aria-label="Search" title="Search · Ctrl+K" onClick={search}>
             <Search size={18} />
