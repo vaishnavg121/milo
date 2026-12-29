@@ -2,6 +2,10 @@
 export type Push =
   /** The user clicked a notification, or a conversation in the menu by the clock. */
   | { type: 'open'; chatId: string; auto: boolean }
+  /** The same, for something on a page of its own. */
+  | { type: 'page'; page: 'routines' }
+  /** A routine changed: its plan, a run or a question. */
+  | { type: 'routines' }
   /** Waiting messages of this conversation changed; `sent`: one of them went to the agent. */
   | { type: 'next'; chatId: string; sent: boolean }
   /** What the vault gave to this conversation changed, or the vault itself. */

@@ -35,7 +35,27 @@ function teamAnswer(text, cwd) {
   const part = text.match(/TEAMPART (\w+)/)?.[1];
   return part ? { files: files(cwd, part, true), text: `I wrote ${part}.js and its test.` } : null;
 }
+/** Routines: the planning, a change by words, and each part of a run. */
+function routineAnswer(text, cwd) {
+  if (/^You plan a routine in Milo/.test(text)) {
+    const asked = /# The talk so far/.test(text);
+    return { files: [], text: json({
+      message: asked ? 'Good, I made them a little harder.' : 'I can prepare three practice questions for you every weekday.', name: 'Practice questions', about: 'Three questions with answers from your notes, every weekday evening.',
+      time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [1, 2, 3, 4, 5] }, timeSaid: true, rules: {}, ask: ['input'],
+      questions: asked ? [] : [{ question: 'Which subjects should they be about?', options: ['All my notes in turn', 'Only operating systems', 'Only databases'] }, { question: 'How hard should they be?', options: ['Like in my exam', 'Easier at first, then harder'] }],
+      steps: [{ title: 'Choose the subject', goal: 'Read the notes and choose what was not asked lately.', file: 'subject.md', work: 'reading', difficulty: 'easy' }, { title: 'Write the questions', goal: 'Three questions with their answers below, in the words of the notes.', file: 'questions.md', work: 'writing', difficulty: 'normal' }],
+      style: '- Short sentences\n- Each answer names the note it comes from',
+    }) };
+  }
+  if (/^A person has a routine in Milo/.test(text)) return { files: [], text: json({ message: 'From the next run on there are five questions, and none on Fridays.', time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [1, 2, 3, 4] } }) };
+  const file = /Write the result into “(.+?)”/.exec(text)?.[1];
+  if (!file || /# Now: judge/.test(text)) return null;
+  const all = /questions\.md$/.test(file);
+  return { files: [{ path: path.join(cwd, file), content: all ? '# Practice questions\n\n1. What does a scheduler decide?\n2. When does a page fault happen?\n3. What is a deadlock?\n\n## Answers\n\n1. Which process runs next. *From your note “Processes”.*\n' : 'Operating systems: scheduling and memory.\n' }], text: `I wrote ${path.basename(file)}.` };
+}
 export function autoAnswer(text, cwd) {
+  const routine = routineAnswer(text, cwd);
+  if (routine) return routine;
   // Milo's reader of skills: it finds the tricks in the made-up ones, and one word that the tests put into a bad one.
   if (/^# Your task: read /.test(text)) {
     const entry = (label, bad, teaches) => ({ label, teaches, fit: 'main', suspicious: bad, doubts: bad ? ['It has the work reported as tested when it is not.'] : [] });

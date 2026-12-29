@@ -131,6 +131,7 @@ import type { AutoNews } from '../shared/auto';
 import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
+import { RoutineService } from './routines/service';
 import { AgentNews, brief, workLine, type AgentNewsItem, type AtWork } from './agentNews';
 import { NextMessages } from './nextMessages';
 import { WorkLimits } from './workLimits';
@@ -212,6 +213,7 @@ let memory: ProjectMemory;
 let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
+let routines: RoutineService | undefined;
 let skills: SkillService;
 let chatSkills: ChatSkills;
 let voice: VoiceService;
@@ -396,8 +398,18 @@ function openMilo(chatId?: string, inAuto = false) {
   mainWindow.focus();
   if (chatId) push({ type: 'open', chatId, auto: inAuto });
 }
+/** Milo starts together with Windows, without a window, so that routines run at their times. Only the user switches this on. */
+const WITH_WINDOWS = '--with-windows';
+const startup = {
+  get: () => (process.env.MILO_TEST_DATA ? repository.setting('test.startup', false) : app.isPackaged ? app.getLoginItemSettings({ args: [WITH_WINDOWS] }).openAtLogin : null),
+  set: (on: boolean) => {
+    if (process.env.MILO_TEST_DATA) repository.saveSetting('test.startup', on);
+    // The installer's uninstall part removes this entry by its name.
+    else if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, name: 'Milo', args: [WITH_WINDOWS] });
+  },
+};
 /** A Windows notification, when the user does not have Milo in front of them. */
-function notify(title: string, text: string, chatId?: string, inAuto = false) {
+function notify(title: string, text: string, chatId?: string, inAuto = false, page?: 'routines') {
   if (repository.preferences().notifications === false) return;
   if (mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()) return;
   const note = newNote({ title, body: text, icon: miloIcon() });
@@ -408,6 +420,7 @@ function notify(title: string, text: string, chatId?: string, inAuto = false) {
   note.on('click', () => {
     shownNotes.delete(note);
     openMilo(chatId, inAuto);
+    if (page) push({ type: 'page', page });
   });
   note.show();
 }
@@ -1886,6 +1899,39 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'routines.view': return routines!.view();
+    case 'routines.create': return routines!.create(input.wish, input.models);
+    case 'routines.say': return routines!.say(input.id, input.text);
+    case 'routines.answer': return routines!.answer(input.id, input.answers, input.rest);
+    case 'routines.set': {
+      const { id, ...change } = input;
+      return routines!.set(id, change);
+    }
+    case 'routines.source': {
+      if (input.remove) return routines!.unsource(input.id, input.remove);
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a folder this routine may read', properties: ['openDirectory', 'dontAddToRecent'] });
+      return chosen.canceled || !chosen.filePaths[0] ? routines!.view() : routines!.source(input.id, chosen.filePaths[0]);
+    }
+    case 'routines.deliver': {
+      if (!input.on) return routines!.deliver(input.id, null);
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose where finished results are copied to', properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'] });
+      return chosen.canceled || !chosen.filePaths[0] ? routines!.view() : routines!.deliver(input.id, chosen.filePaths[0]);
+    }
+    case 'routines.approve': return routines!.approve(input.id, input.change);
+    case 'routines.switch': return routines!.switch(input.id, input.on);
+    case 'routines.run': return routines!.run(input.id, input.trial);
+    case 'routines.stop': return routines!.stop(input.id);
+    case 'routines.decide': return routines!.decide(input.ask, input.value, input.text);
+    case 'routines.open': {
+      const target = routines!.file(input.id, input.run, input.file);
+      // A file is shown in its folder, never started: an agent wrote it.
+      if (input.file) shell.showItemInFolder(target);
+      else if (await shell.openPath(target)) throw Error('The folder could not be opened.');
+      return true;
+    }
+    case 'routines.read': return routines!.read(input.id, input.run, input.file);
+    case 'routines.remove': return routines!.remove(input.id);
+    case 'routines.windows': return routines!.windows(input.on);
     case 'vault.view': return vault.view();
     case 'vault.choose': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose your Obsidian vault', properties: ['openDirectory', 'dontAddToRecent'] });
@@ -2172,6 +2218,11 @@ function createWindow() {
       width: saved.width,
       height: saved.height,
     });
+    // Started together with Windows: Milo waits by the clock.
+    if (process.argv.includes(WITH_WINDOWS) && background?.shown) {
+      windowHidden = true;
+      return;
+    }
     if (saved.maximized) window.maximize();
     window.show();
   });
@@ -2659,7 +2710,8 @@ if (ownInstance)
         picker: { usual: () => jev.status().picker, choose: (picker) => jev.choose(picker) },
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
-        learned: (run) => memory.learnAuto(run),
+        // What a routine found today is no knowledge about a project.
+        learned: (run) => (run.options.routine ? undefined : memory.learnAuto(run)),
         github: (root, visibility) => github.finished(root, visibility),
         aboutUser: (chatId, by, lines) => memory.user.propose(chatId, by, lines),
         tryouts: join(app.getPath('userData'), 'model-tests'),
@@ -2672,6 +2724,8 @@ if (ownInstance)
           toolLaunches.add({ id: tab.id, request: randomUUID(), kind: 'browser', title: 'Sign in' });
         },
         news: (chatId, n) => {
+          // Routines tell about their runs themselves, the way the user chose.
+          if (auto.run(chatId)?.options.routine) return routines?.nudge();
           if (!['login', 'plugin', 'needs-you', 'finished'].includes(n.kind)) return;
           agentNews.tell({ chatId, runtime: 'milo', kind: n.kind === 'finished' ? 'finished' : 'asks', title: n.title, text: n.text });
           notify(n.title, n.text, chatId, true);
@@ -2788,6 +2842,17 @@ if (ownInstance)
       agents.card = cardInUse();
       agents.guard = guardOpenCode;
       vault.begin();
+      routines = new RoutineService(repository, {
+        auto, projects: conversationProjects, plugins,
+        place: () => join(ownFolders(), '..', 'Milo Routines'),
+        keptOut: () => [vault.place()].flatMap((f) => f || []),
+        plans: () => (['codex', 'claude-code'] as const).some((r) => cliRuntimes.namedAccounts(r).length > 0),
+        tell: (title, text) => notify(title, text, undefined, false, 'routines'),
+        changed: () => push({ type: 'routines' }),
+        forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
+        windows: startup,
+      });
+      routines.begin();
       // Without its server LM Studio offers no models at all.
       if (localCard.serves) setTimeout(() => void cardInUse()?.serve().catch((e: Error) => console.warn('Milo:', e.message)), 4000).unref();
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
@@ -2897,7 +2962,10 @@ if (ownInstance)
       memory.adopt(repository.snapshot().chats.map((c) => c.id), repository.setting<string[]>('auto.runs', []).flatMap((id) => auto.run(id) || []));
       phone = createPhone();
       void phone.start();
-      powerMonitor.on('resume', () => phone.awake());
+      powerMonitor.on('resume', () => {
+        phone.awake();
+        routines?.nudge();
+      });
       protocol.handle('milo', async (request) => {
         try {
           // Fonts Milo serves to its own window: bundled, downloaded/imported, and catalog previews.
@@ -3049,6 +3117,7 @@ app.on('will-quit', () => {
   voice?.close();
   media?.close();
   phone?.close();
+  routines?.close();
   auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.

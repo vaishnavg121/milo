@@ -10,6 +10,7 @@ import { APPROVAL_LEVELS } from './approvalLevels';
 import { MAX_ATTACHMENTS, type DroppedFile } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
 import { ABOUT_MOST } from './projectMemory';
+import { ROUTINE_LIMITS, routineRulesSchema, routineStepSchema, routineTimeSchema } from './routines';
 import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
 const id = z.uuid();
@@ -21,6 +22,7 @@ const memoryId = z.string().min(1).max(40);
 const skill = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/);
 // ---------------------------------------------------------------- plugins (v0.10.5)
 const pluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+const routineModels = z.strictObject({ team: z.enum(['free', 'helped', 'paid']), share: z.boolean(), budget: z.number().int().min(1).max(100) });
 const pluginRuntime = z.enum(['claude-code', 'codex', 'cursor', 'opencode', 'antigravity']);
 const settingName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/);
 const pluginSetting = z.strictObject({ name: settingName, secret: z.boolean(), value: z.string().max(4096).optional() });
@@ -441,7 +443,7 @@ export const schemas = {
   snapshot: empty,
   'ui.route': z.union([
     z.strictObject({
-      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills']),
+      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills', 'routines']),
     }),
     z.strictObject({ page: z.enum(['chat', 'project']), id }),
   ]),
@@ -732,6 +734,22 @@ export const schemas = {
   'free.notices': z.strictObject({}),
   'free.later': z.strictObject({ service: z.string().max(100) }),
   'free.keyEnds': z.strictObject({ service: z.string().max(100), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
+  'routines.view': z.undefined(),
+  'routines.create': z.strictObject({ wish: z.string().trim().min(3).max(8000), models: routineModels.optional() }),
+  'routines.say': z.strictObject({ id, text: z.string().trim().min(1).max(8000) }),
+  'routines.answer': z.strictObject({ id, answers: z.array(z.strictObject({ id: z.string().min(1).max(60), text: z.string().max(2000) })).max(20), rest: z.boolean().optional() }),
+  'routines.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), time: routineTimeSchema.optional(), rules: routineRulesSchema.optional(), models: routineModels.optional(), style: z.string().max(6000).optional(), steps: z.array(routineStepSchema).min(1).max(ROUTINE_LIMITS.steps).optional(), plugin: z.strictObject({ id: pluginId, on: z.boolean() }).optional() }),
+  'routines.source': z.strictObject({ id, remove: z.string().min(1).max(1000).optional() }),
+  'routines.deliver': z.strictObject({ id, on: z.boolean() }),
+  'routines.approve': z.strictObject({ id, change: z.enum(['yes', 'no']).optional() }),
+  'routines.switch': z.strictObject({ id, on: z.boolean() }),
+  'routines.run': z.strictObject({ id, trial: z.boolean().optional() }),
+  'routines.stop': z.strictObject({ id }),
+  'routines.decide': z.strictObject({ ask: id, value: z.string().min(1).max(20), text: z.string().max(4000).optional() }),
+  'routines.open': z.strictObject({ id, run: id.optional(), file: z.string().min(1).max(400).optional() }),
+  'routines.read': z.strictObject({ id, run: id, file: z.string().min(1).max(400) }),
+  'routines.remove': z.strictObject({ id }),
+  'routines.windows': z.strictObject({ on: z.boolean() }),
   'vault.view': z.undefined(),
   'vault.choose': z.undefined(),
   'vault.forget': z.undefined(),

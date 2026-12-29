@@ -26,7 +26,7 @@ type Deps = {
   projects: Pick<ConversationProjects, 'get' | 'set'>;
   /** Where each routine gets its folder. */
   place: () => string;
-  plugins?: { offers: (chatId: string) => Offer[]; describe: (id: string) => Promise<PlanPlugin> };
+  plugins?: { offers: (chatId: string) => Offer[]; describe: (id: string) => Promise<PlanPlugin | null> };
   /** Folders that go to agents only through their own rules, such as the user's vault. */
   keptOut?: () => string[];
   /** Codex or Claude is signed in, so “with their help” means something. */
