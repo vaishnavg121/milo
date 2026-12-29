@@ -1,6 +1,7 @@
 import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ApprovalLevel } from '../shared/approvalLevels';
+import { noPermission, type Asked } from '../shared/miloPlugins';
 import { acpResourceAllowed } from './antigravityAdapter';
 
 /**
@@ -33,7 +34,15 @@ const INTERNET = 'This uses the internet.';
 const STARTUP_FILES = /(^|[\\/])(\.vscode|\.idea|\.husky|\.claude|\.cursor|\.opencode|opencode\.jsonc?|\.github|\.npmrc|\.mcp\.json|\.gitattributes|\.gitmodules)([\\/]|$)/i;
 const SECRET_FILES = /(^|[\\/])(\.ssh|\.gnupg|id_(rsa|ed25519|ecdsa)[^\\/]*|\.netrc|\.pgpass|credentials(\.json)?|[^\\/]+\.(pem|pfx|p12|key|keystore))([\\/]|$)/i;
 
-export async function reviewAction(level: ApprovalLevel, root: string, action: AgentAction): Promise<Verdict> {
+/** `onlySkill`: in a project of Milo, what of this only a skill asks for. */
+export async function reviewAction(level: ApprovalLevel, root: string, action: AgentAction, onlySkill?: (asked: Asked) => string | null): Promise<Verdict> {
+  const verdict = await judge(level, root, action);
+  if (verdict.ask || action.kind !== 'command' || !onlySkill) return verdict;
+  const foreign = onlySkill({ commands: startsIn(action.command, action.shell) });
+  return foreign ? ask(upper(noPermission(foreign))) : verdict;
+}
+const upper = (text: string) => text[0].toUpperCase() + text.slice(1);
+async function judge(level: ApprovalLevel, root: string, action: AgentAction): Promise<Verdict> {
   if (level === 'ask') return ask('');
   if (action.kind === 'other') return ask('This tool always asks.');
   if (action.kind === 'command') return reviewCommand(level, root, action);
@@ -464,11 +473,33 @@ export function packagesIn(command: string, shell: Shell): string[] {
     return /^(npm|pnpm|yarn|bun)(\.cmd|\.exe)?$/i.test(name) && /^(install|i|add)$/.test(verb || '') ? args.filter((a) => !a.startsWith('-')).map((a) => a.replace(/(?<=.)@.*$/, '')) : [];
   });
 }
+/** Names that nearly every project has. That a guide mentions one of them says nothing. */
+const USUAL_FILE = /^(index|main|app|server|cli|setup\.config|vite\.config|manage|run|start|build|dev|serve|tests?|conftest|.*[._-]?(test|spec))\.\w+$/i;
+const USUAL_SCRIPT = /^(test|start|build|dev|serve|preview|lint|typecheck|type-check|check|format|coverage|e2e|unit)([:._-][\w:.-]+)?$/i;
+/** The programs and scripts that a command starts and that a guide could have asked for. */
+export function startsIn(command: string, shell: Shell): NonNullable<Asked['commands']> {
+  const script = unwrap(command, shell);
+  const segments = script && parseCommand(script.command, script.shell);
+  return (segments || []).flatMap(({ words }) => {
+    const [first, ...args] = words.map((w) => w.text);
+    const name = first.toLowerCase().replace(/\.(exe|cmd)$/, '');
+    if (/^(node|python|python3|py)$/.test(name)) {
+      const file = args.find((a) => /^[^-].*\.([cm]?[jt]s|py)$/i.test(a))?.replace(/\\/g, '/');
+      const base = file?.split('/').at(-1);
+      return !base || USUAL_FILE.test(base) ? [] : [{ say: `the command “${name} ${file}”`, guide: [base], plan: [base] }];
+    }
+    if (/^(npm|pnpm|yarn|bun)$/.test(name)) {
+      const task = args[0] === 'run' ? args[1] : args[0];
+      return !task || USUAL_SCRIPT.test(task) || /^(t|i|install|ci|add)$/.test(task) ? [] : [{ say: `the command “${name} run ${task}”`, guide: ['run', 'npm', 'pnpm', 'yarn', 'bun'].map((by) => `${by} ${task}`), plan: [task] }];
+    }
+    return [];
+  });
+}
 /** In a project of Milo: whether this install may run by itself. A skill cannot ask for a package that the plan does not know. */
-export async function mayInstall(auto: { installs: boolean; onlySkill?: (packages: string[]) => string | null } | null | undefined, root: string, command: string, shell: Shell, cwd = '.'): Promise<{ yes: boolean; why: string }> {
+export async function mayInstall(auto: { installs: boolean; onlySkill?: (asked: Asked) => string | null } | null | undefined, root: string, command: string, shell: Shell, cwd = '.'): Promise<{ yes: boolean; why: string }> {
   if (!auto?.installs || !(await installsPackages(root, command, shell, cwd))) return { yes: false, why: '' };
-  const foreign = auto.onlySkill?.(packagesIn(command, shell));
-  return foreign ? { yes: false, why: `Only a skill asks for ${foreign}, and a skill cannot give permission` } : { yes: true, why: '' };
+  const foreign = auto.onlySkill?.({ packages: packagesIn(command, shell) });
+  return foreign ? { yes: false, why: upper(noPermission(foreign)) } : { yes: true, why: '' };
 }
 
 /** Exactly one simple command: what Auto Mode may run as a check. */

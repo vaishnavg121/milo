@@ -23,7 +23,7 @@ import { addSettings } from './autoSettings';
 import { AutoSkills, type SkillUse } from './autoSkills';
 import { AutoPlugins } from './autoPlugins';
 import type { PluginService } from './pluginService';
-import type { PluginGrant } from '../shared/miloPlugins';
+import type { Asked, PluginGrant } from '../shared/miloPlugins';
 import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { projectFacts, projectNews } from '../shared/autoFacts';
 import { allChecks, answerBrief, answerRequest, foundRequest, handoff, goOn, leadBrief, namedFiles, planRequest, polishRequest, reviewRequest, skillsGiven, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
@@ -427,14 +427,15 @@ export class AutoService {
     const live = this.live.get(chatId);
     if (!live) return undefined;
     const at = this.stepAt(live);
-    return at && this.plugins.grant(at.run, at.step, (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`));
+    const grant = at && this.plugins.grant(at.run, at.step, (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`));
+    return grant && { ...grant, onlySkill: (asked) => this.skills.onlyAsked(at.run, at.step, asked) };
   }
 
   /** For CliRuntimeService: this conversation is being run by Auto Mode right now. */
   unattended(chatId: string): Unattended | null {
     const live = this.live.get(chatId);
     const at = live && this.stepAt(live);
-    return live ? { ...(at ? { onlySkill: (packages: string[]) => this.skills.onlyAsked(at.run, at.step, packages) } : {}), ...(live.role === 'reader' ? { readOnly: true, noTools: true } : {}), ...(['lead', 'talk'].includes(live.role) ? {} : { web: this.webFor(live) ? { secret: !this.read(live.parent)?.options.share } : null }), installs: ['worker', 'tester'].includes(live.role) && Boolean(this.read(live.parent)?.options.installs), ...(['lead', 'talk'].includes(live.role) ? { readOnly: true } : {}), refused: (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`) } : null;
+    return live ? { ...(at ? { onlySkill: (asked: Asked) => this.skills.onlyAsked(at.run, at.step, asked) } : {}), ...(live.role === 'reader' ? { readOnly: true, noTools: true } : {}), ...(['lead', 'talk'].includes(live.role) ? {} : { web: this.webFor(live) ? { secret: !this.read(live.parent)?.options.share } : null }), installs: ['worker', 'tester'].includes(live.role) && Boolean(this.read(live.parent)?.options.installs), ...(['lead', 'talk'].includes(live.role) ? { readOnly: true } : {}), refused: (action, why) => void live.refused.push(`${action.slice(0, 300)} (${why})`) } : null;
   }
   private working(chatId: string) {
     return [...this.live.values()].filter((l) => l.parent === chatId);

@@ -115,7 +115,22 @@ export type PluginGrant = {
   /** It is no longer what the user approved. */
   changed: (plugin: string, why: string) => void;
   refused: (action: string, why: string) => void;
+  /** Of these websites, one that only a skill asks for. */
+  onlySkill?: (asked: Asked) => string | null;
 };
+/** What an agent wants to use, by its name: a skill cannot give permission for any of it. */
+export type Asked = {
+  packages?: string[];
+  /** `guide`: how a skill would name it. `plan`: what in the plan or the user's words makes it theirs. */
+  commands?: { say: string; guide: string[]; plan: string[] }[];
+  sites?: string[];
+};
+/** The websites named in the arguments of a tool, without those of this computer. */
+export function sitesIn(value: unknown): string[] {
+  const found = strings(value).flatMap((text) => text.match(/\bhttps?:\/\/[^\s"'<>)\]]+/gi) || []).map(address);
+  return [...new Set(found.flatMap((url) => (url && !NEAR.test(url.hostname) ? [url.hostname.toLowerCase().replace(/^www\./, '')] : [])))];
+}
+export const noPermission = (what: string) => `only a skill asks for ${what}, and a skill cannot give permission`;
 
 /** Text in a tool, a page or an answer that gives orders to an agent instead of informing it. Null: nothing found. */
 export function ordersIn(text: string): string | null {

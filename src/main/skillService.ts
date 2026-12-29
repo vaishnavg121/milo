@@ -370,6 +370,12 @@ export class SkillService {
     // What a plan proposes comes first: that is what the user is asked about.
     return staged && existsSync(path.join(staged, MAIN)) ? staged : this.all(project).get(id)?.dir || null;
   }
+  /** All that an agent can read of this skill: the guide and the texts beside it, without scripts. */
+  words(id: string, project: string | null, chatId: string | null): string {
+    const dir = this.dir(id, project, chatId);
+    if (!dir) return '';
+    return filesOf(dir).filter((f) => f.path !== 'milo.json' && !isCode(f.path)).sort((a, b) => Number(b.path === MAIN) - Number(a.path === MAIN)).slice(0, MOST.files).map((f) => start(path.join(dir, f.path), Math.min(f.size, MOST.file))).join('\n');
+  }
   text(id: string, project: string | null, chatId: string | null): SkillText {
     const dir = this.dir(id, project, chatId);
     if (!dir) throw Error('This skill is not there any more.');
