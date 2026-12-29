@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-export async function openCliModelPicker(chip: Locator) {
+/** The window of a model button, on its first page: who offers the models. */
+export async function openPicker(chip: Locator) {
   const picker = chip.page().getByRole('dialog', { name: 'Choose model', exact: true });
   await expect(chip).toBeVisible();
   // A runtime switch can transfer an open picker to the new trigger.
@@ -10,6 +11,31 @@ export async function openCliModelPicker(chip: Locator) {
     await expect(picker).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 10000 });
   return picker;
+}
+/** The models of whoever is in use. OpenCode without a model has none of its own, and stays on the first page. */
+export async function openCliModelPicker(chip: Locator) {
+  const picker = await openPicker(chip);
+  const back = picker.getByRole('button', { name: 'Back', exact: true });
+  if ((await back.isVisible()) || (await chip.getAttribute('data-model')) === '') return picker;
+  await picker.locator('.step-row[aria-current]').click({ timeout: 40_000 });
+  await expect(back).toBeVisible();
+  return picker;
+}
+/** The first page again. */
+export async function toProviders(picker: Locator) {
+  const back = picker.getByRole('button', { name: 'Back', exact: true });
+  if (await back.isVisible()) await back.click();
+  await expect(picker.getByText('Choose a provider', { exact: true })).toBeVisible();
+}
+/** Takes a model of the open page, with its own thinking level, or with the one that is named. */
+export async function takeModel(picker: Locator, name: string | RegExp, level?: string) {
+  await picker.getByRole('option', { name }).first().click({ timeout: 40_000 });
+  const levels = picker.getByRole('listbox', { name: 'Thinking level' });
+  // A model without levels is taken right away, and the window closes.
+  if (await levels.isVisible().catch(() => false)) {
+    if (level) await levels.getByRole('option', { name: level, exact: true }).click();
+    else await picker.getByRole('button', { name: /^Use / }).click();
+  }
 }
 export async function openConfiguration(scope: Locator, _step: 'effort') {
   const pop = await openCliModelPicker(scope.getByRole('button', { name: 'Choose OpenCode model', exact: true }));
@@ -59,23 +85,31 @@ export async function settledBox(target: Locator) {
 }
 
 /**
- * Gives the conversation to another agent from its open "Choose model" window: a click on the agent only shows its
- * models, and the first of them (or "Set up …", without any) moves the conversation there. Closes the window at the
- * end, unless a conversation with messages asks first what to hand over.
+ * Gives the conversation to another agent from its open "Choose model" window: the agent, and then its first model. For
+ * OpenCode that is the first free service. Closes the window at the end, unless a conversation with messages asks first
+ * what to hand over.
  */
 export async function pickAgent(picker: Locator, name: string, handoff = false) {
   const page = picker.page();
-  const agent = picker.getByRole('button', { name, exact: true });
-  if ((await agent.getAttribute('aria-pressed')) !== 'true') {
-    await agent.click();
-    const take = picker.getByRole('listbox', { name: `${name} models` }).getByRole('option').or(picker.getByRole('button', { name: `Set up ${name}`, exact: true })).first();
-    await take.click({ timeout: 40_000 });
+  await expect(picker).toBeVisible();
+  const chip = page.getByRole('button', { name: `Choose ${name} model`, exact: true }).first();
+  await toProviders(picker);
+  const agent = name === 'OpenCode' ? picker.getByRole('group', { name: 'Free', exact: true }).locator('.step-row').first() : picker.getByRole('button', { name, exact: true });
+  if ((await agent.getAttribute('aria-current')) !== 'true') {
+    if (name === 'Antigravity') await picker.getByRole('button', { name: 'Other providers' }).click();
+    await agent.click({ timeout: 20_000 });
+    if (name === 'Antigravity') await picker.getByRole('button', { name: 'Set up Antigravity', exact: true }).click();
+    else {
+      const models = picker.getByRole('option');
+      await expect(models.first()).toBeVisible({ timeout: 40_000 });
+      // The stand-ins' usual one, where there is one.
+      await takeModel(picker, (await picker.getByRole('option', { name: 'Stub Model' }).count()) ? 'Stub Model' : /./);
+    }
     if (handoff) return;
-    await expect(page.getByRole('button', { name: `Choose ${name} model`, exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(chip).toBeVisible({ timeout: 20_000 });
   }
   await closePicker(picker);
 }
-/** Choosing a model with thinking levels leaves the window open for them. */
 export async function closePicker(picker: Locator) {
   await expect(async () => {
     if (await picker.isVisible()) await picker.page().keyboard.press('Escape');

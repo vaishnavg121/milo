@@ -58,12 +58,6 @@ test('packaged 0.10.6: Chat without a project, per-conversation project picker, 
     const picker = page.getByRole('dialog', { name: 'Choose model' });
     await picker.getByRole('button', { name: 'Codex', exact: true }).click();
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
-    const option = picker.getByRole('option', { name: /Stub Model/ }).first();
-    for (let i = 0; i < 60 && !(await option.isVisible().catch(() => false)); i++) {
-      if (!(await picker.isVisible().catch(() => false)) && (await chip.isVisible().catch(() => false))) await chip.click();
-      await page.waitForTimeout(500);
-    }
-    await option.click({ timeout: 60000 });
     for (let i = 0; i < 3 && (await picker.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
     const main = page.locator('.chat-view');
     const projectChip = main.getByRole('button', { name: /^Project: .*Change project$/ });

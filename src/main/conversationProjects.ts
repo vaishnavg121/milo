@@ -156,7 +156,7 @@ export class ConversationProjects {
     const place = this.deps.ownPlace();
     mkdirSync(place, { recursive: true });
     const title = (name || this.repo.chat(chatId).chat.title || '').replace(/(^|\s)@[\w-]+/g, ' ').trim();
-    const base = (/^new (chat|conversation)$/i.test(title) ? '' : projectFolderName(title.split('\n')[0].slice(0, 48))) || `Chat ${new Date().toLocaleDateString('en-CA')}`;
+    const base = (/^(new|untitled) (chat|conversation)$/i.test(title) ? '' : projectFolderName(title.split('\n')[0].slice(0, 48))) || `Chat ${new Date().toLocaleDateString('en-CA')}`;
     const root = selectedDirectory(place);
     let folder = path.join(root, base);
     // Another conversation may have the same name: nobody's folder is taken over, not even an empty one.

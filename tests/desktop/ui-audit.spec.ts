@@ -101,8 +101,6 @@ test('UI audit: screenshots and measured layout defects', async () => {
     const picker = page.getByRole('dialog', { name: 'Choose model' });
     await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-    if (!(await picker.isVisible().catch(() => false))) await chip.click();
-    await picker.getByRole('option', { name: /Stub Model/ }).first().click().catch(() => {});
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.getByLabel('Codex draft message').fill('Create calc.py with an add function.');

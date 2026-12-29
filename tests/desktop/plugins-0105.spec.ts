@@ -12,7 +12,7 @@ import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 import { openPage } from '../support/ui';
-import { pickAgent } from '../support/choices';
+import { openCliModelPicker, pickAgent, takeModel } from '../support/choices';
 
 const out = 'artifacts/v0.10.5-verification/plugins';
 const fixture = path.resolve('tests/fixtures/mcp/fixture-server.mjs');
@@ -56,12 +56,8 @@ async function chooseRuntime(page: Page, scope: ReturnType<Page['locator']>, run
   const picker = page.getByRole('dialog', { name: 'Choose model' });
   await pickAgent(picker, runtime);
   const chip = scope.getByRole('button', { name: `Choose ${runtime} model`, exact: true }).first();
-  const opt = picker.getByRole('option', { name: option }).first();
-  for (let i = 0; i < 60 && !(await opt.isVisible().catch(() => false)); i++) {
-    if (!(await picker.isVisible().catch(() => false)) && (await chip.isVisible().catch(() => false))) await chip.click();
-    await page.waitForTimeout(500);
-  }
-  await opt.click({ timeout: 60000 });
+  await openCliModelPicker(chip);
+  await takeModel(picker, option);
   for (let i = 0; i < 3 && (await picker.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
 }
 

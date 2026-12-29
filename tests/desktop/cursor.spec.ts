@@ -39,7 +39,7 @@ test('Cursor: connect, models with fixed effort, Chat (Ask) turn, Work blocked, 
     const chip = page.getByRole('button', { name: 'Choose Cursor model', exact: true });
     // Milo checks an existing sign-in by itself, so Connect can go away at any moment; Manage stays.
     await openCliModelPicker(chip);
-    await picker.getByLabel('Cursor account').getByRole('button', { name: 'Manage', exact: true }).click();
+    await picker.getByRole('button', { name: 'Accounts', exact: true }).click();
     const connect = page.getByRole('dialog', { name: 'Connect Cursor' });
     await expect(connect.getByText('Cursor 2026.11.22-e9042b2 found')).toBeVisible({ timeout: 20000 });
     await expect(connect.getByText(/Signed in · Cursor Free · stub@example\.invalid/)).toBeVisible({ timeout: 20000 });

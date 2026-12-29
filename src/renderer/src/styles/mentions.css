@@ -154,11 +154,16 @@
   .mention-chooser.model-steps > .quick-picker {
     align-content: start;
     min-height: 0;
+    max-height: 480px;
     overflow: auto;
     overscroll-behavior: contain;
   }
   .model-steps header {
     min-height: 32px;
+  }
+  .model-steps:has(.step-list) > .quick-picker {
+    margin-inline: -6px;
+    padding-inline: 6px;
   }
   .step-back {
     display: grid;
@@ -327,6 +332,7 @@
   .model-steps footer {
     align-items: center;
     gap: 8px;
+    padding-bottom: 4px;
   }
   .model-steps footer > .button-ghost {
     margin-right: auto;

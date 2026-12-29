@@ -26,10 +26,7 @@ test('audit: composer geometry through a Codex turn at 100% and 200% zoom (STUB 
   await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
   await pickAgent(page.getByRole('dialog', { name: 'Choose model', exact: true }), 'Codex');
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-  await chip.click();
-  const picker = page.getByRole('dialog', { name: 'Choose model' });
-  await picker.getByRole('option', { name: /Stub Model/ }).first().click();
-  await closePicker(picker);
+  await expect(chip).toBeVisible();
   const box = (page: Page) =>
     page.evaluate(() => {
       const form = document.querySelector('.cli-runtime-panel .agent-configuration')!.getBoundingClientRect();

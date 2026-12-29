@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowLeft, ChevronRight, Plus, Star } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Plus, Star } from 'lucide-react';
 import { variantLabel, type AgentModel } from '../../../shared/agent';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { serviceLimits, type FreeServiceRow } from '../../../shared/freeSources';
@@ -253,6 +253,7 @@ function Providers({ runtime, inUse, free, freeFirst, blocked, agents, antigravi
   const { snapshot } = useAccounts();
   const { state } = useAgent();
   const freeGroup = useRef<HTMLDivElement>(null);
+  const [others, setOthers] = useState(false);
   const using = [inUse.name, inUse.effort && cap(inUse.effort)].filter(Boolean).join(' · ');
   const about = (id: CliRuntimeId) => {
     if (availability[id].problem) return availability[id].problem;
@@ -267,6 +268,7 @@ function Providers({ runtime, inUse, free, freeFirst, blocked, agents, antigravi
   }, [free.ready, state?.catalogue.revision]);
   const current = runtime === 'opencode' ? inUse.providerId : null;
   const isFree = (id: string) => Boolean(state?.catalogue.models.find((m) => m.providerId === id && m.id === inUse.id)?.free);
+  const unfolded = others || runtime === 'antigravity' || Boolean(current && paid.some((p) => p.id === current) && !isFree(current));
   useEffect(() => {
     if (freeFirst) freeGroup.current?.scrollIntoView({ block: 'start' });
   }, [freeFirst, free.known]);
@@ -299,7 +301,11 @@ function Providers({ runtime, inUse, free, freeFirst, blocked, agents, antigravi
             </>
           )}
         </div>
-        {(paid.length > 0 || antigravity || free.ready) && (
+        {/* What few people use stays folded, so that the window is small. */}
+        {(paid.length > 0 || antigravity || free.ready) && !unfolded && (
+          <button type="button" className="step-more" aria-expanded={false} onClick={() => setOthers(true)}><ChevronDown size={15} aria-hidden="true" /> Other providers</button>
+        )}
+        {unfolded && (
           <div role="group" aria-label="Others">
             <h4>Others</h4>
             {paid.map((p) => <Step key={p.id} logo={<AgentLogo runtime="opencode" model={p.name} size={32} />} title={p.name} current={current === p.id && !isFree(p.id)} about={current === p.id && !isFree(p.id) && using ? using : `${p.models} model${p.models === 1 ? '' : 's'}, billed by ${p.name}`} onClick={() => open({ service: p.id, free: false })} />)}
