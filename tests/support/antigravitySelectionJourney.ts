@@ -45,13 +45,13 @@ export async function antigravitySelectionJourney(launch: (data: string) => Prom
     const chip = page.getByRole('button', {name:'Choose Antigravity model',exact:true});
     await openCliModelPicker(chip);
     await pop.getByRole('button', { name: 'Connect Antigravity', exact: true }).click();
-    await pop.getByLabel('Search models').fill('Model B');
     await page.screenshot({ path: `${out}/synthetic-models.png`, caret: 'hide' });
     await pop.getByRole('option', { name: 'Synthetic Model B', exact: true }).click();
-    await expect(chip).toContainText('Synthetic Model B · Extra native');
+    await expect(chip.locator('.model-choice-label')).toHaveText('Synthetic Model B');
+    await expect(chip.locator('small')).toHaveText('Extra native');
     await openCliModelPicker(chip);
     await pop.getByRole('option', { name: 'Lower native', exact: true }).click();
-    await expect(chip).toContainText('Synthetic Model B · Lower native');
+    await expect(chip.locator('small')).toHaveText('Lower native');
     expect(await app.evaluate(() => (globalThis as any).acpPickerFixture.calls)).toEqual([
       { values: { 'native-model-id': 'fixture/model-b' } },
       { values: { 'native-thinking-id': 'native-lower' } },

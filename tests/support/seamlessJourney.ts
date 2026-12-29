@@ -229,43 +229,41 @@ export async function seamlessJourney(
     const conversation = page.locator('.conversation-agent');
     const chip = conversation.getByRole('button', { name: 'Choose OpenCode model', exact: true });
     const pop = page.getByRole('dialog', {name:'Choose model',exact:true});
-    const option = (id: string) => pop.getByRole('option', {name:'fixture/'+id,exact:true});
+    const option = (id: string) => pop.locator(`[role=option][data-model="${id}"]`);
     await expect(conversation.locator('.session-toolbar button')).toHaveCount(1);
     await chip.click();
-    // 0.9.1: OpenCode connects inside the picker (no trip to Settings); a failure is shown in place.
-    const connect = pop.getByRole('button',{name:'Connect OpenCode',exact:true});
-    await connect.click();
-    await expect(page.getByText('Fixture connection failure',{exact:true}).first()).toBeVisible();
-    await connect.click();
-    await expect(pop.getByLabel('Search models')).toBeVisible();
-    await expect(pop.getByRole('option',{name:'setup/needs-setup'})).toHaveCount(0);
-    await expect(option('m001')).toBeVisible();
-    await pop.getByRole('button',{name:'Show more',exact:true}).click();
-    await expect(option('m119')).toBeVisible();
-    await pop.getByRole('button',{name:'Favorites',exact:true}).click();
-    await expect(option('m000')).toBeVisible();
-    await expect(pop.locator('.quick-model-list').getByRole('option')).toHaveCount(1);
-    await pop.getByRole('button',{name:'Recent',exact:true}).click();
-    await expect(option('m001')).toBeVisible();
-    await pop.getByRole('button',{name:'Available',exact:true}).click();
-    await pop.getByLabel('Search models').fill('m000');
-    await expect(option('m000')).toBeVisible();
+    // OpenCode starts by itself while the picker is open; a failure is shown in place, with another try.
+    await expect(pop.getByText('Fixture connection failure',{exact:true})).toBeVisible();
+    await pop.getByRole('button',{name:'Try again',exact:true}).click();
+    await pop.getByRole('button',{name:'Other providers'}).click();
+    // One that is not signed in is not offered as if it could be used.
+    await expect(pop).not.toContainText('needs-setup');
+    await pop.locator('.step-row', { hasText: '181 models' }).click();
+    // The favourite is on top, and a long list is shown in part, with a search.
+    await expect(pop.getByRole('option').first()).toHaveAttribute('data-model','m000');
+    await expect(option('m170')).toHaveCount(0);
+    await pop.getByRole('button',{name:'Show all 181',exact:true}).click();
+    await expect(option('m170')).toHaveCount(1);
+    await pop.getByLabel('Search models').fill('Lightning');
+    await expect(pop.getByRole('option')).toHaveCount(1);
     await page.screenshot({ path: `${evidence}/models.png` });
     await option('m000').click();
-    await expect(chip).toHaveAttribute('data-model','m000');
-    // The window stays open for the thinking level of the model.
     await expect(pop.getByRole('listbox',{name:'Thinking level'})).toBeVisible();
     await page.screenshot({path:`${evidence}/effort.png`});
+    await expect(chip).toHaveAttribute('data-model','');
     await pop.locator('[role=option][data-value="custom-deep"]').click();
-    await expect(chip).toContainText('Nemotron 3.5 Lightning · custom-deep');
+    await expect(chip).toHaveAttribute('data-model','m000');
+    await expect(chip).toHaveAttribute('data-variant','custom-deep');
+    await expect(chip).toContainText('Nemotron 3.5 Lightning');
+    // Another model keeps the level where it has the same one.
     await openCliModelPicker(chip);
-    // The window stayed open, and so did the search in it.
-    await pop.getByLabel('Search models').fill('');
     await option('m001').click();
+    await pop.getByRole('button',{name:'Use Model m001',exact:true}).click();
     await expect(chip).toHaveAttribute('data-variant','custom-deep');
     await expect(chip).toHaveAttribute('data-model','m001');
     await openCliModelPicker(chip);
     await option('m000').click();
+    await pop.getByRole('button',{name:/^Use /}).click();
     await expect(chip).toHaveAttribute('data-model','m000');
     if (await pop.isVisible()) await page.keyboard.press('Escape');
     await expect(page.getByLabel('Draft message')).toHaveValue('Draft remains untouched');

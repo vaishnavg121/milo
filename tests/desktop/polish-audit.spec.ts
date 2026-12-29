@@ -1,4 +1,4 @@
-import { test, _electron as electron, type Page } from '@playwright/test';
+import { expect, test, _electron as electron, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

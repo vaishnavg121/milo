@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openCliModelPicker, pickAgent } from './choices';
+import { stubOpenCode } from './openCodeStub';
 export async function antigravityJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   out: string,
@@ -73,6 +74,11 @@ export async function antigravityJourney(
       'Preserve this draft while switching runtimes.',
     );
     await page.getByRole('button', { name: 'Choose Antigravity model', exact: true }).click();
+    await stubOpenCode(app, data, { installed: true, phase: 'ready' });
+    await app.evaluate(() => {
+      (globalThis as any).oc.free = [['nvidia', 'free-one', null]];
+      (globalThis as any).oc.refresh();
+    });
     await pickAgent(page.getByRole('dialog',{name:'Choose model'}), 'OpenCode');
     await expect(page.getByLabel('Draft message')).toHaveValue(
       'Preserve this draft while switching runtimes.',

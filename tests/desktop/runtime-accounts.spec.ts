@@ -34,7 +34,7 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
       await pickAgent(page.getByRole('dialog', { name: 'Choose model', exact: true }), 'Codex');
       await page.keyboard.press('Escape');
     }
-    await expect(chip).toHaveText(/^Codex · /, { timeout: 20000 });
+    await expect(chip).toHaveAttribute('title', /^Codex · /, { timeout: 20000 });
 
     // Send on the main account.
     const composer = page.getByRole('textbox', { name: /Codex/ }).first();
@@ -88,11 +88,15 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
 
     // Back in the conversation the chip names the account, and the picker changes it.
     await page.getByRole('button', { name: 'Remember the code word heron', exact: true }).click();
-    await expect(chip).toHaveText(/^Codex \(Main account\) · /, { timeout: 20000 });
+    await expect(chip).toHaveAttribute('title', /^Codex \(Main account\) · /, { timeout: 20000 });
     await chip.click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('radio', { name: 'College' }).click();
-    await expect(chip).toHaveText(/^Codex \(College\) · /, { timeout: 20000 });
+    // The account is a step of its own: its models are shown, and nothing changes before one is taken.
+    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await picker.getByRole('group', { name: 'Account' }).getByRole('button', { name: 'College' }).click();
+    await expect(chip).toHaveAttribute('title', /^Codex \(Main account\)/);
+    await picker.getByRole('button', { name: /^Use / }).click();
+    await expect(chip).toHaveAttribute('title', /^Codex \(College\) · /, { timeout: 20000 });
     await page.screenshot({ path: `${out}/picker.png` });
     await page.keyboard.press('Escape');
     await composer.fill('which code word was it');
@@ -114,11 +118,11 @@ test('several Codex and Claude Code accounts: add, choose per conversation, cont
     await expect(college).toHaveCount(0, { timeout: 20000 });
     expect(existsSync(folder)).toBe(false);
     await page.getByRole('button', { name: 'Remember the code word heron', exact: true }).click();
-    await expect(chip).toHaveText(/^Codex \(Removed account\)/, { timeout: 20000 });
+    await expect(chip).toHaveAttribute('title', /^Codex \(Removed account\)/, { timeout: 20000 });
     await chip.click();
     await expect(picker.getByText(/removed from Milo/)).toBeVisible();
     await picker.getByRole('radio', { name: 'Main account' }).click();
-    await expect(chip).toHaveText(/^Codex · /, { timeout: 20000 });
+    await expect(chip).toHaveAttribute('title', /^Codex · /, { timeout: 20000 });
     await page.keyboard.press('Escape');
 
     // Claude Code: its own sign-in opens in a terminal for that account's folder; Milo notices when it is done.

@@ -1,4 +1,5 @@
 import { openPage } from '../support/ui';
+import { pickAgent } from '../support/choices';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
@@ -33,7 +34,7 @@ test('packaged 0.10.3: telemetry records a verified Codex turn, project intellig
     await page.evaluate(async () => (window as any).milo.invoke('workspace.open', {}));
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');

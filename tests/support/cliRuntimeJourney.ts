@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from '../desktop/helpers';
 import { fakeCliEnvironment, installFakeClis } from './fakeCli';
-import { closePicker, pickAgent } from './choices';
+import { closePicker, openCliModelPicker, openPicker, pickAgent, takeModel, toProviders } from './choices';
 
 /**
  * Codex and Claude Code through Milo's real main process, IPC, approval server, PTY terminals
@@ -43,7 +43,8 @@ export async function cliRuntimeJourney(
   await page.getByLabel('Draft message').fill('Draft survives runtime changes.');
   await page.getByRole('button', { name: 'Choose OpenCode model', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
-  for (const name of ['OpenCode', 'Antigravity', 'Codex', 'Claude Code'])
+  await picker.getByRole('button', { name: 'Other providers' }).click();
+  for (const name of ['Codex', 'Claude Code', 'Cursor', 'Antigravity'])
     await expect(picker.getByRole('button', { name, exact: true })).toBeVisible();
   await shot(page, 'picker-four-runtimes.png');
   await pickAgent(picker, 'Codex');
@@ -68,16 +69,13 @@ export async function cliRuntimeJourney(
     if (!r.ok) throw Error(r.error);
   });
   const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true });
-  await chip.click();
-  const cliPicker = page.getByRole('dialog', { name: 'Choose model' });
+  const cliPicker = await openCliModelPicker(chip);
   // 0.9.1: an existing sign-in is checked by itself; the picker goes straight to the models.
   await expect(cliPicker.getByRole('option', { name: /Stub Model/ })).toBeVisible({ timeout: 20000 });
   await expect(cliPicker.getByRole('button', { name: 'Connect Codex', exact: true })).toHaveCount(0);
-  await expect(cliPicker.getByLabel('Codex account')).toContainText('Signed in · ChatGPT Plus');
   await shot(page, 'connect-codex.png');
-  await cliPicker.getByRole('option', { name: /Stub Model/ }).click();
-  await cliPicker.getByRole('option', { name: 'High', exact: true }).click();
-  await expect(chip).toHaveText('Codex · Stub Model · High');
+  await takeModel(cliPicker, 'Stub Model', 'High');
+  await expect(chip).toHaveAttribute('title', 'Codex · Stub Model · High');
   await closePicker(cliPicker);
   await page.getByRole('button', { name: 'Work', exact: true }).click();
   const draft = page.getByLabel('Codex draft message');
@@ -134,11 +132,15 @@ export async function cliRuntimeJourney(
 
   // 4. Claude Code: its own sign-in in a terminal tab, then a denied write.
   await page.getByRole('button', { name: 'New chat', exact: false }).first().click();
-  await page.getByRole('button', { name: /Choose OpenCode model|Choose Codex model/ }).click();
-  await pickAgent(page.getByRole('dialog', { name: 'Choose model' }), 'Claude Code');
-  const claudeChip = page.getByRole('button', { name: 'Choose Claude Code model', exact: true });
-  await claudeChip.click();
-  await page.getByRole('dialog', { name: 'Choose model' }).getByRole('button', { name: 'Connect Claude Code', exact: true }).click();
+  // The sign-in starts from the picker; the conversation changes only when a model is taken.
+  const other = page.getByRole('button', { name: /Choose OpenCode model|Choose Codex model/ });
+  const toClaude = async () => {
+    const pop = await openPicker(other);
+    await toProviders(pop);
+    await pop.getByRole('button', { name: 'Claude Code', exact: true }).click();
+    return pop;
+  };
+  await (await toClaude()).getByRole('button', { name: 'Connect Claude Code', exact: true }).click();
   const claudeConnect = page.getByRole('dialog', { name: 'Connect Claude Code' });
   await expect(claudeConnect.getByText(/Signed out/)).toBeVisible({ timeout: 20000 });
   await shot(page, 'connect-claude-code.png');
@@ -147,14 +149,13 @@ export async function cliRuntimeJourney(
   await page.locator('.xterm:visible').first().click();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Signed in to Claude Code.')).toBeVisible({ timeout: 20000 });
-  await claudeChip.click();
-  await page.getByRole('dialog', { name: 'Choose model' }).getByLabel('Claude Code account').getByRole('button', { name: 'Manage', exact: true }).click(); // Already signed in by itself: the terminal's exit refreshed the status.
+  const claudePicker = await toClaude();
+  await claudePicker.getByRole('button', { name: 'Accounts', exact: true }).click(); // Already signed in by itself: the terminal's exit refreshed the status.
   await claudeConnect.getByRole('button', { name: 'Use this sign-in', exact: true }).click();
   await expect(claudeConnect).toBeHidden({ timeout: 20000 });
-  await claudeChip.click();
-  await expect(page.getByRole('option', { name: /Opus \(alias\).*confirmed after its first reply/ })).toBeVisible();
-  await page.getByRole('option', { name: /Opus \(alias\)/ }).click();
-  await page.keyboard.press('Escape');
+  // Back at the models, right where the sign-in was started.
+  await takeModel(claudePicker, /Opus \(alias\)/);
+  await expect(claudePicker).toBeHidden();
   await page.getByRole('button', { name: 'Work', exact: true }).click();
   await page.getByLabel('Claude Code draft message').fill('Please edit notes.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();

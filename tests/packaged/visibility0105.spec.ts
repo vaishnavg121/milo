@@ -1,6 +1,7 @@
 // v0.10.5 packaged check: every new entry point works in the packaged Milo.exe (not the development
 // build). STUB CLIs, a disposable Git project, the MCP fixture server. Screenshots:
 // artifacts/v0.10.5-verification/packaged/.
+import { pickAgent } from '../support/choices';
 import { openPage } from '../support/ui';
 import { expect, test, _electron as electron } from '@playwright/test';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
@@ -104,7 +105,7 @@ test('packaged 0.10.5: Workspace Hub pop-up, Build with Milo Side Chat, plugins 
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: /New chat/ }).click();
     await page.getByRole('button', { name: /^Choose (OpenCode|Codex) model$/ }).first().click();
     const picker = page.getByRole('dialog', { name: 'Choose model' });
-    await picker.getByRole('button', { name: 'Codex', exact: true }).click();
+    await pickAgent(picker, 'Codex');
     const chip = page.getByRole('button', { name: 'Choose Codex model', exact: true }).first();
     for (let i = 0; i < 3 && (await picker.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
     const main = page.locator('.chat-view');

@@ -86,7 +86,7 @@ function useFreeServices(chatId: string | undefined, off: boolean) {
   useEffect(() => {
     if (!off && !tried.current && workspace && state && state.installed !== false && ['disconnected', 'error'].includes(state.phase)) void start();
   }, [off, workspace?.id, state?.phase, state?.installed]);
-  return { services: found?.services || [], known: Boolean(found), ready: Boolean(found?.now), starting: starting || state?.phase === 'connecting', problem, start, missing: state?.installed === false };
+  return { services: found?.services || [], known: Boolean(found), ready: ['ready', 'setup-required'].includes(state?.phase || ''), starting: starting || state?.phase === 'connecting', problem, start, missing: state?.installed === false };
 }
 type Free = ReturnType<typeof useFreeServices>;
 
@@ -418,7 +418,7 @@ function Agent({ agent, chatId, runtime, live, busy, back, use, connect }: Commo
   const row = (m: CliModel): Row => {
     const cost = agent === 'cursor' ? null : costOf(agent, m);
     return {
-      id: m.id, name: m.name, side: [m.isDefault && 'Default', cost !== null && COST[cost]].filter(Boolean).join(' · '), title: m.description || m.name,
+      id: m.id, name: m.name, side: [m.isDefault && 'Default', cost !== null && COST[cost], m.fixedEffort && `Thinks: ${cap(m.fixedEffort)}`].filter(Boolean).join(' · '), title: m.description || m.name,
       efforts: m.efforts.length ? [{ id: '', name: m.defaultEffort ? `Default (${cap(m.defaultEffort)})` : 'Default' }, ...m.efforts.map((e) => ({ id: e, name: cap(e) }))] : [],
       favorite: favorites.includes(m.id),
       toggle: () => void request('cliRuntime.favorite', { runtime: agent, model: m.id, favorite: !favorites.includes(m.id) }).then(setStars).catch((e) => setError((e as Error).message)),
