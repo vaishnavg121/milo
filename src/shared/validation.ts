@@ -334,7 +334,7 @@ export const schemas = {
   'antigravity.permission': z.strictObject({ ...acpSession, requestId: id, optionId: acpValue.nullable() }),
   'antigravity.disconnect': z.strictObject(acpSession),
   'agent.detect': empty,
-  'agent.place': z.strictObject({ chatId: id, quiet: z.boolean().optional() }),
+  'agent.place': z.strictObject({ chatId: id, quiet: z.boolean().optional(), first: z.string().max(400_000).optional() }),
   'agent.connect': z.strictObject({ workspaceId: id }),
   'agent.disconnect': empty,
   'agent.state': z.strictObject({

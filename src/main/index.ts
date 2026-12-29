@@ -121,6 +121,7 @@ import { LocalSetup } from './localSetup';
 import { usableModel } from '../shared/modelOrder';
 import type { ConversationProject } from '../shared/conversationProject';
 import { DESCRIBED, FREE_ON, FREE_PLANS, LOCAL_SOURCES, ONLINE_SOURCES, extraProviders, serviceOn, type FreeOn, type FreeConnected, type FreeServiceRow, type FreeView, type LocalSource } from '../shared/freeSources';
+import { conversationTitle } from '../shared/conversationTitle';
 import { AutoService } from './autoService';
 import { TeamService } from './teamService';
 import type { TeamTask } from '../shared/team';
@@ -536,7 +537,7 @@ async function agentDispatch(operation: Operation, input: any) {
       return agents.testConnection(input);
     case 'agent.detect':
       return agents.detect();
-    case 'agent.place': return openCodePlace(input.chatId, input.quiet);
+    case 'agent.place': return openCodePlace(input.chatId, input.quiet, input.first);
     case 'agent.connect': {
       const connected = await agents.connect(input.workspaceId);
       freeWatch.seen(connected.catalogue.models);
@@ -836,15 +837,14 @@ async function leaveCopy(folder: string) {
 /**
  * A folder open in the tools that OpenCode may use for this conversation: its project, the one that is open anyway, or
  * one that Milo makes. Null: the user kept another folder open.
+ * `first`: the message that starts OpenCode here. In Chat "No project" then means what it says: the chat gets a folder
+ * of its own and does not move into whichever one is open. Without it somebody only looks at the models.
  */
-async function openCodePlace(chatId: string, quiet = false): Promise<string | null> {
+async function openCodePlace(chatId: string, quiet = false, first?: string): Promise<string | null> {
   const p = conversationProjects.get(chatId);
   const { activeId } = workspace.snapshot();
-  // A chat that went on without a project so far does not move into whichever one is open.
-  const { interfaceMode, messages } = repository.chat(chatId);
-  const began = interfaceMode !== 'work' && messages.some((m) => m.role === 'assistant');
-  if (p.kind === 'none' && p.source === 'default' && activeId && !began) return activeId;
-  const project = conversationProjects.place(chatId, 'chat');
+  if (p.kind === 'none' && p.source === 'default' && activeId && first === undefined) return activeId;
+  const project = conversationProjects.place(chatId, repository.chat(chatId).interfaceMode === 'work' ? 'work' : 'chat', first ? conversationTitle(first) : '');
   if (project.kind !== 'folder' || !(await showInTools(project, quiet))) return null;
   return workspace.snapshot().activeId;
 }
@@ -1443,6 +1443,7 @@ async function dispatch(operation: Operation, input: any) {
       // Choosing Work in a conversation that never chose a project uses the folder open in the tools,
       // recorded in the conversation and shown on its project chip (it can be changed there).
       if (input.mode === 'work') {
+        conversationProjects.asProject(input.id);
         const p = conversationProjects.get(input.id);
         const open = conversationProjects.toolsPath();
         if (p.kind === 'none' && p.source === 'default' && open && !cliRuntimes.busy(input.id))
@@ -2190,7 +2191,7 @@ if (ownInstance)
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
       const own = ['auto-work', 'team-work'].map((n) => join(app.getPath('userData'), n).toLowerCase() + sep);
-      workspace.passing = (folder) => own.some((o) => folder.toLowerCase().startsWith(o));
+      workspace.passing = (folder) => own.some((o) => folder.toLowerCase().startsWith(o)) || Boolean(conversationProjects?.forChatOnly(folder));
       antigravityCredentials = new AntigravityCredentials(join(app.getPath('userData'), 'credentials'),id=>{connectionProfiles.credentialsChanged(id);antigravity.disconnectProfile(id);closeProfileTerminals(id,keyTerminals.get(id));});
       await antigravityCredentials.load();
       connectionProfiles=new ConnectionProfiles(repository,id=>antigravityCredentials.state(id).keyPresent);
@@ -2450,7 +2451,9 @@ if (ownInstance)
         toolsPath: () => {
           const s = workspace.snapshot();
           const open = s.recent.find((x) => x.id === s.activeId)?.path;
-          return open && !workspace.passing(open) ? open : null;
+          if (!open || !workspace.passing(open)) return open || null;
+          // A chat with a free model has its own folder open: the project from before is still the user's.
+          return s.recent.find((w) => !workspace.passing(w.path) && existsSync(w.path))?.path ?? null;
         },
         busy: (chatId) =>
           cliRuntimes.busy(chatId) ||
@@ -2460,7 +2463,7 @@ if (ownInstance)
         ownPlace: ownFolders,
         placed: (chatId) => {
           const p = conversationProjects.get(chatId);
-          if (p.kind === 'folder') workspace.remember(p.path);
+          if (p.kind === 'folder' && !workspace.passing(p.path)) workspace.remember(p.path);
           push({ type: 'project', chatId });
         },
         dropRecords: (chatId) => {

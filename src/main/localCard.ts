@@ -141,8 +141,9 @@ export class LocalCard {
     const now = await ask(`${this.origin('ollama')}/api/ps`).catch(() => null);
     // It is not there: OpenCode says so better, with the message itself.
     if (!now) return;
-    if (list(now.models).some((m) => (m.model || m.name) === model)) return;
+    // Also beside a model that somebody else loaded: two of them do not fit on most cards.
     await this.room();
+    if (list(now.models).some((m) => (m.model || m.name) === model)) return;
     // Ollama loads it with the first message, with the room it was set up for.
     this.add({ source: 'ollama', model, name: model, instance: model, context: 0 });
   }
@@ -151,8 +152,8 @@ export class LocalCard {
     if (this.serves) await this.serve();
     const about = list((await ask(`${this.origin('lmstudio')}/api/v1/models`)).models).find((m) => m.key === model);
     if (!about) throw Error('LM Studio does not have this model any more.');
-    if (list(about.loaded_instances).length) return;
     await this.room();
+    if (list(about.loaded_instances).length) return;
     const rooms = roomsFor(Number(about.size_bytes) || 0, await this.deps.memory(), Number(about.max_context_length) || null);
     let why = `It reads at most ${about.max_context_length} tokens at once, too little for an agent.`;
     for (const context_length of rooms) {

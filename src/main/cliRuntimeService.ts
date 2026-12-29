@@ -1126,7 +1126,7 @@ export class CliRuntimeService {
       } catch {
         /* nothing open in the tools */
       }
-      if (open) project = projects.set(chatId, { kind: 'path', path: open });
+      if (open && !this.workspace.passing?.(open)) project = projects.set(chatId, { kind: 'path', path: open });
     }
     // Work that nobody gave a folder gets one of its own, where the user finds it. "No project" stays as it was chosen.
     if (project.kind === 'none' && project.source === 'default' && mode === 'work') project = projects.placeForWork?.(chatId, text) ?? project;

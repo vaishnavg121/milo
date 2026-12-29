@@ -381,6 +381,13 @@ test('work without a chosen folder gets one with the name of the task; a chat ke
     assert.equal(same.kind === 'folder' && path.basename(same.path), 'Build a tip calculator 2');
     const unnamed = projects.place(repo.createChat('Untitled conversation').id, 'chat');
     assert.match(unnamed.kind === 'folder' ? path.basename(unnamed.path) : '', /^Chat \d{4}-\d\d-\d\d$/);
+    // Milo's folder for a chat is a project for nobody else, until that chat turns into work.
+    assert.equal(projects.forChatOnly((unnamed as { path: string }).path), true);
+    assert.equal(projects.forChatOnly((same as { path: string }).path), false);
+    const turned = repo.createChat('New chat').id;
+    const its = projects.place(turned, 'chat', 'Ideas') as { path: string };
+    projects.asProject(turned);
+    assert.equal(projects.forChatOnly(its.path), false);
     // A folder that is open in the tools is the one for work, as it says on the screen.
     state.tools = path.join(root, 'open');
     await mkdir(state.tools);

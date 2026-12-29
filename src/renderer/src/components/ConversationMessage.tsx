@@ -29,8 +29,8 @@ function HandoffEvent({ message }: { message: Message }) {
   if ((message.toolEvents[0] as any)?.status === 'project-changed' || detail?.status === 'project-changed')
     return (
       <div className="handoff-event is-project" id={`message-${message.id}`}>
-        <ChatNotice tone="project" title={detail?.to ? `Project changed to ${message.content.slice(9).split('. The agent')[0]}` : 'No project from here on'}>
-          {detail?.to ? <span title={detail.to}>From here on, the agent works in this project’s folder. Earlier messages stay here.</span> : message.content.replace(/^Project: .*?\. (?=The agent)/, '')}
+        <ChatNotice tone="project" title={detail?.to ? `${detail.from ? 'Project changed to' : 'Project:'} ${message.content.slice(9).split('. The agent')[0]}` : 'No project from here on'}>
+          {detail?.to ? <span title={detail.to}>{detail.from ? 'From here on, the agent works in this project’s folder. Earlier messages stay here.' : 'The agent works in this folder.'}</span> : message.content.replace(/^Project: .*?\. (?=The agent)/, '')}
         </ChatNotice>
       </div>
     );

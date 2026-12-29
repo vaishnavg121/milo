@@ -320,8 +320,8 @@ export class PhoneDesk implements Desk {
     }
     let open = this.deps.openCode(chat);
     // Milo opens its folder there. One with unsaved files, a terminal or a working agent stays while nobody is there.
-    if (!open) {
-      await this.deps.desktop('agent.place', { chatId: chat, quiet: true });
+    if (!open || !this.deps.chat(chat).chat.agentSessionId) {
+      await this.deps.desktop('agent.place', { chatId: chat, quiet: true, first: text });
       open = this.deps.openCode(chat);
     }
     if (!open) throw new Error('OpenCode works in the folder that is open in Milo’s tools, and another one with work in it is open there. Open this conversation’s project on your computer first.');

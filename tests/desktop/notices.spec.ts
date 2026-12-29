@@ -53,7 +53,7 @@ test('interruptions, failures, agent switches, project changes and a lost connec
     await expect(notice('error')).toContainText('Usage limit reached');
     await expect(notice('error')).toContainText('Claude Code can go on at 5 PM.');
     await expect(notice('interrupted')).toContainText('Milo was closed while this turn was running.');
-    await expect(notice('project')).toContainText('Project changed to beta');
+    await expect(notice('project')).toContainText(/Project(:| changed to) beta/);
     await expect(notice('project').getByTitle('D:\\work\\beta')).toBeVisible();
     await expect(history.locator('.handoff-event').first()).toContainText('Switched from Codex to Claude Code');
     // Nothing is left of the old italic lines, and the answers stay ordinary text.
