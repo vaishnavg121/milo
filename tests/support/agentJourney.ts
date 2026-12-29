@@ -155,7 +155,7 @@ export async function agentResumeJourney(
 ) {
   const page = await app.firstWindow();
   const panel = page.locator('.chat-view .opencode-panel');
-  await panel.getByRole('button', { name: 'Resume saved session', exact: true }).click();
+  // After a restart the conversation opens its saved session by itself.
   await expect(panel.getByLabel('OpenCode prompt', { exact: true })).toBeEnabled({
     timeout: 90000,
   });

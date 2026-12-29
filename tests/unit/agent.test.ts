@@ -553,6 +553,7 @@ test('the approval level answers safe OpenCode requests, and only those (mock)',
       f.pending([
         request('edit', 'edit', ['test.ts']), request('test', 'shell', ['node --test']), request('delete', 'shell', ['rm test.ts']),
         request('secret', 'edit', ['.env']), request('pattern', 'shell', ['git *']),
+        request('look', 'read', ['.']), request('words', 'grep', ['lamp']), request('hidden', 'read', ['.env']),
       ]);
       await f.service.reconcile(true);
       await f.service.reconcile(true);
@@ -561,11 +562,11 @@ test('the approval level answers safe OpenCode requests, and only those (mock)',
         waiting: f.service.snapshot(f.workspaceId).permissions,
       };
     };
-    assert.deepEqual((await settle('ask')).answered, []);
-    assert.deepEqual((await settle('commands')).answered, ['edit:once']);
+    assert.deepEqual((await settle('ask')).answered, ['look:once', 'words:once']);
+    assert.deepEqual((await settle('commands')).answered, ['edit:once', 'look:once', 'words:once']);
     const serious = await settle('serious');
-    assert.deepEqual(serious.answered, ['edit:once', 'test:once']);
-    assert.deepEqual(serious.waiting.map((p) => p.id), ['delete', 'secret', 'pattern']);
+    assert.deepEqual(serious.answered, ['edit:once', 'test:once', 'look:once', 'words:once']);
+    assert.deepEqual(serious.waiting.map((p) => p.id), ['delete', 'secret', 'pattern', 'hidden']);
     assert.match(serious.waiting[0].message!, /deletes/);
     assert.equal(serious.waiting[1].blocked, true);
     // Chat mode never lets a tool through, whatever the level.

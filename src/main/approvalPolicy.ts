@@ -43,7 +43,8 @@ export async function reviewAction(level: ApprovalLevel, root: string, action: A
 }
 const upper = (text: string) => text[0].toUpperCase() + text.slice(1);
 async function judge(level: ApprovalLevel, root: string, action: AgentAction): Promise<Verdict> {
-  if (level === 'ask') return ask('');
+  // Looking at the project's own files never waits, as with the agents' own programs.
+  if (level === 'ask' && action.kind !== 'read') return ask('');
   if (action.kind === 'other') return ask('This tool always asks.');
   if (action.kind === 'command') return reviewCommand(level, root, action);
   if (action.deletes) return ask(DELETES);

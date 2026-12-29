@@ -22,7 +22,7 @@ export function ContextIndicator({
     draft,
   );
   const known = Boolean(usage);
-  const percentLabel = percent === null ? '—' : `${Number(percent.toFixed(2))}%`;
+  const percentLabel = percent === null ? '—' : percent > 0 && percent < 1 ? '<1%' : `${Math.round(percent)}%`;
   const label = known
     ? `Last known ${count(usage!.used)}${limit ? ` / ${count(limit)}` : ''}${stale ? ' · stale' : ''}`
     : 'Context unavailable';
@@ -50,7 +50,7 @@ export function ContextIndicator({
             />
           )}
         </svg>
-        {percent !== null && <span>{percentLabel}</span>}
+        {percent !== null && <span>Context {percentLabel}</span>}
       </button>
       {anchor && (
         <ComposerPopover anchor={anchor} close={() => setAnchor(null)} title="Context usage">

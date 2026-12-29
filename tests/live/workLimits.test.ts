@@ -86,6 +86,7 @@ test('a daily limit in Work with real OpenCode: the next free service goes on in
       issue: (id) => agent.limitFor(id),
       busy: (id) => agent.busyFor(id),
       openCode: (id) => ({ workspaceId: ws, snapshot: agent.snapshot(ws, id) }),
+      place: async () => assert.fail('its folder is open'),
       // Only the stand-ins: OpenCode offers free models of its own, also without a key.
       free: async (_id, allow) => agent.snapshot(ws).catalogue.models.filter((m) => ['one', 'two'].includes(m.providerId) && freeKind(m, [], repo.setting(FREE_ON, {})) && allow(`${m.providerId}/${m.id}`, false)).map((m) => ({ id: `${m.providerId}/${m.id}`, name: m.name })) as never,
       points: () => null,

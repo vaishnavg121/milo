@@ -1,6 +1,6 @@
 import type { AccountStatus } from '../../shared/accounts';
 import type { AgentSnapshot } from '../../shared/agent';
-import { modelHealth } from '../../shared/agent';
+import { modelHealth, permissionTitle } from '../../shared/agent';
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, type DroppedFile } from '../../shared/attachments';
 import type { CodingRuntime } from '../../shared/antigravity';
 import { plainly } from '../../shared/doing';
@@ -26,8 +26,8 @@ type Deps = {
   /** Every agent at work or with a question, and Milo's own projects. */
   working(): PhoneWork[];
   openCode(chatId: string): { workspaceId: string; snapshot: AgentSnapshot } | null;
-  /** Whether any folder is open in the tools. */
-  toolsOpen?(): boolean;
+  /** Whether another folder can be opened in the tools without anything being lost there. */
+  toolsFree?(): boolean;
   /** Takes files that a phone sent into the message of a conversation. */
   attach(chatId: string, files: DroppedFile[]): Promise<unknown>;
   setting: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
@@ -252,7 +252,7 @@ export class PhoneDesk implements Desk {
     if (isCli(runtime)) agent = cliAgent(await this.deps.desktop('cliRuntime.state', { runtime, chatId: chat }));
     else if (runtime === 'opencode') {
       const open = this.deps.openCode(chat);
-      agent = this.openCodeAgent(chat, open?.snapshot || null, project.kind === 'folder' ? project.name : null, detail.messages.length > 0 && !detail.chat.agentSessionId && !detail.pendingAgent && !detail.messages.some((m) => m.agentId));
+      agent = this.openCodeAgent(chat, open?.snapshot || null, project.kind === 'folder' ? project.name : null, detail.messages.length > 0 && !detail.chat.agentSessionId && !detail.pendingAgent && !detail.messages.some((m) => m.agentId), Boolean(detail.chat.agentSessionId) && this.startable(chat));
       if (open?.snapshot.selected && open.snapshot.messages.length >= messages.length) messages = open.snapshot.messages;
     } else agent = { ...nobody('antigravity', 'Antigravity'), reason: 'Antigravity works on your computer only.' };
     const listed = messages.filter((m) => m.role !== 'tool');
@@ -302,16 +302,18 @@ export class PhoneDesk implements Desk {
       return true;
     }
     let open = this.deps.openCode(chat);
-    // Nothing is open in the tools yet: Milo sees to a folder. It never swaps one that is open while nobody is there.
-    if (!open && this.deps.toolsOpen?.() === false) {
-      await this.deps.desktop('agent.place', { chatId: chat });
+    // Milo opens its folder there. One with unsaved files, a terminal or a working agent stays while nobody is there.
+    if (!open) {
+      await this.deps.desktop('agent.place', { chatId: chat, quiet: true });
       open = this.deps.openCode(chat);
     }
-    if (!open) throw new Error('OpenCode works in the folder that is open in Milo’s tools. Open this conversation’s project on your computer first.');
+    if (!open) throw new Error('OpenCode works in the folder that is open in Milo’s tools, and another one with work in it is open there. Open this conversation’s project on your computer first.');
     const { workspaceId } = open;
     if (open.snapshot.phase !== 'ready') await this.deps.desktop('agent.connect', { workspaceId });
     open = this.deps.openCode(chat)!;
     let session = open.snapshot.selected;
+    const known = this.deps.chat(chat).chat.agentSessionId;
+    if (!session && known) session = (await this.deps.desktop('agent.resume', { workspaceId, id: known })).selected;
     if (session && !open.snapshot.reconciled) session = (await this.deps.desktop('agent.resume', { workspaceId, id: session.id })).selected;
     if (!session) {
       const choice = this.wanted(chat, open.snapshot);
@@ -344,13 +346,13 @@ export class PhoneDesk implements Desk {
   /** Whether OpenCode can start here without closing anything on the computer. */
   private startable(chat: string) {
     const open = this.deps.openCode(chat);
-    return open ? !['ready', 'setup-required', 'connecting'].includes(open.snapshot.phase) && open.snapshot.installed !== false : !this.deps.toolsOpen?.();
+    return open ? !['ready', 'setup-required', 'connecting'].includes(open.snapshot.phase) && open.snapshot.installed !== false : this.deps.toolsFree?.() !== false;
   }
   private async free(chat: string) {
     this.deps.chat(chat);
     if (!this.startable(chat)) return true;
-    const workspaceId = this.deps.openCode(chat)?.workspaceId || (await this.deps.desktop('agent.place', { chatId: chat }));
-    if (!workspaceId) throw new Error('Your computer has another folder open. Close it there first.');
+    const workspaceId = this.deps.openCode(chat)?.workspaceId || (await this.deps.desktop('agent.place', { chatId: chat, quiet: true }));
+    if (!workspaceId) throw new Error('Your computer has work open in another folder. Close it there first.');
     const { phase, error } = await this.deps.desktop('agent.connect', { workspaceId });
     if (!['ready', 'setup-required'].includes(phase)) throw new Error(error || 'OpenCode did not start on your computer.');
     return true;
@@ -388,9 +390,11 @@ export class PhoneDesk implements Desk {
     return { tokens: preview.estimate.tokens };
   }
 
-  private openCodeAgent(chat: string, s: AgentSnapshot | null, project: string | null, notes: boolean): PhoneAgent {
+  private openCodeAgent(chat: string, s: AgentSnapshot | null, project: string | null, notes: boolean, opens = false): PhoneAgent {
     const none = nobody('opencode', 'OpenCode');
     if (notes) return { ...none, reason: 'These are notes on your computer. Start a new conversation to ask an agent.' };
+    // Its project is opened there with the next message.
+    if (!s && opens) return { ...none, ready: true };
     if (!s) return { ...none, reason: project ? `OpenCode works in the folder that is open in Milo’s tools. Open ${project} there on your computer.` : 'OpenCode works in a project folder. Open one in Milo’s tools on your computer.' };
     if (s.installed === false) return { ...none, reason: 'OpenCode is not installed on your computer.' };
     const session = s.selected;
@@ -416,7 +420,7 @@ export class PhoneDesk implements Desk {
         id: `${m.providerId}/${m.id}`, name: m.name, efforts: m.variants, group: s.catalogue.providers.find((p) => p.id === m.providerId)?.name || m.providerId,
         ...(m.free ? { free: { good: goodAt(`${m.providerId}/${m.id}`), privacy: PRIVACY[privacyOf(`${m.providerId}/${m.id}`, Boolean(m.local))].name, limits: m.local ? 'Without limits.' : serviceLimits(m.providerId), rests: rests.until(`${m.providerId}/${m.id}`) } } : {}),
       })),
-      approvals: s.permissions.map((p) => ({ id: p.id, kind: 'tool', title: `Allow “${p.action}”?`, detail: p.message, paths: p.resources, choices: p.blocked ? ['decline'] : p.remember ? ['accept', 'acceptForSession', 'decline'] : ['accept', 'decline'] })),
+      approvals: s.permissions.map((p) => ({ id: p.id, kind: 'tool', title: permissionTitle(p.action), detail: p.message, paths: p.resources, choices: p.blocked ? ['decline'] : p.remember ? ['accept', 'acceptForSession', 'decline'] : ['accept', 'decline'] })),
       contextPercent: used?.percent ?? null,
       error: session?.error || s.error,
     };

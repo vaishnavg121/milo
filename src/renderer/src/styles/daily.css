@@ -176,9 +176,7 @@ html[data-theme='light'] textarea {
   font-size: 12px;
 }
 .message .copy-message,
-.message .message-detail,
-.execution-details,
-.execution-details p {
+.message .message-detail {
   font-size: 12px;
 }
 .agent-tool,

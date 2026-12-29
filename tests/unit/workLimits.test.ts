@@ -21,12 +21,12 @@ const quota = (resetAt: string | null = null): ConnectionIssue => ({ kind: 'quot
 const PRIVATE = 'opencode/deepseek-v4.1-flash-free';
 
 /** A conversation in Work with a stand-in for every agent. What each one is asked to do is kept. */
-async function limits(more: { mode?: 'chat' | 'work'; runtime?: CodingRuntime; model?: string; free?: string[]; accounts?: Record<string, { route: CliRoute; signedIn: boolean; limits?: CliRateLimit[] }[]>; toolsFolder?: boolean; refuses?: string[] } = {}) {
+async function limits(more: { mode?: 'chat' | 'work'; runtime?: CodingRuntime; model?: string; free?: string[]; accounts?: Record<string, { route: CliRoute; signedIn: boolean; limits?: CliRateLimit[] }[]>; toolsFolder?: boolean; toolsBusy?: boolean; refuses?: string[] } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'milo-limits-'));
   const repo = new Repository(path.join(root, 'milo.sqlite3'));
   const chatId = repo.createChat('Work', null).id;
   repo.addRuntimeMessage(chatId, 'user', 'Build the page', { runtime: 'claude-code' });
-  const now = { runtime: more.runtime || ('claude-code' as CodingRuntime), model: more.model || '', issue: quota() as ConnectionIssue | null, busy: false, shares: false };
+  const now = { runtime: more.runtime || ('claude-code' as CodingRuntime), model: more.model || '', issue: quota() as ConnectionIssue | null, busy: false, shares: false, toolsFolder: more.toolsFolder !== false };
   const did: string[] = [];
   const told: string[] = [];
   const routes: Record<string, CliRoute> = {};
@@ -51,13 +51,19 @@ async function limits(more: { mode?: 'chat' | 'work'; runtime?: CodingRuntime; m
     return null;
   };
   const accounts = more.accounts || {};
+  const open = () => ({ workspaceId: 'ws', snapshot: { phase: 'ready', reconciled: true, selected: session, catalogue: { models, agents: [{ id: 'build', mode: 'primary' }] } } as never });
   const service = new WorkLimits(repo, {
     desktop: desktop as never,
     applies: () => (more.mode || 'work') === 'work',
     runtime: () => now.runtime,
     issue: () => now.issue,
     busy: () => now.busy,
-    openCode: () => (more.toolsFolder === false ? null : { workspaceId: 'ws', snapshot: { phase: 'ready', reconciled: true, selected: session, catalogue: { models, agents: [{ id: 'build', mode: 'primary' }] } } as never }),
+    place: async (_chat, asked) => {
+      if (more.toolsBusy && !asked) return null;
+      now.toolsFolder = true;
+      return open();
+    },
+    openCode: () => (now.toolsFolder ? open() : null),
     free: async (_chat, allow) => free.filter((m) => allow(m.id, false)) as never,
     points: () => null,
     accounts: (runtime) => (accounts[runtime] || []).map((a) => ({ route: a.route })),
@@ -202,8 +208,22 @@ test('stopping while Milo looks for the next one ends it', async () => {
   await a.close();
 });
 
+test('a free model opens the project in the tools itself, and asks about work there only when the user pressed the button', async () => {
+  const a = await limits({ toolsFolder: false });
+  a.set('free');
+  assert.equal(await a.service.takeOver(a.chatId), true);
+  assert.deepEqual(a.did, [`opencode ${PRIVATE}`]);
+  await a.close();
+  const b = await limits({ toolsFolder: false, toolsBusy: true });
+  b.set('free');
+  assert.equal(await b.service.takeOver(b.chatId), false);
+  assert.match(b.service.view(b.chatId).note, /another one with work in it is open there/);
+  assert.equal(await b.service.takeOver(b.chatId, true), true);
+  await b.close();
+});
+
 test('without its folder open in the tools OpenCode is passed over, and the next one is asked', async () => {
-  const a = await limits({ toolsFolder: false, accounts: { codex: [{ route: 'subscription', signedIn: true }] } });
+  const a = await limits({ toolsFolder: false, toolsBusy: true, accounts: { codex: [{ route: 'subscription', signedIn: true }] } });
   a.set('agents', ['free', 'codex']);
   assert.equal(await a.service.takeOver(a.chatId), true);
   assert.deepEqual(a.did, ['codex subscription']);

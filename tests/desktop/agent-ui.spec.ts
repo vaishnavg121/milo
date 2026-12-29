@@ -160,10 +160,10 @@ test('mocked provider UI streams, displays tools, requires approval and confirms
     await panel.getByRole('button', { name: 'Create OpenCode session', exact: true }).click();
     await panel.getByLabel('OpenCode prompt', { exact: true }).fill('Mock task');
     await panel.getByLabel('OpenCode prompt', { exact: true }).press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'OpenCode permission request' });
+    const dialog = panel.getByRole('region', { name: 'OpenCode approval request' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('test.ts');
-    await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Always approve' })).toHaveCount(0);
     await mkdir('evidence/local/073/mock-ui', { recursive: true });
     await page.screenshot({
       path: 'evidence/local/073/mock-ui/permission.png',

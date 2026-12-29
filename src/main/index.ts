@@ -536,7 +536,7 @@ async function agentDispatch(operation: Operation, input: any) {
       return agents.testConnection(input);
     case 'agent.detect':
       return agents.detect();
-    case 'agent.place': return openCodePlace(input.chatId);
+    case 'agent.place': return openCodePlace(input.chatId, input.quiet);
     case 'agent.connect': {
       const connected = await agents.connect(input.workspaceId);
       freeWatch.seen(connected.catalogue.models);
@@ -792,11 +792,17 @@ function takeDirectory(token?: string): string | undefined {
   directoryGrants.delete(token);
   return selectedDirectory(grant.path);
 }
-/** Opens a conversation's folder in the shared tools, where OpenCode works. False: the user kept the one that is open. */
-async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>): Promise<boolean> {
+/** Another folder can be opened in the tools without anything being lost there. */
+const toolsFree = () => !agents.running && !dirtyFiles && !terminals.count;
+/**
+ * Opens a conversation's folder in the shared tools, where OpenCode works. False: the user kept the one that is open.
+ * `quiet`: nobody is asked, so a folder with unsaved files, a terminal or a working agent stays.
+ */
+async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>, quiet = false): Promise<boolean> {
   if (!p.available) throw new Error(p.error);
   const open = workspace.snapshot();
   if (open.recent.some((w) => w.id === open.activeId && w.path.toLowerCase() === p.path.toLowerCase())) return true;
+  if (quiet && !toolsFree()) return false;
   if (agents.running) throw new Error('Stop the active OpenCode task before switching the folder open in the tools.');
   if (dirtyFiles || terminals.count) {
     const result = await dialog.showMessageBox(mainWindow!, {
@@ -821,12 +827,12 @@ async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>):
  * A folder open in the tools that OpenCode may use for this conversation: its project, the one that is open anyway, or
  * one that Milo makes. Null: the user kept another folder open.
  */
-async function openCodePlace(chatId: string): Promise<string | null> {
+async function openCodePlace(chatId: string, quiet = false): Promise<string | null> {
   const p = conversationProjects.get(chatId);
   const { activeId } = workspace.snapshot();
   if (p.kind === 'none' && p.source === 'default' && activeId) return activeId;
   const project = conversationProjects.place(chatId, 'chat');
-  if (project.kind !== 'folder' || !(await showInTools(project))) return null;
+  if (project.kind !== 'folder' || !(await showInTools(project, quiet))) return null;
   return workspace.snapshot().activeId;
 }
 /** OpenCode works in the folder that is open in the tools: null when this conversation's project is another one. */
@@ -846,7 +852,7 @@ function createPhone() {
     accounts: () => accountHub.snapshot().accounts,
     setting: store,
     openCode: openCodeHere,
-    toolsOpen: () => Boolean(workspace.snapshot().activeId),
+    toolsFree,
     working: () => {
       const { chats } = repository.snapshot();
       const listed = new Map(chats.map((c) => [c.id, c]));
@@ -1907,7 +1913,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'project.showInTools': {
       const p = conversationProjects.get(input.chatId);
       if (p.kind !== 'folder') throw new Error('This conversation has no project.');
-      return showInTools(p);
+      return showInTools(p, input.quiet);
     }
     case 'home.agents': return home.agents();
     case 'home.usage': return home.usage();
@@ -2691,6 +2697,7 @@ if (ownInstance)
         },
         busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId),
         openCode: openCodeHere,
+        place: async (chatId, asked) => ((await openCodePlace(chatId, !asked)) ? openCodeHere(chatId) : null),
         free: async (chatId, allow) => {
           const models = await autoOpenCode.models(chatId, allow);
           // The program that asked them is not needed for this conversation.

@@ -12,7 +12,7 @@ import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
 import { fullDate, request, useMilo } from '../state';
 import { splitNotice } from '../../../shared/notices';
-import { modelTitle } from '../../../shared/modelNames';
+import { besideAgent, modelTitle } from '../../../shared/modelNames';
 import { answersOf, isPart, type Part } from '../../../shared/oneReply';
 import { plainly } from '../../../shared/doing';
 import { ChatNotice } from './ChatNotice';
@@ -160,7 +160,7 @@ export function ConversationMessage({ message, reply, part, open = false }: { me
         {first && <div className="message-meta">
           <strong title={agent && model ? `${message.execution ? `${message.execution.providerId}/` : ''}${model}` : undefined}>{name}</strong>
           {/* Beside Codex, Claude Code and Cursor stands the model that answered; OpenCode's models answer under their own name. */}
-          {agent && !ownName && message.modelId && <span>{message.modelId}</span>}
+          {agent && !ownName && message.modelId && <span>{besideAgent(message.modelId)}</span>}
           {!agent && !connected && <span>Local note</span>}
           <time title={fullDate(message.createdAt)}>
             {new Date(message.createdAt).toLocaleTimeString([], {
@@ -232,20 +232,6 @@ export function ConversationMessage({ message, reply, part, open = false }: { me
           <ChatNotice tone="info" title={did ? `${name} ended without an answer` : `${name} gave an empty answer`}>
             {did ? 'It took its steps and then said nothing.' : 'Nothing came back from the service.'} Ask again, or choose another model.
           </ChatNotice>
-        )}
-        {agent && last && !open && message.state !== 'error' && message.execution && (
-          <details className="execution-details">
-            <summary>Response details</summary>
-            <p>
-              {message.execution.providerId}/{message.execution.modelId} ·{' '}
-              {message.execution.agentId} · {message.execution.variantId || 'Default'}
-            </p>
-            <p>
-              Source: {message.execution.source}. Reported connection at submission:{' '}
-              {message.execution.profileAtSubmission || 'Not exposed'}. Provider billing identity is
-              not exposed per response.
-            </p>
-          </details>
         )}
         {last && !open && Boolean(all.trim()) && <button
           className="copy-message"

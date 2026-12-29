@@ -22,6 +22,8 @@ type Deps = {
   busy: (chatId: string) => boolean;
   /** OpenCode works in the folder that is open in the tools: null when that is another one. */
   openCode: (chatId: string) => { workspaceId: string; snapshot: AgentSnapshot } | null;
+  /** Opens this conversation's project there. Only when the user `asked` are they asked about unsaved files and terminals. */
+  place: (chatId: string, asked: boolean) => Promise<{ workspaceId: string; snapshot: AgentSnapshot } | null>;
   /** Free models that answer now, among those that `allow` lets through. */
   free: (chatId: string, allow: Allow) => Promise<CliModel[]>;
   points: (model: string, work: WorkKind) => number | null;
@@ -165,7 +167,7 @@ export class WorkLimits {
         for (const helper of helpers) {
           stop();
           try {
-            const who = helper === 'free' ? await this.toFree(chatId, chain.text, from, tried, stop) : await this.toAgent(chatId, helper, from, tried, stop);
+            const who = helper === 'free' ? await this.toFree(chatId, chain.text, from, tried, stop, asked) : await this.toAgent(chatId, helper, from, tried, stop);
             tried.add(who.key);
             this.repo.saveSetting(`limits.chain/${chatId}`, { message: chain.message, tried: [...tried] } satisfies Chain);
             // The first of them is the one that the user chose.
@@ -219,9 +221,10 @@ export class WorkLimits {
   }
 
   /** The best free model for this work that the project allows, in OpenCode. */
-  private async toFree(chatId: string, request: string, from: { runtime: CodingRuntime; name: string }, tried: Set<string>, stop: () => void) {
-    const place = this.deps.openCode(chatId);
-    if (!place) throw Error('Free models work in the folder that is open in Milo’s tools. Open this project there first.');
+  private async toFree(chatId: string, request: string, from: { runtime: CodingRuntime; name: string }, tried: Set<string>, stop: () => void, asked: boolean) {
+    const place = this.deps.openCode(chatId) || (await this.deps.place(chatId, asked));
+    if (!place) throw Error('Free models work in the folder that is open in Tools, and another one with work in it is open there. Open this project there first.');
+    stop();
     const shares = this.deps.shares(chatId) === true;
     const work = guessWork({ title: request.slice(0, 2000) });
     let unsure = false;
@@ -269,7 +272,7 @@ export class WorkLimits {
       const now = this.who(chatId);
       if (now.runtime !== back.runtime) await this.deps.switchTo(chatId, back.runtime, `Back to ${back.who}`);
       if (back.runtime === 'opencode' && back.model) {
-        const place = this.deps.openCode(chatId);
+        const place = this.deps.openCode(chatId) || (await this.deps.place(chatId, true));
         if (!place) throw Error('Open this project in Milo’s tools first.');
         const { workspaceId } = place;
         if (place.snapshot.phase !== 'ready') await this.deps.desktop('agent.connect', { workspaceId });

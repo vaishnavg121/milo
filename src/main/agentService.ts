@@ -19,6 +19,7 @@ import type {
   RunConfiguration,
   ModelVerification,
 } from '../shared/agent';
+import { permissionTitle } from '../shared/agent';
 import type { Message } from '../shared/contracts';
 import { OpenCodeConnection } from './opencodeConnection';
 import { AgentRepository, agentMessageId } from './agentRepository';
@@ -472,7 +473,7 @@ export class AgentService {
       const told = this.told!;
       told.stopping = s.state === 'stopping';
       const asks = s.state === 'permission' ? this.permissions[0] : undefined;
-      if (asks && told.asks !== asks.id) tell(s.chatId, 'asks', 'OpenCode needs your approval', [asks.action, ...asks.resources].join(' '));
+      if (asks && told.asks !== asks.id) tell(s.chatId, 'asks', 'OpenCode needs your approval', [permissionTitle(asks.action), ...asks.resources].join(' '));
       if (!asks && told.asks && s.state === 'running') tell(s.chatId, 'answered', 'OpenCode goes on');
       told.asks = asks?.id || '';
       return;
@@ -1198,7 +1199,7 @@ export class AgentService {
     this.approvalWhy.clear();
     const auto = this.background?.unattended(session.chatId) || null;
     const level = auto ? 'serious' : this.repo.preferences().approvalLevel || 'ask';
-    if (level === 'ask' || this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat') return [...pending];
+    if (this.repo.setting<string>(`agent.uiMode/${session.id}`, 'work') === 'chat') return [...pending];
     const waiting: PermissionRequest[] = [];
     for (const request of pending) {
       let why = '';
@@ -1218,7 +1219,7 @@ export class AgentService {
         for (const action of actions) {
           const verdict = await reviewAction(level, session.directory, action, auto?.onlySkill);
           const install = verdict.ask && action.kind === 'command' ? await mayInstall(auto, session.directory, action.command, action.shell) : { yes: false, why: '' };
-          if (verdict.ask && !install.yes) why = install.why || verdict.why || 'This tool always asks.';
+          if (verdict.ask && !install.yes) why = install.why || verdict.why || (level === 'ask' ? ' ' : 'This tool always asks.');
           if (auto?.readOnly && action.kind !== 'read') why = 'You only read here, and another agent makes the changes. Your written answer is all that is needed: give it now, without a tool';
         }
         if (!why && working()) {
@@ -1235,7 +1236,7 @@ export class AgentService {
         auto.refused(`${request.action}: ${request.resources.join(', ')}`.slice(0, 300), reason);
         continue;
       }
-      if (why) this.approvalWhy.set(request.id, why);
+      if (why.trim()) this.approvalWhy.set(request.id, why);
       waiting.push(request);
     }
     return waiting;

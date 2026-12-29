@@ -93,7 +93,7 @@ export function MiloProvider({ children }: { children: ReactNode }) {
   useAppearance(studio, data.preferences.motion === 'reduced');
   // Fonts Milo serves itself (bundled, downloaded, imported) are registered once at start.
   useEffect(() => void loadFontFaces(), []);
-  // Typography: the interface preset (General) or a chosen installed family (Appearance → Typography),
+  // Typography: the preset that General once had or a chosen installed family (Appearance → Typography),
   // plus independent conversation, code and terminal fonts. Applied live through CSS variables.
   useEffect(() => {
     const t = normalizeTypography(data.preferences.typography);

@@ -334,7 +334,7 @@ export const schemas = {
   'antigravity.permission': z.strictObject({ ...acpSession, requestId: id, optionId: acpValue.nullable() }),
   'antigravity.disconnect': z.strictObject(acpSession),
   'agent.detect': empty,
-  'agent.place': z.strictObject({ chatId: id }),
+  'agent.place': z.strictObject({ chatId: id, quiet: z.boolean().optional() }),
   'agent.connect': z.strictObject({ workspaceId: id }),
   'agent.disconnect': empty,
   'agent.state': z.strictObject({
@@ -863,7 +863,7 @@ export const schemas = {
   'project.chooseFolder': z.strictObject({ chatId: id, projectId: id.optional() }),
   'project.newLocation': empty,
   'project.createForChat': z.strictObject({ chatId: id, name, locationToken: id.optional() }),
-  'project.showInTools': z.strictObject({ chatId: id }),
+  'project.showInTools': z.strictObject({ chatId: id, quiet: z.boolean().optional() }),
   'project.image': z.strictObject({ chatId: id, path: z.string().min(1).max(1024) }),
   'hub.switchBranch': z.strictObject({ chatId: id.optional(), branch: z.string().min(1).max(200).regex(/^[A-Za-z0-9._/@+-]+$/), remote: z.boolean().optional() }),
   'hub.openWorktree': z.strictObject({ chatId: id.optional(), path: z.string().min(1).max(1024) }),
