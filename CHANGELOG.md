@@ -4,6 +4,7 @@
 
 - **Speak your messages on the phone.** The message line in Chat, Work and Milo has a microphone. Your computer writes down what you say, with the voice typing you set up there. The words land in the box, and nothing is sent until you send it. Android asks for the microphone at the first use. When the computer goes out of reach, your words so far stay.
 - **Your Obsidian vault.** Under Settings, Memory, Your vault you choose a vault and the folders that Milo may read; nothing is chosen at the start. Milo then finds the few notes that fit your message and shows which ones it used. Only notes that say “private: false” count. Milo asks once for each Claude and ChatGPT account, and services that may learn from your notes never get them, nor a conversation that holds some. What your projects learned goes into a folder “Milo” there, and nothing else in the vault is changed.
+- **Voices can be deeper, higher, louder or softer**, and the voices for 31 languages can laugh, sigh and take a breath between the words. Agents do it when your project needs it.
 - **Small projects are planned faster.** Whoever leads one thinks at a middle level instead of the highest.
 - **A project with free models only gets going sooner.** Milo no longer waits minutes for a program with local models that is off, plans fewer and larger steps for small projects, and says when more free services could help if you allow them.
 

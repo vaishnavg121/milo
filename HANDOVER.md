@@ -106,6 +106,11 @@ Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized wi
 Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14 unit tests (`vault.test.ts`) and the whole way in the real window with stand-in agents
 (`tests/desktop/vault.spec.ts`). Open: the owner's real vault (closed until they say so), Milo mode, the phone. The same branch makes projects with free models only quicker: see "In progress".
 
+### Voices (same branch)
+
+Pitch, loudness, laugh, sigh and breath: FEATURES.md 17. Tried with the real model outside of Milo: ten samples, every word understood by the speech recognizer, the pitch as asked. The owner got the
+samples on 2026-12-30 and was asked whether they sound right, and whether Qwen3-TTS (moods) may be downloaded for a test.
+
 ### What a.46 to a.48 hold
 
 The owner wanted everything built first and the long tests at the end, so a.46, a.47 and a.48 came out together as a.48.
