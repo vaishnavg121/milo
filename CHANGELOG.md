@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-stage-a.50
+
+- **Routines: work that Milo repeats at the times you choose.** News in the morning, practice questions from your notes, a report every Friday. Say what you want on the new Routines page. Milo asks two or three things at a time, each with a suggestion, and “Use your suggestions for the rest” ends the questions. Then you see the whole plan on one page, and a trial run shows what comes out before you switch it on.
+- **You decide the rules once, and Milo keeps them itself:** what happens after a missed time, when a part fails, when models are at their limit, how strictly results are checked, and when you hear about it. Change anything later by saying so.
+- **Everything that waits for you stands in one list**, and each result can be read in Milo, with who made it and how. Results can also be copied to a folder of yours. A routine never posts or sends anything.
+- **Milo can start together with Windows**, without a window, if you want that. Routines need a computer that is on.
+- **“Try again” after a step that failed** in Milo mode now really gives it new tries.
+
 ## 0.11.0-stage-a.49
 
 - **Speak your messages on the phone.** The message line in Chat, Work and Milo has a microphone. Your computer writes down what you say, with the voice typing you set up there. The words land in the box, and nothing is sent until you send it. Android asks for the microphone at the first use. When the computer goes out of reach, your words so far stay.

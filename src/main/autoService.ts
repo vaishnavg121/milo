@@ -457,7 +457,9 @@ export class AutoService {
 
   since(after: string) {
     return this.repo.setting<string[]>('auto.runs', []).flatMap((chatId) => {
-      const items = (this.read(chatId)?.news || []).filter((n) => n.at > after);
+      const run = this.read(chatId);
+      // A routine tells its own news, by the user's rules.
+      const items = run?.options.routine ? [] : (run?.news || []).filter((n) => n.at > after);
       return items.length ? [{ chatId, title: this.repo.chat(chatId).chat.title, items }] : [];
     });
   }

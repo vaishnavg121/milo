@@ -60,17 +60,18 @@ export function RoutinesPage() {
           </>
         )}
       </header>
-      <div className="plugins-body routines-body">
+      {/* A key of its own for each page, so that every page begins at its top. */}
+      <div key={chosen?.id ?? ''} className="plugins-body routines-body">
         {error && <p role="alert" className="inline-error">{error}</p>}
         {view && !chosen && (
           <>
             <Asks asks={view.asks} act={act} />
-            <NewRoutine create={create} last={view.routines.find((r) => r.approved)?.models} />
             {view.routines.length > 0 && (
               <ul className="routine-cards" aria-label="Your routines">
                 {view.routines.map((r) => <Card key={r.id} r={r} act={act} open={() => setOpen(r.id)} />)}
               </ul>
             )}
+            <NewRoutine create={create} last={view.routines.find((r) => r.approved)?.models} />
             {view.routines.some((r) => r.approved) && <Computer view={view} act={act} />}
           </>
         )}
@@ -231,13 +232,16 @@ const go = (id: string) => window.dispatchEvent(new CustomEvent('milo:go', { det
 
 /** The planning: what was said, and Milo's questions with an answer to tap for each. */
 function Talk({ r, act }: { r: RoutineShown; act: Act }) {
-  const end = useRef<HTMLDivElement>(null);
+  const last = useRef<HTMLLIElement>(null);
   const shown = r.talk.slice(r.approved ? -2 : -8);
-  useEffect(() => end.current?.scrollIntoView?.({ block: 'nearest' }), [r.talk.length, r.questions.length]);
+  // What was said last stands at the top, with its questions below it. `void`: React would take the promise it gives back for a clean-up.
+  useEffect(() => {
+    if (shown.length > 1) void last.current?.scrollIntoView({ block: 'start' });
+  }, [r.talk.length, r.questions.length]);
   const change = r.change;
   return (
     <section className="routine-talk" aria-label="Planning">
-      <ul>{shown.map((t, i) => <li key={i} className={`is-${t.by}`}>{t.text}</li>)}</ul>
+      <ul>{shown.map((t, i) => <li key={i} ref={i === shown.length - 1 ? last : undefined} className={`is-${t.by}`}>{t.text}</li>)}</ul>
       {r.thinking && <p role="status" className="routine-thinking">Milo is thinking…{' '}<Button variant="ghost" onClick={() => void act(request('routines.stop', { id: r.id }))}>Stop</Button></p>}
       {r.problem && <p role="alert" className="inline-error">{r.problem}</p>}
       {!r.thinking && r.questions.length > 0 && <Questions key={r.questions.map((q) => q.id).join()} r={r} act={act} />}
@@ -257,7 +261,6 @@ function Talk({ r, act }: { r: RoutineShown; act: Act }) {
         </div>
       )}
       {!r.steps.length && !r.thinking && <Say r={r} act={act} />}
-      <div ref={end} />
     </section>
   );
 }

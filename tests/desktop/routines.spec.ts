@@ -93,7 +93,7 @@ test('a routine is planned with a few answers, tried once, changed by saying so,
     await expect(did.getByRole('listitem')).toHaveCount(2, { timeout: 90_000 });
     await expect(did.getByRole('listitem').first()).toContainText('Done', { timeout: 40_000 });
     await did.getByRole('button', { name: 'How it was made' }).first().click();
-    await expect(page.getByText('This is one run of the routine').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('region', { name: 'Milo at work' })).toContainText('The result is ready.', { timeout: 15_000 });
     await shot('7-how');
     await page.getByRole('button', { name: 'Routines', exact: true }).click();
     await main.getByRole('switch', { name: 'Start Milo together with Windows' }).check();

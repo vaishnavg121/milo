@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, cp, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, readdir, readFile, rm, rmdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { z } from 'zod';
@@ -352,6 +352,9 @@ export class RoutineService {
       r.change = null;
     } else {
       if (r.state !== 'summary' || !r.time || !r.steps.length) throw Error('There is no finished plan yet.');
+      // The folder got its name from the first words, before there was a better one. Only an empty one is given back.
+      const old = this.folder(r);
+      if (old && path.basename(old) !== projectFolderName(r.name) && (await rmdir(old).then(() => true, () => false))) await this.makeFolder(r);
       Object.assign(r, { state: 'off', approved: this.now().toISOString() });
       this.repo.updateChat({ id: r.chatId, title: r.name });
     }

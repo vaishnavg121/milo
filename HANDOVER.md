@@ -106,7 +106,13 @@ Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized wi
 Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14 unit tests (`vault.test.ts`) and the whole way in the real window with stand-in agents
 (`tests/desktop/vault.spec.ts`). Open: the owner's real vault (closed until they say so), Milo mode, the phone. The same branch makes projects with free models only quicker: see "In progress".
 
-### Voices (same branch)
+### Routines, version 1 (branch `claude/routines`, made from `claude/in-place-a49`, for a.50)
+
+Built on 2026-12-30: docs/architecture/ROUTINES.md. Tested: 12 unit tests and the whole way in the real window with stand-in agents (`tests/desktop/routines.spec.ts`: wish, questions,
+plan, trial, a change by words, a run at its time, "Start Milo together with Windows" with a stand-in for the entry). Open: real models, the full test rounds, the installer.
+**Do not publish it before the owner has seen it.** The owner was shown the plan and has not said yes to its details.
+
+### Voices (same branch as the vault)
 
 Pitch, loudness, laugh, sigh and breath: FEATURES.md 17. Tried with the real model outside of Milo: ten samples, every word understood by the speech recognizer, the pitch as asked. The owner got the
 samples on 2026-12-30 and was asked whether they sound right, and whether Qwen3-TTS (moods) may be downloaded for a test.

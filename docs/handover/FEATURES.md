@@ -453,6 +453,13 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
   None until added.
 - Performance numbers (`telemetryService.ts`) stay on this computer and hold no text. Milo has no analytics.
 
+## 24. Routines
+
+Version 1 of five (a.50). Work that repeats: docs/architecture/ROUTINES.md says how it works, what it keeps to and where. In short: a wish in the user's words, one or two
+rounds of questions with suggestions, one page with the whole plan, a trial, a switch. Runs are projects of Milo mode with fixed steps (`options.routine`), one at a time. The
+clock and the rules are in `routines/service.ts`. Results: read in Milo, kept in `Documents\Milo Routines\<name>\results`, copied to a folder if wanted.
+*Not built yet:* anything on the phone, posts and videos. *Untested:* real models (stand-ins only), starting together with Windows, a computer that was really asleep.
+
 ## 23. Jev
 
 An optional service (TypeSafe, directly or through Vercel) that scores choices. It never writes or runs anything. In Milo mode it picks models from the list that

@@ -37,7 +37,7 @@ function teamAnswer(text, cwd) {
 }
 /** Routines: the planning, a change by words, and each part of a run. */
 function routineAnswer(text, cwd) {
-  if (/^You plan a routine in Milo/.test(text)) {
+  if (/You plan a routine in Milo with one person/.test(text)) {
     const asked = /# The talk so far/.test(text);
     return { files: [], text: json({
       message: asked ? 'Good, I made them a little harder.' : 'I can prepare three practice questions for you every weekday.', name: 'Practice questions', about: 'Three questions with answers from your notes, every weekday evening.',
@@ -47,7 +47,7 @@ function routineAnswer(text, cwd) {
       style: '- Short sentences\n- Each answer names the note it comes from',
     }) };
   }
-  if (/^A person has a routine in Milo/.test(text)) return { files: [], text: json({ message: 'From the next run on there are five questions, and none on Fridays.', time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [1, 2, 3, 4] } }) };
+  if (/A person has a routine in Milo, work that repeats/.test(text)) return { files: [], text: json({ message: 'From the next run on there are five questions, and none on Fridays.', time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [1, 2, 3, 4] } }) };
   const file = /Write the result into “(.+?)”/.exec(text)?.[1];
   if (!file || /# Now: judge/.test(text)) return null;
   const all = /questions\.md$/.test(file);
