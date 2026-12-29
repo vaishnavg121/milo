@@ -1,11 +1,13 @@
 // Milo media: pictures with a daily allowance and what comes after it, speech, sounds, and files that stay inside the
 // project. The services and the speech model are stand-ins; FFmpeg is the real one where this computer has it.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { existsSync, symlinkSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { AutoPlugins } from '../../src/main/autoPlugins';
@@ -20,6 +22,7 @@ import { DRAWING, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
 import { Music } from '../../src/main/media/music';
 import { Painter, frames, localSize, videoArgs } from '../../src/main/media/painter';
 import { finish, latents, reader, schedule } from '../../src/main/media/score';
+import { saysFree } from '../../src/main/media/agnes';
 import { fromWav, spokenUnits } from '../../src/main/media/aura';
 import { Speech } from '../../src/main/media/speech';
 import { ready, sayNumbers } from '../../src/main/media/words';
@@ -66,6 +69,7 @@ async function setup({ editor = null as string | null, speech = true, models = '
     base, root, repo, asked, free: 100e9, changes: 0, voice: pretend(base, speech ? 'ready' : 'missing'), music: pretend(base, models), drawing: pretend(base, models), video: pretend(base, models), now: Date.parse('2026-12-28T10:00:00Z'), editor,
     /** What the services say next. */
     cloudflare: () => Response.json({ success: true, result: { image: drawn(1024, 1024).toString('base64') } }),
+    agnes: (_url: string, _body: string): Response => Response.json({}, { status: 500 }),
     aura: () => new Response(new Uint8Array(wav(new Float32Array(24_000).fill(0.25), 24_000))),
     nvidia: () => Response.json({ artifacts: [{ base64: drawn(1024, 1024).toString('base64'), finishReason: 'SUCCESS' }] }),
   };
@@ -74,10 +78,11 @@ async function setup({ editor = null as string | null, speech = true, models = '
     speech: new Speech(s.voice as never, () => { throw Error('no process in tests'); }, (text) => ({ samples: new Float32Array(text.length * 100).fill(0.2), rate: 24_000, guessed: text.includes('Zyn') ? ['Zyn'] : [] })),
     music: new Music(s.music as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 })),
     painter: new Painter(s.drawing as never, s.video as never, [process.execPath, PAINTER]),
-    card: async () => card, free: async () => s.free, changed: () => void s.changes++, waitMs,
+    card: async () => card, free: async () => s.free, changed: () => void s.changes++, waitMs, pollMs: 5,
     fetch: async (url, init) => {
-      asked.push({ url, type: String((init.headers as Record<string, string>)['content-type'] || ''), body: init.body ? Buffer.from(init.body as never).toString('latin1') : '' });
-      const wrong = String((init.headers as Record<string, string>).authorization).includes('wrong');
+      asked.push({ url, type: String(((init.headers || {}) as Record<string, string>)['content-type'] || ''), body: init.body ? Buffer.from(init.body as never).toString('latin1') : '' });
+      const wrong = String(((init.headers || {}) as Record<string, string>).authorization).includes('wrong');
+      if (url.includes('agnes')) return s.agnes(url, String(init.body || ''));
       if (/models/.test(url) || init.body === '{}') return Response.json({}, { status: wrong ? 403 : url.includes('cloudflare') ? 200 : 422 });
       if (url.includes('aura')) return s.aura();
       return url.includes('cloudflare') ? s.cloudflare() : s.nvidia();
@@ -606,4 +611,76 @@ test('a WAV file that was sent while it was made is read to its end', () => {
   const { samples, rate } = fromWav(file);
   assert.deepEqual([samples.length, rate, Math.round(samples[99] * 10)], [100, 24_000, 5]);
   assert.throws(() => fromWav(Buffer.from('ID3 and then an MP3 file of some length, which Milo cannot read here')), /not a WAV/);
+});
+
+const FREE_PAGE = '> List price `$0.025 / second`; Angel User Trial Price `$0 / second`\n| Output resolution | List price | Angel User Trial Price |\n| 720P | `$0.025 / second` | **`$0 / second`** |';
+test('a price page counts as free only when it says so', () => {
+  assert.equal(saysFree(FREE_PAGE), true);
+  assert.equal(saysFree(FREE_PAGE.replace('Price `$0 / second`', 'Price `$0.01 / second`')), false);
+  assert.equal(saysFree('The page has moved.'), false);
+});
+
+test('Agnes makes a video for a shared project while it costs nothing, and never for a private one', async () => {
+  const s = await setup();
+  const film = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(2000, 1)]);
+  let page = FREE_PAGE;
+  let ends: object = { status: 'completed', url: 'https://files.agnes.example/out.mp4' };
+  let polls = 0;
+  const sent: any[] = [];
+  s.agnes = (url, body) => {
+    if (url.includes('wiki')) return new Response(page);
+    if (url.endsWith('/v1/models')) return Response.json({});
+    if (url.endsWith('/v1/videos')) return sent.push(JSON.parse(body)), polls = 0, Response.json({ video_id: 'video 1' });
+    if (url.includes('/agnesapi')) return ++polls === 1 ? Response.json({}, { status: 503 }) : Response.json(polls === 2 ? { status: 'in_progress' } : ends);
+    return new Response(new Uint8Array(film));
+  };
+  try {
+    assert.equal((await s.media.connectVideo('agnes-key-123')).films, true);
+    assert.ok(!('make_video' in s.media.missing()));
+    assert.match((await s.use('make_video', { prompt: 'waves at dawn', file: 'a.mp4' }, true)).text, /No video was made/, 'a private project');
+    assert.equal(sent.length, 0);
+    assert.match((await s.use('make_video', { prompt: 'waves at dawn', file: 'a.webm' })).text, /ends in \.mp4/);
+    const r = await s.use('make_video', { prompt: 'waves at dawn', file: 'a.mp4', seconds: 2, shape: 'tall' });
+    assert.ok(!r.isError, r.text);
+    assert.match(r.text, /made by Agnes/);
+    assert.deepEqual(sent, [{ model: 'agnes-video-2.5-flash', prompt: 'waves at dawn', seconds: '4', mode: 'text', size: '720P', aspect_ratio: '9:16' }]);
+    assert.deepEqual(await readFile(path.join(s.root, 'a.mp4')), film);
+    assert.ok(s.asked.some((a) => a.url.endsWith('video_id=video%201&model_name=agnes-video-2.5-flash')));
+    ends = { status: 'failed', error: { message: 'not allowed' } };
+    assert.match((await s.use('make_video', { prompt: 'waves at dawn', file: 'b.mp4' })).text, /Agnes made no video: not allowed.*Go on without/s);
+    assert.equal((await s.media.connectVideo(null)).films, false);
+  } finally {
+    await s.done();
+  }
+  // Somewhere else the page no longer says that it is free.
+  const t = await setup();
+  page = FREE_PAGE.replaceAll('$0 /', '$0.02 /');
+  t.agnes = s.agnes;
+  try {
+    await t.media.connectVideo('agnes-key-123');
+    assert.match((await t.use('make_video', { prompt: 'waves at dawn', file: 'a.mp4' })).text, /could not confirm that videos at Agnes are still free/);
+    assert.equal(sent.length, 2, 'nothing was ordered');
+  } finally {
+    await t.done();
+  }
+});
+
+test('with FFmpeg a video of Agnes gets the length and kind that was asked for', { skip: !findFfmpeg() }, async () => {
+  const program = findFfmpeg()!;
+  const s = await setup({ editor: program });
+  try {
+    const raw = path.join(s.base, 'raw.mp4');
+    await promisify(execFile)(program, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x176:rate=12:duration=4', '-pix_fmt', 'yuv420p', raw]);
+    const film = await readFile(raw);
+    s.agnes = (url) => url.includes('wiki') ? new Response(FREE_PAGE) : url.endsWith('/videos') ? Response.json({ video_id: 'v' }) : url.includes('/agnesapi') ? Response.json({ status: 'completed', url: 'https://files.agnes.example/out.mp4' }) : url.endsWith('/models') ? Response.json({}) : new Response(new Uint8Array(film));
+    await s.media.connectVideo('agnes-key-123');
+    const r = await s.use('make_video', { prompt: 'waves at dawn', file: 'a.webm', seconds: 2 });
+    assert.ok(!r.isError, r.text);
+    assert.equal(r.content[1]?.type, 'image', 'the agent sees a picture from its middle');
+    const info = (await s.use('edit_media', { action: 'info', inputs: ['a.webm'] })).text;
+    assert.match(info, /2(\.\d+)? seconds|00:00:02/);
+    assert.deepEqual(await readdir(s.root), ['a.webm']);
+  } finally {
+    await s.done();
+  }
 });

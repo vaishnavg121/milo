@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0-stage-a.47
+
+- **Videos without a download.** With your own free Agnes key, agents can have short videos made online when the video model is not on your computer. Agnes may train on what you send, so private projects and Work never use it. Milo reads Agnes’ price page first and stops when videos there no longer cost nothing.
+
 ## 0.11.0-stage-a.46
 
 - **Milo reminds you before a key runs out**, 7 days and 1 day before, and when it is over, with a button for the new one. It reads the day from the key or asks the service where that is possible. Otherwise you say it once. For a Kilo or NVIDIA key that you connected earlier, Milo asks you when it ends.

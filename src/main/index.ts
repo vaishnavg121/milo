@@ -281,7 +281,8 @@ async function connectFree(workspaceId: string, service: string, key: string, ac
       if (service === 'cloudflare-workers-ai' && number) also = (await media.keep('cloudflare', key, number), 'media');
       else if (service === 'nvidia') also = (await media.keep('nvidia', key), 'pictures');
       else if (service === 'groq') also = (await onlineVoice.keepGroq(key), 'voice');
-      if (also === 'media' || also === 'pictures') await mediaChanged(media.view());
+      else if (service === 'agnes') also = (await media.keepVideo(key), 'video');
+      if (also && also !== 'voice') await mediaChanged(media.view());
     } catch (e) {
       console.warn('Milo: a key was not kept for media.', (e as Error).message);
     }
@@ -1671,8 +1672,9 @@ async function dispatch(operation: Operation, input: any) {
       return updater.view();
     case 'media.view': return media.view();
     case 'media.connect': return mediaChanged(media.connect(input.service, input.key, input.account));
+    case 'media.video': return mediaChanged(media.connectVideo(input.key));
     case 'media.forget': return mediaChanged(media.forget(input.service));
-    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
+    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : input.page === 'agnes' ? ONLINE_SOURCES.find((s) => s.id === 'agnes')!.url : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
     case 'media.download': return media.download(input.part, input.action);
     case 'media.answer': return media.answer(input.part, input.yes);
     case 'media.remove': return mediaChanged(media.remove(input.part));

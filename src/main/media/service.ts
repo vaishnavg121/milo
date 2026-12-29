@@ -1,4 +1,5 @@
-import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/client';
@@ -10,6 +11,7 @@ import { tooSmall, type Card } from './card';
 import { AUDIO, EDITS, PICTURE, VIDEO, edit, ffmpegVersion, type Edit } from './edit';
 import type { Music } from './music';
 import { VIDEO_SIZES, type Painter } from './painter';
+import { AgnesVideo } from './agnes';
 import { SPEAKERS, askAura, spokenUnits } from './aura';
 import { NoPicture, askCloudflare, askNvidia, checkKey, roomFor, shape, sizeFor, small, unitsFor, type Fetch, type PictureType, type Wish } from './pictures';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav, type SoundKind } from './sounds';
@@ -30,6 +32,8 @@ type Deps = {
   /** Something for the user to see: an agent asks for a model, or a download began or ended. */
   changed?: () => void;
   now?: () => number;
+  /** How often a video that is made elsewhere is asked for. */
+  pollMs?: number;
   /** How long one call waits for slow work before it says that it goes on. */
   waitMs?: number;
 };
@@ -50,6 +54,7 @@ const GB = 1e9;
 
 const USED = 'media.used';
 const CONNECTED = 'media.connected';
+const AGNES = 'media.agnes';
 const text = (about: string, more: object = {}) => ({ type: 'string', description: about, ...more });
 const count = (about: string, minimum: number, maximum: number, type = 'integer') => ({ type, description: about, minimum, maximum });
 const object = (properties: object, required: string[]) => ({ type: 'object' as const, properties, required, additionalProperties: false });
@@ -96,8 +101,8 @@ export const MEDIA_TOOLS = [
     }, ['action', 'inputs']),
   },
   {
-    name: 'make_video', title: 'Make a video', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    description: `Makes a short silent video on this computer and saves it in the project. It takes several minutes, so make only what the project really needs. When the answer says that it is still being made, call ${WAIT_TOOL} until it is saved. For moving shapes, texts and charts write CSS or SVG yourself instead.`,
+    name: 'make_video', title: 'Make a video', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    description: `Makes a short video on this computer, or at the online service Agnes in a project that is not private, and saves it in the project. No private details. It takes several minutes, so make only what the project really needs. When the answer says that it is still being made, call ${WAIT_TOOL} until it is saved. For moving shapes, texts and charts write CSS or SVG yourself instead.`,
     inputSchema: object({
       prompt: text('What happens in the video, how the camera moves, its style and its light, in English.', { minLength: 3, maxLength: 2000 }),
       file: text('Where to save it, inside the project, such as assets/intro.webm. Ends in .webm, or .mp4 where FFmpeg is there.', { maxLength: 200 }),
@@ -138,6 +143,26 @@ export class MediaService {
   private card: Card | null | undefined;
   constructor(private deps: Deps) {
     void this.look();
+    this.agnes = new AgnesVideo(deps.fetch, deps.pollMs);
+  }
+  private agnes: AgnesVideo;
+  private get films() {
+    return this.deps.repo.setting<boolean>(AGNES, false);
+  }
+  /** Agnes may learn from what it gets, so a private project never reaches it. */
+  private mayFilmThere(place: MediaPlace) {
+    return this.films && !place.secret;
+  }
+  /** A key that was tried a moment ago, or null to forget it. */
+  async keepVideo(key: string | null) {
+    if (key) await this.deps.secrets.set(MEDIA, 'agnes', key);
+    this.deps.repo.saveSetting(AGNES, Boolean(key));
+    if (!key) await this.deps.secrets.remove(MEDIA, 'agnes');
+  }
+  async connectVideo(key: string | null) {
+    if (key) await this.agnes.check(key);
+    await this.keepVideo(key);
+    return this.view();
   }
   private async look() {
     return (this.card ??= await this.deps.card().catch(() => null));
@@ -237,6 +262,7 @@ export class MediaService {
     const card = await this.look();
     return {
       services: PICTURE_SERVICES.map(({ id }) => ({ id, connected: this.connected.includes(id) })),
+      films: this.films,
       left: picturesIn(CLOUDFLARE_MOST - this.used),
       again: this.again().toISOString(),
       parts: Object.fromEntries(MEDIA_PARTS.map((p) => [p, { ...this.model(p).view(), blocked: this.blocked(p) }])) as MediaView['parts'],
@@ -307,7 +333,7 @@ export class MediaService {
       ...(this.connected.length || on('drawing') ? {} : { make_picture: 'Connect a service for pictures first, in Settings > AI & Agents.' }),
       ...(on('speech') || this.cloudflare.connected() ? {} : { speak: 'Download the speech model or connect Cloudflare first, in Settings > AI & Agents.' }),
       ...(this.deps.editor() ? {} : { edit_media: 'This needs FFmpeg on your computer. See Settings > AI & Agents.' }),
-      ...(on('video') ? {} : { make_video: this.blocked('video') || 'Download the video model first, in Settings > AI & Agents.' }),
+      ...(on('video') || this.films ? {} : { make_video: this.blocked('video') || 'Download the video model first, in Settings > AI & Agents.' }),
       ...(on('music') ? {} : { make_music: 'Download the music model first, in Settings > AI & Agents.' }),
     };
   }
@@ -512,15 +538,17 @@ export class MediaService {
     const prompt = String(args.prompt || '').trim();
     if (prompt.length < 3 || prompt.length > 2000) throw new Told('Describe the video in 3 to 2,000 characters.');
     const instead = 'Go on without it, for example with a picture or an animation in CSS, and say so in your report.';
-    if (!this.maybe('video', place)) throw new Told(`No video was made: ${this.blocked('video') || 'the video model is not on this computer, and only the user can download it.'} Do not try again now. ${instead}`);
+    const there = !this.can('video') && this.mayFilmThere(place) && !args.first_picture;
+    if (!there && !this.maybe('video', place)) throw new Told(`No video was made: ${args.first_picture && this.mayFilmThere(place) ? 'Agnes cannot begin with a picture of the project. Leave first_picture out, or go on without the video.' : this.blocked('video') || 'the video model is not on this computer, and only the user can download it.'} Do not try again now. ${instead}`);
     const plain = /\.webm$/i.test(file);
     const program = this.deps.editor();
-    if (!plain && !program) throw new Told('FFmpeg is not on this computer, so only .webm videos can be made. Choose a name that ends in .webm.');
+    if (there && !program && !/\.mp4$/i.test(file)) throw new Told('FFmpeg is not on this computer, so only .mp4 videos can be made now. Choose a name that ends in .mp4.');
+    if (!there && !plain && !program) throw new Told('FFmpeg is not on this computer, so only .webm videos can be made. Choose a name that ends in .webm.');
     const form = VIDEO_SHAPES.find((s) => s === args.shape) || ('wide' as VideoShape);
     const seconds = Math.min(MOST_VIDEO_SECONDS, Math.max(1, Number(args.seconds) || 3));
     const [width, height] = VIDEO_SIZES[form];
     const first = args.first_picture ? await shape(await readFile(await this.file(place.root, args.first_picture, PICTURE, false)), width, height, 'png') : null;
-    return this.slow(turn, file, String(args.file), (stop) =>
+    const here = (stop: AbortSignal, before = '') =>
       this.there('video', place, stop).then(() => this.deps.painter.film(prompt, form, seconds, first, plain ? 'webm' : 'avi', async (made): Promise<Content[]> => {
         stop.throwIfAborted();
         if (plain) await this.save(file, await readFile(made));
@@ -531,8 +559,41 @@ export class MediaService {
         const about = `Saved ${String(args.file)} (${seconds} seconds, ${width} x ${height}, without sound), made by the model on this computer.`;
         return seen ? [{ type: 'text', text: `${about} Below is a picture from its middle.` }, { type: 'image', data: seen.toString('base64'), mimeType: 'image/jpeg' }] : [{ type: 'text', text: about }];
       }, stop)).catch((e: Error) => {
-        throw new Told(`No video was made: ${e.message} ${instead}`);
-      }));
+        throw new Told(`No video was made: ${before}${e.message} ${instead}`);
+      });
+    if (!there) return this.slow(turn, file, String(args.file), here);
+    return this.slow(turn, file, String(args.file), async (stop) => {
+      const made = await this.farFilm(place, file, String(args.file), prompt, form, seconds, stop).catch((e: Error) => e);
+      if (!(made instanceof Error)) return made;
+      stop.throwIfAborted();
+      // The model on this computer makes .webm files; every other kind needs FFmpeg.
+      if (!this.maybe('video', place) || (!plain && !program)) throw new Told(`No video was made: ${made.message} ${instead}`);
+      return here(stop, `${made.message} `);
+    });
+  }
+  private async farFilm(place: MediaPlace, file: string, name: string, prompt: string, form: VideoShape, seconds: number, stop: AbortSignal): Promise<Content[]> {
+    const key = await this.deps.secrets.get(MEDIA, 'agnes');
+    if (!key) throw Error('Agnes is not connected.');
+    const data = await this.agnes.film(key, prompt, form, seconds, stop);
+    stop.throwIfAborted();
+    const program = this.deps.editor();
+    if (/\.mp4$/i.test(file) && !program) {
+      await this.save(file, data);
+      return [{ type: 'text', text: `Saved ${name} (at least 4 seconds long), made by Agnes. It may have sound: play it muted where that would disturb.` }];
+    }
+    const folder = await mkdtemp(path.join(tmpdir(), 'milo-video-'));
+    try {
+      const raw = path.join(folder, 'agnes.mp4');
+      await writeFile(raw, data);
+      // Agnes makes at least four seconds. What was asked for is cut out of it.
+      await edit(program!, { action: 'cut', inputs: [raw], output: file, start: 0, seconds }, place.root, stop);
+      const still = path.join(folder, 'still.jpg');
+      const seen = await edit(program!, { action: 'cut', inputs: [raw], output: still, start: seconds / 2, seconds: 1 }, place.root, stop).then(() => readFile(still)).then((d) => small(d, 512, 'jpeg')).catch(() => null);
+      const about = `Saved ${name} (${seconds} seconds), made by Agnes. It may have sound: play it muted where that would disturb.`;
+      return seen ? [{ type: 'text', text: `${about} Below is a picture from its middle.` }, { type: 'image', data: seen.toString('base64'), mimeType: 'image/jpeg' }] : [{ type: 'text', text: about }];
+    } finally {
+      await rm(folder, { recursive: true, force: true }).catch(() => {});
+    }
   }
   private async tune(turn: Turn, args: Record<string, any>): Promise<Content[]> {
     const { place } = turn;

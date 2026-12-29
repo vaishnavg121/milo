@@ -42,6 +42,49 @@ export function Key({ service, done, cancel }: { service: PictureService; done: 
   );
 }
 
+/** Videos at Agnes: its own key, because no other service makes videos for nothing. */
+function Films({ view, setView, page }: { view: MediaView; setView: (view: MediaView) => void; page: () => void }) {
+  const [asks, setAsks] = useState(false);
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const send = (value: string | null) => {
+    setBusy(true);
+    setError('');
+    void request('media.video', { key: value }).then((v) => (setView(v), setAsks(false), setKey(''))).catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
+  };
+  return (
+    <div className="free-part">
+      <div className="free-part-head"><h3>Videos</h3></div>
+      <p className="muted">The model below makes them on this computer. When it is not there, Agnes can make them online.</p>
+      <div className="free-source">
+        <div className="free-source-head">
+          <div>
+            <h3>Agnes{view.films && <span className="free-on">Connected</span>}</h3>
+            <p>Short videos for nothing at the moment. Milo reads Agnes’ price page before it asks for one, and stops when it no longer says so. With a paid Agent Plan there, videos use up its credits. Agnes may train on what you send, so private projects never use it.</p>
+          </div>
+          <div className="free-actions">
+            <Button variant="ghost" onClick={page}><ExternalLink size={14} aria-hidden="true" /> Open Agnes</Button>
+            {!asks && <Button aria-label={`${view.films ? 'Change key for' : 'Connect'} Agnes`} onClick={() => setAsks(true)}>{view.films ? 'Change key' : 'Connect'}</Button>}
+            {view.films && <Button variant="ghost" aria-label="Remove the key of Agnes" disabled={busy} onClick={() => send(null)}>Remove</Button>}
+          </div>
+        </div>
+        {asks && (
+          <form className="media-key" onSubmit={(e) => (e.preventDefault(), send(key.trim()))}>
+            <label>Key<input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" spellCheck={false} maxLength={400} required /></label>
+            <small>On Agnes’ page open “API Keys”, make a key and copy it. Milo keeps it encrypted on this computer. Agents never see it.</small>
+            <div className="free-actions">
+              <Button type="submit" variant="primary" disabled={busy || !key.trim()} aria-busy={busy}>{busy ? 'Checking…' : 'Connect'}</Button>
+              <Button type="button" variant="ghost" onClick={() => setAsks(false)}>Cancel</Button>
+            </div>
+          </form>
+        )}
+        {error && <p role="alert" className="inline-error">{error}</p>}
+      </div>
+    </div>
+  );
+}
+
 const PARTS: Record<MediaPart, { name: string; about: string }> = {
   speech: { name: 'Spoken texts', about: 'English voices, on the processor. Kokoro 82M, Apache 2.0, prepared by sherpa-onnx.' },
   music: { name: 'Music', about: 'Up to two minutes without singing, on the processor. Stable Audio 3 Small.' },
@@ -196,7 +239,7 @@ export function MediaSettings() {
     setError('');
     void work.then(setView).catch((e: Error) => setError(e.message));
   }, [setView]);
-  const page = (to: PictureService | 'ffmpeg' | 'music-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
+  const page = (to: PictureService | 'agnes' | 'ffmpeg' | 'music-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
   const cloudflare = view?.services.find((s) => s.id === 'cloudflare')?.connected;
   return (
     <SettingsGroup
@@ -206,7 +249,7 @@ export function MediaSettings() {
       description="What agents can make for a project with the plugin “Milo media”. In Milo mode a plan names it when a project needs it. For Work, allow it for your agents under Plugins."
     >
       <div className="free-part">
-        <h3>Pictures</h3>
+        <div className="free-part-head"><h3>Pictures</h3></div>
         <p className="muted">Milo uses the first service that you connect here, and goes on to the next when its free pictures of the day are used up. Without one, agents use the model below, or draw with SVG and CSS.</p>
         {PICTURE_SERVICES.map((s) => {
           const connected = view?.services.find((x) => x.id === s.id)?.connected;
@@ -229,6 +272,7 @@ export function MediaSettings() {
           );
         })}
       </div>
+      {view && <Films view={view} setView={setView} page={() => page('agnes')} />}
       <div className="free-part">
         <div className="free-part-head">
           <h3>On this computer</h3>

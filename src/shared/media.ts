@@ -62,6 +62,8 @@ export const onlyWaits = (server: string, tool: string) => server === `milo-${ME
 
 export type MediaView = {
   services: { id: PictureService; connected: boolean }[];
+  /** Agnes may make videos for projects that are not private. */
+  films: boolean;
   /** Pictures that are left today at Cloudflare, as far as Milo counted. */
   left: number;
   /** When the free pictures start again. */
@@ -80,8 +82,10 @@ export interface MediaOperations {
   'media.view': { input: undefined; output: MediaView };
   /** Checks the key with the service before it is kept, encrypted for this Windows user. */
   'media.connect': { input: { service: PictureService; key: string; account?: string }; output: MediaView };
+  /** Agnes' key for videos, checked and kept encrypted. Null forgets it. */
+  'media.video': { input: { key: string | null }; output: MediaView };
   'media.forget': { input: { service: PictureService }; output: MediaView };
-  'media.page': { input: { page: PictureService | 'ffmpeg' | 'music-licence' }; output: void };
+  'media.page': { input: { page: PictureService | 'agnes' | 'ffmpeg' | 'music-licence' }; output: void };
   /** A model, only after the user's click. */
   'media.download': { input: { part: MediaPart; action: 'start' | 'cancel' }; output: MediaView };
   /** The user's word on what an agent in Work asked for. */

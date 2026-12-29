@@ -12,6 +12,7 @@ import { Button, Dialog } from './ui';
 const ALSO = {
   media: 'Connected. Agents can also make pictures and speak texts with it, and it can write down what you say: see Voice typing in the settings.',
   pictures: 'Connected. Agents can also make pictures with it, but not for private projects.',
+  video: 'Connected. Agents can also make short videos with it, but not for private projects.',
   voice: 'Connected. It can also write down what you say: see Voice typing in the settings.',
 };
 type At = { state: 'waits' | 'connected' | 'refused' | 'account' | 'failed'; words?: string };
