@@ -291,7 +291,7 @@ export async function seamlessJourney(
     await page.getByRole('button', { name: 'Context usage', exact: true }).click();
     await expect(context).toContainText('stale');
     await page.keyboard.press('Escape');
-    await chip.click();
+    await openCliModelPicker(chip);
     await pop.getByLabel('Search models').fill('plain');
     await option('plain').click();
     await expect(chip).toHaveAttribute('data-variant','');
@@ -300,7 +300,7 @@ export async function seamlessJourney(
     await expect(context).toContainText('Context unavailable');
     await page.keyboard.press('Escape');
     await chip.click();
-    await pop.getByRole('button',{name:'Advanced settings',exact:true}).click();
+    await pop.getByRole('button',{name:/^(Get more|Connect) free models$/}).click();
     await expect(page.getByRole('heading',{name:'Settings',exact:true})).toBeVisible();
     await expect(pop).toHaveCount(0);
     await page.getByRole('button',{name:'Back to conversation',exact:true}).click();
@@ -324,7 +324,7 @@ export async function seamlessJourney(
     await chip.click();
     await expect(pop).toBeInViewport({ ratio: 1 });
     expect(
-      await pop.locator('.quick-picker').evaluate((e) => getComputedStyle(e).animationName),
+      await pop.evaluate((e) => getComputedStyle(e).animationName),
     ).toBe('none');
     await page.keyboard.press('Escape');
     const facts = await app.evaluate(() => {
