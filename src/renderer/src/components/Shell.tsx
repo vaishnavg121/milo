@@ -89,8 +89,13 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   const [menu, setMenu] = useState<string | null>(null),
     [menuAbove, setMenuAbove] = useState(false),
     [rename, setRename] = useState<{ id: string; title: string } | null>(null);
-  const placeMenu = (row: Element) =>
-    setMenuAbove(row.getBoundingClientRect().bottom + 130 > row.closest('.sidebar-scroll')!.getBoundingClientRect().bottom);
+  /** Above the conversation only when it does not fit below, and the list has that much above it to scroll to. */
+  const placeMenu = (row: Element) => {
+    const list = row.closest('.sidebar-scroll')!,
+      at = row.getBoundingClientRect(),
+      around = list.getBoundingClientRect();
+    setMenuAbove(at.bottom + 140 > around.bottom && at.top - around.top + list.scrollTop >= 140);
+  };
   function openMenu(id: string, target: HTMLElement) {
     placeMenu(target.closest('.sidebar-chat-row')!);
     setMenu(id);
@@ -100,6 +105,10 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     const row = menu && aside.current?.querySelector(`[data-chat-id="${CSS.escape(menu)}"]`);
     if (row) placeMenu(row);
   }, [menu, data.chats]);
+  // In a low window the list is hardly higher than the menu.
+  useLayoutEffect(() => {
+    if (menu) aside.current?.querySelector('.sidebar-context')?.scrollIntoView({ block: 'nearest' });
+  }, [menu, menuAbove, data.chats]);
   useEffect(() => {
     if (!menu) return;
     const escape = (event: KeyboardEvent) => {
