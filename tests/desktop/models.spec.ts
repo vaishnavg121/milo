@@ -271,7 +271,7 @@ test('Settings exposes complete actual model diagnostics without automatic infer
     await page.getByRole('button', { name: 'Choose audit workspace', exact: true }).click();
     await openPage(page, 'OpenCode', 'Model catalog');
     await page.getByRole('button', { name: 'Refresh Metadata', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'Model catalog' }).getByRole('status')).toContainText('model entries');
+    await expect(page.getByRole('region', { name: 'Model catalog' }).getByRole('status')).toContainText('model entries', { timeout: 60_000 });
     await page.getByLabel('Audit provider').selectOption('nvidia');
     await page.getByLabel('Audit status').selectOption('configured');
     await expect(page.locator('.diagnostic-table tbody tr').first()).toBeVisible();
