@@ -3,7 +3,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { environment } from '../desktop/helpers';
-import { chatAction, openPage } from '../support/ui';
+import { chatAction, openPage, pickTheme } from '../support/ui';
 test('packaged Milo runs locally, keeps data across restart, and handles close', async () => {
   const data = await mkdtemp(path.join(os.tmpdir(), 'milo-packaged-'));
   const executablePath =
@@ -27,7 +27,7 @@ test('packaged Milo runs locally, keeps data across restart, and handles close',
     await expect(page.locator('.message')).toHaveCount(1);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
+    await pickTheme(page, 'Three tones', 'Forest');
     await page.getByRole('button', { name: 'Light', exact: true }).click();
     await expect(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),

@@ -1,19 +1,30 @@
 import { useState } from 'react';
-import { Check, Palette, RotateCcw, Sparkles, Waves } from 'lucide-react';
+import { Palette, RotateCcw, Sparkles, Waves } from 'lucide-react';
 import { defaultStudio, palettes, type ThemeStudio, type Tones } from '../../../shared/appearance';
 import { request, useMilo } from '../state';
 import { Button, Dialog } from './ui';
-import { SettingsGroup } from './SettingsControls';
+import { ChoiceSelect } from './ChoiceSelect';
+import { SettingsGroup, useOpenPage } from './SettingsControls';
 
 const TONES: [Tones, string, string][] = [
   ['triple', 'Three tones', 'Three'],
   ['dual', 'Two tones', 'Two'],
   ['single', 'One tone', 'One'],
 ];
+const COUNT: Record<Tones, number> = { single: 1, dual: 2, triple: 3 };
+const Swatches = ({ colors }: { colors: string[] }) => (
+  <span className="palette-swatches" aria-hidden="true">
+    {colors.map((color) => <i key={color} style={{ backgroundColor: color }} />)}
+  </span>
+);
 export function ThemeStudioView() {
   const { data, studio, updateStudio, themeSaving, themeError, attempt, refresh } = useMilo();
   const [reset, setReset] = useState(false);
-  const count = { single: 1, dual: 2, triple: 3 }[studio.accentMode];
+  const openPage = useOpenPage();
+  /** Presets with another number of tones, looked at without changing the theme. */
+  const [looking, setLooking] = useState<Tones | null>(null);
+  const tones = looking ?? studio.accentMode;
+  const count = COUNT[studio.accentMode];
   const update = <K extends keyof ThemeStudio>(key: K, value: ThemeStudio[K]) =>
     updateStudio({ [key]: value });
   return (
@@ -46,54 +57,33 @@ export function ThemeStudioView() {
       </fieldset>
       <fieldset className="studio-group">
         <legend>Theme presets</legend>
-        {TONES.map(([tones, title], group) => (
-          <div key={tones} role="group" aria-label={title}>
-            <h4 className="palette-title">{title}</h4>
-            <div className="palette-options">
-              {palettes.filter((p) => p.tones === tones).map((palette) => (
-                <button
-                  key={palette.id}
-                  type="button"
-                  className={`palette-option ${studio.palette === palette.id ? 'selected' : ''}`}
-                  aria-label={`${palette.name} palette`}
-                  aria-pressed={studio.palette === palette.id}
-                  onClick={() => updateStudio({ palette: palette.id, colors: [...palette.colors], accentMode: tones })}
-                >
-                  <span className="palette-swatches">
-                    {palette.colors.slice(0, 3 - group).map((color) => (
-                      <i key={color} style={{ backgroundColor: color }} />
-                    ))}
-                  </span>
-                  <span>
-                    <strong>{palette.name}</strong>
-                    <small>{palette.description}</small>
-                  </span>
-                  {studio.palette === palette.id && <Check size={12} aria-hidden="true" />}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-        <div role="group" aria-label="Your own">
-          <h4 className="palette-title">Your own</h4>
-          <div className="palette-options">
-            <button
-              type="button"
-              className={`palette-option ${studio.palette === 'custom' ? 'selected' : ''}`}
-              aria-label="Custom palette"
-              aria-pressed={studio.palette === 'custom'}
-              onClick={() => update('palette', 'custom')}
-            >
-              <span className="palette-swatches custom-swatches">
-                <Sparkles size={16} aria-hidden="true" />
-              </span>
-              <span>
-                <strong>Custom</strong>
-                <small>Pick the colours below</small>
-              </span>
-              {studio.palette === 'custom' && <Check size={12} aria-hidden="true" />}
-            </button>
-          </div>
+        <div className="palette-row">
+          <label>
+            Tones
+            <ChoiceSelect below showIcon label="Number of tones" value={tones} options={TONES.map(([id, label]) => ({ id, label }))} change={(id) => setLooking(id as Tones)} />
+          </label>
+          <label>
+            Theme
+            <ChoiceSelect
+              below showIcon label="Theme preset" value={studio.palette} none="Choose one"
+              options={palettes.filter((p) => p.tones === tones).map((p) => ({ id: p.id, label: p.name, icon: <Swatches colors={p.colors.slice(0, COUNT[p.tones])} /> }))}
+              change={(id) => {
+                const palette = palettes.find((p) => p.id === id)!;
+                setLooking(null);
+                updateStudio({ palette: palette.id, colors: [...palette.colors], accentMode: palette.tones });
+              }}
+            />
+          </label>
+          <Button
+            className="palette-custom" aria-pressed={studio.palette === 'custom'} title="Pick the colours yourself"
+            onClick={() => {
+              setLooking(null);
+              if (studio.palette !== 'custom') update('palette', 'custom');
+              openPage('accent-colours');
+            }}
+          >
+            <Sparkles size={16} aria-hidden="true" /> Custom
+          </Button>
         </div>
       </fieldset>
       <SettingsGroup

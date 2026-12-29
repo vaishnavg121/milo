@@ -57,6 +57,8 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - After Version 5 of the free models plan and before the skill section, changes to the look (2026-12-28): switches that squash when they flip; a highlight that glides
   from one item to the next, also at Chat / Work / Milo; no gradients anywhere, only flat colours, with presets of two or three tones; the app's icon becomes the
   same dinosaur logo as the phone app's, not a newly drawn one, and takes the colours of the chosen theme. Built in a.36.
+- The gliding highlight stretches: "as one end reaches a different menu the other stays till it reaches then follows", everywhere (2026-12-29). Built in a.45.
+- Theme presets are two lists, single, double or triple in one and the themes in the other, and a custom option (2026-12-29). Built in a.45.
 - Every type of file can be added, whatever its ending: "every type of file possible should be addable" (2026-12-29). Built in a.38, before Version 2 of the skill section.
 - Then the skill section, in four versions, each tested and published before the next: real downloads, choose and check, every model, skills page (2026-12-28). While a project
   is planned, Milo looks for the skills that fit it and are rated best, checks that they are safe, drops a risky one for another, and every agent works with them, whoever they were

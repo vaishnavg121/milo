@@ -7,6 +7,8 @@
 - **Find more skills there, without a project.** Milo checks each one, you read it, and then you keep it for later projects.
 - **Newer versions wait for your yes.** Once a day, when you open the page, Milo looks whether a skill from the internet has changed. A newer one goes through the same checks, and Milo shows you what is new, line by line. Until you say yes, agents keep the version you approved.
 - **On the phone:** read your skills and switch them on or off. New skills, newer versions and scripts are decided on the computer. Needs the phone app of the same day.
+- **The highlight stretches.** When you choose something else, its front edge reaches the new choice while its back edge stays, and then the back follows. It does so at Chat / Work / Milo, the side menu, tabs, settings, pickers and on the phone.
+- **Theme presets are two short lists** instead of a page of tiles: how many tones, and which theme. Your own colours are one button beside them.
 
 ## 0.11.0-stage-a.44
 

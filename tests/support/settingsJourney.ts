@@ -2,7 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { openPage } from './ui';
+import { openPage, pickTheme, themePreset } from './ui';
 export async function settingsShellJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence: string,
@@ -105,7 +105,7 @@ export async function settingsEverydayJourney(
     await expect(page.locator('.shortcuts-list>div')).toHaveCount(3);
     await page.screenshot({ path: `${evidence}/general.png` });
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    await page.getByRole('button', { name: 'Forest palette', exact: true }).click();
+    await pickTheme(page, 'Three tones', 'Forest');
     await openPage(page, 'Your own colours');
     await page.getByRole('button', { name: 'Three', exact: true }).click();
     await page.getByLabel('Primary accent color').fill('#ccbbef');
@@ -124,7 +124,7 @@ export async function settingsEverydayJourney(
     await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
     await page.getByRole('button', { name: 'Restore default theme', exact: true }).click();
     await expect(page.getByLabel('Glass intensity')).toHaveValue('off');
-    await expect(page.getByRole('button', { name: 'Milo palette', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(themePreset(page, 'Milo')).toBeVisible();
     const prefs = await page.evaluate(async () => {
       const r = await window.milo.invoke('snapshot', undefined);
       return r.ok ? r.value.preferences : null;

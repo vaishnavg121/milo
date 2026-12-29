@@ -17,3 +17,13 @@ export async function openPage(page: Page, ...titles: string[]) {
       .first()
       .click();
 }
+
+/** Picks a preset in Settings > Appearance: first how many tones, then which one. */
+export async function pickTheme(page: Page, tones: 'One tone' | 'Two tones' | 'Three tones', name: string) {
+  await page.getByRole('button', { name: /^Number of tones: / }).click();
+  await page.getByRole('option', { name: tones }).click();
+  await page.getByRole('button', { name: /^Theme preset: / }).click();
+  await page.getByRole('option', { name }).click();
+}
+/** The button that names the preset in use. */
+export const themePreset = (page: Page, name: string) => page.getByRole('button', { name: `Theme preset: ${name}`, exact: true });

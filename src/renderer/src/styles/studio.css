@@ -58,66 +58,6 @@
   background: var(--selected);
   color: var(--text);
 }
-.palette-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.palette-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-align: left;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 11px;
-  min-width: 0;
-  background: var(--bg);
-}
-.palette-option.selected {
-  border-color: var(--accent-text);
-  background: var(--selected);
-}
-.palette-option > span:nth-child(2) {
-  min-width: 0;
-  flex: 1;
-}
-.palette-option strong {
-  font-size: 11px;
-  font-weight: 500;
-  display: block;
-}
-.palette-option small {
-  font-size: 11px;
-  color: var(--muted);
-  display: block;
-  line-height: 1.7;
-  margin-top: 4px;
-}
-.palette-option > svg {
-  color: var(--accent-text);
-}
-.palette-swatches {
-  display: flex;
-  align-items: center;
-  width: 31px;
-  flex-shrink: 0;
-}
-.palette-swatches i {
-  display: block;
-  width: 13px;
-  height: 24px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border);
-  margin-left: -3px;
-}
-.palette-swatches i:first-child {
-  margin-left: 0;
-}
-.custom-swatches {
-  justify-content: center;
-  color: var(--accent-text);
-}
 .custom-color-controls {
   display: flex;
   flex-wrap: wrap;
@@ -316,8 +256,5 @@
   }
   .theme-live-preview {
     grid-row: span 2;
-  }
-  .palette-option small {
-    font-size: 11px;
   }
 }

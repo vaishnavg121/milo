@@ -7,6 +7,8 @@ export function ChoiceSelect({
   options,
   disabled,
   below,
+  showIcon,
+  none,
   change,
 }: {
   label: string;
@@ -15,6 +17,10 @@ export function ChoiceSelect({
   disabled?: boolean;
   /** Opens downwards when there is room, instead of upwards. */
   below?: boolean;
+  /** The button shows the icon of the choice too. */
+  showIcon?: boolean;
+  /** What the button says while nothing in the list is chosen. */
+  none?: string;
   change: (id: string) => void;
 }) {
   const button = useRef<HTMLButtonElement>(null),
@@ -22,6 +28,7 @@ export function ChoiceSelect({
   const [open, setOpen] = useState(false),
     [position, setPosition] = useState({ left: 0, top: 0, width: 160, maxHeight: 250 }),
     [index, setIndex] = useState(0);
+  const chosen = options.find((o) => o.id === value);
   function close() {
     setOpen(false);
     button.current?.focus();
@@ -68,7 +75,7 @@ export function ChoiceSelect({
         ref={button}
         type="button"
         className="choice-select"
-        aria-label={label}
+        aria-label={showIcon ? `${label}: ${chosen?.label || none || ''}` : label}
         aria-haspopup="listbox"
         aria-expanded={open}
         data-value={value}
@@ -81,7 +88,7 @@ export function ChoiceSelect({
           }
         }}
       >
-        {options.find((o) => o.id === value)?.label || label}
+        {showIcon ? <span className="choice-label">{chosen?.icon}{chosen?.label || none || label}</span> : chosen?.label || none || label}
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open &&

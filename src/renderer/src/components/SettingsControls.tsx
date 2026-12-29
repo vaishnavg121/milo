@@ -19,6 +19,12 @@ export function pagesAround(target: Element) {
   return path;
 }
 
+/** Opens a page of the section that is shown. */
+export function useOpenPage() {
+  const pages = useContext(PagesContext);
+  return (key: string) => pages?.open([...pages.path.slice(0, pages.depth), key]);
+}
+
 export function SettingsGroup({
   title,
   description,

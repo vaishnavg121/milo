@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launch } from './helpers';
-import { chatAction, openPage } from '../support/ui';
+import { chatAction, openPage, pickTheme } from '../support/ui';
 
 test('Theme Studio, shared colors, home composer, Working Mode, motion, and restart', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'milo-theme-'));
@@ -33,8 +33,8 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    for (const name of ['Forest', 'Oceanic', 'Sunset', 'Cosmic', 'Arctic', 'Obsidian', 'Lagoon', 'Rose', 'Aurora']) {
-      await page.getByRole('button', { name: `${name} palette`, exact: true }).click();
+    for (const [name, tones] of [['Forest'], ['Oceanic'], ['Sunset'], ['Cosmic'], ['Arctic'], ['Obsidian', 'One tone'], ['Lagoon', 'Two tones'], ['Rose', 'One tone'], ['Aurora']] as const) {
+      await pickTheme(page, tones || 'Three tones', name);
       await expect(page.locator('html')).toHaveAttribute('data-palette', name.toLowerCase());
     }
     for (const base of ['Light', 'True Black', 'Dark']) {
