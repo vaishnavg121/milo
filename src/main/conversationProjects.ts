@@ -62,7 +62,12 @@ export class ConversationProjects {
     if (parent) return this.get(parent);
     const stored = this.repo.setting<Stored | null>(KEY(chatId), null);
     if (stored?.kind === 'none') return { kind: 'none', source: 'explicit' };
-    if (stored?.kind === 'folder') return this.describe(stored.path, 'explicit');
+    if (stored?.kind === 'folder') {
+      const project = this.describe(stored.path, 'explicit');
+      // An agent of Milo mode or side by side works in a copy with a number for a name: the user knows the project.
+      const home = this.repo.setting<string | null>(PROJECT_HOME(chatId), null);
+      return home && project.kind === 'folder' && !same(home, stored.path) ? { ...project, name: this.repo.snapshot().projects.find((p) => p.directory && same(p.directory, home))?.name || path.basename(home) } : project;
+    }
     // Before v0.10.6: the folder an agent of this conversation already ran in.
     const ran = this.repo.runtimeSessions(chatId).filter((r) => r.workspaceId && r.directory).at(-1)?.directory;
     const opencode = (this.repo.db.prepare('SELECT directory FROM agent_sessions WHERE chatId=?').get(chatId) as { directory?: string } | undefined)?.directory;

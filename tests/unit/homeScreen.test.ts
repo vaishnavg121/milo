@@ -11,7 +11,7 @@ test('home screen: nothing of a conversation stands on a widget', () => {
   // The name of an account can be an address.
   const usage = usageWidget([{ runtime: 'codex', route: 'a', name: 'me@example.com', plan: 'plus', limits: [{ label: '5 hours', usedPercent: 91.6, resetsAt: null, reached: false }] }, { runtime: 'codex', route: 'b', name: 'other', plan: null, limits: [{ label: 'Week', usedPercent: null, resetsAt: '2020-01-01T00:00:00Z', reached: false }] }] as never);
   assert.doesNotMatch(JSON.stringify(usage), /example|other/);
-  assert.deepEqual(usage.rows!.map((r) => [r.text, r.tag, r.part, r.low, r.small]), [['Codex 1, 5 hours', '8% left', 92, true, undefined], ['Codex 2, Week', 'Not reported', undefined, undefined, undefined]]);
+  assert.deepEqual(usage.rows!.map((r) => [r.text, r.tag, r.part, r.low, r.small]), [['Codex 1, 5 hours', '92% used', 92, true, undefined], ['Codex 2, Week', 'Not reported', undefined, undefined, undefined]]);
 });
 
 test('home screen: Milo says who needs the user, and a tap leads there', () => {

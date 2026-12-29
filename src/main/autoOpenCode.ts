@@ -1,3 +1,4 @@
+import { plainName } from '../shared/modelNames';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -171,6 +172,8 @@ export class AutoOpenCode {
       local?: () => Promise<LocalState[]>;
       /** Loads models of this computer when they are needed, and takes them out again. */
       card?: () => LocalCard | null;
+      /** A folder is about to go: Milo's own window lets go of it too. */
+      left?: (folder: string) => Promise<void>;
       /** Tests do not wait for minutes. */
       waits?: { quiet: number; silent: number; lead: number; think: number };
     },
@@ -259,7 +262,10 @@ export class AutoOpenCode {
   /** What the models are does not depend on the folder: one list serves every copy of a project for a while. */
   private listed: { at: number; models: AgentModel[]; providers: Map<string, string> } | null = null;
   private listing: Promise<unknown> = Promise.resolve();
-  /** `best`: somebody waits now, so the best by these points are asked first, and `most` answers are enough. */
+  /**
+   * `best`: somebody waits now, so the best by these points are asked first, and `most` answers are enough.
+   * With 0 nobody is asked: the user chooses from all of them, except those that were silent just now.
+   */
   models(chatId: string, allow?: Allow, best?: (model: string) => number, most = 1): Promise<CliModel[]> {
     // Several steps may ask at the same moment: the second one finds the answer of the first.
     const mine = this.listing.then(() => this.list(chatId, allow, best, most), () => this.list(chatId, allow, best, most));
@@ -316,10 +322,11 @@ export class AutoOpenCode {
     if (!this.free(this.listed!.models).length) throw new NoFree('No free model with tools is connected. Settings > AI & Agents > Free models shows where to get some.', null);
     const { providers } = this.listed!;
     const offered = free;
-    free = offered.filter((m) => this.asked.get(key(m))?.answers && (!allow || allow(key(m), Boolean(m.local)))).slice(0, MOST_MODELS);
+    if (best && !most) offered.sort((a, b) => best(key(b)) - best(key(a)));
+    free = offered.filter((m) => (this.asked.get(key(m))?.answers ?? !most) && (!allow || allow(key(m), Boolean(m.local)))).slice(0, MOST_MODELS);
     const small = offered.find((m) => m.local && (this.asked.get(key(m))?.context ?? LEAST_CONTEXT) < LEAST_CONTEXT);
     if (!free.length) {
-      if (small) throw new NoFree(`${small.name} on this computer reads too little at once for an agent. Settings > AI & Agents > Free models shows what to change.`, null);
+      if (small) throw new NoFree(`${plainName(small.name)} on this computer reads too little at once for an agent. Settings > AI & Agents > Free models shows what to change.`, null);
       // Nothing was asked: this project may use none of them now, and it knows why.
       if (!offered.length) return [];
       for (const m of offered) this.asked.delete(key(m));
@@ -327,13 +334,13 @@ export class AutoOpenCode {
     }
     return free.map((m) => ({
       id: `${m.providerId}/${m.id}`,
-      name: m.name,
+      name: plainName(m.name),
       description: `${m.local ? `Runs on this computer in ${providers.get(m.providerId) || m.providerId}: private and without limits, but slow, and only one at a time` : `Free, from ${providers.get(m.providerId) || m.providerId}`}. It uses no Codex or Claude plan; how well it works is less certain.`,
       efforts: m.variants,
       defaultEffort: null,
       verified: m.readiness === 'VERIFIED',
       images: false,
-      contextWindow: this.asked.get(key(m))!.context ?? m.contextLimit,
+      contextWindow: this.asked.get(key(m))?.context ?? m.contextLimit,
       privacy: privacyOf(key(m), Boolean(m.local)),
     })) as CliModel[];
   }
@@ -360,7 +367,7 @@ export class AutoOpenCode {
         const folder = path.join(base, `model-${i + 1}`);
         await mkdir(folder, { recursive: true });
         await more.prepare?.(folder);
-        return { providerId: m.providerId, id: m.id, name: m.name, folder, local: Boolean(m.local) };
+        return { providerId: m.providerId, id: m.id, name: plainName(m.name), folder, local: Boolean(m.local) };
       }));
       const tell = (model: string, one: Pick<Tried, 'text' | 'seconds' | 'error' | 'limited'>) => {
         if (one.limited) this.refused(model, one.error);
@@ -581,6 +588,7 @@ export class AutoOpenCode {
   /** A copy of the project is removed: no program may sit in it. */
   async leave(folder: string) {
     await Promise.all(this.slots.filter((s) => s.folder === folder && !s.running).map((s) => this.end(s)));
+    await this.deps.left?.(folder);
   }
   /** Ends every OpenCode program. Their conversations stay and can go on later. */
   async close() {
@@ -593,7 +601,8 @@ export class AutoOpenCode {
 const unusable = (message: string): ConnectionIssue => ({ kind: 'unavailable', title: 'Model not available', message, status: null, retryAfterSeconds: null, resetAt: null });
 
 /** Codex, Claude Code and OpenCode behind one set of calls. */
-export function autoAgents(cli: Cli, openCode: AutoOpenCode): AutoAgents {
+/** `points`: for a list that the user chooses from, the best first. */
+export function autoAgents(cli: Cli, openCode: AutoOpenCode, points: (model: string) => number = () => 0): AutoAgents {
   return {
     namedAccounts: (runtime) => (runtime === 'opencode' ? [{ route: 'subscription', name: 'OpenCode' }] : cli.namedAccounts(runtime)),
     status: async (runtime, refresh, route) => {
@@ -602,7 +611,7 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode): AutoAgents {
       const reason = !found.installed ? 'Not installed.' : !found.compatible ? `OpenCode ${found.version} is not supported.` : '';
       return { rateLimits: [], account: { signedIn: true }, gate: { executionEnabled: !reason, reason, workEnabled: !reason, workReason: reason } };
     },
-    models: (runtime, route, chatId, allow, best) => (runtime === 'opencode' ? openCode.models(chatId, allow, best, CHOICE) : cli.models(runtime, route)),
+    models: (runtime, route, chatId, allow, best) => (runtime === 'opencode' ? openCode.models(chatId, allow, best || points, best ? CHOICE : 0) : cli.models(runtime, route)),
     sendAndWait: (runtime, chatId, text) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text) : cli.sendAndWait(runtime, chatId, text)),
     stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
     live: (chatId) => openCode.live(chatId) || cli.live(chatId),

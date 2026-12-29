@@ -53,6 +53,8 @@ function unwrap(line: string) {
   }
   return c.trim();
 }
+/** Milo's own copies of a project are folders with a short number as the name: it says nothing to the user. */
+const reads = (t: string) => (/^[0-9a-f]{8}$/.test(base(t)) ? 'Looks through the folder' : of('Reads', base(t), 'Reads a file'));
 const base = (path: string) => path.replace(/["'`,;)\]}]+$/, '').replace(/^["'`(@]+/, '').split(/[\\/]/).filter(Boolean).at(-1) || '';
 /** The first file a command names. */
 function fileIn(rest: string) {
@@ -93,7 +95,7 @@ const COMMANDS: [RegExp, (rest: string, all: string) => string][] = [
 ];
 const TOOLS: Record<string, (target: string) => string> = {
   bash: () => '', shell: () => '', powershell: () => '',
-  read: (t) => of('Reads', base(t), 'Reads a file'), view: (t) => of('Reads', base(t), 'Reads a file'),
+  read: reads, view: reads,
   edit: (t) => of('Edits', base(t), 'Edits a file'), multiedit: (t) => of('Edits', base(t), 'Edits a file'), patch: (t) => of('Edits', base(t), 'Edits files'), apply_patch: () => 'Edits files',
   write: (t) => of('Writes', base(t), 'Writes a file'), notebookedit: (t) => of('Edits', base(t), 'Edits a notebook'),
   grep: () => 'Searches the files', glob: () => 'Looks through the folder', list: () => 'Looks through the folder', ls: () => 'Looks through the folder',

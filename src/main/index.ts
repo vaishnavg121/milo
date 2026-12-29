@@ -823,6 +823,16 @@ async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>, 
   terminals.closeAll();
   return true;
 }
+/** A copy of a project is about to be removed. The tools let go of it when nothing there would be lost. */
+async function leaveCopy(folder: string) {
+  const s = workspace.snapshot();
+  const open = s.recent.find((w) => w.id === s.activeId);
+  if (open?.path.toLowerCase() === folder.toLowerCase()) {
+    if (!toolsFree()) return;
+    await agents.disconnect();
+  }
+  workspace.forget(folder);
+}
 /**
  * A folder open in the tools that OpenCode may use for this conversation: its project, the one that is open anyway, or
  * one that Milo makes. Null: the user kept another folder open.
@@ -2176,6 +2186,8 @@ if (ownInstance)
       applicationLogs = new ApplicationLogs(app.getPath('userData'), new Set(Object.keys(schemas)));
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
+      const own = ['auto-work', 'team-work'].map((n) => join(app.getPath('userData'), n).toLowerCase() + sep);
+      workspace.passing = (folder) => own.some((o) => folder.toLowerCase().startsWith(o));
       antigravityCredentials = new AntigravityCredentials(join(app.getPath('userData'), 'credentials'),id=>{connectionProfiles.credentialsChanged(id);antigravity.disconnectProfile(id);closeProfileTerminals(id,keyTerminals.get(id));});
       await antigravityCredentials.load();
       connectionProfiles=new ConnectionProfiles(repository,id=>antigravityCredentials.state(id).keyPresent);
@@ -2430,10 +2442,12 @@ if (ownInstance)
       });
       conversationProjects = new ConversationProjects(repository, {
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
-        recent: () => workspace.snapshot().recent,
+        // Milo's own copies of a project are never offered to another conversation.
+        recent: () => workspace.snapshot().recent.filter((w) => !workspace.passing(w.path)),
         toolsPath: () => {
           const s = workspace.snapshot();
-          return s.recent.find((x) => x.id === s.activeId)?.path || null;
+          const open = s.recent.find((x) => x.id === s.activeId)?.path;
+          return open && !workspace.passing(open) ? open : null;
         },
         busy: (chatId) =>
           cliRuntimes.busy(chatId) ||
@@ -2458,9 +2472,9 @@ if (ownInstance)
         },
       });
       localCard = new LocalCard(repository, { memory: () => localSetup.memory(), ...(process.env.MILO_TEST_DATA ? { serve: async () => (globalThis as { miloTestServe?: () => unknown }).miloTestServe?.() } : {}) });
-      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, card: cardInUse, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
+      autoOpenCode = new AutoOpenCode(repository, { left: leaveCopy, plugins: () => plugins, connection: openCodeConnection, card: cardInUse, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
       team = new TeamService(repository, {
-        agents: autoAgents(cliRuntimes, autoOpenCode),
+        agents: autoAgents(cliRuntimes, autoOpenCode, (model) => new AutoScores(repository).points('opencode', model) ?? 45),
         projects: conversationProjects,
         modeOf: (chatId) => repository.chat(chatId).interfaceMode || 'chat',
         context: async (chatId, helper, runtime) => {

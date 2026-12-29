@@ -297,6 +297,10 @@
   background: var(--success);
   flex-shrink: 0;
 }
+/* Above the message box, not over its buttons. */
+:root:has(.main-chat form :is(.composer-bottom, .composer-toolbar)) .toast {
+  bottom: 176px;
+}
 .toast-error {
   border-color: color-mix(in srgb, var(--accent) 33.3%, transparent);
 }

@@ -7,6 +7,7 @@ import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui
 import { request, useMilo } from '../../src/renderer/src/state';
 import { useWatch } from './bridge';
 import { HOME_SCREEN, recentProjects, type HomeScreenKind } from './homeScreen';
+import { isApp } from './native';
 import type { Page } from './pages';
 import { addWidget, usePlaced } from './homeScreenApp';
 
@@ -93,6 +94,7 @@ export function Widgets({ go, open, connected }: { go: (page: Page) => void; ope
       {editing && (
         <Dialog title="Home widgets" close={() => setEditing(false)}>
           <div className="phone-arrange">
+            {isApp && <h3>In Milo</h3>}
             {items.map(({ kind }, i) => {
               const { name, icon } = ABOUT[kind];
               return (

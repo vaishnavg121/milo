@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, readdir, rm, stat, symlink, unlink } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rm, stat, symlink, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { git, saveStep, type AutoGitState } from './autoGit';
 
@@ -46,6 +46,28 @@ export async function closePlace(root: string, folder: string) {
   await git(root, 'worktree', 'prune').catch(() => {});
 }
 
+/**
+ * Agents may not delete, so they empty the files they only tried something with. New, empty and named like a trial:
+ * such a file goes with the copy instead of into the user's project.
+ */
+const TRIAL = /^(?:probe|trial|try|tmp|temp|scratch|debug|check)(?:[-_.\d]|$)/i;
+async function dropTrials(folder: string) {
+  for (const f of await untracked(folder))
+    if (TRIAL.test(path.posix.basename(f)) && (await stat(path.join(folder, f)).catch(() => null))?.size === 0) await unlink(path.join(folder, f)).catch(() => {});
+}
+
+/** A tester gives its report as an answer. One that wrote it into a file as well leaves that in the user's project. */
+export async function dropReports(root: string, since: number) {
+  for (const f of (await untracked(root)).filter((f) => /^[^/]+\.json$/i.test(f)).slice(0, 20)) {
+    const at = await stat(path.join(root, f)).catch(() => null);
+    if (!at || at.size > 100_000 || at.mtimeMs < since) continue;
+    try {
+      const v = JSON.parse(await readFile(path.join(root, f), 'utf8'));
+      if (typeof v?.works === 'boolean' && typeof v.summary === 'string' && Array.isArray(v.issues)) await unlink(path.join(root, f));
+    } catch { /* Not a report. */ }
+  }
+}
+
 export type Joined = { ok: true; commit: string } | { ok: false; why: 'conflict'; files: string[] } | { ok: false; why: 'moved' };
 
 /**
@@ -53,6 +75,7 @@ export type Joined = { ok: true; commit: string } | { ok: false; why: 'conflict'
  * meanwhile and the changes fit, so the checks have to run once more before they are joined.
  */
 export async function refreshPlace(root: string, folder: string, files: string[], message: string): Promise<Joined | { ok: true; commit: '' }> {
+  await dropTrials(folder);
   const head = await git(root, 'rev-parse', 'HEAD');
   const commit = await saveStep(folder, { on: true, note: '', branch: '' }, files, message);
   const base = commit ? await git(folder, 'rev-parse', 'HEAD~1') : await git(folder, 'rev-parse', 'HEAD');

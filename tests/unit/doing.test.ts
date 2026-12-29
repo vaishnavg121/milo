@@ -1,3 +1,4 @@
+import { plainName } from '../../src/shared/modelNames';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { plainly, shellInner } from '../../src/shared/doing';
@@ -53,4 +54,14 @@ test('a file that is built first and written at the end is said by its name', ()
 
 test('a file by its whole Windows path is a file, not a command', () => {
   assert.equal(plainly('C:\\Users\\me\\Test shop\\catalogue.html').words, 'Edits catalogue.html');
+});
+
+test('the folder of a copy that Milo made is not named by its number', () => {
+  assert.equal(plainly('read: C:\\data\\auto-work\\932e93e7\\3a5bbbd5').words, 'Looks through the folder');
+  assert.equal(plainly('read: C:\\data\\auto-work\\932e93e7\\3a5bbbd5\\index.html').words, 'Reads index.html');
+});
+
+test('a free model goes by its own name, without its maker and without “free”', () => {
+  assert.equal(plainName('NVIDIA: Nemotron 3.5 Super VL (free)'), 'Nemotron 3.5 Super VL');
+  assert.equal(plainName('GLM-4.5-Flash'), 'GLM-4.5-Flash');
 });

@@ -17,7 +17,7 @@ const CHANGED = 'milo:limits-changed';
 const time = (iso: string) => {
   const at = new Date(iso);
   const today = at.toDateString() === new Date().toDateString();
-  return at.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : at.getTime() - Date.now() > 6 * 86_400_000 ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  return at.toLocaleString([], today ? { hour: '2-digit', minute: '2-digit' } : at.getTime() - Date.now() > 6 * 86_400_000 ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 
 /** `beat` changes with every turn, so the state is read again when one ends. */
@@ -167,7 +167,7 @@ export function LimitControl({ chatId, work, disabled }: { chatId: string; work:
 }
 
 /** In the conversation: its agent reached its limit, the next one is being looked for, or the first one can go on again. */
-export function LimitNotice({ chatId, work, live, beat, said, pick, otherwise = null }: { chatId: string; work: boolean; live: boolean; beat: string; /** The agent's own words. */ said?: string; /** Shows the free models. */ pick: () => void; /** What the conversation shows when no limit is the reason. */ otherwise?: ReactNode }) {
+export function LimitNotice({ chatId, work, live, beat, said, pick, free = true, otherwise = null }: { chatId: string; work: boolean; live: boolean; beat: string; /** The agent's own words. */ said?: string; /** Shows the free models. */ pick: () => void; /** False where free models cannot answer, as in Side Chat. */ free?: boolean; /** What the conversation shows when no limit is the reason. */ otherwise?: ReactNode }) {
   const { view, error, act } = useLimits(chatId, beat);
   const [open, setOpen] = useState(false);
   if (live) return null;
@@ -181,14 +181,14 @@ export function LimitNotice({ chatId, work, live, beat, said, pick, otherwise = 
           <Button type="button" onClick={() => void act(() => request('limits.cancel', { chatId }))}>Stop</Button>
         </ChatNotice>
       ) : limited ? (
-        <ChatNotice tone="error" title={`${limited.who} reached its limit.`} role="alert">
+        <ChatNotice tone="error" title={`${limited.who} reached its limit.`} role="alert" limit>
           {said && <p>{said}</p>}
           {limited.until && <p>It can go on {time(limited.until)}.</p>}
           {view.note && <p>{view.note}</p>}
-          {!work && <p>In Chat, Milo never changes the model by itself. You can choose a free one.</p>}
+          {!work && <p>In Chat, Milo never changes the model by itself. {free ? 'You can choose a free one.' : 'You can choose another agent.'}</p>}
           <div className="limit-actions">
             {work && view.work && <Button type="button" variant="primary" onClick={() => void act(() => request('limits.go', { chatId }))}>{view.setting.choice === 'agents' ? 'Let the next one go on' : 'Go on with a free model'}</Button>}
-            <Button type="button" variant={work ? undefined : 'primary'} onClick={pick}>{work ? 'Choose a model' : 'Show the free models'}</Button>
+            <Button type="button" variant={work ? undefined : 'primary'} onClick={pick}>{work ? 'Choose a model' : free ? 'Show the free models' : 'Choose another agent'}</Button>
             {work && view.work && <Button type="button" onClick={() => setOpen(true)}>When a limit is reached…</Button>}
           </div>
         </ChatNotice>

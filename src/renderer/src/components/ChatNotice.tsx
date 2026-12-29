@@ -4,10 +4,10 @@ import { CircleStop, FolderSync, Info, TriangleAlert, WifiOff } from 'lucide-rea
 const ICON = { stopped: CircleStop, interrupted: TriangleAlert, error: TriangleAlert, info: Info, offline: WifiOff, project: FolderSync };
 
 /** A note from Milo inside a conversation: clearly not something the agent or the user wrote. */
-export function ChatNotice({ tone, title, children, role }: { tone: keyof typeof ICON; title: string; children?: ReactNode; role?: 'note' | 'alert' | 'status' }) {
+export function ChatNotice({ tone, title, children, role, limit }: { tone: keyof typeof ICON; title: string; children?: ReactNode; role?: 'note' | 'alert' | 'status'; /** It tells of a limit, so the message above need not tell the same. */ limit?: boolean }) {
   const Icon = ICON[tone];
   return (
-    <div className={`chat-notice is-${tone}`} role={role || 'note'}>
+    <div className={`chat-notice is-${tone}${limit ? ' is-limit' : ''}`} role={role || 'note'}>
       <Icon size={15} aria-hidden="true" />
       <div>
         <strong>{title}</strong>

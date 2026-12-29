@@ -1,3 +1,4 @@
+import { shortWho } from '../../../shared/modelNames';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { CodingRuntime } from '../../../shared/antigravity';
@@ -67,7 +68,7 @@ export function AgentCard({ runtime, role, who, task, busy, startedAt, doing, be
       <header>
         {runtime === 'milo' ? <span className="agent-logo"><Milo face size={2} /></span> : <AgentLogo runtime={runtime} model={who} size={34} busy={busy} />}
         <div>
-          <strong title={who}>{pill ? who.replace(/ \((?:low|medium|high|x?high|max|minimal)\)$/, '') : who}</strong>
+          <strong title={who}>{pill ? shortWho(runtime, who) : who}</strong>
           <small>{pill && <span className="agent-brief">{task || now.words}</span>}<span className="agent-role">{role}{busy && startedAt ? ` · ${since(startedAt)}` : ''}</span></small>
           {pill && task && <small className="agent-doing" key={now.words}>{now.words}{busy && startedAt ? ` · ${since(startedAt)}` : ''}</small>}
         </div>

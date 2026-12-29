@@ -294,7 +294,7 @@ function Chooser({ anchor, runtime, asking, mine, agent, model, effort, reason, 
             ))}
           </div>
         ) : (
-          <p role="status">{asking ? (runtime === 'opencode' ? 'Trying the free models, which can take a minute. You can write the task meanwhile.' : 'Looking for its models…') : reason}</p>
+          <p role="status">{asking ? (runtime === 'opencode' ? 'Looking for the free models. You can write the task meanwhile.' : 'Looking for its models…') : reason}</p>
         )}
         {runtime === 'opencode' && !agent && !asking && <button type="button" className="step-more" onClick={() => { close(false); getFreeModels(runtime); }}><Plus size={15} aria-hidden="true" /> Connect free models</button>}
         {model && model.efforts.length > 0 && <ThinkingLevels levels={[{ id: '', name: 'Default' }, ...model.efforts.map((e) => ({ id: e, name: cap(e) }))]} value={effort} disabled={false} choose={(id) => choose({ effort: id })} />}

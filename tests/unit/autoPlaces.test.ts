@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { canCopy, closePlace, joinPlace, openPlace, refreshPlace } from '../../src/main/autoPlaces';
+import { canCopy, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from '../../src/main/autoPlaces';
 
 test('two copies are joined one after the other; the same lines changed twice go back with marks', async () => {
   const outer = await mkdtemp(path.join(os.tmpdir(), 'milo-places-'));
@@ -27,6 +27,14 @@ test('two copies are joined one after the other; the same lines changed twice go
     await put(root, 'app.js', 'one\ntwo\nthree\n');
     run(root, 'add', '-A');
     run(root, 'commit', '-qm', 'base');
+    // The tester's report is an answer, not a file of the project. Anything else stays, also a report from before.
+    await put(root, 'report.json', '{"works":true,"summary":"Fine.","issues":[]}');
+    await put(root, 'data.json', '{"works":[]}');
+    await dropReports(root, Date.now() + 60_000);
+    assert.ok(existsSync(path.join(root, 'report.json')));
+    await dropReports(root, Date.now() - 60_000);
+    assert.deepEqual([existsSync(path.join(root, 'report.json')), existsSync(path.join(root, 'data.json'))], [false, true]);
+    await rm(path.join(root, 'data.json'));
     await put(root, 'loose.txt', 'not saved yet');
     await put(root, '.env', 'KEY=1');
     assert.equal(await canCopy(root, state), '');
@@ -41,10 +49,14 @@ test('two copies are joined one after the other; the same lines changed twice go
     await put(c, 'app.js', 'one\ntwo c\nthree\n');
     assert.ok(!existsSync(path.join(root, 'a.js')), 'nobody sees unfinished work');
 
-    const first = await refreshPlace(root, a, ['a.js', '.env'], 'Step A');
+    // An agent may not delete what it only tried. Emptied and named like a trial, it does not reach the project.
+    await put(a, 'probe.mjs', '');
+    await put(a, 'styles.css', '');
+    const first = await refreshPlace(root, a, ['a.js', '.env', 'probe.mjs', 'styles.css'], 'Step A');
     assert.ok(first.ok && first.commit);
     await joinPlace(root, state, first.commit);
     assert.equal(read(root, 'a.js'), 'A');
+    assert.deepEqual([existsSync(path.join(root, 'probe.mjs')), existsSync(path.join(root, 'styles.css'))], [false, true]);
     // The project went on: B has to be checked again before it is joined.
     assert.deepEqual(await refreshPlace(root, b, ['b.js', 'app.js'], 'Step B'), { ok: false, why: 'moved' });
     assert.deepEqual([read(b, 'a.js'), read(b, 'b.js'), read(b, 'app.js')], ['A', 'B', 'one\ntwo b\nthree\n']);

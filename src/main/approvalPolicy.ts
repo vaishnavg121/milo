@@ -1,4 +1,4 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { ApprovalLevel } from '../shared/approvalLevels';
 import { noPermission, type Asked } from '../shared/miloPlugins';
@@ -20,7 +20,7 @@ export type Verdict = { ask: boolean; why: string };
 
 /** What an agent hears when Auto Mode refuses an action. */
 export const declinedInAuto = (why = '') =>
-  `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. ${/recognise this command/.test(why) ? 'Create and change files with your write and edit tools, and try code with a test file. ' : ''}Find another way inside the project, or say in your report what is needed.`;
+  `Milo Auto Mode does not run this without the user${why ? ` (${why.replace(/\.$/, '')})` : ''}. Do not try to get around it. ${/recognise this command/.test(why) ? 'Create and change files with your write and edit tools, and try code with a test file. Commands already start in the project folder: no cd, paths from there with forward slashes. ' : ''}Find another way inside the project, or say in your report what is needed.`;
 
 const ask = (why: string): Verdict => ({ ask: true, why });
 const run: Verdict = { ask: false, why: '' };
@@ -49,6 +49,8 @@ async function judge(level: ApprovalLevel, root: string, action: AgentAction): P
   if (action.kind === 'command') return reviewCommand(level, root, action);
   if (action.deletes) return ask(DELETES);
   if (!action.paths.length && action.kind === 'edit') return ask(OUTSIDE);
+  // Files are edited, never a folder: OpenCode asks the same way before it removes a copy of the project.
+  if (action.kind === 'edit' && (await Promise.all(action.paths.map((p) => stat(path.resolve(root, p)).then((s) => s.isDirectory(), () => false)))).some(Boolean)) return ask(DELETES);
   if (action.kind === 'edit' && action.paths.some((p) => STARTUP_FILES.test(p))) return ask('This changes a file that other tools run by themselves.');
   return (await inside(root, root, action.paths)) ? run : ask(OUTSIDE);
 }
@@ -67,12 +69,27 @@ export function claudeAction(tool: string, input: Record<string, unknown>, paths
   return { kind: 'other' };
 }
 
+/**
+ * Whether an edit deletes or moves a file, as its description says. What the files contain does not count: a page with
+ * a button “Remove” takes nothing away. OpenCode does not name a move: it asks for two paths and describes one file.
+ */
+function takesAway(about: unknown, name = ''): boolean {
+  if (typeof about === 'string') {
+    if (/^(?:move|delete|remove|rename)/i.test(name)) return Boolean(about) && !/^(?:false|0|no)$/i.test(about);
+    if (/^(?:type|kind|action|operation|op|status|change)$/i.test(name)) return /^(?:d|r|delete|move|remove|rename)/i.test(about.trim());
+    return /^(?:\+\+\+ \/dev\/null|deleted file mode|rename (?:from|to) |\*\*\* (?:Delete File|Move to):)/im.test(about);
+  }
+  if (Array.isArray(about)) return about.some((x) => takesAway(x, name));
+  if (about && typeof about === 'object') return Object.entries(about).some(([key, value]) => takesAway(value, key));
+  return Boolean(about) && /^(?:move|delete|remove|rename)/i.test(name);
+}
+
 /** An OpenCode permission request. Shell requests must show the whole command, not a pattern. */
 export function openCodeActions(request: { action: string; resources: string[]; metadata?: Record<string, unknown> }): AgentAction[] {
   const { action, resources, metadata } = request;
   if (!resources.length) return [{ kind: 'other' }];
   if (action === 'read') return [{ kind: 'read', paths: resources }];
-  if (action === 'edit') return [{ kind: 'edit', paths: resources, deletes: /\/dev\/null|"delete|"move|"remove/i.test(JSON.stringify(metadata || {})) }];
+  if (action === 'edit') return [{ kind: 'edit', paths: resources, deletes: takesAway(metadata) || (Array.isArray(metadata?.files) && metadata.files.length < new Set(resources).size) }];
   if (action === 'glob' || action === 'grep') {
     // Milo's rules deny OpenCode every folder outside the project. For grep, the resource is the words it looks for.
     const filters = [...(action === 'glob' ? resources : []), ...[metadata?.path, metadata?.include].filter((v): v is string => typeof v === 'string')];
@@ -115,9 +132,10 @@ type Segment = { words: Word[]; writes: string[]; reads: string[]; /** One quote
  */
 export function parseCommand(source: string, shell: Shell): Segment[] | null {
   // The last exit code is only ever a number, so it reads like one. Agents print it after a test run.
+  // `$?` is harmless in every shell, so it may also stand where Milo does not know which one runs.
   // In bash LASTEXITCODE would be a normal variable, and PowerShell reads `$LASTEXITCODE:x` as another one.
-  const exitCode = shell === 'powershell' ? /\$(?:LASTEXITCODE\b(?!:)|\?(?![\w:]))/gi : shell === 'bash' ? /\$\?/g : null;
-  const text = (exitCode ? source.replace(exitCode, '0') : source).trim().replace(/\r\n/g, '\n');
+  const exitCode = shell === 'powershell' ? /\$(?:LASTEXITCODE\b(?!:)|\?(?![\w:]))/gi : shell === 'bash' ? /\$\?/g : /\$\?(?![\w:])/g;
+  const text = source.replace(exitCode, '0').trim().replace(/\r\n/g, '\n');
   if (!text || text.length > 4000 || /[\0\r\v\f`\u0085\u00a0\u1680\u2000-\u202f\u205f\u3000\ufeff]|--%|<<|\\["'\n]/.test(text)) return null;
   if (/\$(?!null\b)/i.test(text)) return null;
   // cmd.exe reads ' ^ and % differently, and an unknown shell may be cmd.exe.

@@ -31,6 +31,10 @@ test('answers are read from fences or bare JSON, also when a prompt inside holds
   assert.ok(!readAnswer('no', autoTestSchema).ok);
   const wrong = readAnswer('{"works":"yes"}', autoTestSchema);
   assert.ok(!wrong.ok && /works/.test(wrong.error));
+  // A free model gave each checked thing as an object, and Milo took the whole test for a quick look.
+  const long = readAnswer(JSON.stringify({ works: true, summary: 'Fine.', checked: [{ what: 'Plus adds one', how: 'Pressed it', result: 'It does' }], next: ['No changes needed - it is complete', 'Notes for each day'] }), autoTestSchema);
+  assert.ok(long.ok);
+  assert.deepEqual([long.value.checked, long.value.next], [['Plus adds one: Pressed it: It does'], ['Notes for each day']]);
 });
 
 test('usage counts all accounts together and waits for the last full limit', () => {

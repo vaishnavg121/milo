@@ -154,7 +154,7 @@ export async function cliRuntimeJourney(
   await claudeConnect.getByRole('button', { name: 'Use this sign-in', exact: true }).click();
   await expect(claudeConnect).toBeHidden({ timeout: 20000 });
   // Back at the models, right where the sign-in was started.
-  await takeModel(claudePicker, /Opus \(alias\)/);
+  await takeModel(claudePicker, /^Opus/);
   await expect(claudePicker).toBeHidden();
   await page.getByRole('button', { name: 'Work', exact: true }).click();
   await page.getByLabel('Claude Code draft message').fill('Please edit notes.');

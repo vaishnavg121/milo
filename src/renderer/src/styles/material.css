@@ -251,6 +251,23 @@
   .sidebar .recent-item {
     gap: 10px;
   }
+  /* An agent works in this conversation, or waits for the user. It sits on the corner of the symbol. */
+  .sidebar .recent-item {
+    position: relative;
+  }
+  .sidebar .work-dot {
+    position: absolute;
+    left: 21px;
+    top: calc(50% + 1px);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .sidebar .work-dot.is-asks {
+    background: var(--warning);
+  }
   .sidebar .recent-item > svg {
     flex: none;
     color: var(--muted);

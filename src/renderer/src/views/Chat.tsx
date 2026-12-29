@@ -663,7 +663,7 @@ export function ChatView({
           onClose={() => showPanel({ open: false, tab: panel.tab })}
         >
           {panel.tab === 'side' ? (
-            <SideChatPanel parentId={id} mainLabel={runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} onActive={setSideId} />
+            <SideChatPanel parentId={id} mainLabel={kind === 'milo' ? 'Milo' : runtimeLabel[mainRuntime as 'codex'] || 'OpenCode'} openSettings={openSettings} openFull={opened} onActive={setSideId} />
           ) : (
             <WorkspaceHub variant="full" chatId={id} openTool={openTool} openChat={opened} onAttention={setAttention} />
           )}

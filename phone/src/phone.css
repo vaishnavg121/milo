@@ -1306,7 +1306,7 @@ html,
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
-.phone-android h3 {
+:is(.phone-android, .phone-arrange) h3 {
   margin: 0;
   font-size: 14px;
 }

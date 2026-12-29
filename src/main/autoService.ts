@@ -18,7 +18,7 @@ import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { changesSince, openGit, saveStep } from './autoGit';
-import { canCopy, closePlace, joinPlace, openPlace, refreshPlace } from './autoPlaces';
+import { canCopy, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from './autoPlaces';
 import { addSettings } from './autoSettings';
 import { AutoSkills, type SkillUse } from './autoSkills';
 import { AutoPlugins } from './autoPlugins';
@@ -1684,6 +1684,12 @@ export class AutoService {
     await this.deps.cli.leave?.(place);
     await closePlace(root, place);
   }
+  /** The step is joined already. Windows may still hold its copy for a moment, which is no news for the user. */
+  private async leaveLater(root: string, place: string, waits = [60_000, 300_000]) {
+    await this.leave(root, place).catch(() => {
+      if (waits.length) setTimeout(() => void this.leaveLater(root, place, waits.slice(1)), waits[0]).unref();
+    });
+  }
   /** Copies of steps that are not going on. */
   private async dropPlaces(run: AutoRun) {
     const root = this.folder(run.chatId);
@@ -1763,7 +1769,7 @@ export class AutoService {
         if (state.commit) step.commit = await joinPlace(root, run.git!, state.commit);
         delete step.place;
         delete step.holds;
-        await this.leave(root, place).catch((e: Error) => this.log(run, e.message.split('\n')[0]));
+        await this.leaveLater(root, place);
         return true;
       }
       step.holds = run.steps.filter((s) => s.status === 'done').map((s) => s.id);
@@ -1870,7 +1876,7 @@ export class AutoService {
       if (!route) continue;
       const models = newest(await this.deps.cli.models(agent.runtime, route, run.chatId).catch(() => []));
       for (const m of models.filter((x) => x.id !== 'default' && costOf(agent.runtime, x) < 4 && this.scores.due(agent.runtime, x.id)).slice(0, TRIED_AT_ONCE))
-        due.push({ runtime: agent.runtime, route, model: m.id, modelName: m.name.replace(/ \(alias\)$/, ''), effort: m.efforts.includes('low') ? 'low' : null, cost: costOf(agent.runtime, m), by: 'rules', why: 'Milo tests every model once.' });
+        due.push({ runtime: agent.runtime, route, model: m.id, modelName: m.name, effort: m.efforts.includes('low') ? 'low' : null, cost: costOf(agent.runtime, m), by: 'rules', why: 'Milo tests every model once.' });
     }
     if (due.length) this.log(run, `Milo gives ${due.length} model${due.length === 1 ? '' : 's'} a tiny task, once, to know what each one is good for.`);
     // Some end by themselves without an answer. Those are tried once more, one after another.
@@ -2254,6 +2260,7 @@ export class AutoService {
       if (second.ok || !answer.ok) answer = second;
       if (second.ok) attempt.report = result.text.slice(-20_000);
     }
+    if (root && run.git?.on) await dropReports(root, Date.parse(attempt.startedAt));
     if (!answer.ok) {
       attempt.problem ||= `Its result could not be read. ${answer.error}`;
       if (step.attempts.filter((a) => !a.interrupted).length < 2) {
@@ -2428,7 +2435,7 @@ export class AutoService {
           const knows = since ? step!.attempts[since - 1] : null;
           const tiny = runtime === 'opencode' && this.privacyOf(m.id) === 'here' && smallHere(m.id) && (!step || step.difficulty === 'hard' || work === 'hard');
           (tiny ? small : weak || (runtime === 'opencode' && shortOnly(m.id)) ? reserve : out).push({
-            runtime, route, model: m.id, modelName: m.name.replace(/ \(alias\)$/, ''), ...describeModel(runtime, m), efforts: m.efforts,
+            runtime, route, model: m.id, modelName: m.name, ...describeModel(runtime, m), efforts: m.efforts,
             usedPercent: used.length ? Math.max(...used) : null,
             contextWindow: m.contextWindow ?? this.repo.setting<number | null>(`cliRuntime.window/${runtime}/${m.id}`, null),
             session: knows ? { chatId: knows.chatId, contextPercent: this.repo.setting<number | null>(`auto.context/${knows.chatId}`, null) } : null,

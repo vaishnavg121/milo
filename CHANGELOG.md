@@ -12,8 +12,11 @@
 - The font is only in Settings, Appearance, Typography.
 - **Milo mode is tidier.** Controls, Progress, Conversation, Pause and Stop are round buttons at the left edge, which stretch to show their name. The card, the message box and Chat, Work and Milo stand in the middle of the free space, also with a panel open. The dino's bubble never covers a button.
 - **A project with free models starts sooner.** Milo asks the best models first who should lead, and stops when enough have answered.
+- **The list of conversations shows who is at work.** A small dot means an agent works there, another colour means it waits for you.
+- **One notice at a limit**, with a way on that works where you are. Side Chat offers your other agents, because free models cannot answer there.
+- With @, the free models are in the list at once.
 - What Milo remembers takes one quiet line in the conversation. A click opens it.
-- **Fixed:** free models could not create a file in a new folder, because Milo took it for one outside the project. The tabs on the phone jumped up and down when you changed them. After a restart you had to resume a conversation by hand. The model's name was cut off in the message box. An overloaded free model stayed silent for a long time and offered no way on.
+- **Fixed:** free models could not create a file in a new folder, because Milo took it for one outside the project. The tabs on the phone jumped up and down when you changed them. After a restart you had to resume a conversation by hand. The model's name was cut off in the message box. An overloaded free model stayed silent for a long time and offered no way on. A page with the word “remove” in it was taken for deleting a file. After a look at an agent of Milo mode, a new conversation offered Milo's own temporary copy as your project. A short note covered the buttons of the message box.
 
 ## 0.11.0-stage-a.47
 

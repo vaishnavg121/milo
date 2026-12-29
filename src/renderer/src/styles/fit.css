@@ -221,6 +221,15 @@
   .right-dock .plan-usage {
     display: none;
   }
+  /* Everything stays in one row there: the ring says enough, and the model's name goes before its thinking level. */
+  .right-dock .cli-usage .usage-name {
+    display: none;
+  }
+  @container side-chat (max-width: 459px) {
+    .right-dock .composer-bottom :is(.cli-usage > span, .model-chip > small) {
+      display: none;
+    }
+  }
 
   /* ---------- Choosing a model ---------- */
   /* The list scrolls; in a window too low for the rest, all of it does. Nothing ends at an edge. */

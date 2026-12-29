@@ -24,6 +24,7 @@ import { IconButton, Button, Dialog } from './ui';
 import { MediaNews } from './MediaSettings';
 import { UpdateNews } from './MiloUpdate';
 import { request, useMilo, type Route } from '../state';
+import { useAtWork } from '../atWork';
 
 type Props = {
   /** What happened in projects that are not on the screen. */
@@ -86,6 +87,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     if (peek)
       aside.current?.querySelector('.recent-item.selected')?.scrollIntoView({ block: 'nearest' });
   }, [peek]);
+  const atWork = useAtWork();
   const [menu, setMenu] = useState<string | null>(null),
     [menuAbove, setMenuAbove] = useState(false),
     [rename, setRename] = useState<{ id: string; title: string } | null>(null);
@@ -158,10 +160,11 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     >
       <button
         className={`recent-item ${route.page === 'chat' && route.id === chat.id ? 'selected' : ''}`}
-        title={`${chat.title} · ${KIND[chat.kind].name}`}
+        title={`${chat.title} · ${KIND[chat.kind].name}${atWork[chat.id] === 'asks' ? ' · waits for you' : atWork[chat.id] ? ' · at work' : ''}`}
         onClick={() => navigate({ page: 'chat', id: chat.id })}
       >
         <ChatKindIcon kind={chat.kind} size={14} />
+        {atWork[chat.id] && <i className={`work-dot is-${atWork[chat.id]}`} aria-hidden="true" />}
         <span>{chat.title}</span>
       </button>
       <button

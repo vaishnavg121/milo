@@ -48,6 +48,8 @@ test('at a limit Work hands over as it was set, with the same conversation, and 
     await send('Please use up the plan.');
     await expect(notice).toContainText('Codex reached its limit.', { timeout: 30_000 });
     await expect(notice).toContainText('In Chat, Milo never changes the model by itself.');
+    // One box about it: the message above does not tell the same again.
+    await expect(history.locator('.chat-notice:visible')).toHaveCount(1);
     if (shots) await page.screenshot({ path: path.join(shots, 'limit-chat.png') });
     await notice.getByRole('button', { name: 'Show the free models' }).click();
     await expect(picker.getByRole('group', { name: 'Free models', exact: true })).toBeVisible();
@@ -55,6 +57,18 @@ test('at a limit Work hands over as it was set, with the same conversation, and 
     await closePicker(picker);
     await expect(codex).toBeVisible();
     expect(claudeLog()).not.toMatch(/prompt:/);
+
+    // Free models cannot answer in Side Chat, so it offers the other agents. It starts with the main one's agent.
+    await page.getByRole('button', { name: 'Side chat', exact: true }).click();
+    const side = page.getByRole('complementary', { name: 'Side Chat panel' }).getByLabel('Side Chat', { exact: true });
+    await side.getByLabel('Codex draft message').fill('Please use up the plan.');
+    await side.getByRole('button', { name: 'Send', exact: true }).click();
+    await side.getByRole('button', { name: 'Choose another agent' }).click({ timeout: 30_000 });
+    await expect(picker.getByRole('button', { name: /^Claude Code/ })).toBeVisible();
+    if (shots) await page.screenshot({ path: path.join(shots, 'limit-side.png') });
+    await closePicker(picker);
+    await page.getByRole('button', { name: 'Side chat', exact: true }).click();
+    await expect(side).toBeHidden();
 
     // Work starts by asking as well.
     await page.getByRole('button', { name: 'Work', exact: true }).click();

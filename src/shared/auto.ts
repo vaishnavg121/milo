@@ -186,17 +186,19 @@ export const autoPolishSchema = tidy(z.object({
   skills: z.array(line(100)).nullish().catch(null),
   prompt: z.string().trim().max(40_000).nullish(),
 }));
+/** One line of a list. Some models give what, how and result as an object: it is the same line. */
+const said = (max: number) => z.preprocess((v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.values(v).filter((x) => typeof x === 'string' && x.trim()).join(': ').slice(0, max) : v), line(max));
 export const autoTestSchema = z.object({
   works: z.boolean(),
   summary: z.string().trim().max(4000).default(''),
   issues: z.array(z.object({ title: line(300), detail: z.string().trim().max(3000).default(''), severity: z.enum(['blocker', 'minor']).catch('minor') })).max(20).default([]),
   /** Each thing that must be true, and how the tester found out. */
-  checked: z.array(line(500)).max(30).catch([]).default([]),
-  untested: z.array(line(500)).max(20).default([]),
+  checked: z.array(said(500)).max(30).catch([]).default([]),
+  untested: z.array(said(500)).max(20).default([]),
   /** Each document of the user's, compared with the product. `complete` is null when that could not be found out. */
   sources: z.array(z.object({ file: line(300), use: sourceUse.optional().catch(undefined), complete: z.boolean().nullable().catch(null), found: z.string().trim().max(600).catch('').default(''), missing: z.array(line(300)).max(30).catch([]).default([]) })).max(40).catch([]).default([]),
   /** What would make the product better next, for the user to pick from. */
-  next: z.array(line(200)).max(6).catch([]).default([]),
+  next: z.array(said(200)).max(6).catch([]).default([]).transform((all) => all.filter((t) => !/^(?:none|nothing|n\/a)\b|^no (?:further |more |other )?(?:changes?|improvements?|fix(?:es)?|work|steps?)\b/i.test(t))),
 });
 export type AutoCheck = z.infer<typeof autoCheckSchema>;
 export type AutoPlan = z.infer<typeof autoPlanSchema>;

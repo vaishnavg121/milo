@@ -245,3 +245,21 @@ test('a save waits out a file another program holds for a moment, and never over
     await f.cleanup();
   }
 });
+
+test('Milo’s own copy of a project is not remembered, and the tools go back to the folder from before', async () => {
+  const f = await fixture();
+  const copy = await fs.mkdtemp(path.join(path.dirname(f.root), 'copy-'));
+  try {
+    f.service.passing = (p) => path.basename(p).startsWith('copy-');
+    f.service.select(copy);
+    assert.equal(f.service.forget(copy), true);
+    assert.equal(f.service.snapshot().activeId, f.id);
+    f.service.select(copy);
+    f.service.select(f.root);
+    assert.deepEqual(f.service.snapshot().recent.map((w) => w.path), [f.service.root(f.id)]);
+    assert.equal(f.service.forget(copy), false);
+  } finally {
+    await fs.rm(copy, { recursive: true, force: true });
+    await f.cleanup();
+  }
+});

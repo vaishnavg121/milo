@@ -40,8 +40,8 @@ export function groupSteps<T extends Step>(steps: T[]): StepGroup<T>[] {
     if (routine && last?.folded) last.steps.push(step);
     else groups.push({ steps: [step], folded: routine });
   }
-  // One step on its own is already one line.
-  return groups.map((g) => ({ ...g, folded: g.folded && g.steps.length > 1 }));
+  // One step on its own is already one line. A command is folded all the same: its line says in plain words what it does.
+  return groups.map((g) => ({ ...g, folded: g.folded && (g.steps.length > 1 || g.steps[0].kind === 'command') }));
 }
 
 export const stepFailed = (step: Step) =>

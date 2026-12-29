@@ -66,7 +66,7 @@ export function usageWidget(accounts: HomeUsage[], now = Date.now()): HomeScreen
       // A time that has passed says nothing any more.
       const at = l.resetsAt && Date.parse(l.resetsAt) > now ? new Date(l.resetsAt) : null;
       const resets = at && (at.getTime() - now < 20 * 3600_000 ? `Resets at ${at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : `Resets on ${at.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}`);
-      return { text: `${name}, ${l.label}`, ...(resets ? { small: resets } : {}), tag: used === null ? 'Not reported' : used === 100 ? 'Used up' : `${100 - used}% left`, ...(used === null ? {} : { part: used, low: used >= 90 }), go: placeOf.page('home') };
+      return { text: `${name}, ${l.label}`, ...(resets ? { small: resets } : {}), tag: used === null ? 'Not reported' : used === 100 ? 'Used up' : `${used}% used`, ...(used === null ? {} : { part: used, low: used >= 90 }), go: placeOf.page('home') };
     });
   });
   return rows.length ? { rows: rows.slice(0, 6) } : { small: 'No limits reported yet.' };

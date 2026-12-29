@@ -106,7 +106,7 @@ can first"). So a.46, a.47 and a.48 are **written** and are tested and published
 | Part | What it holds | What is open |
 | --- | --- | --- |
 | a.46 | A live line beside the dino while an agent works; one answer instead of a row of blocks; empty answers said plainly; a model that repeats the same step is stopped; models that cannot chat are not offered; other projects' notes only when the user names the project; shorter notes for small windows; "Room on the disk"; the phone's Home with only the mascot and the widgets | The window with the really connected agents in all three modes, with switches between them (Codex answered with a table and code, two faults were repaired, and the switch to Claude Code opened its window; next: press Continue there and go on) |
-| Android widgets | Milo with New chat, Agents at work, Plan usage, Projects, GitHub. No titles or texts of chats on them, last known data when the computer is away | Never seen on a phone or in the emulator |
+| Android widgets | Milo with New chat, Agents at work, Plan usage, Projects, GitHub. No titles or texts of chats on them, last known data when the computer is away | Seen in an emulator (Android 17, 2026-12-30): they can be added from the app, fill at once, and update with the app closed. Not on a real phone yet |
 | a.47 | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for, local models that load when they are used and leave the graphics card afterwards | The check with the real OpenCode program (`tests/live/localWork.test.ts`, alone) and with the owner's LM Studio, which they allowed. Its window tests passed |
 | a.48 | Videos at Agnes, sound effects, voices for 31 languages | The last two ran with the real models outside of Milo; Agnes only with a stand-in |
 
@@ -115,7 +115,14 @@ model to Cursor, and each knew what was said. In Work both real limits were met:
 middle of a page; a free model took over each time and finished. Tried too: Stop, a waiting message, a picture and a table file, a
 long text, a restart. Every fault found there is fixed (CHANGELOG a.48). In Milo mode free models alone needed 14 minutes for the plan of one small page: 5 to choose who leads
 (now the best are asked first, six answers are enough, and models known from an earlier project lead at once: 25 seconds) and 8 for the lead's own thinking at its highest level (open; a lower level for small projects comes after the release).
-The first try of a step failed because Milo refused every new file in a new folder (`agentService.blocked`; fixed). Open: that run again, Side by side, the phone with real agents.
+The first try of a step failed because Milo refused every new file in a new folder (`agentService.blocked`; fixed). **That run again, with free models only: finished in 1 hour and 1 minute with nobody stepping in.** Plan after 6 minutes, three
+steps after 36, one improvement after 48, then the test; one step and one lead failed and other free models took over by themselves. The page was opened in a browser and works: plus and minus, goal, reload, chart, no errors.
+Slow parts: single answers of up to 8 minutes from the free services, and a helper that wrote its commands with a wrong folder again and again (`autoPrompts.ts` POLICY says it more plainly now), and a second test round that was Milo's fault: the tester gave its list as objects, and Milo read them as nothing (`autoTestSchema`, fixed; its report files are removed too, `dropReports`).
+Codex in Work: asks before each change, a second message waits its turn and goes by itself. Faults found in this round and fixed: a page with the word "remove" was taken for deleting a file (`approvalPolicy.takesAway`);
+Milo's own copy of a project was offered as the project of a new conversation and could not be removed (`workspace.passing`, `leaveCopy` in `index.ts`); at a limit Side Chat offered free models that cannot answer there.
+**The phone app in an emulator** (own AVD, own adb server on port 5038, because another one was running): connecting with the number check, choosing Codex and a real answer work.
+Faults found there and fixed: widgets stayed empty until the app was opened again, the project's name was missing when the app started from a widget (`ProjectChip` tries again now).
+Open: Side by side, Work with approvals on the phone, a small Codex run in Milo mode.
 
 **The phone's message box** (the owner's request of 2026-12-29) is one block with the sections: FEATURES.md 20. Tested in a
 phone-sized window, not on a phone.

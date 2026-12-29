@@ -16,10 +16,10 @@ export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export function claudeModels(verified: Set<string> = new Set()): CliModel[] {
   return [
     ['default', 'Default model'],
-    ['fable', 'Fable (alias)'],
-    ['opus', 'Opus (alias)'],
-    ['sonnet', 'Sonnet (alias)'],
-    ['haiku', 'Haiku (alias)'],
+    ['fable', 'Fable'],
+    ['opus', 'Opus'],
+    ['sonnet', 'Sonnet'],
+    ['haiku', 'Haiku'],
   ].map(([id, name]) => ({ id, name, efforts: CLAUDE_EFFORTS, defaultEffort: null, verified: verified.has(id), images: false, isDefault: id === 'default' }));
 }
 

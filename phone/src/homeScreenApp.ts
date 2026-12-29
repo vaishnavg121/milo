@@ -19,7 +19,7 @@ export interface WidgetsPlugin {
   clear(): Promise<void>;
 }
 const native = registerPlugin<WidgetsPlugin>('MiloWidgets');
-const EVERY_MS = 60_000;
+const EVERY_MS = 60_000, LOOK_MS = 4000;
 
 /** Any colour that CSS knows, as six digits. */
 function hex(css: string) {
@@ -55,16 +55,31 @@ function look(): WidgetLook {
 }
 
 export const forgetWidgets = () => void (isApp && native.clear().catch(() => {}));
-export const addWidget = (kind: HomeScreenKind) => native.add({ kind });
+async function fill(kinds: HomeScreenKind[]) {
+  const known = pairing();
+  if (!known) return;
+  const data = await gather(kinds, known.ask);
+  await native.save({ data, look: look(), link: JSON.stringify({ secret: base64url(known.keys.secret), host: known.host }) });
+}
+/** Filled first: the user goes to the home screen at once, and it stands there with what it has to say. */
+export async function addWidget(kind: HomeScreenKind) {
+  await Promise.race([fill([kind]).catch(() => {}), new Promise((done) => setTimeout(done, 2500))]);
+  await native.add({ kind });
+}
 /** Null in a browser. */
 export function usePlaced() {
   const [state, setState] = useState<Awaited<ReturnType<WidgetsPlugin['state']>> | null>(null);
   useEffect(() => {
     if (!isApp) return;
-    const read = () => void (document.visibilityState === 'visible' && native.state().then(setState, () => {}));
+    const read = () => void (document.visibilityState === 'visible' && native.state().then((next) => setState((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next)), () => {}));
     read();
     document.addEventListener('visibilitychange', read);
-    return () => document.removeEventListener('visibilitychange', read);
+    // Android's own question lies over Milo, which stays visible under it.
+    const t = setInterval(read, LOOK_MS);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', read);
+    };
   }, []);
   return state;
 }
@@ -75,11 +90,7 @@ export function useHomeScreen() {
   useEffect(() => {
     if (!ready || !placed) return;
     const send = async () => {
-      if (document.visibilityState !== 'visible') return;
-      const known = pairing();
-      if (!known) return;
-      const data = await gather(placed.split(',') as HomeScreenKind[], known.ask);
-      await native.save({ data, look: look(), link: JSON.stringify({ secret: base64url(known.keys.secret), host: known.host }) });
+      if (document.visibilityState === 'visible') await fill(placed.split(',') as HomeScreenKind[]);
     };
     const read = () => void send().catch(() => {});
     read();

@@ -431,7 +431,7 @@ export function CliRuntimePanel({
         {state?.approvals.map((a) => (
           <ApprovalCard key={a.id} approval={a} agent={name} chatId={control.chatId} busy={busy} decide={(decision) => void act(() => request('cliRuntime.approve', { ...input, approvalId: a.id, decision }))} />
         ))}
-        <LimitNotice chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} live={live} beat={`${state?.turn}/${state?.issue?.message || ''}`} pick={() => pickFree(control.chatId)}
+        <LimitNotice chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} live={live} beat={`${state?.turn}/${state?.issue?.message || ''}`} free={!control.unavailable?.opencode} pick={() => pickFree(control.chatId, control.unavailable?.opencode ? 'steps' : 'limit')}
           said={state?.issue && !archivedMessages.at(-1)?.content.includes(state.issue.message) ? state.issue.message : undefined} />
         {state?.issue && !live && !atLimit(state.issue) && (
           <ChatNotice tone="error" title={`${state.issue.title}.`} role="alert">

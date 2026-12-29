@@ -122,7 +122,7 @@ test('several agents at once in a conversation: called with @ in the message box
     await page.keyboard.type(' @op');
     await page.keyboard.press('Tab');
     const free = page.getByRole('dialog', { name: 'Model of Free models' });
-    await expect(free.getByRole('status')).toContainText('Trying the free models');
+    await expect(free.getByRole('status')).toContainText('Looking for the free models');
     await app.evaluate(() => (globalThis as any).answerOpenCode());
     await free.getByRole('button', { name: 'Second account' }).click();
     await expect(chips.getByRole('button', { name: /^Free models:/ })).toContainText('Second account · Free Model');
