@@ -12,6 +12,7 @@
 - Models with a small window, such as local ones, get shorter notes, so that there is room for your conversation.
 - **Settings, Data & Privacy shows how much room Milo takes** on your disk, and what for.
 - **On the phone,** Home shows only Milo and your widgets. Your conversations are in the side menu, where a green dot marks the ones at work.
+- **Milo's widgets on Android's own home screen:** Milo with New chat, Agents at work, Plan usage, Projects and GitHub, in the colours of your theme. A tap opens the place in Milo. Add them in the phone app under Home, Arrange widgets, or by holding an empty place on the home screen. They show no titles or words of your conversations. While Milo is closed, Android refreshes them about every half hour; a tap on the time does it at once.
 
 ## 0.11.0-stage-a.45
 
