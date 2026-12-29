@@ -128,6 +128,9 @@ import { AgentNews, brief, workLine, type AgentNewsItem, type AtWork } from './a
 import { NextMessages } from './nextMessages';
 import { WorkLimits } from './workLimits';
 import { FreeWatch } from './freeWatch';
+import { KeyDates } from './keyDates';
+import { TERMS, TermsWatch } from './termsWatch';
+import { termsWords } from '../shared/freeNotices';
 import { FreeRests } from './freeRests';
 import { AutoScores } from './autoScores';
 import { AppIcon } from './appIcon';
@@ -213,6 +216,8 @@ let autoTab: { id: string; chatId: string } | null = null;
 let autoOpenCode: AutoOpenCode;
 let workLimits: WorkLimits;
 let freeWatch: FreeWatch;
+let keyDates: KeyDates;
+let termsWatch: TermsWatch;
 const localSetup = new LocalSetup({
   changed: (model) => {
     autoOpenCode.forget();
@@ -240,7 +245,8 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   if (found.length && JSON.stringify(found) !== JSON.stringify(repository.setting('free.services', []))) repository.saveSetting('free.services', found);
   return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
 }
-const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory() });
+const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
+const freeNotices = () => ({ keys: keyDates.notices(), terms: termsWatch.news });
 const openRouterSignIn = new OpenRouterSignIn((url) => shell.openExternal(url));
 /** One key of a free service: tried at the service itself, then handed to OpenCode, which keeps it. */
 async function connectFree(workspaceId: string, service: string, key: string, account?: string): Promise<FreeConnected> {
@@ -256,6 +262,7 @@ async function connectFree(workspaceId: string, service: string, key: string, ac
     keep: (id, own, fields) => agents.connectKey(workspaceId, id, own, fields),
   }, { service, key, account });
   autoOpenCode.forget();
+  if (done.state === 'connected') await keyDates.connected(service, key, account);
   return { ...done, view: await freeView() };
 }
 let awake: number | null = null;
@@ -486,7 +493,10 @@ async function agentDispatch(operation: Operation, input: any) {
     case 'agent.configure':
       return agents.configure(input);
     case 'agent.connectKey':
-      return agents.connectKey(input.workspaceId, input.providerId, input.key, input.fields);
+      return agents.connectKey(input.workspaceId, input.providerId, input.key, input.fields).then(async (done) => {
+        await keyDates.connected(input.providerId, input.key, input.fields?.accountId);
+        return done;
+      });
     case 'agent.oauth':
       return agents.oauth(input, async (url) => void (await shell.openExternal(url)));
     case 'agent.auth':
@@ -1708,10 +1718,11 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'free.signInCancel': return openRouterSignIn.cancel();
     case 'free.look':
-      await freeWatch.look();
+      await Promise.all([freeWatch.look(), termsWatch.look()]);
       return freeView();
     case 'free.read':
       freeWatch.read();
+      termsWatch.read();
       return freeView();
     case 'limits.view': return workLimits.view(input.chatId);
     case 'limits.set': return workLimits.set(input.chatId, input.setting);
@@ -1728,7 +1739,21 @@ async function dispatch(operation: Operation, input: any) {
     case 'free.room':
       await localSetup.room(input.model);
       return freeView();
+    case 'free.notices': return freeNotices();
+    case 'free.later':
+      keyDates.later(input.service);
+      termsWatch.read(input.service);
+      return freeNotices();
+    case 'free.keyEnds':
+      if (!ONLINE_SOURCES.some((s) => s.id === input.service)) throw Error('Milo does not know this service.');
+      keyDates.set(input.service, input.day);
+      return freeView();
     case 'free.page': {
+      if (input.terms) {
+        const page = TERMS.find((t) => t.service === input.source && (t.page || t.url) === input.terms);
+        if (!page) throw Error('This page is not in Milo’s list.');
+        return shell.openExternal(page.page || page.url);
+      }
       const url = ONLINE_SOURCES.find((s) => s.id === input.source)?.url || (Object.hasOwn(LOCAL_SOURCES, input.source) ? LOCAL_SOURCES[input.source as LocalSource].url : '');
       if (!url) throw Error('This source has no page.');
       return shell.openExternal(url);
@@ -2618,7 +2643,18 @@ if (ownInstance)
         list: () => officialModels(process.env.MILO_TEST_MODELS ? async () => new Response(await readFile(process.env.MILO_TEST_MODELS!)) : (url, init) => net.fetch(String(url), init)),
         tell: (news) => notify(news.length === 1 ? 'A free model changed' : `${news.length} free models changed`, news.slice(0, 4).map((n) => `${n.name} (${n.service}) ${n.what === 'gone' ? 'is gone' : 'costs money now'}`).join('\n')),
       });
-      if (app.isPackaged && !process.env.MILO_TEST_DATA) freeWatch.start();
+      keyDates = new KeyDates(repository, {
+        fetch: (url, init) => fetch(url, init),
+        tell: (words) => notify(words.length === 1 ? words[0] : `${words.length} keys need you`, words.length === 1 ? 'Open Milo to put in a new one.' : words.join('\n')),
+      });
+      agents.keyNews = (provider, works) => (works ? keyDates.works(provider) : keyDates.refused(provider));
+      termsWatch = new TermsWatch(repository, {
+        fetch: (url, init) => net.fetch(url, init),
+        used: () => [...new Set([...Object.keys(repository.setting<Record<string, unknown>>('free.known', {})).map((m) => m.split('/')[0]), ...keyDates.all().map((k) => k.service)])],
+        tell: (news) => notify(news.length === 1 ? termsWords(news[0]) : 'Free services changed their rules', news.length === 1 ? 'Open Milo to read them.' : news.map(termsWords).join('\n')),
+      });
+      keyDates.start();
+      if (app.isPackaged && !process.env.MILO_TEST_DATA) freeWatch.start(() => termsWatch.look());
       nextMessages = new NextMessages(repository, {
         busy: (chatId) => cliRuntimes.busy(chatId) !== null || agents.busyFor(chatId) || workLimits.busy(chatId),
         send: sendWaiting,

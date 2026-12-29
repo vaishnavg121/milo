@@ -1517,6 +1517,8 @@ export class AgentService {
             );
           if (!previous || Date.parse(at) > Date.parse(previous.at)) {
             const classified = classifyProviderError(providerError(failure.error));
+            // Reading an old conversation again says nothing about the key of today.
+            if (classified.kind === 'credentials' && Date.now() - Date.parse(at) < 10 * 60_000) this.keyNews?.(failure.model.providerID, false);
             this.modelCatalogue.saveVerification(
               selected.workspaceId,
               failure.model.providerID,
@@ -1558,6 +1560,7 @@ export class AgentService {
             !previous ||
             (Date.parse(at) > Date.parse(previous.at) && previous.lastVerifiedAt !== at)
           ) {
+            if (Date.now() - Date.parse(at) < 10 * 60_000) this.keyNews?.(failure.model.providerID, true);
             this.modelCatalogue.saveVerification(
               selected.workspaceId,
               failure.model.providerID,
@@ -1770,6 +1773,8 @@ export class AgentService {
     return this.refresh(workspaceId);
   }
 
+  /** Told when a service refuses its key while an agent works, and when it takes it again. */
+  keyNews?: (providerId: string, works: boolean) => void;
   private oauthAttempts = new Map<string, { integrationID: string; directory: string }>();
   /** OpenCode's browser sign-in. Milo opens OpenCode's authorization URL in the system browser; OpenCode stores the result. */
   async oauth(
@@ -2329,6 +2334,7 @@ export class AgentService {
           // A tool that did not work explains a missing file better than the model does.
           const broken = said.flatMap((x) => x.content).flatMap((p) => (p.type === 'tool' && p.state.status === 'error' ? [`${p.name}: ${p.state.error.message}`] : []));
           // Free plans count tokens per minute: that says nothing about the model, so it gets one more chance.
+          if (failed && classifyProviderError(failed).kind === 'credentials') this.keyNews?.(job.providerId, false);
           if (failed && classifyProviderError(failed).kind === 'quota') {
             if (['quota', 'billing'].includes(limitOf(failed.message || '', Date.now(), job.providerId)?.kind || '')) return end('', failed.message || '', true);
             if (waited) return end('', `Its free plan allows too little per minute for an agent: ${failed.message || 'limit reached'}`);

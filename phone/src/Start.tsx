@@ -3,6 +3,7 @@ import { CircleArrowUp } from 'lucide-react';
 import type { CodingRuntime } from '../../src/shared/antigravity';
 import type { PhoneWork } from '../../src/shared/phone';
 import { AgentLogo } from '../../src/renderer/src/components/AgentLogo';
+import { FreeNotices } from '../../src/renderer/src/components/FreeNotices';
 import { Button } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { request, useMilo } from '../../src/renderer/src/state';
@@ -120,6 +121,7 @@ export function Home({ menu, open, go, connect }: { menu: () => void; open: (id:
       <main className="phone-scroll phone-list">
         <UpdateButton go={go} />
         {!host && <ConnectButton connect={connect} />}
+        {link.at === 'ready' && <FreeNotices onPhone />}
         {group('Needs you', needs)}
         {group('In progress', projects)}
         {host && <Widgets open={open} go={go} connected={link.at === 'ready'} />}

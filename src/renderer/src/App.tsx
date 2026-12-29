@@ -8,6 +8,7 @@ import { ErrorBoundary, Brand, Button } from './components/ui';
 import { Shell, TitleBar } from './components/Shell';
 import { ProjectDialog, type ProjectDraft } from './components/ProjectDialog';
 import { AutoPopups } from './components/AutoPopups';
+import { FreeNotices } from './components/FreeNotices';
 import { UPDATE_SETTINGS } from './components/MiloUpdate';
 import { SearchDialog } from './components/SearchDialog';
 import { ChatView } from './views/Chat';
@@ -329,7 +330,7 @@ function Desktop() {
         navigate={(next) => (next.page === 'home' ? openConversation() : setRoute(next))}
         newChat={() => newChat()}
         search={() => setSearch(true)}
-        news={<AutoPopups shown={route.page === 'chat' ? route.id : undefined} open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} />}
+        news={<><FreeNotices /><AutoPopups shown={route.page === 'chat' ? route.id : undefined} open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} /></>}
       />
       {!data.preferences.sidebarCollapsed && (
         <ResizeHandle

@@ -446,6 +446,8 @@
 .connect-free-list li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-2) 0; border-top: 1px solid var(--border); }
 .connect-free-list h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
 .connect-free-list .connect-free-steps { margin-top: 4px; color: var(--text); }
+.key-ends { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 6px 0 0; font-size: 13px; }
+.key-ends small { flex: 1 1 100%; color: var(--muted); }
 .connect-free-list li.is-skipped > div { opacity: 0.6; }
 .connect-free-mark { display: grid; place-items: center; width: 18px; height: 18px; color: var(--muted); }
 .connect-free-mark > span { width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 50%; }

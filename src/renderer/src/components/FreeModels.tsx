@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, ExternalLink, RefreshCw, Gift } from 'lucide-react';
 import { LEAST_CONTEXT, LOCAL_PICKS, LOCAL_SOURCES, localPicks, ONLINE_SOURCES, SOURCES_CHECKED, roomName, roomOf, type FreeView, type LocalSource, type LocalState } from '../../../shared/freeSources';
+import { termsWords } from '../../../shared/freeNotices';
 import { PRIVACY, privacyOf } from '../../../shared/workModels';
 import { useAgent } from '../agentState';
 import { connectAll } from '../modelChoice';
 import { request } from '../state';
 import { ProviderConnect } from './ProviderSetup';
 import { ConnectFree } from './ConnectFree';
+import { KeyEnds } from './KeyEnds';
 import { SettingsGroup } from './SettingsControls';
 import { Button } from './ui';
 
@@ -186,6 +188,13 @@ export function FreeModels() {
             <Button onClick={() => void request('free.read', {}).then(setView).catch((e: Error) => setError(e.message))}>OK</Button>
           </div>
         )}
+        {Boolean(view?.terms.length) && (
+          <div className="free-news" role="status">
+            <strong>Services changed their rules</strong>
+            <ul>{view!.terms.map((n) => <li key={n.url}>{termsWords(n)}. <button type="button" className="arrow-link" onClick={() => void request('free.page', { source: n.service, terms: n.url }).catch((e: Error) => setError(e.message))}>Read them</button></li>)}</ul>
+            <Button onClick={() => void request('free.read', {}).then(setView).catch((e: Error) => setError(e.message))}>OK</Button>
+          </div>
+        )}
         <p className="muted">{ready ? 'You need a free key from the service. OpenCode stores it; Milo never keeps it.' : 'Connect OpenCode to add a key or see what is connected.'} Limits were checked on {new Date(SOURCES_CHECKED).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })} and can change.</p>
         <p className="muted">Each project starts private: Milo mode then uses only services marked “{PRIVACY.private.name}”, and models on this computer. You allow the others for a project when you set it up. OpenCode’s own free models are marked one by one, because some of them may learn from what you send.</p>
         {ONLINE_SOURCES.map((s) => {
@@ -206,7 +215,8 @@ export function FreeModels() {
                   <span className="control-value"><input type="checkbox" role="switch" aria-label={`Use ${s.name}`} title={on ? 'On' : 'Off: Milo uses nothing of it'} checked={on} disabled={!view} onChange={(e) => service(s.id, e.target.checked)} /></span>
                 </div>
               </div>
-              {on && provider && open === s.id && <ProviderConnect provider={provider} onCancel={() => setOpen(null)} onDone={(message) => (setOpen(null), setNotice(message))} />}
+              {on && provider && open === s.id && <ProviderConnect provider={provider} onCancel={() => setOpen(null)} onDone={(message) => (setOpen(null), setNotice(message), void check())} />}
+              {on && connected && open !== s.id && view && <KeyEnds source={s} view={view} setView={setView} failed={setError} />}
               {on && s.free === 'plan' && (connected || view?.plans.includes(s.id)) && (
                 <label className="free-plan">
                   <span className="control-value"><input type="checkbox" role="switch" checked={view?.plans.includes(s.id) ?? false} disabled={!view} onChange={(e) => plan(s.id, e.target.checked)} /></span>

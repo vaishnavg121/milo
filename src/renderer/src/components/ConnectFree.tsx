@@ -6,6 +6,7 @@ import { readKeys, shortKey, type FoundKey } from '../../../shared/freeKeys';
 import { PRIVACY, privacyOf } from '../../../shared/workModels';
 import { useAgent } from '../agentState';
 import { request } from '../state';
+import { KeyEnds } from './KeyEnds';
 import { Button, Dialog } from './ui';
 
 type At = { state: 'waits' | 'connected' | 'refused' | 'account' | 'failed'; words?: string };
@@ -162,8 +163,10 @@ export function ConnectFree({ view, setView, close }: { view: FreeView; setView:
                   <h3>{s.name}<span className={`free-label is-${label}`} title={PRIVACY[label].about}>{PRIVACY[label].name}</span></h3>
                   <p role={now ? 'status' : undefined}>{now?.words || (done ? 'Connected' : skip ? 'Skipped' : s.data)}</p>
                   {!done && !skip && <p className="connect-free-steps">{s.steps}</p>}
+                  {done && <KeyEnds source={s} view={view} setView={setView} failed={(why) => setNotes([why])} />}
                 </div>
                 <span className="free-actions">
+                  {done && <Button variant="ghost" aria-label={`Get a new key from ${s.name}`} onClick={() => page(s)}><ExternalLink size={14} aria-hidden="true" /> New key</Button>}
                   {!done && !skip && s.id === 'openrouter' && !signingIn && <Button disabled={!ready || working} onClick={signIn}>Sign in</Button>}
                   {!done && !skip && signingIn && s.id === 'openrouter' && <Button onClick={() => void request('free.signInCancel', {}).catch(() => {})}>Stop</Button>}
                   {!done && !skip && !(signingIn && s.id === 'openrouter') && <Button variant="ghost" aria-label={`Get a key from ${s.name}`} onClick={() => page(s)}><ExternalLink size={14} aria-hidden="true" /> Get a key</Button>}

@@ -70,9 +70,12 @@ export class FreeWatch {
     }
     this.repo.saveSetting('free.looked', new Date(now).toISOString());
   }
-  start() {
+  /** `also`: what else is looked at once a day. */
+  start(also: () => Promise<unknown> = async () => {}) {
     const due = () => {
-      if (Date.now() - Date.parse(this.looked || '1970-01-01') > DAY) void this.look().catch(() => {});
+      if (Date.now() - Date.parse(this.looked || '1970-01-01') <= DAY) return;
+      void this.look().catch(() => {});
+      void also().catch(() => {});
     };
     setTimeout(due, 90_000).unref();
     this.timer = setInterval(due, 60 * 60_000);
