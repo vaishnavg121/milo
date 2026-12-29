@@ -861,6 +861,7 @@ function createPhone() {
   let telling: ReturnType<typeof setTimeout> | undefined;
   const desk = new PhoneDesk({
     desktop: dispatch as ConstructorParameters<typeof PhoneDesk>[0]['desktop'],
+    listen: () => voice.start('phone'),
     chat: (id) => repository.chat(id),
     accounts: () => accountHub.snapshot().accounts,
     setting: store,

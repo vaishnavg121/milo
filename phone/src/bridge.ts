@@ -319,6 +319,11 @@ async function sendFiles(chatId: string, files: File[]) {
   if (refused.length) throw new Error(refused.join('\n'));
 }
 
+/** What is in the message box stays there, whatever happens to the connection. */
+function unheard(e: Error): never {
+  throw /connection was lost|cannot be reached/.test(e.message) ? new Error('Your computer cannot be reached, and it writes down what you say. Your words so far are kept.') : e;
+}
+
 async function answer(op: string, input: any): Promise<unknown> {
   switch (op) {
     case 'window.state': return { maximized: true, minimized: false, visible: document.visibilityState === 'visible' };
@@ -335,6 +340,10 @@ async function answer(op: string, input: any): Promise<unknown> {
       window.open(input.url, '_blank', 'noopener');
       return true;
     }
+    // Speech: this phone's microphone, and the computer's ears.
+    case 'voice.start': return ask('phone.listen', undefined).catch(unheard);
+    case 'voice.audio': return ask('phone.hear', { id: input.id, base64: await base64Of(new Blob([input.pcm])), cut: input.cut }).catch(unheard);
+    case 'voice.stop': return link ? link.ask(op, input).catch(unheard) : { text: '', cut: 0 };
     case 'attachment.pick': {
       if (input.kind === 'files') {
         await sendFiles(input.chatId, await anyFiles());

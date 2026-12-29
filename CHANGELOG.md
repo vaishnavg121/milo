@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0-stage-a.49
+
+- **Speak your messages on the phone.** The message line in Chat, Work and Milo has a microphone. Your computer writes down what you say, with the voice typing you set up there. The words land in the box, and nothing is sent until you send it. Android asks for the microphone at the first use. When the computer goes out of reach, your words so far stay.
+
 ## 0.11.0-stage-a.48
 
 - **Videos without a download.** With your own free Agnes key, agents can have short videos made online when the video model is not on your computer. Agnes may train on what you send, so private projects and Work never use it. Milo reads Agnes’ price page first and stops when videos there no longer cost nothing.

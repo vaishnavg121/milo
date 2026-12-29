@@ -15,9 +15,17 @@ const styles: Plugin = {
       : null,
 };
 
+/** The small program that hears the microphone is the desktop's own, too. */
+const hearing: Plugin = {
+  name: 'milo-hearing',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'voice/capture.js', source: readFileSync(path.resolve(renderer, '../public/voice/capture.js')) });
+  },
+};
+
 export default defineConfig({
   root: import.meta.dirname,
-  plugins: [styles, react(), tailwind()],
+  plugins: [styles, hearing, react(), tailwind()],
   resolve: { dedupe: ['react', 'react-dom'] },
   server: { fs: { allow: ['..'] } },
   build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 2500, rollupOptions: { input: [path.resolve(import.meta.dirname, 'index.html'), path.resolve(import.meta.dirname, 'widgets.html')] } },

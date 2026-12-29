@@ -308,6 +308,9 @@ only when the user sends. The sound is neither saved nor sent. A sherpa stream t
 Each part is sent once, at a pause (after 5 seconds of speech, at Groq 20), and never when it holds only silence. When the service fails, the words so far stay and Milo says why. The window shows which service listens.
 *Untested:* both services with a real key.
 
+**On the phone** (a.49): the same `VoiceButton.tsx` in the phone's message boxes. `bridge.ts` turns the samples into base64 for `phone.hear`; `desk.ts` hands them to the same service. The computer's microphone stays off meanwhile (`VoiceService.listening`), only one of the two speaks at a time, and a phone that sends nothing for a
+minute is let go. The keyboard stays closed, the phone stops listening when it is out of sight, and `RECORD_AUDIO` is asked at the first use only. When voice typing is not set up, the phone says where to do that on the computer.
+
 ## 14. Projects
 
 A project is a folder with a name. Every conversation has its own project or none (`conversationProjects.ts`); without one it works in a private folder. When an agent

@@ -97,7 +97,11 @@ Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.48**. The 
 
 **0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **a.42**, the new model window on the phone, is on `main` (PR 54) and published. **a.43**, Version 2 of the skill section, is on `main` (PR 55) and published. **a.44**, Version 3, "Every model", is on `main` (PR 56) and published. **a.45**, Version 4, the Skills page, is on `main` (PR 58) and published: the skill section is complete. **Now:** a.46 (`claude/context-a46`), what the chat window shows and what context goes along: see the branches below. Do not run the installer on the owner's PC.
 
-### Branches that are not on `main` yet (2026-12-29, 21:00 IST)
+### Voice typing on the phone (branch `claude/in-place-a49`, for a.49)
+
+Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized window with a stand-in for the speech model. Open: the real model, Android's question for the microphone in an emulator, and a real phone.
+
+### What a.46 to a.48 hold
 
 The owner wanted everything built first and the long tests at the end, so a.46, a.47 and a.48 came out together as a.48.
 
