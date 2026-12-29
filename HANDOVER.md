@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.38**. The newest published installer is a.38 (`v0.11.0-stage-a.38`), the newest phone app `phone-v0.1.93`.
+Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.39**. The newest published installer is a.38 (`v0.11.0-stage-a.38`), the newest phone app `phone-v0.1.93`.
 
 | | State |
 | --- | --- |
@@ -87,7 +87,10 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.38**. The 
 
 ### In progress
 
-**0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39 is being written on `claude/model-picker`** (the owner's requests of 2026-12-29): a model picker in steps (provider, account, model, effort) in the look of the `@` window, on the computer and the phone; free models without starting OpenCode by hand; a folder of its own in `Documents\Milo Projects` for a conversation that needs one; and cards side by side also for agents called one after another. **Version 2 of the skill section, now a.40,** is half done on `claude/skills-v2`: checks, a model that reads each skill, replacement and Quick projects are written and pass their unit tests; its window tests, documents and some screens are missing. Do not run the installer on the owner's PC.
+**0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39 is written on `claude/model-picker`, not merged yet** (the owner's requests of 2026-12-29): the model window in steps (`ModelSteps.tsx`), a "Free models"
+button beside the model and `@Free` in the `@` list, OpenCode started by Milo itself, a folder of its own in `Documents\Milo Projects` when none was chosen (also in Milo mode), and side by side for agents that were called
+one after another. **Tested so far with stand-ins:** type checks, unit tests, a first round of all window test files (most failures were tests of the old picker; they are changed).
+**Next:** the second round (`seamless`, `perf-*`, `adversarial`, `native-experience` have not run at all with the new picker, because the owner used the PC), the packaged tests, the installer, merge, publish. The phone keeps its older picker for now.
 
 ### What is next
 
@@ -95,7 +98,9 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.38**. The 
    Suggested, no yes yet: one more small real project with free models only, to see whether the stricter checks of a.33 hold.
    The changes to the look are a.36. **Next: the skill section** in four versions (DECISIONS.md; the plan is linked in `private-handover/owner-messages.md`),
    which all these models must be able to use. The owner said yes to all of it, so go on from one to the next without waiting. Version 1 is a.37. The owner's request for files of any type
-   (a.38) comes in between, then the model picker (a.39), then Version 2 (a.40, begun on `claude/skills-v2`).
+   (a.38) comes in between, then a.39 (above). The owner then asked for, in this order: **the whole task plan at the start**, ticked off step by step, for every agent that can (Codex and Claude Code have a tool for it, Cursor reports one when it
+   makes one, OpenCode 2.0.32 has none, so Milo has to give it one; never invent steps); **all free services connected in one place**, one after another (OpenRouter and Kilo offer apps an official sign-in, the others need a pasted key);
+   the new model window on the phone. Then Version 2 of the skills, begun on `claude/skills-v2` (its documents still say a.39).
 2. Owner tests **Check for updates** on Windows (to `v0.11.0-stage-a.38`) and on Android (to `phone-v0.1.93`), and checks the live task list with real agents.
 3. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
