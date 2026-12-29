@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-stage-a.45
+
+- **Skills have a page of their own**, in the sidebar under Plugins. Browse yours by kind of work, search them, read them and switch them on or off.
+- **See where a skill was used and whether it helped**, with a link to the project or conversation.
+- **Find more skills there, without a project.** Milo checks each one, you read it, and then you keep it for later projects.
+- **Newer versions wait for your yes.** Once a day, when you open the page, Milo looks whether a skill from the internet has changed. A newer one goes through the same checks, and Milo shows you what is new, line by line. Until you say yes, agents keep the version you approved.
+- **On the phone:** read your skills and switch them on or off. New skills, newer versions and scripts are decided on the computer. Needs the phone app of the same day.
+
 ## 0.11.0-stage-a.44
 
 - **Skills work for every model.** A guide that was written for one agent names its tools and habits. Milo now explains each agent what those words mean for it, such as “where it says TodoWrite, use your own task list”.

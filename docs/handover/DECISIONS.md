@@ -61,7 +61,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - Then the skill section, in four versions, each tested and published before the next: real downloads, choose and check, every model, skills page (2026-12-28). While a project
   is planned, Milo looks for the skills that fit it and are rated best, checks that they are safe, drops a risky one for another, and every agent works with them, whoever they were
   written for. Quick projects may use new online skills without a question once every made-up bad test skill is dropped, and never run their scripts. One small real test with free
-  models only belongs to it, no Codex or Claude plan. Version 1 is a.37, Version 2 is a.43, Version 3 is a.44. Version 4 is not built yet.
+  models only belongs to it, no Codex or Claude plan. Version 1 is a.37, Version 2 is a.43, Version 3 is a.44, Version 4 is a.45. Looking for newer versions once a day, when the page is opened, was chosen by an agent.
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
 

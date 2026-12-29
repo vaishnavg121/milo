@@ -229,6 +229,12 @@ skills.sh and Skills Directory.
   its skill folder, “Claude”), and names left-out scripts with what to do instead. Free and local models get a guide over 8,000 characters in about 5,000: the guide is split into parts,
   and the model that reads skills names the parts that stay, once for each text (`skills.shorter`). It writes none of it, so nothing can be added. A heading and an “Avoid:” stay with
   what follows them. Without an answer, and in Work, rules choose (`cutByRules`). The reading window shows both. An agent that takes over a step gets the skills again in its own form.
+- **The Skills page** (a.45, `views/Skills.tsx`): kinds of work (`SKILL_KINDS`, by the name first, then the description), search, read, switch, and the last twelve places where each skill
+  was used, with what the primary agent said about it (`skills.places`; in Work nobody judges it). **Find more** looks online, checks and shows one skill, and keeps it after a yes.
+  **Newer versions:** `lookForNews` compares the approved files with GitHub, at most once a day when the page opens, or with a button. A newer version goes through the checks except the
+  model that reads (the page says so) and waits in `proposed/skills-newer`; the page shows old and new line by line, and only the files that were seen replace the approved ones. One that does
+  not pass, or that is gone, changes nothing. Settings keeps the Quick switch and the folders. **Phone:** `skills.view`, `skills.set` and `skills.text`, without the folders' places; a skill
+  with a doubt is switched on only at the computer.
 - What GitHub says about a repository is kept for a day in `skills/looked`, because it answers only 60 questions an hour without a sign-in.
 
 Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Skills.tsx`. *Tested:* 28 made-up bad skills, all dropped (`tests/support/badSkills.ts`). *For real, opt-in:*
