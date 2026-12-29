@@ -6,6 +6,7 @@ import type { CliAccount, CliModel, CliRateLimit } from '../shared/runtimes';
 import { JsonLineRpc } from './jsonLineRpc';
 import { assertSafeArguments, assertSafeCodexPolicy, runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { codexAnswerResponse } from '../shared/questions';
+import { planNote } from '../shared/planNote';
 import { acpResourceAllowed } from './antigravityAdapter';
 
 export type CodexMode = 'chat' | 'work';
@@ -206,25 +207,40 @@ export class CodexAppServer {
     return String(result?.status || 'unknown');
   }
 
-  async startThread(root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}, search?: WebSearch) {
+  async startThread(root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}, search?: WebSearch, plan = false) {
     const { thread } = codexPolicies(mode, root);
-    const result: any = await this.peer().request('thread/start', { ...thread, model, config: this.threadConfig(plugins, search) }, 60000);
+    const result: any = await this.peer().request('thread/start', { ...thread, model, config: this.threadConfig(plugins, search, plan), ...(await this.instructions(root, plan)) }, 60000);
     const id = String(result.thread.id);
     this.threads.set(id, { root, events, files: new Map() });
     return id;
   }
 
-  async resumeThread(id: string, root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}, search?: WebSearch) {
+  async resumeThread(id: string, root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}, search?: WebSearch, plan = false) {
     const { thread } = codexPolicies(mode, root);
-    await this.peer().request('thread/resume', { ...thread, threadId: id, model, excludeTurns: true, config: this.threadConfig(plugins, search) }, 60000);
+    await this.peer().request('thread/resume', { ...thread, threadId: id, model, excludeTurns: true, config: this.threadConfig(plugins, search, plan), ...(await this.instructions(root, plan)) }, 60000);
     this.threads.set(id, { root, events, files: new Map() });
     return id;
   }
 
-  /** Your own Codex MCP servers stay off; Milo's plugin servers for this conversation are added. */
-  private threadConfig(plugins: Record<string, unknown> = {}, search?: WebSearch) {
+  /** Asks for the whole plan first. It takes the place of the user's own `developer_instructions`, so those go along; if they cannot be read, nothing is asked. */
+  private async instructions(cwd: string, plan: boolean) {
+    if (!plan) return {};
+    try {
+      const read: any = await this.peer().request('config/read', { cwd, includeLayers: false }, 15000);
+      if (!read?.config) return {};
+      return { developerInstructions: [read.config.developer_instructions, planNote('your update_plan tool')].filter(Boolean).join('\n\n') };
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * Your own Codex MCP servers stay off; Milo's plugin servers for this conversation are added.
+   * Since 0.152 Codex has its list of steps only when it is switched on. Older versions do not know the setting and have the list anyway.
+   */
+  private threadConfig(plugins: Record<string, unknown> = {}, search?: WebSearch, plan = false) {
     if (!this.isolation) throw Error('Codex tool isolation is not ready.');
-    return { mcp_servers: { ...this.isolation.mcp_servers, ...plugins }, ...(search ? { web_search: search } : {}) };
+    return { mcp_servers: { ...this.isolation.mcp_servers, ...plugins }, ...(search ? { web_search: search } : {}), ...(plan ? { 'tools.update_plan.enabled': true } : {}) };
   }
 
   /** True when this app-server already has the thread open (no resume needed). */

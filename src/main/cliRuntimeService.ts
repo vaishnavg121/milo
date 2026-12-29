@@ -25,7 +25,7 @@ import { MAX_ACCOUNTS, hasAccounts, isAccountRoute, isPlanRoute, runtimeLabel } 
 import { detectCli } from './cliDiscovery';
 import { CodexAppServer, type CodexApprovalDecision } from './codexAppServer';
 import { ClaudeTurn, claudeAccount, claudeModels, type ClaudeEvent } from './claudeCodeRunner';
-import type { ApprovalMcpServer, PermissionRequest } from './approvalMcp';
+import { CLAUDE_PLAN_TOOL, type ApprovalMcpServer, type PermissionRequest } from './approvalMcp';
 import { answerSummary, claudeAnswerInput, claudeQuestionItems, codexQuestionItems, validateAnswers, type AgentQuestion, type QuestionAnswers } from '../shared/questions';
 import type { RouteCredential } from './cliRuntimeEnv';
 import { acpResourceAllowed } from './antigravityAdapter';
@@ -45,6 +45,7 @@ import type { ExecutionLeases } from './executionLeases';
 import type { ExecutionOutcome } from '../shared/telemetry';
 import { safeDetail } from './agentPolicy';
 import { withContext } from '../shared/handoff';
+import { planNote } from '../shared/planNote';
 import { splitMemory, withoutMemory, type MemoryReport } from '../shared/projectMemory';
 import { STOP_CONFIRM_MS, idleClock, isLive, nextTurn, turnNotice, type TurnSignal } from '../shared/turnLifecycle';
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
@@ -77,7 +78,7 @@ type PendingApproval = CliApproval & { resolve: (decision: 'accept' | 'acceptFor
 /** A finished turn, for a caller that waits for it (Auto Mode). */
 export type TurnResult = { outcome: 'complete' | 'error' | 'stopped'; text: string; issue: ConnectionIssue | null; usage: CliUsage | null; files: string[] };
 /** Nobody is there to approve: refused actions are reported, never approved. */
-export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; refused: (action: string, why: string) => void };
+export type Unattended = { installs: boolean; /** The lead of an Auto project: it reads and thinks, and changes nothing. */ readOnly?: boolean; /** It has nothing to look at, or did not stop looking: it only answers. */ noTools?: boolean; /** Web search, if the user approved it for this step (`secret`: with general words only), or null. Left out: not decided by a plan. */ web?: { secret: boolean } | null; /** The user watches this agent, so it shows its whole plan. In Milo mode the project has one already. */ plan?: boolean; refused: (action: string, why: string) => void };
 type TurnDispatch = { submitted: boolean };
 type ChatRun = {
   state: CliRuntimeState;
@@ -1371,7 +1372,7 @@ export class CliRuntimeService {
     if (threadId && server.hasThread(threadId) && this.codexPlugins.get(threadId) !== signature) server.forget(threadId);
     if (threadId && !server.hasThread(threadId)) {
       try {
-        await server.resumeThread(threadId, root, s.mode, s.model, events, pluginServers, search);
+        await server.resumeThread(threadId, root, s.mode, s.model, events, pluginServers, search, this.shows(run));
       } catch {
         if (!this.canPrepare(run, dispatch)) return;
         // The provider no longer has the session: say so, keep history, start a new thread.
@@ -1382,7 +1383,7 @@ export class CliRuntimeService {
     }
     if (!threadId) text = await this.continued(run, text);
     if (!this.canPrepare(run, dispatch)) return;
-    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers, search);
+    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers, search, this.shows(run));
     if (!this.canPrepare(run, dispatch)) return;
     this.codexPlugins.set(threadId, signature);
     this.pluginNotice(run, plugins?.included || []);
@@ -1629,9 +1630,11 @@ export class CliRuntimeService {
     const turn = { acp, sessionId, tools: 0 };
     run.cursorTurn = turn;
     const askMode = !(s.mode === 'work' && s.gate.workEnabled);
+    // Cursor takes no instructions beside the message.
+    const note = !askMode && this.shows(run) ? `\n\n[Milo note: ${planNote('your own list of to-dos')}]` : '';
     let retried = false;
     const attempt = (): Promise<string> =>
-      acp.prompt(sessionId!, text, run.request?.images).then(async (reason) => {
+      acp.prompt(sessionId!, text + note, run.request?.images).then(async (reason) => {
         // Cursor reports a dropped connection to its own service as a "RetriableError" reply. In
         // read-only Ask mode, before any tool ran, one retry cannot repeat any action.
         const retriable = /RetriableError|read ECONNRESET/i.test(s.text) && s.text.trim().length < 400;
@@ -1749,7 +1752,7 @@ export class CliRuntimeService {
     if (!this.canPrepare(run, dispatch)) return;
     const sessionId = (!fresh && row?.nativeId) || randomUUID();
     const resume = !fresh && Boolean(row?.nativeId);
-    const registered = await this.deps.approvals.register((request) => this.claudePermission(run, root, request));
+    const registered = await this.deps.approvals.register((request) => this.claudePermission(run, root, request), s.route === 'api-key' && this.shows(run));
     const { release } = registered;
     if (!this.canPrepare(run, dispatch)) { release(); return; }
     const [plugins, credential] = await Promise.all([
@@ -1768,7 +1771,7 @@ export class CliRuntimeService {
     const turn = make(
       detection.path!,
       credential,
-      { route: s.route, mode: s.mode, model: s.model, effort: s.effort, sessionId, resume, mcpConfig: config, pluginEnv: plugins?.claudeEnv },
+      { route: s.route, mode: s.mode, model: s.model, effort: s.effort, sessionId, resume, mcpConfig: config, pluginEnv: plugins?.claudeEnv, plan: this.shows(run) },
       root,
       (event: ClaudeEvent) => {
         if (run.claudeTurn !== turn || !isLive(s.turn)) return;
@@ -1793,7 +1796,7 @@ export class CliRuntimeService {
             run.newParagraph = true;
             const input = event.input as Record<string, any>;
             const file = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
-            const todos = event.name === 'TodoWrite' ? normalizePlanSteps(input.todos) : null;
+            const todos = event.name === 'TodoWrite' || event.name === CLAUDE_PLAN_TOOL ? normalizePlanSteps(input.todos) : null;
             if (todos) {
               // TodoWrite's own list, used as the plan only when it has valid entries.
               this.setPlan(run, todos);
@@ -1858,7 +1861,7 @@ export class CliRuntimeService {
               }
               break;
             }
-            if (/^(TodoWrite|TodoRead|TaskCreate|TaskUpdate|TaskList|TaskGet)$/.test(tools.get(event.id) || '')) break;
+            if (/^(TodoWrite|TodoRead|TaskCreate|TaskUpdate|TaskList|TaskGet)$/.test(tools.get(event.id) || '') || tools.get(event.id) === CLAUDE_PLAN_TOOL) break;
             // A result updates its call; it never changes what kind of call it was.
             const prev = s.activity.find((a) => a.id === event.id);
             const viewedImage = prev && /^Read: /.test(prev.title) && /\.(png|jpe?g|gif|webp|bmp)$/i.test(prev.paths?.[0] || '') && !event.isError;
@@ -1977,6 +1980,11 @@ export class CliRuntimeService {
     return decision === 'decline' ? { behavior: 'deny' as const, message: this.declined(run, verdict.why) } : { behavior: 'allow' as const };
   }
 
+  /** Whether the user watches this agent and wants to see its whole plan. */
+  private shows(run: ChatRun) {
+    const auto = this.unattended(run);
+    return !auto || Boolean(auto.plan);
+  }
   private unattended(run: ChatRun) {
     return this.deps.unattended?.(run.state.chatId) || null;
   }

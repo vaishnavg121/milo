@@ -40,14 +40,14 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `urlRouting.ts` where a link opens · `toolLaunches.ts` requests to open a tool tab · `fonts.ts`, `fontLibrary.ts` fonts
 
 **OpenCode**
-- `opencodeConnection.ts` finds and runs its server · `agentService.ts` sessions, turns, models · `agentRepository.ts` saves them
+- `opencodeConnection.ts` finds and runs its server · `planPlugin.ts` the plugin that gives its models a list of steps · `agentService.ts` sessions, turns, models · `agentRepository.ts` saves them
 - `agentPolicy.ts` permission rules · `modelCatalogue.ts` models and providers · `nativeAuth.ts` its own sign-in window · `contextUsage.ts` context fill
 
 **Codex, Claude Code, Cursor**
 - `cliRuntimeService.ts` turns, sessions, accounts, sending · `codexAppServer.ts`, `claudeCodeRunner.ts`, `cursorAcp.ts` the three protocols
 - `jsonLineRpc.ts` JSON-RPC over stdio · `cliDiscovery.ts` finds the programs · `cliRuntimeEnv.ts` clean environment, refused arguments
 - `cliRuntimeSecrets.ts` API keys · `signInLink.ts` copied sign-in links · `accountHub.ts` one account status for all screens
-- `approvalMcp.ts` Claude Code's approval tool · `approvalPolicy.ts` approval levels · `connectionErrors.ts` errors in plain words
+- `approvalMcp.ts` Claude Code's approval tool, and a list of steps when it has none · `approvalPolicy.ts` approval levels · `connectionErrors.ts` errors in plain words
 - `agentVersions.ts`, `agentCheck.ts`, `standInModel.ts` new versions of agents
 
 **Antigravity** (setup only)
@@ -95,7 +95,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Contracts: `contracts.ts`, `validation.ts`, `push.ts`, `workspace.ts`, `tools.ts`, `browser.ts`, `attachments.ts`, `connections.ts`, `accounts.ts`,
   `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `media.ts` services, models, voices and limits of Milo media, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`,
   `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`, `sentText.ts` (what stays in the message box after sending)
-- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps,
+- Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps, `planNote.ts` asks for the whole plan first,
   `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `modelCost.ts` what a model costs in words and short names of thinking levels, `notices.ts`, `doing.ts` commands in plain words
 - Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary, `miloPlugins.ts` which plugin may do what,
   `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)

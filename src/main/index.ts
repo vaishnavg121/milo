@@ -109,6 +109,7 @@ import { MILO_RELAY, PhoneService } from './phone/phoneService';
 import { autoAgents, AutoOpenCode } from './autoOpenCode';
 import { AgentVersions, agentName } from './agentVersions';
 import { OpenCodeConnection } from './opencodeConnection';
+import { planPlugin } from './planPlugin';
 import type { VersionedAgent } from '../shared/agentVersions';
 import { localModels } from './localModels';
 import { LocalSetup } from './localSetup';
@@ -173,6 +174,7 @@ const openCodeConnection = () =>
       return versions.limits('opencode', version).chat;
     },
     providers: () => extraProviders(repository.setting<FreeOn>(FREE_ON, {})),
+    plan: () => planPlugin(join(app.getPath('userData'), 'opencode-plan')),
   });
 const approvalServer = new ApprovalMcpServer();
 /** Running interactive CLI tabs per runtime and workspace, so repeated requests focus them. */

@@ -41,12 +41,12 @@ export async function detectOpenCode(
   }
   return { installed: false, version: '', compatible: false };
 }
-/** Adds services to the settings that OpenCode gets from its environment. What the user has there stays, and wins. */
-export function withProviders(own: string | undefined, providers: Record<string, object>): string {
-  if (!own?.trim()) return JSON.stringify({ providers });
+/** Adds services and Milo's own plugin to the settings that OpenCode gets from its environment. What the user has there stays, and wins. */
+export function withProviders(own: string | undefined, providers: Record<string, object>, plugins: string[] = []): string {
+  if (!own?.trim()) return JSON.stringify({ providers, ...(plugins.length ? { plugins } : {}) });
   try {
     const config = JSON.parse(own);
-    if (config && typeof config === 'object' && !Array.isArray(config)) return JSON.stringify({ ...config, providers: { ...providers, ...config.providers } });
+    if (config && typeof config === 'object' && !Array.isArray(config)) return JSON.stringify({ ...config, providers: { ...providers, ...config.providers }, ...(plugins.length ? { plugins: [...plugins, ...(Array.isArray(config.plugins) ? config.plugins : [])] } : {}) });
   } catch {}
   return own;
 }
@@ -73,6 +73,8 @@ export class OpenCodeConnection {
       blocked?: (installation: OpenCodeInstallation) => Promise<string>;
       /** Services that OpenCode does not know by itself, as they are now. */
       providers?: () => Record<string, object> | null;
+      /** The folder of Milo's plugin that lets an agent show its plan (see planPlugin.ts). */
+      plan?: () => string | null;
     } = {},
   ) {}
   get connected() {
@@ -141,7 +143,8 @@ export class OpenCodeConnection {
       ...this.options.env,
     };
     const providers = this.options.providers?.();
-    if (providers) env.OPENCODE_CONFIG_CONTENT = withProviders(env.OPENCODE_CONFIG_CONTENT, providers);
+    const plan = this.options.plan?.();
+    if (providers || plan) env.OPENCODE_CONFIG_CONTENT = withProviders(env.OPENCODE_CONFIG_CONTENT, providers || {}, plan ? [plan] : []);
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.MILO_TEST_DATA;
     for (const key of Object.keys(env)) if (/JEV/i.test(key)) delete env[key];

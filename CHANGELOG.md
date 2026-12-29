@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.40
+
+- **The whole plan at the start.** For a task with more than two steps, Codex, Claude Code, Cursor and the free models are asked to write down every step before they begin. You see all of them right away, and each one is ticked off when it is done.
+- **Free models have a task list too.** OpenCode has none for its models, so Milo gives them one in Work.
+- **Codex and Claude Code show their plans again.** Newer versions of both keep their task list switched off, so Milo could only show "Steps so far". Milo switches it on for its own conversations. Your settings of Codex and Claude Code stay as they are.
+- A question or a small change gets no list. If an agent makes no plan, Milo still shows the steps so far and never makes up steps.
+
 ## 0.11.0-stage-a.39
 
 - **Free models have a button of their own**, right beside the model button in Chat and Work. It lists NVIDIA, Google and the other free services, with nothing to start or set up first. If none is connected yet, it shows where to connect one. In the @ list they are called "Free models" too, and `@Free` calls one.
