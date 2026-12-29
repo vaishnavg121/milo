@@ -1,7 +1,7 @@
 /** Which remembered lines fit what the user asks, by the words they share. It runs on this computer and costs no agent turn. */
 
 const COMMON = new Set(
-  'the and for with that this from what when where which who how why you your are was were have has had not but can could will would should does did into out its our their them they then than there here about after before also just more most some any all only new make made use used using want wants need needs please let lets get gets add change changes now still work works working thing things way like very much many one two file files code project app'.split(' '),
+  'the and for with that this from what when where which who how why you your are was were have has had not but can could will would should does did into out its our their them they then than there here about after before also just more most some any all only new make made use used using want wants need needs please let lets get gets add change changes now still work works working thing things way like very much many one two file files code project app hello hey hiya bruh bro thanks thank okay milo'.split(' '),
 );
 const GREETING = new Set('hello hi hey hii helo heya hiya yo sup bruh bro dude man there milo good morning afternoon evening night how are you doing whats up thanks thank thx ty cool nice great ok okay k test testing ping'.split(' '));
 /** “hello”, “hey, how are you?” or “thanks”: nothing to look up for it. */

@@ -1924,6 +1924,81 @@
   .right-dock .milo-sitter {
     display: none;
   }
+  /* What the agent does now. It stands beside him, and the conversation ends above it. */
+  .milo-says {
+    position: absolute;
+    right: calc(100% + 10px);
+    bottom: 14px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: max-content;
+    max-width: min(340px, 52cqi, 60vw);
+    margin: 0;
+    padding: 7px 14px;
+    border-radius: 16px 16px 4px 16px;
+    background: var(--raised);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.35;
+    border: 1px solid var(--border);
+  }
+  .milo-says > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    animation: says-in 180ms ease-out;
+  }
+  .milo-says > small {
+    flex: none;
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .milo-says > i {
+    flex: none;
+    display: flex;
+    align-self: center;
+    gap: 3px;
+  }
+  .milo-says b {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: says-dot 1.2s ease-in-out infinite;
+  }
+  .milo-says b:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .milo-says b:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  @keyframes says-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes says-dot {
+    0%,
+    60%,
+    100% {
+      opacity: 0.3;
+    }
+    30% {
+      opacity: 1;
+    }
+  }
+  /* The agent goes on with the same answer: no new name, and less room above. */
+  .clean-conversation .message.agent-message.is-more {
+    margin-top: -14px;
+    padding-top: 0;
+  }
+  .message.agent-message.is-more > .message-body {
+    grid-column: 2;
+  }
   .clean-conversation .history-frame > .history-scroll {
     padding-bottom: 96px;
     scrollbar-gutter: auto;

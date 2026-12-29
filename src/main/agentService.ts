@@ -30,6 +30,8 @@ import { limitIssue, limitOf, serviceName } from './freeRests';
 import { FREE_ON, FREE_PLANS, ONLINE_SOURCES, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
 import { privacyOf } from '../shared/workModels';
 import { modelTitle } from '../shared/modelNames';
+import { circling } from '../shared/oneReply';
+import { plainly } from '../shared/doing';
 import type { ConnectionIssue } from '../shared/connections';
 import { localModels } from './localModels';
 import { LEAST_CONTEXT, type LocalState } from '../shared/freeSources';
@@ -663,6 +665,8 @@ export class AgentService {
     const model = this.modelCatalogue.get(m.providerId, m.modelId);
     return !model?.local && privacyOf(`${m.providerId}/${m.modelId}`) === 'shared' && (Boolean(model?.free) || ONLINE_SOURCES.some((s) => s.id === m.providerId));
   }
+  /** The agent went round in circles, and Milo stopped it. */
+  private round: { sessionId: string; text: string } | null = null;
   private rulesFor(sessionId: string, rules: PermissionRuleset): PermissionRuleset {
     const mode = this.repo.setting<string>(`agent.uiMode/${sessionId}`, 'work') === 'chat' ? 'chat' : 'work';
     const chatId = this.store.get(sessionId).chatId;
@@ -1007,6 +1011,7 @@ export class AgentService {
     this.error = '';
     this.bump();
     this.roomNotice = '';
+    this.round = null;
     this.limited = null;
     this.refusedNow = 0;
     if (this.modelCatalogue.get(session.providerId, session.modelId)?.local) void this.checkRoom(this.selected!);
@@ -1509,6 +1514,11 @@ export class AgentService {
         // OpenCode has seen the conversation up to the end of its own turn, not only to its start.
         if (wasWorking && ['idle', 'interrupted', 'error'].includes(selected.state) && this.repo.setting<string | null>(`chat.syncedAt/${selected.chatId}/opencode`, null))
           this.repo.saveSetting(`chat.syncedAt/${selected.chatId}/opencode`, new Date().toISOString());
+        const round = !this.background && selected.state === 'running' ? circling(this.messages) : null;
+        if (round) {
+          this.round = { sessionId: selected.id, text: `${modelTitle(selected.modelId)} did the same step ${round.times} times in a row and got nowhere (${plainly(`${round.name.toLowerCase()}: ${round.target}`).words}), so Milo stopped it. Ask again in other words, or choose another model.` };
+          void this.stop(selected.workspaceId, selected.id).catch(() => {});
+        }
         // A message cannot still be "receiving" once OpenCode reports the run inactive.
         if (!active[selected.remoteId])
           for (const m of this.messages)
@@ -1521,6 +1531,7 @@ export class AgentService {
           failure?.type === 'assistant' && failure.error
             ? safeDetail(failure.error.message)
             : this.providerNotice;
+        if (!this.running && this.round?.sessionId === selected.id) selected.error = this.round.text;
         if (
           info.outcome === 'failed' &&
           !active[selected.remoteId] &&

@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, rm, stat, statfs } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { Repository } from './database';
 import {
   externalURL,
@@ -60,6 +60,7 @@ import { CliRuntimeSecrets } from './cliRuntimeSecrets';
 import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
+import { storageView } from './storage';
 import { claudeSignInLink, waitForLink } from './signInLink';
 import { isPlanRoute, runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
@@ -1493,6 +1494,8 @@ async function dispatch(operation: Operation, input: any) {
         logsDirectory: applicationLogs.directory,
         packaged: app.isPackaged,
       };
+    case 'app.storage':
+      return storageView(app.getPath('userData'), join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode'));
     case 'app.openFolder': {
       const target = input.target === 'data' ? app.getPath('userData') : applicationLogs.directory;
       const error = await shell.openPath(target);
@@ -2234,6 +2237,7 @@ if (ownInstance)
         },
         dropFiles: () => records.dropAll('memory', repository),
         hasFile: (chatId) => repository.setting<string[]>(`chat.readableFiles/${chatId}`, []).includes(records.file(chatId, 'memory')),
+        window: (chatId, runtime) => (runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens ?? null : null),
       });
       /** Milo's notes stay away from a service that may learn, except those of a project that the user opened to such services. */
       const reachOf = (chatId: string, learns: boolean): Reach => {

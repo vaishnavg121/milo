@@ -1064,8 +1064,6 @@ html,
 .phone-widgets .home-widget { overflow-wrap: anywhere; }
 .phone-widgets .home-rows button { min-height: 48px; }
 .phone-widgets .home-widget-body { min-width: 0; }
-.phone-widgets + .home-empty { padding: 12px; }
-.phone-list:has(.home-widget) .home-empty { display: none; }
 .phone-arrange > div {
   display: flex;
   align-items: center;

@@ -123,6 +123,26 @@
   font: 11px/1.8 var(--font-mono);
   overflow-wrap: anywhere;
 }
+.data-room {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  font-size: 12px;
+}
+.data-room > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.data-room dt {
+  color: var(--secondary);
+}
+.data-room dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .build-facts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
