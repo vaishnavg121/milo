@@ -6,6 +6,7 @@
 - **Choosing a model goes step by step**: first the provider, then the account if you have several, then the model, then how hard it thinks. Only the last click changes something, so you can go back or close it at any time. The button shows the logo, the model and its thinking level in short.
 - **No folder chosen? Milo makes one.** When an agent needs a folder and you chose none, Milo creates one in Documents > Milo Projects, named after your task. You can still choose your own.
 - **Side by side also for agents that you call one after another.** As soon as two agents have answered in a conversation, you can switch between "Conversation" and "Side by side". Milo remembers your choice for each conversation.
+- After you removed an account that a conversation used, you can choose the one that is left. An agent's card always follows its newest words, and the @ list no longer opens again behind "@Claude".
 
 ## 0.11.0-stage-a.38
 

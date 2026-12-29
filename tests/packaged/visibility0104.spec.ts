@@ -94,7 +94,7 @@ test('packaged 0.10.4: fonts (Comic Sans MS), Side Chat with its own picker and 
     if ((await sideChip.getAttribute('aria-label')) !== 'Choose Claude Code model') {
       await sideChip.click();
       const p = page.getByRole('dialog', { name: 'Choose model' });
-      await p.getByRole('button', { name: 'Claude Code', exact: true }).click();
+      await pickAgent(p, 'Claude Code');
       await expect(side.getByRole('button', { name: 'Choose Claude Code model', exact: true })).toBeVisible({ timeout: 20000 });
       for (let i = 0; i < 3 && (await p.isVisible().catch(() => false)); i++) await page.keyboard.press('Escape');
     }
