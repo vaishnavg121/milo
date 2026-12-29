@@ -20,5 +20,5 @@ export default defineConfig({
   plugins: [styles, react(), tailwind()],
   resolve: { dedupe: ['react', 'react-dom'] },
   server: { fs: { allow: ['..'] } },
-  build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 2500 },
+  build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0, chunkSizeWarningLimit: 2500, rollupOptions: { input: [path.resolve(import.meta.dirname, 'index.html'), path.resolve(import.meta.dirname, 'widgets.html')] } },
 });

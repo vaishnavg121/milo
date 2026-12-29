@@ -19,7 +19,7 @@ import { OpenCodeConnection } from './opencodeConnection';
 import { ProjectIntelService } from './projectIntelService';
 import { WorkspaceService } from './workspace';
 import { FreeRests, limitIssue, limitOf } from './freeRests';
-import { isListed, privacyOf } from '../shared/workModels';
+import { isListed, privacyOf, talks } from '../shared/workModels';
 
 /** A turn in which nothing happens for this long is over: OpenCode repeats a refused request for ever. */
 const QUIET_MS = 6 * 60_000;
@@ -73,8 +73,6 @@ const REFUSALS = 3;
 const AT_ONCE = 8;
 /** The tiny task takes a quick model half a minute. */
 const TRYOUT_MS = 4 * 60_000;
-/** Models that look at pictures or judge texts, and do no work. */
-const NO_AGENT = /\b(safety|guard|embed(ding)?|rerank|reward|ocr|tts|asr|translate)\b/i;
 
 type Tried = { model: string; name: string; folder: string; text: string; seconds: number; error: string; /** Its service was at its limit: that says nothing about the model. */ limited?: boolean };
 /** Whether a project may use this model (“service/model”) now. */
@@ -127,7 +125,7 @@ export function freeModels(models: AgentModel[], plans: string[] = [], allow: Al
   const there = (m: AgentModel) => ['CONFIGURED', 'VERIFIED'].includes(m.readiness) || (m.readiness === 'UNAVAILABLE' && m.verification?.kind === 'quota');
   const rank = (m: AgentModel) => (isListed(id(m)) ? 10 : 0) + (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
   return models
-    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && free(m) && there(m) && m.capabilities.tools === true && !NO_AGENT.test(`${m.id} ${m.name}`.replace(/[-_/]/g, ' ')) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
+    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && free(m) && there(m) && m.capabilities.tools === true && talks(m) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
     .filter((m) => allow(id(m), Boolean(m.local)))
     .sort((a, b) => rank(b) - rank(a))
     .filter(room)

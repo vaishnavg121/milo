@@ -116,6 +116,7 @@ const operations: Operation[] = [
   'preferences.update',
   'phone.view', 'phone.configure', 'phone.deploy', 'phone.invite', 'phone.confirm', 'phone.remove', 'phone.windows',
   'app.info',
+  'app.storage',
   'app.openFolder',
   'app.diagnostics',
   'app.zoom',

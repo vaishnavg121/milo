@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, rm, stat, statfs } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { hostname } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { Repository } from './database';
 import {
   externalURL,
@@ -61,6 +61,7 @@ import { CliRuntimeSecrets } from './cliRuntimeSecrets';
 import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
+import { storageView } from './storage';
 import { claudeSignInLink, waitForLink } from './signInLink';
 import { isPlanRoute, runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
@@ -70,12 +71,13 @@ import { AccountHub } from './accountHub';
 import { HandoffService } from './handoffService';
 import { ContextArchive } from './contextArchive';
 import { ASSUMED_WINDOW } from '../shared/handoff';
+import type { Reach } from '../shared/workModels';
 import { JevService } from './jevService';
 import { installCommand } from './cliDiscovery';
 import { assertSafeCursorArguments, cursorEnvironment } from './cursorAcp';
 import { antigravityAccountStatus, type AccountRuntime } from '../shared/accounts';
 import { applicationURL, BROWSER_HOME } from './urlRouting';
-import { AgentService } from './agentService';
+import { AgentService, holdsNotes } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory } from './projectMemory';
@@ -1524,6 +1526,8 @@ async function dispatch(operation: Operation, input: any) {
         logsDirectory: applicationLogs.directory,
         packaged: app.isPackaged,
       };
+    case 'app.storage':
+      return storageView(app.getPath('userData'), join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode'));
     case 'app.openFolder': {
       const target = input.target === 'data' ? app.getPath('userData') : applicationLogs.directory;
       const error = await shell.openPath(target);
@@ -2286,10 +2290,21 @@ if (ownInstance)
         },
         dropFiles: () => records.dropAll('memory', repository),
         hasFile: (chatId) => repository.setting<string[]>(`chat.readableFiles/${chatId}`, []).includes(records.file(chatId, 'memory')),
+        window: (chatId, runtime) => (runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens ?? null : null),
       });
+      /** Milo's notes stay away from a service that may learn, except those of a project that the user opened to such services. */
+      const reachOf = (chatId: string, learns: boolean): Reach => {
+        const step = repository.setting<string | null>(`auto.parent/${chatId}`, null);
+        const opened = auto?.shares(step || repository.setting<string | null>(`team.parent/${chatId}`, null) || repository.setting<string | null>(`sidechat.parent/${chatId}`, null) || chatId) === true;
+        return opened && (learns || step) ? 'own' : learns ? 'none' : 'all';
+      };
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
-      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string) =>
-        team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued), asked)));
+      const remind = async (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => {
+        const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
+        // It could open what another agent of this conversation was given.
+        if (reach !== 'all') await records.drop(chatId, ['memory', 'notebook'], repository);
+        return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach), asked, reach)));
+      };
       versions = new AgentVersions(repository, { changed: (agent) => agent !== 'opencode' && cliRuntimes.versionChanged(agent) });
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {
         versions,
@@ -2419,7 +2434,7 @@ if (ownInstance)
           void records.dropAll('notebook', repository);
         },
       });
-      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked) => remind(chatId, undefined, 'opencode', queued, asked) });
+      autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),
         projects: conversationProjects,
@@ -2624,7 +2639,7 @@ if (ownInstance)
         undefined,
         attachments,
         () => plugins ?? null,
-        (chatId, workspaceId, queued, asked) => remind(chatId, workspaceId, 'opencode', queued, asked),
+        (chatId, workspaceId, queued, asked, learns) => remind(chatId, workspaceId, 'opencode', queued, asked, learns),
         undefined,
         (chatId, report, files) => {
           memory.learn(chatId, 'OpenCode', report, files);
@@ -2668,6 +2683,7 @@ if (ownInstance)
         },
         route: (runtime, chatId) => cliRuntimes.last(runtime, chatId).route,
         shares: (chatId) => auto.shares(chatId),
+        holdsNotes: (chatId) => holdsNotes(repository, chatId),
         share: (chatId, on) => auto.allowShare(chatId, on),
         switchTo: async (chatId, runtime, why) => {
           const preview = await handoffs.prepare(chatId, undefined, runtime);

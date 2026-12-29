@@ -1,5 +1,6 @@
 import { withoutSent } from '../../../shared/sentText';
 import { chatCapable } from '../../../shared/modelOrder';
+import { modelTitle } from '../../../shared/modelNames';
 import type { ComponentProps } from 'react';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
@@ -206,7 +207,7 @@ function OpenCodePanel({
           doing: session.state === 'permission' ? 'Waits for your approval' : answer?.content ? 'Writing its answer' : steps.at(-1) || 'Thinking',
           before: (answer?.content ? steps : steps.slice(0, -1)).slice(-2).reverse(),
           files: interfaceMode === 'work' ? (state?.changes || []).map((c) => c.file) : [],
-          startedAt: answer?.createdAt,
+          startedAt: state?.messages.filter((m) => m.chatId === session.chatId && m.role === 'user').at(-1)?.createdAt,
           stop: stopSession,
         }
       : null,
@@ -240,7 +241,7 @@ function OpenCodePanel({
               ),
             }
           : running
-            ? { text: 'OpenCode is working…', tone: 'muted' }
+            ? { text: `${selectedModel?.name || modelTitle(session?.modelId || '') || 'OpenCode'} is working…`, tone: 'muted' }
             : elsewhere
               ? {
                   text: `OpenCode works in the folder open in Tools. Open ${elsewhere.name} there to continue.`,

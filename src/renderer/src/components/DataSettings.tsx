@@ -4,8 +4,13 @@ import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 import { Button } from './ui';
+import { bytes, STORAGE_NAMES, type StorageView } from '../../../shared/storage';
 export function DataPrivacySettings() {
   const { info, attempt, notify } = useMilo();
+  const [room, setRoom] = useState<StorageView | null>(null);
+  useEffect(() => {
+    void request('app.storage', undefined).then(setRoom).catch(() => {});
+  }, []);
   return (
     <>
       <SettingsGroup
@@ -43,19 +48,33 @@ export function DataPrivacySettings() {
             Copy path
           </Button>
         </SettingsRow>
+        <SettingsRow
+          id="data-room"
+          title="Room on the disk"
+          description={room ? `Milo takes ${bytes(Object.values(room.parts).reduce((a, b) => a + b, 0))}.${room.free === null ? '' : ` ${bytes(room.free)} are free on this drive.`} A deleted conversation takes its files along.` : 'Milo is looking.'}
+        >
+          {room && (
+            <dl className="data-room">
+              {(Object.keys(STORAGE_NAMES) as (keyof typeof STORAGE_NAMES)[]).filter((k) => room.parts[k] > 0).map((k) => (
+                <div key={k}><dt>{STORAGE_NAMES[k]}</dt><dd>{bytes(room.parts[k])}</dd></div>
+              ))}
+              {room.openCode > 0 && <div><dt>OpenCode’s own history (not Milo’s)</dt><dd>{bytes(room.openCode)}</dd></div>}
+            </dl>
+          )}
+        </SettingsRow>
       </SettingsGroup>
       <SettingsGroup icon={<Lock size={20} />} title="Privacy and export" description="What leaves this computer, and how to export it.">
         <SettingsRow
           title="Local-first conversations"
-          description="Conversations, notes and memory are kept on this computer. What you send goes to the service of the agent you chose, with its attachments, the context of a switch, and the lines of Milo’s memory that fit."
+          description="Conversations, notes and memory are kept on this computer. What you send goes to the service of the agent you chose, with its attachments, the context of a switch, and the lines of Milo’s memory that fit. A free service that may learn from it gets nothing of the memory, unless you opened the project to such services, and then only that project’s own notes."
         >
           <span className="settings-status">Your choice</span>
         </SettingsRow>
         <SettingsRow
           title="Memory shared between projects"
-          description="Notes from one project may help in another. Under Settings, Memory you can keep a project apart, and change or delete each line."
+          description="An agent gets notes of another project only when you name that project or speak of your projects. Under Settings, Memory you can keep a project apart, and change or delete each line."
         >
-          <span className="settings-status">On for new projects</span>
+          <span className="settings-status">Only when you ask</span>
         </SettingsRow>
         <SettingsRow
           title="Conversation export"

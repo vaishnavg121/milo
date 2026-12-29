@@ -1,6 +1,7 @@
 import type { PlanStep, PlanStepStatus } from './agentEvents';
 import { settlePlanSteps } from './agentEvents';
 import { plainly } from './doing';
+import { isPart } from './oneReply';
 
 /**
  * How a turn's activity is laid out (v0.11.0). Routine steps (commands, tools, file edits,
@@ -210,9 +211,6 @@ export function deriveTaskList(
 export type ReplySteps = { steps: Step[]; live: boolean; outcome: 'complete' | 'stopped' | 'failed'; startedAt: number | null; endedAt: number | null };
 type ReplyMessage = { id: string; role: string; agentId?: string | null; state?: string; content: string; createdAt: string; toolEvents: unknown };
 
-/** These write one message for each reply. OpenCode's own messages carry the name of its agent, such as "build". */
-const ONE_MESSAGE = /^(?:codex|claude-code|cursor|opencode|milo:.*)$/;
-
 /**
  * OpenCode writes a new message for each request to its model, so one reply is many messages with a step or two each.
  * Its task list belongs to the whole reply and stands at the newest message. Returns that list by message id, and null
@@ -241,7 +239,7 @@ export function replySteps(messages: ReplyMessage[], working = false): Map<strin
     reply = [];
   };
   for (const m of messages) {
-    if (m.role === 'assistant' && !ONE_MESSAGE.test(m.agentId || 'opencode')) reply.push(m);
+    if (isPart(m)) reply.push(m);
     else close(false);
   }
   close(true);

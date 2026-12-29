@@ -68,6 +68,7 @@ async function limits(more: { mode?: 'chat' | 'work'; runtime?: CodingRuntime; m
     known: (runtime) => ({ ready: Boolean(accounts[runtime]), reason: '' }),
     route: (runtime) => routes[runtime] || 'subscription',
     shares: () => now.shares,
+    holdsNotes: () => false,
     share: (_chat, on) => void (now.shares = on),
     switchTo: async (_chat, runtime, why) => {
       now.runtime = runtime;

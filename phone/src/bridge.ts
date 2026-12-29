@@ -7,6 +7,7 @@ import { addressBook } from '../../src/shared/phoneFind';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
 import { phoneName, vault } from './native';
 import { askForNetwork, findComputer } from './network';
+import { readPlace } from './homeScreen';
 import { forgetSeen, keep, lastSeen } from './seen';
 
 /**
@@ -103,12 +104,15 @@ export function scanAgain(text: string): boolean {
 }
 /** A link can come from any web page: it never replaces the computer this phone already belongs to. */
 export async function fromLink(url: string) {
+  const to = readPlace(url);
+  if (to) return void window.dispatchEvent(new CustomEvent('milo:open-place', { detail: to }));
   await started;
   if (!place.host || place.adding) pair(url);
 }
 /** The user's conversations as they were when the computer was last here. */
 let seen: Snapshot | null = null;
 function forgetAll() {
+  window.dispatchEvent(new Event('milo:forget'));
   seen = null;
   forgetSeen();
 }
@@ -123,6 +127,8 @@ export async function leave(removed = false) {
   set({ host: null, removed, adding: false, link: { at: 'none' } });
   for (const l of changed) l();
 }
+/** For the widgets on the home screen, which connect for themselves while Milo is closed. */
+export const pairing = () => (keys && link && place.link.at === 'ready' ? { keys, host: link.known, ask: (op: string) => link!.ask(op, undefined) } : null);
 export const retry = () => link?.retry();
 export function reconnect(testRelay = false) {
   if (!link || place.adding) return;

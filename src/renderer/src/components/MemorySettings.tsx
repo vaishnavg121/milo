@@ -232,7 +232,7 @@ export function MemorySettings() {
             description={p.folder}
             status={p.proposals.length ? `${count(p.proposals.length, 'suggestion')} to look at` : p.entries.length || p.rules.length ? [p.entries.length && `${count(p.entries.length, 'line')} remembered`, p.rules.length && count(p.rules.length, 'rule')].filter(Boolean).join(', ') : 'Nothing yet'}
           >
-            <SettingsRow title="Share with your other projects" description="Lines that fit may help there. Off: this memory stays here, and nothing from other projects comes in.">
+            <SettingsRow title="Share with your other projects" description="When you name this project somewhere else, its lines may help there. Off: this memory stays here, and nothing from other projects comes in.">
               <input role="switch" type="checkbox" aria-label={`Share the memory of ${p.name}`} checked={p.shared} onChange={(e) => void change({ action: 'share', shared: e.target.checked })} />
             </SettingsRow>
             <Suggestions all={p.proposals} answer={(id, yes) => void change({ action: 'answer', id, yes })} />

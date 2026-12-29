@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { ListChecks } from 'lucide-react';
-import { deriveTaskList, groupSteps, isMetaTaskTool, stepFailed, stepsSummary, type ReplySteps, type Step } from '../../../shared/agentSteps';
+import { actionsToTaskSteps, deriveTaskList, groupSteps, isMetaTaskTool, stepFailed, stepsSummary, type ReplySteps, type Step } from '../../../shared/agentSteps';
 import { LiveTaskList } from './AgentEventView';
 
 /**
@@ -36,7 +36,8 @@ export function AgentSteps<T extends Step & { id: string }>({
       {taskList && <LiveTaskList view={taskList} />}
       {groupSteps(rest).map((group, i, all) => {
         if (!group.folded) return group.steps.map((step) => <Fragment key={step.id}>{render(step)}</Fragment>);
-        const now = current && i === all.length - 1 ? current(group.steps.at(-1)!) : '';
+        // What it does now, or in few words what it did.
+        const now = current && i === all.length - 1 ? current(group.steps.at(-1)!) : actionsToTaskSteps(group.steps, live).slice(-3).map((s) => s.text).join(' · ');
         return (
           <details key={group.steps[0].id} className="agent-steps">
             <summary>

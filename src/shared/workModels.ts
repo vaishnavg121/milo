@@ -26,10 +26,12 @@ const PRIVATE_SERVICES = ['zai', 'groq', 'cloudflare-workers-ai'];
 const PRIVATE_MODELS = ['opencode/deepseek-v4.1-flash-free', 'opencode/muse-ember-1.1-free', 'opencode/mimo-v2.6-flash-free', 'opencode/hy4-flash-free'];
 /** `model` is “service/model”. `local`: Milo saw that it runs on this computer; its name alone proves nothing. */
 export const privacyOf = (model: string, local = false): Privacy => (local ? 'here' : PRIVATE_SERVICES.includes(model.split('/')[0]) || PRIVATE_MODELS.includes(model) ? 'private' : 'shared');
+/** How much of Milo's own notes may go along. `own`: only those of this project. `none`: not even these. */
+export type Reach = 'all' | 'own' | 'none';
 export const PRIVACY: Record<Privacy, { name: string; about: string }> = {
   here: { name: 'On your computer', about: 'What it reads never leaves your computer.' },
   private: { name: 'Private', about: 'The service says that it does not train on what you send.' },
-  shared: { name: 'May learn from it', about: 'The service may use what you send to improve its models, or does not say. Only projects in which you allow it use it.' },
+  shared: { name: 'May learn from it', about: 'The service may use what you send to improve its models, or does not say. Milo mode uses it only in projects in which you allow it, and Milo keeps its notes about you and your other projects to itself.' },
 };
 
 const MODELS = {
@@ -81,6 +83,9 @@ export function rankOf(model: string, work: WorkKind): number | null {
 }
 /** So little may be sent per minute that only short texts fit. */
 export const shortOnly = (model: string) => model.startsWith('groq/');
+/** Models that judge texts, look at pictures or only call tools. They do not hold a conversation and do no work. */
+const NO_TALK = /\b(safety|guard|embed(ding)?|rerank(er)?|reward|moderation|classifier|ocr|tts|asr|translate|tool ?call(ing)?)\b/i;
+export const talks = (m: { id: string; name?: string }) => !NO_TALK.test(`${m.id} ${m.name || ''}`.replace(/[-_/:]/g, ' '));
 /** So few requests a day that a longer test would use them up. */
 export const fewRequests = (model: string) => /^(groq|google|openrouter)\//.test(model);
 /** A model on this computer that is too small for hard steps and for planning. */

@@ -1,4 +1,5 @@
 import { conversationTitle } from '../shared/conversationTitle';
+import { HANDOFF_MARKER, withoutContext } from '../shared/handoff';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { CliRoute } from '../shared/runtimes';
@@ -360,6 +361,27 @@ export class Repository {
         this.db.exec(migration9);
         this.db.exec('PRAGMA user_version=9');
       });
+    this.ownWords();
+  }
+  /** Until a.44, the user's messages to OpenCode were kept with the notes that Milo had put before them. Only their own words stay. */
+  private ownWords() {
+    const all = this.all<{ id: string; chatId: string; content: string; title: string }>("SELECT m.id,m.chatId,m.content,c.title FROM messages m JOIN chats c ON c.id=m.chatId WHERE m.role='user' AND instr(m.content,?)>0 AND m.chatId IN (SELECT chatId FROM agent_sessions)", HANDOFF_MARKER);
+    if (!all.length) return;
+    this.transaction(() => {
+      for (const m of all) {
+        const { message, hadContext } = withoutContext(m.content);
+        if (!hadContext) continue;
+        this.run('UPDATE messages SET content=? WHERE id=?', message, m.id);
+        // The title was made of the notes, too.
+        if (m.title === conversationTitle(m.content)) this.run('UPDATE chats SET title=? WHERE id=?', conversationTitle(message), m.chatId);
+        // Milo's own copy of the first message stayed beside it, because the two did not look the same.
+        const pending = this.pendingFirst(m.chatId);
+        if (pending && pending !== m.id && this.get<{ content: string }>('SELECT content FROM messages WHERE id=?', pending)?.content === message) {
+          this.run('DELETE FROM messages WHERE id=?', pending);
+          this.saveSetting(`chat.pendingFirst/${m.chatId}`, null);
+        }
+      }
+    });
   }
   close() {
     this.db.close();

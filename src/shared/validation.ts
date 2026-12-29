@@ -878,6 +878,7 @@ export const schemas = {
   'phone.windows': z.strictObject({ page: z.enum(['network', 'firewall']) }),
   'phone.remove': z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/) }),
   'app.info': empty,
+  'app.storage': z.undefined(),
   'app.openFolder': z.strictObject({ target: z.enum(['data', 'logs']) }),
   'app.diagnostics': empty,
   'app.zoom': z.strictObject({ action: z.enum(['in', 'out', 'reset']) }),

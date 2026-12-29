@@ -95,6 +95,23 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.44**. The 
 
 **0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **a.42**, the new model window on the phone, is on `main` (PR 54) and published. **a.43**, Version 2 of the skill section, is on `main` (PR 55) and published. **a.44**, Version 3, "Every model", is on `main` (PR 56) and published. **Now:** Version 4, the Skills page (a.45, `claude/skills-v4`): the page, newer versions after a yes, and the phone are written with their tests. Do not run the installer on the owner's PC.
 
+### Branches that are not on `main` yet (2026-12-29, 19:30 IST)
+
+The owner wants all of it done, one tested version after the other, without waiting for them ("Let's first finish all of this
+stuff overnight completely"). The names of the branches are older than the order. All are pushed. `package.json` says
+a.45 on all of them; raise it when the version's turn comes.
+
+| Order | Branch | What it holds | What is open |
+| --- | --- | --- | --- |
+| 1. a.45 | `claude/skills-v4` | Version 4 of the skills (the Skills page), the stretching highlight, theme presets in two lists, Kilo's new keys. **And a privacy fix:** Milo's notes no longer show in the user's messages, and services that may learn get none. Installer built, 823 unit tests passed | The window tests run now. So far two files fail: `antigravity.spec.ts` (its terminal started the real Antigravity program instead of the stand-in; find out why, a test must never do that) and `hardening.spec.ts` ("last recent-chat actions", the click on Pin did not get through). Neither is looked into yet. Then the packaged tests, pull request, release, phone app |
+| 2. a.46 | `claude/context-a46` (on top of 1) | A live line beside the dino while an agent works; one answer instead of a row of blocks; empty answers said plainly; a model that repeats the same step is stopped; models that cannot chat are not offered; other projects' notes only when the user names the project; shorter notes for small windows; "Room on the disk" in Settings; the phone's Home with only the mascot and the widgets | All unit tests together, `phone.spec.ts` (it still opens a project from Home), window and packaged tests. Before that, a test of the window with the really connected agents in all three modes, with switches between them, and the repair of what it finds: a few short messages only |
+| 3. with a.46 or right after | `claude/android-widgets` (on top of 2) | Five widgets for Android's home screen: Milo with New chat, Agents at work, Plan usage, Projects, GitHub. No titles or texts of chats on them, last known data when the computer is away | Builds on GitHub. Never seen on a phone or in the emulator yet: try them there in several sizes and look at pictures, also with the computer away and after disconnecting |
+| 4. a.47 | `claude/in-place-a46` (on top of 24b68c3, an earlier state of 1) | Notices before a key runs out and when a free service changes its terms, voice typing and a voice online, no websites or commands that only a skill asks for. Its last commit holds the **half written** loading and ejecting of local models (LM Studio, Ollama): nothing calls it yet | Merge the newer branches in; connect the local models in `index.ts` and `FreeModels.tsx`, with tests; never touch the user's own loaded models in a test. Its documents still call this a.46 |
+| 5. a.48 | `claude/in-place-a47` (on top of 4, without the local models) | Videos at Agnes | Sound effects on the computer (Stable Audio 3 Small SFX) and a second voice (Supertonic 3): the owner said yes to both test downloads and their licences; delete them after the tests. Its documents still call this a.47 |
+
+After that: a small real project with free models only, with and without skills (the last one stopped after 76 minutes, probably
+because the disk was full; find out first), and a short list for the owner of what only they can try for real.
+
 ### What is next
 
 1. **The free models plan** is done with Version 5 (a.31 to a.35). The plan page is linked in `private-handover/`.
@@ -115,10 +132,11 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.44**. The 
 - Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.110`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
 - Keep a safe backup copy of `Documents\Milo phone key\key.txt` (it already exists and is stored as `MILO_PHONE_KEY` in the `phone-release` GitHub environment).
 - For real pictures: a free Cloudflare account and key, entered in Settings > AI & Agents > Pictures, voice and video, never in a chat. NVIDIA is optional.
-- Set up the relay on Cloudflare ([relay/README.md](relay/README.md)). Without it the phone works in the same network only.
+- The relay is deployed ([relay/README.md](relay/README.md)). Whether the phone's test over mobile data passed is not known yet.
 - Say go for one real Milo mode run on their plans (called `tools-plans`: second Codex account, Claude and free models,
-  at most 15% of a week), and for a comparison of plan usage with and without the notebook.
-- Choose a license. There is none yet.
+  at most 15% of a week), and for a comparison of plan usage with and without the notebook. Asked again on 2026-12-29 for the
+  larger project tests, not answered: free models only until a yes.
+- A license comes later, when the owner decides. There is none yet: don't add one, and don't ask.
 
 ### Not built, or known to be missing
 
@@ -132,6 +150,10 @@ Last updated: 2026-12-29, version in `package.json`: **0.11.0-stage-a.44**. The 
   it), an iPhone app.
 - Milo mode on several projects at once: there is one active run at a time.
 - Voice typing in other languages than English. Words in pictures are read in English only.
+- **A connection to an Obsidian vault** (the owner's idea of 2026-12-29). Turning exported chats into a vault is a separate project in its own repository; do not start it here.
+  Milo's side comes here after a.45. Its rules are in DECISIONS.md under Memory.
+- Suggested on 2026-12-29 for later, not decided: four or five small test projects in every setup of Milo mode, with measurements; notifications when the phone app is closed;
+  a guide for setting up; a test on a clean computer; reports of problems; and from the list above backup, recovery and undo.
 - Ideas that were only suggested: going back to an earlier message with its files, a numbered stream of changes instead of
   polling, a general connection for any ACP agent.
 

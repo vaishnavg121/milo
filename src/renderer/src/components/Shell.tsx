@@ -1,5 +1,5 @@
 import { SidebarMenu } from './SidebarMenu';
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import {
   Bot,
   Puzzle,
@@ -89,12 +89,17 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   const [menu, setMenu] = useState<string | null>(null),
     [menuAbove, setMenuAbove] = useState(false),
     [rename, setRename] = useState<{ id: string; title: string } | null>(null);
+  const placeMenu = (row: Element) =>
+    setMenuAbove(row.getBoundingClientRect().bottom + 130 > row.closest('.sidebar-scroll')!.getBoundingClientRect().bottom);
   function openMenu(id: string, target: HTMLElement) {
-    const row = target.closest('.sidebar-chat-row')!;
-    const scroll = row.closest('.sidebar-scroll')!;
-    setMenuAbove(row.getBoundingClientRect().bottom + 130 > scroll.getBoundingClientRect().bottom);
+    placeMenu(target.closest('.sidebar-chat-row')!);
     setMenu(id);
   }
+  // A new title or message moves the conversation to the top, and its open menu with it.
+  useLayoutEffect(() => {
+    const row = menu && aside.current?.querySelector(`[data-chat-id="${CSS.escape(menu)}"]`);
+    if (row) placeMenu(row);
+  }, [menu, data.chats]);
   useEffect(() => {
     if (!menu) return;
     const escape = (event: KeyboardEvent) => {

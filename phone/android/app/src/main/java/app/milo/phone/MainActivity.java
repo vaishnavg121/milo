@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MiloUpdate.class);
         registerPlugin(MiloNetwork.class);
         registerPlugin(MiloFiles.class);
+        registerPlugin(MiloWidgets.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

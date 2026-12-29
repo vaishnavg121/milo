@@ -199,6 +199,7 @@ export interface Operations
   search: { input: { query: string }; output: SearchResult[] };
   'preferences.update': { input: Partial<Preferences>; output: Preferences };
   'app.info': { input: undefined; output: AppInfo };
+  'app.storage': { input: undefined; output: import('./storage').StorageView };
   'app.openFolder': { input: { target: 'data' | 'logs' }; output: boolean };
   'app.diagnostics': {
     input: undefined;

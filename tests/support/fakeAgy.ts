@@ -71,9 +71,7 @@ export function fakeAgyEnvironment(base: Record<string, string>, localAppData: s
   for (const key of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'AGY_ADC_AUTH', 'GOOGLE_APPLICATION_CREDENTIALS']) delete env[key];
   for (const key of Object.keys(env))
     if (key.toLowerCase() === 'path')
-      env[key] = env[key]
-        .split(';')
-        .filter((dir: string) => !/[\\/]agy[\\/]bin\\?$/i.test(dir))
-        .join(';');
+      // The stand-in comes first: Milo also reads the PATH in the registry, where Google's installer enters the real one.
+      env[key] = [path.join(localAppData, 'agy', 'bin'), ...env[key].split(';').filter((dir: string) => !/[\\/]agy[\\/]bin\\?$/i.test(dir))].join(';');
   return env;
 }
