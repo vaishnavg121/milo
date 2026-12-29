@@ -73,8 +73,8 @@ test('what one agent learns reaches the next one, also in a copy of the project,
     await expect(cards).not.toContainText('Keep every date as ISO text');
 
     // Another conversation, another agent.
-    await call('cliRuntime.send', { runtime: 'claude-code', chatId: second, text: 'Hello there' });
-    await expect.poll(() => { try { return received(fakes.claudeDir); } catch { return ''; } }, { timeout: 15_000 }).toContain('Hello there');
+    await call('cliRuntime.send', { runtime: 'claude-code', chatId: second, text: 'Go on with the marks' });
+    await expect.poll(() => { try { return received(fakes.claudeDir); } catch { return ''; } }, { timeout: 15_000 }).toContain('Go on with the marks');
     for (const s of ['- Keep every date as ISO text', '- Database: SQLite', '“Pick a database”: The tables exist', '- sql.js was too slow']) expect(received(fakes.claudeDir)).toContain(s);
     await expect.poll(async () => (await call('cliRuntime.state', { runtime: 'claude-code', chatId: second })).phase, { timeout: 15_000 }).toBe('ready');
 
