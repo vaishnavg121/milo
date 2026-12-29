@@ -99,7 +99,7 @@ Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.49**, not 
 
 ### Voice typing on the phone (branch `claude/in-place-a49`, for a.49)
 
-Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized window with a stand-in for the speech model. Open: the real model, Android's question for the microphone in an emulator, and a real phone.
+Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized window with a stand-in for the speech model. Also tested: the real speech model wrote two spoken sentences without a mistake, first words after 4 s; in an emulator (Android 17) the question for the microphone comes at the first tap, and yes and no both do what they should. Open: a real phone and a real voice.
 
 ### What a.46 to a.48 hold
 
