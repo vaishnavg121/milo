@@ -62,6 +62,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 - The gliding highlight stretches: "as one end reaches a different menu the other stays till it reaches then follows", everywhere (2026-12-29). Built in a.45.
 - Theme presets are two lists, single, double or triple in one and the themes in the other, and a custom option (2026-12-29). Built in a.45.
 - Before a key runs out there is a notice, so that the user can change it (2026-12-29). Built in a.47.
+- Models on this computer are loaded and ejected by Milo, so that the graphics card is free for other things and the user need not think about it (2026-12-29). What the user loaded by hand is never ejected. Built in a.47.
 - Every type of file can be added, whatever its ending: "every type of file possible should be addable" (2026-12-29). Built in a.38, before Version 2 of the skill section.
 - Then the skill section, in four versions, each tested and published before the next: real downloads, choose and check, every model, skills page (2026-12-28). While a project
   is planned, Milo looks for the skills that fit it and are rated best, checks that they are safe, drops a risky one for another, and every agent works with them, whoever they were

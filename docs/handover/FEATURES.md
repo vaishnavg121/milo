@@ -267,6 +267,9 @@ Files: `skillService.ts`, `skillForm.ts`, `autoSkills.ts`, `chatSkills.ts`, `Ski
   work when the project becomes private. A service that Milo does not know counts as shared. Settings shows the label of each source. Checked with the providers' own pages on 2026-12-28.
 - `localSetup.ts` looks at the graphics card, offers fitting Ollama models, downloads only after a click, and makes a copy with a larger context
   (`…-32k`), which takes no extra space. Below 16,000 tokens a local model is not used in Milo mode, and Chat and Work say so.
+- **Models load when they are used and leave afterwards** (a.47, `src/main/localCard.ts`): `hold` puts a model of LM Studio or Ollama into memory before a prompt, a connection test, the sign of life and the small test, and counts who needs it. Without a user it goes after `local.rest` (right away, 5 minutes, when Milo closes). LM Studio gets 64,000, 32,000 or 16,000 tokens, by size and graphics card, and one step less when it does not fit. Only what Milo loaded is taken out (`local.loaded`, also after a crash); what somebody loaded by hand is used as it is. The next model takes the place of one at rest.
+  While a model loads, the conversation says so, Stop works, and OpenCode has nothing of the message yet (`loading` in `agentService.ts`).
+  LM Studio's server is turned on with its own command line tool (`lms server start`), after the button in Settings or the first use of one of its models (`local.serve`). *Untested with the real LM Studio and Ollama:* loading, ejecting and turning the server on.
 - In Milo mode `autoOpenCode.ts` runs a second OpenCode of its own, asks all free models for a sign of life first, and handles silent, circling and
   cut-off answers. Thinking counts as work for up to ten minutes; a model that repeats itself is told so once. A primary agent that only reads
   sees no tools for changes, and none at all in an empty folder.

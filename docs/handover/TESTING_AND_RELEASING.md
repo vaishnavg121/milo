@@ -25,6 +25,7 @@ like `voice` also matches folder names and starts everything.
 - Desktop tests open windows and need the mouse and keyboard focus. Run them while the PC is not being used. Clipboard tests need
   it unlocked.
 - Tests leave folders named `milo-…` in the temp folder. A full run needs a few GB. Delete only what your run made.
+- OpenCode finds Ollama and LM Studio by itself. A test that starts the real OpenCode must import `tests/support/localPrograms.ts`, or it can load a real model onto the owner's graphics card (that happened on 2026-12-29).
 - Use stand-in agents. Real accounts, plans and Jev need a yes for that run.
 - Leave the untracked files in the folder alone.
 

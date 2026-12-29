@@ -7,6 +7,8 @@
 - **Voice typing without a download.** Settings, General, Voice typing can now use Cloudflare or Groq, with your own free key. They understand about 100 languages, among them Hindi and Telugu. It is off until you choose it, because the sound of your voice goes to that service while you speak.
 - **A voice for your projects without a download.** When the speech model is not on your computer, agents can use a voice at Cloudflare, out of the same free day as your pictures.
 - **One key does more.** A Cloudflare, NVIDIA or Groq key that you give to “Connect all” is also used for pictures or offered for voice typing.
+- **Models on your computer load when you use them.** Milo tells LM Studio or Ollama to load a model with enough room for an agent, and takes it out of your graphics card again afterwards: right after use, after 5 minutes, or when Milo closes. “Free it now” does it at once. What you loaded yourself stays as it is.
+- **LM Studio's server can be turned on from Milo**, in Settings, Free models, and Milo says whether LM Studio is missing, switched off or asks for a token.
 - **A skill cannot open doors.** When an agent wants a website or a command that only a skill asks for, and nothing in your task does, Milo does not allow it by itself.
 - **Fixed:** when voice typing broke off, words that were heard last could be lost.
 
