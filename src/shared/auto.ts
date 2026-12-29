@@ -285,7 +285,7 @@ export type AutoClock = { ms: number; since: string | null };
 export type AutoStretch = { part: AutoPart; from: string; to?: string; why?: string; clock?: AutoClock };
 export type AutoStep = {
   /** What it is for: a part of the product, a repair of what a test or Milo's measuring found, or the look of the whole. */
-  part?: 'build' | 'repair' | 'polish';
+  part?: 'build' | 'repair' | 'polish' | 'routine';
   clock?: AutoClock;
   id: string;
   title: string;
@@ -368,6 +368,16 @@ export type AutoOptions = {
   picker?: Picker;
   /** While Codex and Claude rest, a free model may also plan and take the final look. */
   freeLead?: boolean;
+  /** One run of a routine: its steps are agreed already, so nobody plans, and the result is not a product. */
+  routine?: AutoRoutine;
+};
+export type AutoRoutine = {
+  name: string;
+  steps: { title: string; goal: string; prompt: string; file: string; difficulty: 'easy' | 'normal' | 'hard'; work?: WorkKind | null; plugins?: string[] | null }[];
+  /** Approved with the routine. */
+  plugins: PlanPlugin[];
+  /** A second model judges each result. Otherwise it only has to be there and complete. */
+  judge: boolean;
 };
 /** Which models work: free ones alone, the plans with the help of free ones, or the plans alone. */
 export type AutoTeam = 'free' | 'helped' | 'paid';

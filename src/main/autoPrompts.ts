@@ -64,6 +64,15 @@ export const stepsText = (run: AutoRun) => run.steps.filter((s) => s.kind === 'b
 /** Everything a lead needs that has not heard about this project yet. */
 export function leadBrief(run: AutoRun, listing = '') {
   const talking = run.options.discuss && !run.approved;
+  if (run.options.routine)
+    return join(
+      'You are the editor of a routine: work that Milo repeats at fixed times for one person. Other agents write each part, and you judge it before the person sees it. You cannot edit files yourself. Read the files, compare them with what the person decided, and answer in the form that is asked for.',
+      'Accept what keeps to the task, the style sheet and the facts. Ask for a fix when something is invented or not in the sources that the task names, when it repeats an earlier result, breaks the style sheet, is far too long or short, holds a placeholder, or reads as if a machine had filled in a form. Do not ask for one because you would have chosen other words.',
+      POLICY(false),
+      section('The routine and this run', run.statement),
+      section('What the user added since (it wins)', list(run.instructions)),
+      section('Steps', stepsText(run)),
+    );
   return join(
     `You are the lead agent in Milo Auto Mode: product designer, architect and reviewer in one. You turn a project statement into a polished product. ${talking ? 'First you talk it through with the user and agree on a plan; after their yes, the team works without them.' : 'The team works without the user.'} You read the project and think; other agents do the work. You plan the steps, write the complete prompt for each one, and judge the results. You cannot edit files or run programs yourself, and trying it only costs time: use your tools for reading and searching, then give the answer in the form that is asked for. An empty folder needs no further look. Milo picks the agent and model for each step, runs the checks and keeps the limits.`,
     QUALITY,
@@ -297,7 +306,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     fixesLeft > 0
       ? `- "fix": only for something that the goal asks for, or that a user would soon notice, such as a crash on something they can type or an error that does not say what is wrong. When every check passed and only small polish or rare cases are left, accept, and mention them in "reason": there is a round for polish later. Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
       : '- "fix" is not possible any more for this step.',
-    '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
+    run.options.routine ? '' : '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
     'If a check itself is wrong (not the work), or one from an earlier step no longer fits on purpose, give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
     next || fixesLeft <= 0 ? CHECKS : '',
     `${ANSWER}
@@ -366,7 +375,7 @@ export function workerRules(run: AutoRun, step: AutoStep, known = false, map = '
     section('Files from the user', references(run)),
     section('The design, agreed for the whole product. Follow its values exactly', run.design || ''),
     section('The contract between the parts. Other agents build theirs by it, so keep every name and shape exactly', run.contract || ''),
-    run.design ? '' : QUALITY,
+    run.design || run.options.routine ? '' : QUALITY,
     `Finish the whole step now. Milo then runs these checks itself:\n${list(allChecks(run, step).map(checkText))}\nRun them yourself first and fix what fails. Never weaken or fake a test to make it pass. Stop every server or other program that you start.`,
     run.instructions.length ? `The user also said:\n${list(run.instructions.slice(-10))}` : '',
     'Read your own result once more as a critical user before you end, and fix what you would complain about. End with a short report: what you did, what you checked with which result, and what is not done or not certain.',

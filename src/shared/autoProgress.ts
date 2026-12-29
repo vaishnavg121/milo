@@ -9,7 +9,7 @@ export const isWhole = (run: AutoRun) => run.status === 'finished' && run.recap?
 /** What a step is for. In projects of an earlier version, what came after a final test was a repair. */
 export function partOfStep(run: AutoRun, step: AutoStep): AutoPart {
   if (step.kind === 'test') return 'test';
-  if (step.part) return step.part;
+  if (step.part) return step.part === 'routine' ? 'build' : step.part;
   return run.steps.slice(0, run.steps.indexOf(step)).some((s) => s.kind === 'test') ? 'repair' : 'build';
 }
 /** What the work is about right now. */
