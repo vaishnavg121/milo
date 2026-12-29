@@ -254,7 +254,7 @@ function freeServices(): { now: boolean; services: FreeServiceRow[] } {
   if (found.length && JSON.stringify(found) !== JSON.stringify(repository.setting('free.services', []))) repository.saveSetting('free.services', found);
   return { now: true, services: found.map((s) => ({ ...s, rests: rests.until(`${s.id}/`) })) };
 }
-const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels(), card: localCard!.view(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
+const freeView = async (): Promise<FreeView> => ({ on: ONLINE_SOURCES.filter((s) => serviceOn(s.id, repository.setting<FreeOn>(FREE_ON, {}))).map((s) => s.id), news: freeWatch.news, looked: freeWatch.looked, download: localSetup.download, local: await localModels({}, process.env.MILO_TEST_DATA ? () => Boolean(process.env.MILO_TEST_CARD) : undefined), card: localCard!.view(), plans: repository.setting<string[]>(FREE_PLANS, []), memory: await localSetup.memory(), keys: keyDates.all(), terms: termsWatch.news });
 const freeNotices = () => {
   const open = workspace.snapshot().activeId;
   const connected = open ? agents.snapshot(open).catalogue.providers.filter((p) => p.auth === 'configured').map((p) => p.id) : [];
@@ -2449,7 +2449,7 @@ if (ownInstance)
           void records.dropAll('notebook', repository);
         },
       });
-      localCard = new LocalCard(repository, { memory: () => localSetup.memory(), ...(process.env.MILO_TEST_DATA ? { serve: async () => { throw Error('Tests do not start LM Studio.'); } } : {}) });
+      localCard = new LocalCard(repository, { memory: () => localSetup.memory(), ...(process.env.MILO_TEST_DATA ? { serve: async () => (globalThis as { miloTestServe?: () => unknown }).miloTestServe?.() } : {}) });
       autoOpenCode = new AutoOpenCode(repository, { plugins: () => plugins, connection: openCodeConnection, card: cardInUse, projects: conversationProjects, unattended: (chatId) => auto.unattended(chatId) ?? team?.unattended(chatId) ?? null, leases, remind: (chatId, _workspaceId, queued, asked, learns) => remind(chatId, undefined, 'opencode', queued, asked, learns) });
       team = new TeamService(repository, {
         agents: autoAgents(cliRuntimes, autoOpenCode),

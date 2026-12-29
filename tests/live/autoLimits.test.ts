@@ -6,6 +6,7 @@
  *   MILO_OPENCODE_BIN=… node --import tsx --test tests/live/autoLimits.test.ts
  */
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';

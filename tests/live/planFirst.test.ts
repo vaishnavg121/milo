@@ -5,6 +5,7 @@
  *   MILO_CLAUDE_BIN=… MILO_CODEX_BIN=… MILO_OPENCODE_BIN=… node --import tsx --test tests/live/planFirst.test.ts
  */
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';

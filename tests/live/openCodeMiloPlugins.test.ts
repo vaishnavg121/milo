@@ -11,6 +11,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import '../support/localPrograms';
 import { MediaService } from '../../src/main/media/service';
 import { Music } from '../../src/main/media/music';
 import { Painter } from '../../src/main/media/painter';

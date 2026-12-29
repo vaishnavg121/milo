@@ -274,8 +274,11 @@ export class AutoOpenCode {
       try {
         const agent = await this.connect(slot);
         let { catalogue } = agent.snapshot(slot.workspaceId);
+        // OpenCode lists the models of this computer a little later than the others.
+        const here = (await (this.deps.local || localModels)().catch(() => [])).filter((s) => s.models.some((m) => m.tools !== false)).map((s) => s.id as string);
+        const missing = () => here.some((s) => !catalogue.models.some((m) => m.local && m.providerId === s));
         // Without a filter: only a list that is still empty is worth waiting for.
-        for (let tries = 0; !this.free(catalogue.models).length && tries < 4; tries++) {
+        for (let tries = 0; (!this.free(catalogue.models).length || missing()) && tries < 4; tries++) {
           await new Promise((r) => setTimeout(r, 1000));
           ({ catalogue } = await agent.connect(slot.workspaceId));
         }

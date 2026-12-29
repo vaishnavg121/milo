@@ -5,6 +5,7 @@
  *   MILO_OPENCODE_BIN=… node --import tsx --test tests/live/openCodeTaskList.test.ts
  */
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';

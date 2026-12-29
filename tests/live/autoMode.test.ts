@@ -13,6 +13,7 @@
 //   MILO_LIVE_AUTO_DRY=1            only say whether that account is signed in, sandboxed and what is left; no turn
 // Results: evidence/local/auto/<case>/ (ignored by Git).
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

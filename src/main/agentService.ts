@@ -259,6 +259,8 @@ export class AgentService {
   private workspaceId: string | null = null;
   private busy = false;
   private promptPreparation: AbortController | null = null;
+  /** A model of this computer is on its way into memory. OpenCode has nothing of the message yet. */
+  private loading: AbortController | null = null;
   private reconnecting = false;
   private reconnectAttempts = 0;
   private wanted = false;
@@ -1021,15 +1023,21 @@ export class AgentService {
       const wait = `Loading ${local.name} on this computer…`;
       now.error = [this.providerNotice, wait].filter(Boolean).join(' ');
       this.bump();
+      const loading = (this.loading = new AbortController());
       try {
-        await this.card.hold(session.providerId, session.modelId, () => this.running && this.selected === now);
+        const held = this.card.hold(session.providerId, session.modelId, () => !loading.signal.aborted && this.running && this.selected === now);
+        const stopped = new Promise<never>((_, no) => loading.signal.addEventListener('abort', () => no(Error('Stopped.')), { once: true }));
+        await Promise.race([held, stopped]);
       } catch (error) {
+        if (this.loading === loading) this.loading = null;
+        if (loading.signal.aborted) return false;
         now.state = 'error';
         now.error = `${(error as Error).message} Nothing was sent.`;
         this.store.save(now, this.messages);
         this.bump();
         return false;
       }
+      this.loading = null;
       if (this.selected !== now || (now.state as string) !== 'running') return false;
       now.error = this.providerNotice;
       this.bump();
@@ -1104,6 +1112,13 @@ export class AgentService {
     if (this.selected?.id !== id) throw new Error('Select the running session before stopping it.');
     if (this.promptPreparation) {
       this.promptPreparation.abort(new Error('OpenCode stopped while preparing the prompt. Nothing was submitted.'));
+      return true;
+    }
+    if (this.loading) {
+      this.loading.abort();
+      this.selected.state = 'idle';
+      this.selected.error = 'Stopped before anything was sent.';
+      this.bump();
       return true;
     }
     if (this.selected.state === 'stopping') return false; // Already stopping: no second interrupt.
@@ -1467,7 +1482,7 @@ export class AgentService {
     }
     const client = this.client,
       selected = this.selected;
-    if (!client || !selected) return;
+    if (!client || !selected || this.loading) return;
     if (
       !this.catalogue.models.some(
         (model) => model.providerId === selected.providerId && model.id === selected.modelId,
@@ -1529,6 +1544,8 @@ export class AgentService {
               blocked: await this.blocked(selected, p),
             })),
         );
+        // Read before a model began to load: OpenCode knows nothing of that message.
+        if (this.loading) return;
         selected.state = this.permissions.length
           ? 'permission'
           : active[selected.remoteId]

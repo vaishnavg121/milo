@@ -5,6 +5,7 @@
  *   MILO_CHECK_FOLDER=<that folder> node --import tsx --test tests/live/agentVersions.test.ts
  */
 import { test } from 'node:test';
+import '../support/localPrograms';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, statSync } from 'node:fs';
