@@ -657,15 +657,17 @@ export class MediaService {
     if (!/\.wav$/i.test(file)) this.editor();
     const seconds = Math.min(MOST_EFFECT_SECONDS, Math.max(0.5, Number(args.seconds) || 3));
     return this.slow(turn, file, String(args.file), async (stop) => {
+      let long = 0;
       try {
         await this.there('effects', place, stop);
         const { samples, rate } = await this.deps.effects.play(prompt, seconds, stop);
         stop.throwIfAborted();
         await this.sound(place.root, file, samples, rate, stop, 2);
+        long = samples.length / 2 / rate;
       } catch (e) {
         throw new Told(`No sound was made: ${(e as Error).message} ${instead}`);
       }
-      return [{ type: 'text', text: `Saved ${String(args.file)} (${seconds} seconds), made by Stable Audio 3 Small SFX on this computer. You cannot hear it, so say in your report that the user should. If the project has a page about its sources, write “Powered by Stability AI” there.` }];
+      return [{ type: 'text', text: `Saved ${String(args.file)} (${long.toFixed(1)} seconds), made by Stable Audio 3 Small SFX on this computer. You cannot hear it, so say in your report that the user should. If the project has a page about its sources, write “Powered by Stability AI” there.` }];
     });
   }
   private async ask(service: PictureService, access: { key: string; account: string }, wish: Wish, signal: AbortSignal) {

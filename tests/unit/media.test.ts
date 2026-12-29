@@ -22,7 +22,7 @@ import { largestCard, tooSmall, type Card } from '../../src/main/media/card';
 import { DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
 import { EFFECTS, Music } from '../../src/main/media/music';
 import { Painter, frames, localSize, videoArgs } from '../../src/main/media/painter';
-import { finish, latents, reader, schedule } from '../../src/main/media/score';
+import { finish, latents, reader, schedule, strike } from '../../src/main/media/score';
 import { saysFree } from '../../src/main/media/agnes';
 import { fromWav, spokenUnits } from '../../src/main/media/aura';
 import { Speech, Tongues } from '../../src/main/media/speech';
@@ -614,6 +614,14 @@ test('the numbers behind the music: words, steps, length and the soft end', () =
   assert.equal(loud.length, 2 * 44_100 * 2);
   assert.ok(Math.abs(loud[0] - 0.95) < 0.001 && loud.at(-1)! < 0.01);
   assert.throws(() => finish(new Float32Array(1000), 1), /silence/);
+});
+
+test('a sound effect begins where it is heard, and ends softly', () => {
+  const sound = new Float32Array(2 * 1000 * 3);
+  sound.fill(0.5, 1000, 5000);
+  const cut = strike(sound, 1000, 1);
+  assert.deepEqual([cut.length, cut[0], cut[20], cut[1800], cut.at(-1)! > 0 && cut.at(-1)! < 0.01], [2000, 0, 0.5, 0.5, true]);
+  assert.equal(strike(sound, 1000, 3).length, (3000 - 490) * 2, 'not longer than what there is');
 });
 
 test('the music process runs its models one after another', async () => {
