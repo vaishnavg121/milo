@@ -31,10 +31,11 @@ export function AgentSteps<T extends Step & { id: string }>({
   const taskList = reply === null ? null : reply ? deriveTaskList(reply.steps, reply) : deriveTaskList(steps, { live, outcome, startedAt, endedAt });
   // Avoid duplicating the plan or meta task-tool calls below the checklist.
   const rest = steps.filter((s) => !(s.kind === 'plan' && (reply === undefined ? taskList?.planEventId === s.id : (s.steps?.length ?? 0) > 1)) && !isMetaTaskTool(s));
+  const counted = Boolean(taskList?.live && taskList.source === 'actions');
   return (
     <>
       {/* A finished list of plain steps says the same as the folded steps below it. An agent's own plan stays. */}
-      {taskList && (taskList.live || taskList.source === 'plan' || taskList.done < taskList.total) && <LiveTaskList view={taskList} />}
+      {taskList && (taskList.live || taskList.source === 'plan') && <LiveTaskList view={taskList} />}
       {groupSteps(rest).map((group, i, all) => {
         if (!group.folded) return group.steps.map((step) => <Fragment key={step.id}>{render(step)}</Fragment>);
         // What it does now, or in few words what it did.
@@ -43,7 +44,8 @@ export function AgentSteps<T extends Step & { id: string }>({
           <details key={group.steps[0].id} className="agent-steps">
             <summary>
               <ListChecks size={14} aria-hidden="true" />
-              <span className={group.steps.some(stepFailed) ? 'agent-steps-count has-failed' : 'agent-steps-count'}>{stepsSummary(group.steps)}</span>
+              {/* The list above counts them already. */}
+              {counted ? <span className="agent-steps-count">Details</span> : <span className={group.steps.some(stepFailed) ? 'agent-steps-count has-failed' : 'agent-steps-count'}>{stepsSummary(group.steps)}</span>}
               {now && <span className="agent-steps-now">{now}</span>}
             </summary>
             <div className="agent-steps-list" role="group" aria-label="Steps" tabIndex={0}>

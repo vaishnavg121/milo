@@ -17,11 +17,12 @@ function Says({ work }: { work: Work }) {
     return () => clearInterval(t);
   }, []);
   const words = work.state === 'stopping' ? 'Stopping' : work.state === 'asks' ? 'Waits for you' : plainly(work.doing).words;
-  const long = work.startedAt && Date.now() - Date.parse(work.startedAt) >= 3000;
+  const from = work.waitsSince ?? work.startedAt;
+  const long = from && Date.now() - Date.parse(from) >= 3000;
   return (
     <p className={`milo-says is-${work.state}`} title={work.doing}>
       <span key={words}>{words}</span>
-      {long && <small>{since(work.startedAt!)}</small>}
+      {long && <small>{since(from!)}</small>}
       {work.state !== 'asks' && <i aria-hidden="true"><b /><b /><b /></i>}
     </p>
   );

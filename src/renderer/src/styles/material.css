@@ -1940,11 +1940,28 @@
   .right-dock .milo-sitter {
     display: none;
   }
+  /* While he says something he turns to his words: they start at his mouth, not behind his back. */
+  .milo-sitter:has(> .milo-says) .milo-sprite {
+    transform: scaleX(-1);
+  }
   /* What the agent does now. It stands beside him, and the conversation ends above it. */
+  .milo-says::after {
+    content: '';
+    position: absolute;
+    right: -6px;
+    top: calc(50% - 5px);
+    width: 10px;
+    height: 10px;
+    rotate: 45deg;
+    border: 1px solid var(--border);
+    border-width: 1px 1px 0 0;
+    border-radius: 0 3px 0 0;
+    background: inherit;
+  }
   .milo-says {
     position: absolute;
-    right: calc(100% + 10px);
-    bottom: 14px;
+    right: calc(100% - 8px);
+    bottom: 38px;
     display: flex;
     align-items: baseline;
     gap: 8px;
@@ -1952,7 +1969,7 @@
     max-width: min(340px, 52cqi, 60vw);
     margin: 0;
     padding: 7px 14px;
-    border-radius: 16px 16px 4px 16px;
+    border-radius: 16px;
     background: var(--raised);
     color: var(--text);
     font-size: 13px;

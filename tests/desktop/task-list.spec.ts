@@ -186,10 +186,13 @@ test('OpenCode: one list for a reply of many messages, live, folded when done, a
     await expect(list).toHaveClass(/is-live/);
     await tell('idle', [...before, { tools: [['edit', 'src/a.ts', 'completed']] }, { tools: [], text: 'All tidy now.' }]);
     await expect(page.locator('.history-scroll').getByText('All tidy now.')).toBeVisible();
-    await expect(list).toHaveCount(1);
-    await expect(list).not.toHaveClass(/is-live/);
-    await expect(list).not.toHaveAttribute('open', '');
-    await expect(list.locator('.task-list-current')).toHaveText('All done');
+    // Done: the steps stand there once, in one folded row. A failed one among them changes nothing about that.
+    await expect(list).toHaveCount(0);
+    await expect(page.locator('.history-scroll .agent-steps')).toHaveCount(1);
+    await expect(page.locator('.history-scroll .agent-steps-count')).toHaveText('4 steps');
+    await tell('idle', [{ tools: [['read', 'src/a.ts', 'error']] }, before[1], { tools: [['edit', 'src/a.ts', 'completed']] }, { tools: [], text: 'All tidy now.' }]);
+    await expect(page.locator('.history-scroll .agent-steps-count')).toHaveText(/4 steps.*1 failed/);
+    await expect(list).toHaveCount(0);
   } finally {
     await closeMilo(app);
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});

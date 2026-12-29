@@ -1043,7 +1043,8 @@ export class AgentService {
       now.error = this.providerNotice;
       this.bump();
     }
-    if (local?.local) void this.checkRoom(this.selected!);
+    // A chat needs no files or commands.
+    if (local?.local && this.repo.setting<string>(`agent.uiMode/${this.selected!.id}`, 'work') !== 'chat') void this.checkRoom(this.selected!);
     // An approved handoff rides along with this message.
     const handoff = HandoffService.consume(this.repo, session.chatId, 'opencode');
     const context = [handoff, reminder?.text].filter(Boolean).join('\n\n');

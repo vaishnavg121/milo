@@ -291,7 +291,7 @@ function OpenCodePanel({
                     </button>
                   ),
                 }
-            : shownError && !(chatId && failed)
+            : shownError && (running || !chatId) // Otherwise it stands at the end of the conversation.
               ? { text: shownError, tone: 'error' }
               : { text: '', tone: 'muted' };
   async function create() {

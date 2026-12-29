@@ -111,6 +111,8 @@ function RememberButton({ message }: { message: Message }) {
   );
 }
 
+/** How a step of a free model stands, in plain words. */
+const toolStand = (status: string) => (/^(completed|done)$/i.test(status) ? 'Done' : /^(error|failed)$/i.test(status) ? 'Did not work' : /^(streaming|running|pending)$/i.test(status) ? 'Running' : status);
 /** The messages of a conversation. OpenCode's reply is several of them, with one task list at the newest. */
 export function ConversationMessages({ messages, working = false }: { messages: Message[]; working?: boolean }) {
   const replies = replySteps(messages, working);
@@ -206,7 +208,7 @@ export function ConversationMessage({ message, reply, part, open = false }: { me
               <details className="agent-tool">
                 <summary>
                   <span>{tool.name}</span>
-                  <small>{tool.status}</small>
+                  <small>{toolStand(tool.status)}</small>
                 </summary>
                 {tool.target && <pre>{tool.target}</pre>}
                 {tool.detail && <pre>{tool.detail}</pre>}
