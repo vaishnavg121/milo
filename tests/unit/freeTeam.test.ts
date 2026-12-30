@@ -79,7 +79,9 @@ test('a used-up service rests as a whole, longer each time, over a restart, and 
   assert.equal(r.until(MUSE, now + 1.2 * HOUR), null);
   r.works(MUSE, now + HOUR);
   r.rest(MUSE, issue('quota'), now + 1.3 * HOUR);
-  assert.equal(hours(r, now + 1.3 * HOUR), 3, 'a turn that began before the refusal proves nothing');
+  assert.equal(hours(r, now + 1.3 * HOUR), 1, 'the user’s own try before its time does not make the rest longer');
+  r.rest(MUSE, issue('quota'), now + 2.4 * HOUR);
+  assert.equal(hours(r, now + 2.4 * HOUR), 3, 'a turn that began before the refusal proves nothing');
   r.works(MUSE, now + 6 * HOUR);
   r.rest(MUSE, issue('rate-limit'), now + 7 * HOUR);
   assert.ok(Math.abs(hours(r, now + 7 * HOUR) - 2 / 60) < 0.001);
