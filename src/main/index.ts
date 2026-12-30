@@ -18,6 +18,7 @@ import {
   protocol,
   screen,
   session,
+  nativeImage,
   shell,
   utilityProcess,
 } from 'electron';
@@ -132,6 +133,9 @@ import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { RoutineService } from './routines/service';
+import { PostService } from './posts/service';
+import { loopback } from './pluginOAuth';
+import { POST_CONSOLE, POST_PLACES, xPage, type PostPlace } from '../shared/posts';
 import { AgentNews, brief, workLine, type AgentNewsItem, type AtWork } from './agentNews';
 import { NextMessages } from './nextMessages';
 import { WorkLimits } from './workLimits';
@@ -214,6 +218,7 @@ let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
 let routines: RoutineService | undefined;
+let posts: PostService | undefined;
 let skills: SkillService;
 let chatSkills: ChatSkills;
 let voice: VoiceService;
@@ -1935,6 +1940,37 @@ async function dispatch(operation: Operation, input: any) {
     case 'routines.read': return routines!.read(input.id, input.run, input.file);
     case 'routines.remove': return routines!.remove(input.id);
     case 'routines.windows': return routines!.windows(input.on);
+    case 'posts.save': return posts!.edit(input.id, input.text), routines!.view();
+    case 'posts.send': return await posts!.send(input.id, input.text), routines!.view();
+    case 'posts.set': {
+      const { id, to } = input as { id: string; to: 'hold' | 'drop' | 'done' | 'missing' | 'look' | 'bare' };
+      if (to === 'look') await posts!.look(id);
+      else if (to === 'hold') posts!.hold(id);
+      else if (to === 'drop') posts!.drop(id);
+      else if (to === 'done') posts!.done(id);
+      else if (to === 'missing') posts!.notThere(id);
+      else posts!.bare(id);
+      return routines!.view();
+    }
+    case 'posts.picture': {
+      const picture = await posts!.shown(input.id).catch(() => null);
+      const image = picture && nativeImage.createFromBuffer(picture.bytes);
+      if (!image || image.isEmpty()) return null;
+      const small = image.getSize().width > 720 ? image.resize({ width: 720 }) : image;
+      return `data:image/jpeg;base64,${small.toJPEG(82).toString('base64')}`;
+    }
+    case 'posts.page': {
+      const post = routines!.view().posts.find((p) => p.id === input.id);
+      if (!post) throw Error('This post is not there any more.');
+      if (post.place !== 'x') await clipboard.writeText(post.text);
+      await shell.openExternal(post.place === 'x' ? xPage(post.text) : POST_PLACES[post.place].home);
+      return true;
+    }
+    case 'posts.connect': return await posts!.connect(input.place, input.app), routines!.view();
+    case 'posts.cancel': return posts!.cancel(), routines!.view();
+    case 'posts.disconnect': return await posts!.disconnect(input.place), routines!.view();
+    case 'posts.money': return posts!.setMoney(input.most), routines!.view();
+    case 'posts.console': return void (await shell.openExternal(POST_CONSOLE[input.place as PostPlace])), true;
     case 'vault.view': return vault.view();
     case 'vault.choose': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose your Obsidian vault', properties: ['openDirectory', 'dontAddToRecent'] });
@@ -2845,7 +2881,13 @@ if (ownInstance)
       agents.card = cardInUse();
       agents.guard = guardOpenCode;
       vault.begin();
+      posts = new PostService(repository, {
+        secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'posts')),
+        open: (url) => shell.openExternal(url), loopback,
+        changed: () => push({ type: 'routines' }),
+      });
       routines = new RoutineService(repository, {
+        posts,
         auto, projects: conversationProjects, plugins,
         place: () => join(ownFolders(), '..', 'Milo Routines'),
         keptOut: () => [vault.place()].flatMap((f) => f || []),

@@ -84,3 +84,24 @@
   .routine-now { grid-template-columns: minmax(0, 1fr); }
   .routine-now .button { justify-self: start; }
 }
+/* Posts for LinkedIn and X: the draft, and where they may go. */
+.post-card blockquote { max-height: 220px; margin: 0; padding: var(--space-3) var(--space-4); overflow: auto; border-radius: var(--radius-sm); background: var(--bg); white-space: pre-wrap; }
+.post-facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); color: var(--secondary); font-variant-numeric: tabular-nums; }
+.post-facts .is-over { color: var(--danger); }
+.post-facts svg { display: inline-block; vertical-align: -2px; }
+.post-picture { display: grid; gap: var(--space-2); justify-items: start; margin: 0; }
+.post-picture img { max-width: min(360px, 100%); max-height: 280px; border-radius: var(--radius-sm); }
+.post-went { display: grid; gap: 2px; }
+.post-note { display: grid; gap: var(--space-1); font-size: 13px; }
+.post-places > ul { display: grid; }
+.post-places > ul > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.post-places > ul > li > div:first-child { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.post-money { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.post-money label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.post-money input { width: 88px; }
+.post-money small { flex: 1 1 100%; }
+.post-connect { display: grid; gap: var(--space-4); font-size: 13px; line-height: 1.5; }
+.post-connect :is(p, ol) { margin: 0; }
+.post-connect ol { display: grid; gap: var(--space-3); padding-left: var(--space-5); list-style: decimal; }
+.post-connect label { display: grid; gap: var(--space-1); }
+.post-back { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }

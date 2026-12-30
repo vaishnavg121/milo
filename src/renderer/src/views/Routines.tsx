@@ -1,16 +1,21 @@
 import { ArrowLeft, Check, FolderOpen, Moon, Play, Repeat, Square, Trash2, TriangleAlert } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { AutoTeam } from '../../../shared/auto';
-import { RULES, RULE_KEYS, dayName, ruleText, timeText, type RoutineAsk, type RoutineModels, type RoutineRun, type RoutineShown, type RoutineTime, type RoutinesView, type RuleKey } from '../../../shared/routines';
+import type { RoutinePost } from '../../../shared/posts';
+import { RULES, dayName, placesOf, rulesFor, ruleText, timeText, type RoutineAsk, type RoutineModels, type RoutineRun, type RoutineShown, type RoutineTime, type RoutinesView, type RuleKey } from '../../../shared/routines';
 import { Markdown } from '../components/Markdown';
+import { PostAccounts, PostCard, PostRulesNote, PostsOf } from '../components/Posts';
 import { Button, Dialog } from '../components/ui';
 import { request } from '../state';
 
 type Act = (work: Promise<RoutinesView>) => Promise<boolean>;
+/** A phone may be newer than the computer it asks. */
+const whole = (v: RoutinesView): RoutinesView => ({ ...v, posts: v.posts || [], accounts: v.accounts || [], money: v.money || { most: 0, spent: 0 } });
 const IDEAS = [
   'Summarise the news about my field every morning at 7',
   'Three practice questions from my notes every weekday at 18:00',
   'Every Friday, a report about what changed in my project folder',
+  'Three times a week, a LinkedIn post about what I am learning',
 ];
 const TEAMS: Record<AutoTeam, string> = { free: 'Free models only', helped: 'Codex and Claude, helped by free models', paid: 'Codex and Claude only' };
 const STATUS: Record<RoutineRun['status'], string> = { running: 'Working', waiting: 'Waits', asks: 'Needs you', done: 'Done', failed: 'Did not work', skipped: 'Skipped', stopped: 'Stopped' };
@@ -32,7 +37,7 @@ export function RoutinesPage({ at, to }: { at?: string; to?: (id: string | null)
   const act: Act = useCallback(async (work) => {
     setError('');
     try {
-      setView(await work);
+      setView(whole(await work));
       return true;
     } catch (e) {
       setError((e as Error).message);
@@ -40,7 +45,7 @@ export function RoutinesPage({ at, to }: { at?: string; to?: (id: string | null)
     }
   }, []);
   useEffect(() => {
-    const read = () => void request('routines.view', undefined).then(setView).catch((e: Error) => setError(e.message));
+    const read = () => void request('routines.view', undefined).then((v) => setView(whole(v))).catch((e: Error) => setError(e.message));
     read();
     return window.milo?.onPush?.((p) => p.type === 'routines' && read());
   }, []);
@@ -50,7 +55,7 @@ export function RoutinesPage({ at, to }: { at?: string; to?: (id: string | null)
     const next = await request('routines.create', { wish, models }).catch((e: Error) => (setError(e.message), null));
     if (!next) return false;
     setError('');
-    setView(next);
+    setView(whole(next));
     setOpen(next.routines.find((r) => !known.has(r.id))?.id ?? null);
     return true;
   };
@@ -72,17 +77,18 @@ export function RoutinesPage({ at, to }: { at?: string; to?: (id: string | null)
         {error && <p role="alert" className="inline-error">{error}</p>}
         {view && !chosen && (
           <>
-            <Asks asks={view.asks} act={act} />
+            <Asks asks={view.asks} view={view} act={act} />
             {view.routines.length > 0 && (
               <ul className="routine-cards" aria-label="Your routines">
                 {view.routines.map((r) => <Card key={r.id} r={r} act={act} open={() => setOpen(r.id)} />)}
               </ul>
             )}
             <NewRoutine create={create} last={view.routines.find((r) => r.approved)?.models} />
+            {!view.away && view.routines.some((r) => placesOf(r.steps).length > 0) && <PostAccounts view={view} act={act} />}
             {view.routines.some((r) => r.approved) && <Computer view={view} act={act} />}
           </>
         )}
-        {view && chosen && <One key={chosen.id} r={chosen} asks={view.asks.filter((a) => a.routineId === chosen.id)} act={act} gone={() => setOpen(null)} />}
+        {view && chosen && <One key={chosen.id} r={chosen} asks={view.asks.filter((a) => a.routineId === chosen.id)} view={view} act={act} gone={() => setOpen(null)} />}
       </div>
     </div>
     </OnPhone.Provider>
@@ -148,12 +154,18 @@ function Card({ r, act, open }: { r: RoutineShown; act: Act; open: () => void })
 }
 
 /** Everything that waits for the user, of all routines, in one place. */
-function Asks({ asks, act }: { asks: RoutineAsk[]; act: Act }) {
+function Asks({ asks, view, act }: { asks: RoutineAsk[]; view: RoutinesView; act: Act }) {
   if (!asks.length) return null;
   return (
     <section className="routine-asks" aria-label="Waits for you">
       <h2>Waits for you <span className="hub-count">{asks.length}</span></h2>
-      <ul>{asks.map((a) => <Ask key={a.id} ask={a} act={act} />)}</ul>
+      <ul>
+        {asks.map((a) => {
+          const post = a.kind === 'post' ? view.posts.find((p) => p.id === a.post) : undefined;
+          const r = post && view.routines.find((x) => x.id === a.routineId);
+          return post ? <PostCard key={post.id} post={post} name={r?.name || 'A routine'} rules={r?.rules} view={view} act={act} /> : <Ask key={a.id} ask={a} act={act} />;
+        })}
+      </ul>
     </section>
   );
 }
@@ -185,7 +197,7 @@ function Computer({ view, act }: { view: RoutinesView; act: Act }) {
 
 // ---------- one routine ----------
 
-function One({ r, asks, act, gone }: { r: RoutineShown; asks: RoutineAsk[]; act: Act; gone: () => void }) {
+function One({ r, asks, view, act, gone }: { r: RoutineShown; asks: RoutineAsk[]; view: RoutinesView; act: Act; gone: () => void }) {
   const [removing, setRemoving] = useState(false);
   const run = atWork(r);
   return (
@@ -198,12 +210,13 @@ function One({ r, asks, act, gone }: { r: RoutineShown; asks: RoutineAsk[]; act:
         </div>
         {r.approved && <label className="routine-check"><Switch label="This routine is on" on={r.state === 'on'} set={(on) => act(request('routines.switch', { id: r.id, on }))} /><span>{r.state === 'on' ? 'On' : 'Off'}</span></label>}
       </header>
-      <Asks asks={asks} act={act} />
+      <Asks asks={asks} view={view} act={act} />
       {(!r.approved || r.thinking || r.change || r.problem) && <Talk r={r} act={act} />}
       {r.needs && !r.approved && !r.thinking && <Needs r={r} act={act} />}
       {r.state === 'summary' && !r.thinking && (
         <section className="routine-yes" aria-label="Your yes">
           <p>This is the whole plan. Change anything below, or say it in your own words. Nothing runs before your yes.</p>
+          <PostRulesNote places={placesOf(r.steps)} rules={r.rules} />
           <Button variant="primary" onClick={() => void act(request('routines.approve', { id: r.id }))}><Check size={15} aria-hidden="true" /> {r.needs && !r.sources.length ? 'This is right, without a folder' : 'This is right'}</Button>
         </section>
       )}
@@ -224,7 +237,8 @@ function One({ r, asks, act, gone }: { r: RoutineShown; asks: RoutineAsk[]; act:
           )}
         </section>
       )}
-      {r.runs.length > 0 && <Runs r={r} />}
+      {r.runs.length > 0 && <Runs r={r} posts={view.posts.filter((p) => p.routineId === r.id)} />}
+      {r.approved && !view.away && placesOf(r.steps).length > 0 && <PostAccounts view={{ ...view, accounts: view.accounts.filter((a) => placesOf(r.steps).includes(a.place)) }} act={act} />}
       {r.steps.length > 0 && r.state !== 'asking' && <Plan r={r} act={act} />}
       {r.steps.length > 0 && r.state !== 'asking' && !r.change && <Say r={r} act={act} />}
       <footer>
@@ -362,11 +376,11 @@ function Plan({ r, act }: { r: RoutineShown; act: Act }) {
           {!onPhone && <Button onClick={() => void act(request('routines.deliver', { id: r.id, on: !r.deliver }))}>{r.deliver ? 'Do not copy them' : 'Copy them to a folder too'}</Button>}
         </div>)}
         {row('Models', <Models models={r.models} set={(models) => set({ models })} />)}
-        {row('Rules', <div className="routine-rules">{RULE_KEYS.filter((k) => k !== 'silent' || r.rules.input === 'before').map((k) => (
+        {row('Rules', <div className="routine-rules">{rulesFor(r).map((k) => (
           <label key={k}><span>{RULES[k].name}</span>
             <select value={r.rules[k]} onChange={(e) => set({ rules: { [k]: e.target.value } })}>{Object.entries(RULES[k].options).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
           </label>
-        ))}<small>Milo keeps these rules itself, whichever model does the work.</small></div>)}
+        ))}<small>Milo keeps these rules itself, whichever model does the work.</small>{r.approved && <PostRulesNote places={placesOf(r.steps)} rules={r.rules} />}</div>)}
       </dl>
     </details>
   );
@@ -413,7 +427,7 @@ function Time({ time: t, set }: { time: RoutineTime; set: (t: RoutineTime) => vo
   );
 }
 
-function Runs({ r }: { r: RoutineShown }) {
+function Runs({ r, posts }: { r: RoutineShown; posts: RoutinePost[] }) {
   const onPhone = useContext(OnPhone);
   const [most, setMost] = useState(8);
   const [reading, setReading] = useState<{ run: RoutineRun; file: string } | null>(null);
@@ -427,6 +441,7 @@ function Runs({ r }: { r: RoutineShown }) {
               <strong>{when(x.slot)}{x.trial ? ', trial' : ''}</strong>
               <span>{x.status === 'failed' && <TriangleAlert size={13} aria-hidden="true" />} {STATUS[x.status]}{x.ms && x.status === 'done' ? ` in ${minutes(x.ms)}` : ''}{x.note ? `. ${x.note}` : ''}</span>
               {x.text && <p>{x.text.replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').slice(0, 240)}</p>}
+              <PostsOf posts={posts.filter((p) => p.runId === x.id)} />
               {x.used && x.used.length > 0 && <small>By {x.used.join(', ')}</small>}
             </div>
             <div className="routine-choices">

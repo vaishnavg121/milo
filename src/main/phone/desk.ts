@@ -70,9 +70,11 @@ const SAME = {
   // Folders of the user are chosen and opened on the computer, and only there Milo starts with Windows.
   'routines.view': 1500, 'routines.create': null, 'routines.say': null, 'routines.answer': null, 'routines.set': null, 'routines.approve': null, 'routines.switch': null, 'routines.run': null, 'routines.again': null,
   'routines.stop': null, 'routines.decide': null, 'routines.read': null, 'routines.remove': null,
+  // Signing in to LinkedIn and X, and the money for it, stay on the computer.
+  'posts.save': null, 'posts.send': null, 'posts.set': null, 'posts.picture': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['routines.view', 'routines.read', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
+const READS = new Set<string>(['routines.view', 'routines.read', 'posts.picture', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -105,7 +107,7 @@ const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contribut
 const nameOf = (folder: string) => folder.split(/[\\/]/).filter(Boolean).at(-1) || folder;
 /** Names instead of folders, and no more of old runs than a phone shows. */
 export const routinesAway = (v: RoutinesView): RoutinesView => ({
-  ...v, startsWithWindows: null, away: true,
+  ...v, startsWithWindows: null, away: true, posts: v.posts.filter((p, i) => i < 20 || p.state === 'draft' || p.state === 'unsure'),
   routines: v.routines.map((r) => ({
     ...r, folder: null, sources: r.sources.map(nameOf), deliver: r.deliver && nameOf(r.deliver),
     runs: r.runs.slice(0, 20).map((x) => (x.text ? { ...x, text: x.text.slice(0, 300) } : x)),
@@ -179,7 +181,7 @@ export class PhoneDesk implements Desk {
     }
     // Where the folders are on the computer is not the phone's business.
     if (op === 'skills.view' || op === 'skills.set') return { ...(value as Operations['skills.view']['output']), folders: [] };
-    if (op.startsWith('routines.') && op !== 'routines.read') return routinesAway(value as RoutinesView);
+    if ((op.startsWith('routines.') && op !== 'routines.read') || (op.startsWith('posts.') && op !== 'posts.picture')) return routinesAway(value as RoutinesView);
     if (op === 'app.info') return { version: (value as Operations['app.info']['output']).version };
     return value;
   }

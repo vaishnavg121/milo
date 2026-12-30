@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { File as FileOther, FileArchive, FileImage, FileText, KeyRound, X } from 'lucide-react';
+import { File as FileOther, FileArchive, FileImage, FileText, KeyRound, X, Plus } from 'lucide-react';
 import type { Attachment } from '../../../shared/attachments';
 import { onPhone } from '../device';
 import { request } from '../state';
@@ -213,7 +213,7 @@ export function AttachmentTray({
           aria-haspopup="menu"
           onClick={() => setMenu(!menu)}
         >
-          +
+          <Plus size={22} aria-hidden="true" />
         </Button>
         {menu && (
           <div className="attachment-menu" role="menu">

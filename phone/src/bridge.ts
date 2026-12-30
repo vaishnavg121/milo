@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { MAX_ATTACHMENT_BYTES } from '../../src/shared/attachments';
 import type { MiloBridge, Preferences, Result, Snapshot } from '../../src/shared/contracts';
 import { ATTACH_PART, base64url, fromBase64url, readInvite, type PairingInvite, type PhoneChat, type PhoneOperations } from '../../src/shared/phone';
+import { POST_PLACES, xPage } from '../../src/shared/posts';
+import type { RoutinesView } from '../../src/shared/routines';
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { addressBook } from '../../src/shared/phoneFind';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
@@ -338,6 +340,18 @@ async function answer(op: string, input: any): Promise<unknown> {
       return true;
     }
     // Speech: this phone's microphone, and the computer's ears.
+    // A post is public, so the owner of the phone says yes to it, not whoever holds it.
+    case 'posts.send': {
+      await confirmOwner('Publish this post');
+      break;
+    }
+    case 'posts.page': {
+      const post = ((await link?.ask('routines.view', undefined)) as RoutinesView | undefined)?.posts.find((p) => p.id === input.id);
+      if (!post) throw new Error('This post is not there any more.');
+      if (post.place !== 'x') await navigator.clipboard.writeText(post.text).catch(() => {});
+      window.open(post.place === 'x' ? xPage(post.text) : POST_PLACES[post.place].home, '_blank', 'noopener');
+      return true;
+    }
     case 'routines.remove': {
       await confirmOwner('Remove this routine');
       break;

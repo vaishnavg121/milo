@@ -1228,6 +1228,88 @@ test('Routines on the phone: planned, tried and read there, with folders only on
   }
 });
 
+test('Posts on the phone: read, changed and let go there, while the sign-ins stay on the computer', async () => {
+  test.setTimeout(170_000);
+  const s = await setup('milo-phone-posts-');
+  const { app, page, phone, web, context, faults } = s;
+  const shot = async (p: Page, name: string) => void (shots && (await p.waitForTimeout(500), await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  const fits = () => phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  try {
+    // LinkedIn is a stand-in, and X's page is never really opened.
+    await app.evaluate(({ shell }) => {
+      const g = globalThis as any;
+      const real = g.fetch;
+      g.sent = [];
+      const say = (body: unknown, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+      g.fetch = async (url: string, init: any = {}) => {
+        const at = new URL(String(url));
+        if (!/(^|\.)(x|linkedin)\.com$/.test(at.hostname)) return real(url, init);
+        if (/accessToken$/.test(at.pathname)) return say({ access_token: 'made-up', expires_in: 5_184_000 });
+        if (/userinfo$/.test(at.pathname)) return say({ sub: '42', name: 'Ann Example' });
+        g.sent.push(String(init.body || ''));
+        return say({}, 201, { 'x-restli-id': 'urn:li:share:7' });
+      };
+      shell.openExternal = async (url: string) => {
+        const to = new URL(url);
+        const back = to.searchParams.get('redirect_uri');
+        if (back) void real(`${back.replace('localhost', '127.0.0.1')}?code=made-up&state=${to.searchParams.get('state')}`).catch(() => {});
+      };
+    });
+    const opened: string[] = [];
+    await context.route(/^https:\/\/([\w-]+\.)*(x|linkedin)\.com\//, (r) => (opened.push(r.request().url()), r.fulfill({ body: 'stand-in' })));
+    const pc = <T,>(op: string, input?: unknown) => page.evaluate(async ([o, i]) => {
+      const got = await (window as any).milo.invoke(o, i);
+      if (!got.ok) throw new Error(got.error?.message || JSON.stringify(got));
+      return got.value as T;
+    }, [op, input] as const);
+    await pc('posts.connect', { place: 'linkedin', app: { id: 'made-up-app', secret: 'made-up-secret' } });
+    await expect.poll(async () => (await pc<any>('routines.view')).accounts.find((x: any) => x.place === 'linkedin').connected).toBe(true);
+
+    await pairUp(page, phone, web.url, shot);
+    await phone.getByRole('button', { name: /^Open menu/ }).click();
+    await phone.getByRole('button', { name: /^Routines/ }).click();
+    const main = phone.locator('.phone-routines');
+    await main.getByLabel('What should Milo do again and again?').fill('My daily posts for LinkedIn and X about what I learn');
+    await main.getByRole('combobox', { name: 'Models' }).selectOption('paid');
+    await main.getByRole('button', { name: 'Plan it with me' }).click();
+    await main.getByRole('button', { name: 'Use your suggestions for the rest' }).click({ timeout: 40_000 });
+    await main.getByRole('button', { name: 'This is right' }).click({ timeout: 40_000 });
+    const did = main.getByRole('region', { name: 'What it did' }).getByRole('listitem');
+    await main.getByRole('button', { name: 'Trial run' }).click();
+    await expect(did.first()).toContainText('Done', { timeout: 70_000 });
+    await main.getByRole('button', { name: 'Run now' }).click();
+    await expect(did).toHaveCount(2, { timeout: 30_000 });
+    await expect(did.first()).toContainText('Done', { timeout: 70_000 });
+    await phone.goBack();
+    const linkedin = main.getByRole('listitem', { name: 'My daily posts: post for LinkedIn' });
+    const x = main.getByRole('listitem', { name: 'My daily posts: post for X' });
+    await expect(linkedin).toBeVisible();
+    await expect(x).toContainText('so you post it yourself');
+    await expect(main.getByRole('region', { name: 'Where Milo may post' })).toHaveCount(0);
+    for (const width of [412, 320]) {
+      await phone.setViewportSize({ width, height: 780 });
+      expect(await fits()).toBe(true);
+      await shot(phone, `phone-posts-${width}`);
+    }
+    await linkedin.getByRole('textbox', { name: 'Post for LinkedIn' }).fill('Written again on the phone.');
+    await linkedin.getByRole('button', { name: 'Yes, post it' }).click();
+    await expect(linkedin).toHaveCount(0);
+    const sent = await app.evaluate(() => (globalThis as any).sent as string[]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('Written again on the phone.');
+    await x.getByRole('textbox', { name: 'Post for X' }).fill('Mine for X.');
+    await x.getByRole('button', { name: 'Open X with this text' }).click();
+    await expect.poll(() => opened.map((u) => new URL(u).searchParams.get('text'))).toEqual(['Mine for X.']);
+    await phone.bringToFront();
+    await x.getByRole('button', { name: 'I posted it' }).click();
+    await expect(main.locator('.post-card')).toHaveCount(0);
+    expect((await pc<any>('routines.view')).posts.map((p: any) => p.state)).toEqual(['posted', 'posted']);
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
 test('Speaking a message on the phone: the computer writes it down, and nothing is lost when it goes out of reach', async () => {
   test.setTimeout(120_000);
   const names = ['tokens.txt', 'joiner.int8.onnx', 'decoder.int8.onnx', 'encoder.int8.onnx'];

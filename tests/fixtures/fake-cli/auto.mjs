@@ -39,6 +39,11 @@ function teamAnswer(text, cwd) {
 function routineAnswer(text, cwd) {
   if (/You plan a routine in Milo with one person/.test(text)) {
     const asked = /# The talk so far/.test(text);
+    if (/# What the person wants\nMy daily posts for LinkedIn and X/.test(text)) return { files: [], text: json({
+      message: 'I write one short post for each of the two every evening.', name: 'My daily posts', about: 'One thing learned, as a post for LinkedIn and one for X.',
+      time: { mode: 'ready', times: ['19:00'], repeat: 'week', days: [1, 2, 3, 4, 5] }, timeSaid: true, rules: {}, ask: [], files: null, questions: [], style: '- Plain words\n- No hashtags',
+      steps: [{ title: 'Write for LinkedIn', goal: 'A short post about one thing learned.', file: 'post-linkedin.txt', work: 'writing', difficulty: 'normal' }, { title: 'Write for X', goal: 'The same in one or two sentences.', file: 'post-x.txt', work: 'writing', difficulty: 'easy' }],
+    }) };
     return { files: [], text: json({
       message: asked ? 'Good, I made them a little harder.' : 'I can prepare three practice questions for you every weekday.', name: 'Practice questions', about: 'Three questions with answers from your notes, every weekday evening.',
       time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [1, 2, 3, 4, 5] }, timeSaid: true, rules: {}, ask: ['input'], files: 'your lecture notes',
@@ -50,6 +55,8 @@ function routineAnswer(text, cwd) {
   if (/A person has a routine in Milo, work that repeats/.test(text)) return { files: [], text: json({ message: 'From the next run on there are five questions, and none on Fridays.', time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [1, 2, 3, 4] } }) };
   const file = /Write the result into “(.+?)”/.exec(text)?.[1];
   if (!file || /# Now: judge/.test(text)) return null;
+  const place = /post-(linkedin|x)\.txt$/.exec(file)?.[1];
+  if (place) return { files: [{ path: path.join(cwd, file), content: place === 'x' ? 'A scheduler decides which process runs next.\n' : 'Today I read about schedulers. They decide which process runs next, many times a second.\n' }], text: `I wrote ${path.basename(file)}.` };
   const all = /questions\.md$/.test(file);
   return { files: [{ path: path.join(cwd, file), content: all ? '# Practice questions\n\n1. What does a scheduler decide?\n2. When does a page fault happen?\n3. What is a deadlock?\n\n## Answers\n\n1. Which process runs next. *From your note “Processes”.*\n' : 'Operating systems: scheduling and memory.\n' }], text: `I wrote ${path.basename(file)}.` };
 }
