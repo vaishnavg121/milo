@@ -138,7 +138,7 @@ test('a step that changes nothing in the product is not done, whatever anyone sa
     f.auto.start(f.chatId, 'x', { installs: false });
     const run = await f.until('finished', 'needs-you', 'paused');
     assert.equal(run.status, 'needs-you');
-    assert.match(run.note, /The step changed the project/);
+    assert.match(run.note, /Its agents changed nothing in the project/);
     const workers = f.turns.filter((t) => t.role === 'worker');
     assert.match(workers[1].text, /PROMPT[\s\S]*No file of the product was changed/, 'the whole task goes to the next one');
     assert.notEqual(workers[1].model, workers[0].model);
@@ -396,5 +396,63 @@ test('a small test that ended by itself is done once more, alone; one bad step s
   } finally {
     await f.close();
     await rm(tryouts, { recursive: true, force: true, maxRetries: 10 });
+  }
+});
+
+test('Continue after a failed step measures again: what is right by now is not judged by the old result', async () => {
+  const fixed = "require('node:test')('a', () => require('node:assert').ok(require('node:fs').existsSync(__dirname + '/right.txt')));";
+  const f = await autoFixture(async (t) => {
+    if (t.role === 'lead') return lead(t, 'one');
+    if (t.role === 'tester') return works;
+    await writeFile(path.join(t.folder, 'a.js'), `// ${f.turns.length}\n`);
+    await writeFile(path.join(t.folder, 'a.test.js'), fixed);
+    return { text: 'Done.', files: ['a.js', 'a.test.js'] };
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    assert.equal((await f.until('finished', 'needs-you', 'paused')).status, 'needs-you');
+    const before = f.turns.filter((t) => t.role === 'worker').length;
+    await writeFile(path.join(f.folder, 'right.txt'), 'yes');
+    f.auto.resume(f.chatId);
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.equal(f.turns.filter((t) => t.role === 'worker').length, before, 'nobody had to build it again');
+  } finally {
+    await f.close();
+  }
+});
+
+test('a new plan that lists a finished step again does not stop at it, although nothing is left to change', async () => {
+  let replanned = false;
+  let again = 0;
+  const owned = (title: string) => ({ ...step(title), files: [`${title}.js`, 'a.test.js'] });
+  const f = await autoFixture(async (t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'lead') {
+      if (/# Now: plan/.test(t.text)) return json({ summary: 'S', steps: [owned('one'), owned('two')], prompt: 'BUILD one' });
+      if (/judge the step “two”/.test(t.text) && !replanned) {
+        replanned = true;
+        // File times are read a second back, so the next step must not begin at once.
+        await new Promise((r) => setTimeout(r, 1500));
+        return json({ verdict: 'replan', reason: 'One first.', steps: [owned('one'), owned('two')], prompt: 'BUILD one' });
+      }
+      return json({ verdict: 'accept', reason: 'ok', prompt: 'BUILD two' });
+    }
+    if (replanned && /BUILD one/.test(t.text)) {
+      again++;
+      return { text: 'It is there already.', files: [] };
+    }
+    const name = /BUILD (\w+)/.exec(t.text)?.[1] || 'two';
+    await writeFile(path.join(t.folder, `${name}.js`), `// ${f.turns.length}\n`);
+    await pass(t);
+    return { text: 'Done.', files: [`${name}.js`, 'a.test.js'] };
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.equal(again, 1, 'it was listed again, and asked once');
+  } finally {
+    await f.close();
   }
 });

@@ -94,7 +94,7 @@ The owner's decision (2026-12-28): plugins approved with the plan run without as
 
 The plan has a **contract**: data shapes with an example, functions, shared names and which file loads which. Every agent gets it, so parts are built side by side and test themselves with a small sample. When the steps of a first plan would mostly wait for each other (`planRounds`), Milo asks the lead once to look at every wait again; not with free models, which need many minutes for a plan. A page may name files that another step still has to write: that is no fault until everything is built.
 
-Each step names its files and the steps it needs (`after`). Up to three steps that share no file run together, each in a Git worktree outside the project (`autoPlaces.ts`). An accepted step is put on top of the others' work, checked again if the project moved, and joined one at a time. Where lines clash, its agent brings both together. Without Git, steps run one after another.
+Each step names its files and the steps it needs (`after`). Up to three steps that share no file run together, each in a Git worktree outside the project (`autoPlaces.ts`). Before a step is checked, what others finished meanwhile comes into its copy (`catchUp`). An accepted step is put on top of the others' work, checked again if the project moved, and joined one at a time. Where lines clash, its agent brings both together. Without Git, steps run one after another.
 
 The user can guide, pause or take over one step, or change its model, while the others go on (`auto.guide`, `auto.step`, `auto.model`).
 

@@ -2148,9 +2148,10 @@ export class AutoService {
     if (!(await this.catchUp(run, signal, step))) return;
     this.log(run, `Milo runs the checks of “${step.title}”.`);
     attempt.checks = await this.runChecks(run, signal, allChecks(run, step), step);
-    // A new plan sometimes names a step again whose work is in the project already. Then nothing has to change.
-    const made = new Set(run.steps.filter((s) => s.status === 'done').flatMap((s) => s.attempts.flatMap((a) => a.files)).map((f) => f.replaceAll('\\', '/')));
-    const there = Boolean(step.files?.length) && step.files!.every((f) => made.has(f));
+    // A new plan sometimes names a finished step again: the same files, and all of them there. Then nothing has to
+    // change. Any other step on those files is new work, and doing nothing is no result.
+    const same = (a: AutoStep) => a.status === 'done' && a.files?.length === step.files?.length && step.files!.every((f) => a.files!.includes(f));
+    const there = Boolean(step.files?.length) && run.steps.some((s) => s.status === 'replaced') && run.steps.some(same);
     const worked = there || step.attempts.some((a) => didWork(step, a));
     if (!worked) attempt.checks.unshift({ check: WORK_CHECK, status: 'failed', detail: 'No file of the product was changed by this step. Tests and notes alone do not count.' });
     const root = this.place(run, step);

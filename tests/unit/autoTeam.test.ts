@@ -83,21 +83,21 @@ test('independent steps are built at the same time in copies, and joined with al
   }
 });
 
-test('a step whose work is in the project already is accepted without a change; one that did nothing is not', async () => {
-  const tries: Record<string, number> = {};
-  const { f, close } = await team([part('base'), part('week', { files: ['base.js'], checks: [{ type: 'command', command: 'node --test base.test.js' }] }), part('marks', { after: [2] })], async (t, name) => {
-    tries[name] = (tries[name] || 0) + 1;
-    if (name === 'week' || (name === 'marks' && tries.marks === 1)) return 'Nothing to change.';
-    await build(t.where, name || 'marks');
+test('a step that works on known files and changes nothing is not done', async () => {
+  let built = false;
+  const { f, close } = await team([part('base'), part('week', { files: ['base.js'], checks: [{ type: 'command', command: 'node --test base.test.js' }] })], async (t, name) => {
+    if (!built) await build(t.where, name);
+    else return 'Nothing to change.';
+    built = true;
+    // File times are read a second back, so the next step must not begin at once.
+    await wait(1500);
     return 'Built.';
   });
   try {
     f.auto.start(f.chatId, 'x', { installs: false, git: true });
     const run = await f.until('finished', 'needs-you', 'paused');
     const log = run.log.map((l) => l.text).join('\n');
-    assert.equal(run.status, 'finished', `${run.note}\n${log}`);
-    assert.equal(tries.week, 1, log);
-    assert.match(log, /“marks” goes straight to a fix\. Not every check passed: The step changed the project/);
+    assert.match(log, /“week” goes straight to a fix\. Not every check passed: The step changed the project/);
   } finally {
     await close();
   }
