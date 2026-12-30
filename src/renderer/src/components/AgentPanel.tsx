@@ -6,7 +6,7 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
 import { CliRuntimePanel } from './CliRuntimePanel';
 import type { RuntimeControl } from './SessionToolbar';
-import { draftChoices } from '../openCodeDraft';
+import { draftChoices, pickedModels } from '../openCodeDraft';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
 import { useAgent } from '../agentState';
@@ -148,6 +148,16 @@ function OpenCodePanel({
       })
       .finally(() => setOpening(false));
   }, [chatId, session?.id, matches, state?.reconciled, state?.phase, workspace?.id, Boolean(running), busy, project, Boolean(elsewhere), missed]);
+  // Back to OpenCode from another agent, with another model than last time: its session changes to that one first.
+  useEffect(() => {
+    // Without a session yet, the new one starts with what the panel shows.
+    if (chatId && showSetup) pickedModels.delete(chatId);
+    const pick = chatId ? pickedModels.get(chatId) : undefined;
+    if (!pick || !chatId || !session || !workspace || !matches || !state?.reconciled || state.phase !== 'ready' || running || busy) return;
+    pickedModels.delete(chatId);
+    if (pick.providerId === session.providerId && pick.modelId === session.modelId && pick.variantId === (session.variantId || null)) return;
+    void run(() => request('agent.configure', { workspaceId: workspace.id, id: session.id, agentId: session.agentId, ...pick }));
+  }, [chatId, session?.id, matches, state?.reconciled, state?.phase, workspace?.id, Boolean(running), busy, showSetup]);
   const keepChoice = useRef(false);
   /** Open this conversation's project in the tools, connect OpenCode there, and reopen its session if it has one. */
   const openProject = () =>

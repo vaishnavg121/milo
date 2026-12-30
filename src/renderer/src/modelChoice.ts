@@ -1,6 +1,6 @@
 import type { CodingRuntime } from '../../shared/antigravity';
 import type { CliRoute, CliRuntimeId } from '../../shared/runtimes';
-import { draftChoices } from './openCodeDraft';
+import { draftChoices, pickedModels } from './openCodeDraft';
 import { request } from './state';
 
 export const isCli = (runtime: CodingRuntime): runtime is CliRuntimeId => runtime === 'codex' || runtime === 'claude-code' || runtime === 'cursor';
@@ -11,7 +11,11 @@ export type ModelChoice = { id: string; providerId?: string; effort?: string; ro
 export async function applyChoice(chatId: string, runtime: CodingRuntime, choice: ModelChoice | null) {
   if (!choice) return;
   if (isCli(runtime)) await request('cliRuntime.configure', { runtime, chatId, model: choice.id, effort: choice.effort, ...(choice.route ? { route: choice.route } : {}) });
-  else if (runtime === 'opencode' && choice.providerId) draftChoices.set(chatId, { providerId: choice.providerId, modelId: choice.id, agentId: draftChoices.get(chatId)?.agentId || '', variantId: choice.effort || null });
+  else if (runtime === 'opencode' && choice.providerId) {
+    const picked = { providerId: choice.providerId, modelId: choice.id, variantId: choice.effort || null };
+    draftChoices.set(chatId, { ...picked, agentId: draftChoices.get(chatId)?.agentId || '' });
+    pickedModels.set(chatId, picked);
+  }
 }
 
 /** Whether the settings should show "Connect all free services" as soon as they are there. */

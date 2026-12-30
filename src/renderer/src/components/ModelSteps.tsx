@@ -7,6 +7,7 @@ import { COST, costOf, costOfPrice, newest, shortEffort } from '../../../shared/
 import { compareModels, usableModel } from '../../../shared/modelOrder';
 import { isPlanRoute, runtimeLabel, type CliModel, type CliRoute, type CliRuntimeId, type CliRuntimeState } from '../../../shared/runtimes';
 import { useAgent } from '../agentState';
+import { pickedModels } from '../openCodeDraft';
 import { applyChoice, getFreeModels, isCli, type ModelChoice } from '../modelChoice';
 import { request, useMilo } from '../state';
 import { useAccounts } from './AccountPanel';
@@ -219,7 +220,10 @@ export function ModelSteps({ anchor, close: shut, chatId, control, runtime, inUs
           <HandoffPanel
             chatId={chatId}
             target={handoff.runtime}
-            onCancel={() => setHandoff(null)}
+            onCancel={() => {
+              pickedModels.delete(chatId);
+              setHandoff(null);
+            }}
             onDone={(next, continueTask) => {
               const { choice } = handoff;
               close();
