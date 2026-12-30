@@ -111,7 +111,8 @@ const id = (m: { providerId: string; id: string }) => `${m.providerId}/${m.id}`;
 /**
  * Models that cost nothing, can use tools and are set up. Best known first. They cost nothing by OpenCode's own price
  * list, or because they run on this computer, or because the user said that the service's key is on its free plan.
- * OpenCode also lists free models of its own service to everyone: they count only once the user connected it.
+ * OpenCode's own free models answer without an account too, so they count for everyone. `allow` keeps out the ones that
+ * may learn from a project; whether one really answers is asked before it gets work.
  */
 export function freeModels(models: AgentModel[], plans: string[] = [], allow: Allow = () => true, on: FreeOn = {}): AgentModel[] {
   // The copy that Milo set up to read more stands for its original.
@@ -131,7 +132,7 @@ export function freeModels(models: AgentModel[], plans: string[] = [], allow: Al
   const there = (m: AgentModel) => ['CONFIGURED', 'VERIFIED'].includes(m.readiness) || (m.readiness === 'UNAVAILABLE' && m.verification?.kind === 'quota');
   const rank = (m: AgentModel) => (isListed(id(m)) ? 10 : 0) + (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
   return models
-    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && free(m) && there(m) && m.capabilities.tools === true && talks(m) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
+    .filter((m) => m.inProject && free(m) && there(m) && m.capabilities.tools === true && talks(m) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
     .filter((m) => allow(id(m), Boolean(m.local)))
     .sort((a, b) => rank(b) - rank(a))
     .filter(room)
