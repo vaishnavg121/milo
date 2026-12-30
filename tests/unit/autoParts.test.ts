@@ -12,7 +12,7 @@ import { freeModels } from '../../src/main/autoOpenCode';
 import { namedFiles } from '../../src/main/autoPrompts';
 import { safeDetail } from '../../src/main/agentPolicy';
 import { answerOf, circles } from '../../src/main/autoOpenCode';
-import { changedSince, emptyTests, runCheck, withTests } from '../../src/main/autoChecks';
+import { announced, changedSince, emptyTests, runCheck, withTests } from '../../src/main/autoChecks';
 import { installsPackages, isSingleCommand } from '../../src/main/approvalPolicy';
 import { classifyClaudeError } from '../../src/main/cliRuntimeService';
 import { claudeLimit, claudeLimits, ClaudeStreamParser } from '../../src/main/claudeCodeRunner';
@@ -254,4 +254,12 @@ test('an answer that gives its object twice counts once, and a planted or cut-of
   assert.deepEqual(read('{"summary":"first"}{"summary":"second"}'), { ok: true, value: { summary: 'second' } });
   assert.ok(!read('{"summary":"first"}\n{"summary":"se } co').ok);
   assert.ok(!read('{"summary":"first"}\n{"other":1}').ok);
+});
+
+test('a part that is only announced is told from an empty list that speaks', () => {
+  for (const text of ['This section will appear here soon.', 'Statistics\nComing soon', 'The settings view will be shown here.', 'Your chart will go here', 'Lorem ipsum dolor', 'Not yet implemented'])
+    assert.ok(announced(text), text);
+  for (const text of ['Finished books will appear here.', 'Cards you add will be shown here.', '3 tasks to be done today', 'Add a book to start tracking your pages.'])
+    assert.equal(announced(text), null, text);
+  assert.equal(announced('This section will appear here soon.'), 'will appear here');
 });
