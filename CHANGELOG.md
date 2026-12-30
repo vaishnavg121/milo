@@ -10,6 +10,8 @@
 - **Codex and Cursor are started once, not twice,** when two parts of Milo ask for them at the same moment, and nobody asks them before they are ready. This could leave Codex at “Not checked yet” after a start. A sign-in that could not be checked now says so.
 - **A saved OpenCode conversation opens again by itself every time.** After OpenCode had been closed it sometimes waited for “Resume saved session”.
 - **Milo mode also uses OpenCode’s own free models**, such as DeepSeek V4.1 Flash, without an OpenCode account. A private project uses only the four that do not learn from it. OpenCode gives each computer a limited amount.
+- A tracker, list or diary that Milo builds starts empty, not with invented entries.
+- Escape closes the panel beside the work in Milo mode.
 - The button to use a model is always in sight, and changing to a free model no longer shows a technical sentence.
 - **“Try again” after a step that failed** in Milo mode now really gives it new tries.
 

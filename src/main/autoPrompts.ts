@@ -27,7 +27,7 @@ const ASK = `Work without the user. When something is unclear, take the most sen
 
 /** What separates a product from a demo. The lead turns it into concrete decisions; workers and testers get it too. */
 const QUALITY = `The bar is a finished product that someone would choose to use and show to others, not a demo.
-- It does the whole job: the main path works from the first second, with believable example content where an empty start would say nothing. Dates in examples are counted from today when the page opens, never fixed ones. No lorem ipsum, dead buttons, "coming soon" or controls that do nothing.
+- It does the whole job: the main path works from the first second, with believable example content where an empty start would say nothing. Where the user's own entries are the point, as in a tracker, a list or a diary, it starts empty with one short, inviting first step, and never holds invented entries as if the user had made them. Dates in examples are counted from today when the page opens, never fixed ones. No lorem ipsum, dead buttons, "coming soon" or controls that do nothing.
 - Whatever the user can add can also be changed and removed, shows at once and is still there after a reload. What runs by itself, such as a timer, also works when it is paused, reset and at its end.
 - Every state is designed: empty, loading, error, long text, many items, one item, success. Errors say what is wrong and what to do.
 - Nothing the user made is lost by accident: it is saved where that makes sense, and removing something can be undone or is confirmed.
@@ -406,7 +406,7 @@ export function testRequest(run: AutoRun, page: string | null = null, measured: 
     section('The page in a browser (facts from Milo; you cannot click through it yourself)', page || ''),
     section('Steps', stepsText(run)),
     page ? 'Open every picture that Milo took, if you can see images. Text that runs into other text, controls that are cut off and a page that scrolls sideways are blockers.' : '',
-    `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input; for a web page that saves data, also what happens when it is open in two tabs. You may add tests, as real ones that belong to the project and pass: files cannot be deleted afterwards, so leave no trial files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
+    `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input; for a web page that saves data, also what happens when it is open in two tabs (a minor issue, unless the project is meant for that). You may add tests, as real ones that belong to the project and pass: files cannot be deleted afterwards, so leave no trial files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
     TEST_ANSWER,
   );
 }

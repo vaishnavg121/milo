@@ -183,7 +183,7 @@ A primary agent that only reads does not see the tools for editing and commands 
 
 `src/shared/freeSources.ts` lists the sources with their limits; Settings > AI & Agents > Free models shows them.
 
-- **By price:** both prices are 0 in OpenCode's list. That is trusted only for services where it means free (NVIDIA, Z.ai, OpenCode's own service once connected), or when the model's own name ends in "free" (OpenRouter, Kilo). Elsewhere 0 can also mean that a subscription includes the model, or that a router passes on to paid ones.
+- **By price:** both prices are 0 in OpenCode's list. That is trusted only for services where it means free (NVIDIA, Z.ai, OpenCode's own service, also without an account), or when the model's own name ends in "free" (OpenRouter, Kilo). Elsewhere 0 can also mean that a subscription includes the model, or that a router passes on to paid ones.
 - **By plan:** Google AI Studio, Groq and Cloudflare have list prices, and the same key costs money on a paid account. They count only after the user switched on that their key is on the free plan (`free.plans`).
 - **On this computer:** Ollama and LM Studio at a loopback address, which OpenCode finds by itself. Ollama's `-cloud` models and other local servers do not count, because they may pass requests on to a paid service.
 
