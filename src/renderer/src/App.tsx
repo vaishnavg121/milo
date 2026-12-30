@@ -18,6 +18,7 @@ import { ProjectView } from './views/Project';
 import { SettingsView } from './views/Settings';
 import { AgentProvider } from './agentState';
 import { AgentPanel } from './components/AgentPanel';
+import { RoutinesPage } from './views/Routines';
 import { SkillsPage } from './views/Skills';
 import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
@@ -50,6 +51,7 @@ function Desktop() {
     () =>
       window.milo?.onPush((p) => {
         if (p.type === 'updates') window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: UPDATE_SETTINGS }));
+        if (p.type === 'page') setRoute({ page: p.page });
         if (p.type !== 'open') return;
         if (p.auto) void request('auto.open', { chatId: p.chatId, open: true }).catch(() => {});
         setRoute({ page: 'chat', id: p.chatId });
@@ -413,6 +415,7 @@ function Desktop() {
               </div>
             ))}
           {route.page === 'skills' && <SkillsPage />}
+          {route.page === 'routines' && <RoutinesPage />}
           {route.page === 'plugins' && <PluginsView key={pluginsTarget.at} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
           {route.page === 'settings' && (
             <SettingsView

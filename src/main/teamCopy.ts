@@ -14,7 +14,7 @@ const slashes = (f: string) => f.replaceAll('\\', '/');
 const setting = (f: string) => /^\.env(\..+)?$/.test(path.basename(f));
 
 /** The project's own files, without what Git ignores. Works with and without a Git history. */
-async function filesOf(root: string): Promise<string[]> {
+export async function filesOf(root: string): Promise<string[]> {
   const listed = await git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z').catch(() => null);
   if (listed !== null) return [...new Set(listed.split('\0'))].filter((f) => f && !MADE.test(f));
   const found: string[] = [];

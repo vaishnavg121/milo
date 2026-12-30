@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0-stage-a.50
+
+- **Routines: work that Milo repeats at the times you choose.** News in the morning, practice questions from your notes, a report every Friday. Say what you want on the new Routines page. Milo asks two or three things at a time, each with a suggestion, and “Use your suggestions for the rest” ends the questions. Then you see the whole plan on one page, and a trial run shows what comes out before you switch it on.
+- **You decide the rules once, and Milo keeps them itself:** what happens after a missed time, when a part fails, when models are at their limit, how strictly results are checked, and when you hear about it. Change anything later by saying so.
+- **Everything that waits for you stands in one list**, and each result can be read in Milo, with who made it and how. Results can also be copied to a folder of yours. A routine never posts or sends anything.
+- **Milo can start together with Windows**, without a window, if you want that. Routines need a computer that is on.
+- **A free model that falls silent in the middle of its work** is given up after 3 minutes instead of 6, and another one goes on.
+- **Codex and Cursor are started once, not twice,** when two parts of Milo ask for them at the same moment, and nobody asks them before they are ready. This could leave Codex at “Not checked yet” after a start, and so could a list of models that was opened before Milo had found every program. A sign-in that could not be checked now says so.
+- **A saved OpenCode conversation opens again by itself every time.** After OpenCode had been closed it sometimes waited for “Resume saved session”.
+- **Milo mode also uses OpenCode’s own free models**, such as DeepSeek V4.1 Flash, without an OpenCode account. A private project uses only the four that do not learn from it. OpenCode gives each computer a limited amount. The free models that answer first can work at once; before, Milo waited for the slowest one and gave the step to a paid agent.
+- Going back to OpenCode with another model than last time takes that model.
+- **Agents that build side by side get each other’s finished files before their work is checked**, and a finished step that a new plan lists again is not given back. Both could make a project stop and ask you for no good reason.
+- **A small thing that the final test noticed no longer keeps a project busy.** Each repair turned it into a condition for the next test, so it came back as a serious fault, and one project spent 15 minutes on it.
+- An empty list that says “Finished books will appear here” is no fault any more. Milo took it for a part that is only announced, and had it repaired.
+- **You can edit files of the project while Milo works.** If a step changes the same file, both are kept and its agent brings them together. Before, that stopped the project, and so did a test file that the final tester had changed.
+- **Continue after a failed step measures it again first**, instead of judging the old result once more. After a free limit without an end, Milo tries again after 20 minutes, not after an hour.
+- A tracker, list or diary that Milo builds starts empty, not with invented entries.
+- Escape closes the panel beside the work in Milo mode.
+- The button to use a model is always in sight, and changing to a free model no longer shows a technical sentence.
+- **“Try again” after a step that failed** in Milo mode now really gives it new tries.
+
 ## Phone app 0.1.172
 
 - **The GitHub widget on Android's home screen is all graph.** The days are larger and fill the height. GitHub's symbol, your contributions and your days in a row share one small line below. The time shows only when it is more than 20 hours old. A tap on the right end of that line looks again.

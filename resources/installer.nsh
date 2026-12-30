@@ -46,6 +46,9 @@
   ; Only remove the product shortcut, never linked directories or Milo user data.
   ; A newer version that replaces this one keeps it.
   ${IfNot} ${isUpdated}
+    ; Written by Milo when the user lets it start with Windows.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Milo"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Milo"
     ReadRegDWORD $0 HKCU "Software\dev.milo.desktop\Installer" "CreatedDesktopShortcut"
     ${If} $0 == 1
       Delete "$DESKTOP\Milo.lnk"

@@ -33,6 +33,7 @@ const operations: Operation[] = [
   'media.view', 'media.connect', 'media.video', 'media.forget', 'media.page', 'media.download', 'media.answer', 'media.remove', 'media.listen',
   'voice.view', 'voice.online', 'voice.groq', 'voice.download', 'voice.remove', 'voice.warm', 'voice.start', 'voice.audio', 'voice.stop',
   'skills.chat', 'skills.search', 'skills.fetch', 'skills.use', 'skills.unuse', 'skills.view', 'skills.find', 'skills.open', 'skills.keep', 'skills.look', 'skills.news', 'skills.update', 'skills.quick', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
+  'routines.view', 'routines.create', 'routines.say', 'routines.answer', 'routines.set', 'routines.source', 'routines.deliver', 'routines.approve', 'routines.switch', 'routines.run', 'routines.again', 'routines.stop', 'routines.decide', 'routines.open', 'routines.read', 'routines.remove', 'routines.windows',
   'vault.view', 'vault.choose', 'vault.forget', 'vault.read', 'vault.write', 'vault.account', 'vault.suggestion', 'vault.chat', 'vault.open',
   'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.main', 'memory.project', 'memory.answer', 'memory.saved',
   'notebook.page', 'notebook.notes', 'notebook.change', 'notebook.keep',

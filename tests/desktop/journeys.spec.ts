@@ -38,7 +38,7 @@ test('projects, local notes, search, preferences, window state, and restart', as
     await page.getByLabel('Write a local note').fill(note);
     await page.getByRole('button', { name: 'Save local note' }).click();
     await expect(
-      page.getByRole('heading', { name: 'Lighthouse architecture', exact: true }),
+      page.locator('.message').getByRole('heading', { name: 'Lighthouse architecture', exact: true }),
     ).toBeVisible();
     await expect(page.locator('.message')).toHaveCount(1);
     await expect(page.locator('.hljs-keyword').first()).toHaveText('const');

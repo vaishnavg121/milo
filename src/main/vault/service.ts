@@ -67,6 +67,8 @@ export class VaultService {
   }
 
   private saved = () => this.repo.setting<Saved | null>('vault', null);
+  /** Where the user's vault is, for others that must keep out of it. */
+  place = () => this.saved()?.folder ?? null;
   private save(to: Partial<Saved>) {
     const now = this.saved();
     if (!now) throw Error('Choose your vault first.');

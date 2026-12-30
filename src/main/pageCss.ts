@@ -81,3 +81,13 @@ export function pageCssFaults(root: string, page: string): string[] {
   const label = (file: string) => path.relative(root, file).replaceAll('\\', '/');
   return [...[...sheets].flatMap(([file, css]) => cssFaults(label(file), css, all)), ...(inline ? cssFaults(`${label(page)} (style)`, inline, all) : [])].slice(0, 10);
 }
+
+/** Words of a section that is only announced. */
+const LATER = /\b(coming soon|under construction|not (?:yet )?implemented|placeholder|will (?:go|be (?:added|available)) here|to be added|lorem ipsum)\b/i;
+/** “This section will appear here soon” announces a part; “Finished books will appear here” is how an empty list should speak. */
+const SOON = /\b(?:section|view|page|screen|tab|part|feature|content|text)s? (will (?:appear|be shown|be) here)\b|\b(will (?:appear|be shown|be) here soon)\b/i;
+/** The words with which a page only announces a part of itself. */
+export const announced = (text: string) => {
+  const found = LATER.exec(text) || SOON.exec(text);
+  return found ? found[1] || found[2] : null;
+};

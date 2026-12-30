@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Folder,
   GraduationCap,
+  Repeat,
   MessageSquarePlus,
   Minus,
   PanelLeftClose,
@@ -395,6 +396,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           >
             <Puzzle size={18} />
             <span>Plugins</span>
+          </button>
+          <button
+            className={`nav-item ${route.page === 'routines' ? 'active' : ''}`}
+            aria-label="Routines"
+            title="Routines: work that repeats"
+            onClick={() => navigate({ page: 'routines' })}
+          >
+            <Repeat size={18} />
+            <span>Routines</span>
           </button>
           <button
             className={`nav-item ${route.page === 'skills' ? 'active' : ''}`}

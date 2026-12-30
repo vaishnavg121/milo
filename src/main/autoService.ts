@@ -18,7 +18,7 @@ import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { changesSince, openGit, saveStep } from './autoGit';
-import { canCopy, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from './autoPlaces';
+import { canCopy, catchUp, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from './autoPlaces';
 import { addSettings } from './autoSettings';
 import { AutoSkills, type SkillUse } from './autoSkills';
 import { AutoPlugins } from './autoPlugins';
@@ -65,6 +65,7 @@ import {
   type AutoStatus,
   type AutoStep,
   type AutoView,
+  type AutoRoutine,
 } from '../shared/auto';
 import { runtimeLabel, type CliRoute } from '../shared/runtimes';
 import { isDocument, judgeSources, measuredText, measureSources, unanswered } from './autoSources';
@@ -146,7 +147,7 @@ const READ_MS = 4 * 60_000;
 const READING: AutoStep = { id: 'reading', title: 'Read a skill', goal: 'Say what a guide teaches and whether it can be trusted.', kind: 'test', difficulty: 'normal', checks: [], attempts: [], status: 'waiting' } as unknown as AutoStep;
 
 /** The run waits and goes on by itself. */
-class Wait extends Error {
+export class Wait extends Error {
   constructor(message: string, readonly until: string) {
     super(message);
   }
@@ -182,7 +183,8 @@ class Dropped extends Error {}
 const key = (p: { runtime: AutoRuntime; model: string }) => `${p.runtime}/${p.model}`;
 const FINDINGS_FILE = 'findings.md';
 /** Whether an attempt touched the product itself. A step about tests or documents may change only those. */
-const didWork = (step: AutoStep, attempt: AutoAttempt) => attempt.files.some((f) => !/^\.milo[\\/]/.test(f) && (!ASIDE.test(f) || /\b(tests?|docs?|documentation|readme)\b/i.test(step.title)));
+const didWork = (step: AutoStep, attempt: AutoAttempt) => attempt.files.some((f) => !/^\.milo[\\/]/.test(f) && (step.part === 'routine' || !ASIDE.test(f) || /\b(tests?|docs?|documentation|readme)\b/i.test(step.title)));
+const CLASH = (files: string[]) => `another step or the user changed the same places meanwhile. The project now holds both, with conflict marks (<<<<<<<, =======, >>>>>>>) in: ${files.join(', ')}. The upper part of each mark is the project as it is now, the lower part is your change. Bring both together so that everything of both works, remove every mark, and change nothing else.`;
 const WISH = 'You asked for changes';
 const RUN = (chatId: string) => `auto.run/${chatId}`;
 const KEPT_LOG = 300;
@@ -456,7 +458,9 @@ export class AutoService {
 
   since(after: string) {
     return this.repo.setting<string[]>('auto.runs', []).flatMap((chatId) => {
-      const items = (this.read(chatId)?.news || []).filter((n) => n.at > after);
+      const run = this.read(chatId);
+      // A routine tells its own news, by the user's rules.
+      const items = run?.options.routine ? [] : (run?.news || []).filter((n) => n.at > after);
       return items.length ? [{ chatId, title: this.repo.chat(chatId).chat.title, items }] : [];
     });
   }
@@ -944,6 +948,68 @@ export class AutoService {
     return Boolean(run.options.discuss && !run.approved);
   }
 
+  /** Other projects that are at work now, or wait for a limit. */
+  busy(chatId = '') {
+    return this.others(chatId).filter((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''));
+  }
+  /** Goes on without the parts that did not work. False when nothing would be left of it. */
+  without(chatId: string) {
+    const run = this.need(chatId);
+    const failed = run.steps.filter((s) => s.status === 'failed');
+    if (run.status !== 'needs-you' || !failed.length || !run.steps.some((s) => ['done', 'waiting'].includes(s.status))) return false;
+    for (const s of failed) Object.assign(s, { status: 'replaced', verdict: 'Left out, because it did not work.' });
+    run.phase = 'work';
+    this.go(run, `Going on without ${failed.map((s) => `“${s.title}”`).join(' and ')}.`);
+    return true;
+  }
+
+  /**
+   * One question to the best model that may answer it, outside of every project: the planning of a routine. It reads
+   * nothing and changes nothing. Another model gets the same question when one gives no usable answer.
+   */
+  async think<T>(chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal): Promise<T> {
+    const at = new Date().toISOString();
+    const run: AutoRun = {
+      version: 1, chatId, statement: text, options: { ...options }, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: 'discuss', startedAt: at, updatedAt: at,
+      lead: null, summary: '', assumptions: [], howToRun: '', steps: [], current: null, prompt: '', feedback: [], instructions: [], notices: [], finalRounds: 0, turns: 0, issues: [], log: [],
+    };
+    let why = 'no agent is free.';
+    try {
+      for (let tries = 0; tries < 4; tries++) {
+        const all = (await this.candidates(run, null, true)).filter((c) => !run.excluded.includes(`lead/${key(c)}`));
+        if (signal.aborted) throw new Ended();
+        if (!all.length) break;
+        const pick = await this.router.pick({ role: 'lead', title, detail: text.slice(0, 4000), difficulty: 'normal', problems: [], builtBy: [], small: true }, all, this.jevPicks(options));
+        if (signal.aborted) throw new Ended();
+        try {
+          const chat = this.child(run, pick, title, 'chat');
+          let message = text;
+          for (let i = 0; i < 2; i++) {
+            const { result } = await this.turn(run, signal, pick, chat, message, 'talk');
+            if (result.outcome !== 'complete') throw new Again(result.issue?.message || 'it was stopped.');
+            const read = readAnswer(result.text, schema);
+            const problem = read.ok ? wrong(read.value) : read.error;
+            if (read.ok && !problem) return read.value;
+            why = `its answer could not be read. ${problem}`;
+            message = unreadable(problem);
+          }
+        } catch (e) {
+          if (signal.aborted || !(e instanceof Again || e instanceof Dropped)) throw e;
+          why = e.message;
+        }
+        run.excluded.push(`lead/${key(pick)}`);
+      }
+      throw Error(`No model could answer: ${why}`);
+    } finally {
+      // It was no project: nothing of it is kept, and its programs may rest.
+      this.runs.delete(chatId);
+      if (!this.closed) {
+        this.repo.saveSetting(RUN(chatId), null);
+        if (!this.anyActive()) this.deps.active?.(false);
+      }
+    }
+  }
+
   /** The user's yes: from the talk to the plan, or from the plan to the work. */
   next(chatId: string): AutoView {
     const run = this.need(chatId);
@@ -1153,7 +1219,14 @@ export class AutoService {
     // “Try now”: a service may be back before its time.
     this.rests.tryNow();
     // The user wants another try at what could not be solved.
-    for (const s of run.steps) if (s.kind === 'build' && s.status === 'failed') s.status = 'working';
+    for (const s of run.steps) if (s.kind === 'build' && s.status === 'failed') {
+      s.status = 'working';
+      // What Milo measured then may not be true any more, so it is measured again before anyone judges.
+      if (s.phase === 'review') s.phase = 'check';
+      // The rounds that failed are over: it gets new ones, or it would stop again at the first look.
+      s.joins = s.attempts.filter((a) => !a.interrupted && !a.byUser).length;
+      delete s.escalated;
+    }
     this.signedOut.clear();
     this.go(run, 'Continued.');
     return this.view(chatId);
@@ -1350,7 +1423,7 @@ export class AutoService {
     }
   }
 
-  private addSteps(run: AutoRun, steps: { title: string; goal: string; difficulty: AutoStep['difficulty']; checks: AutoStep['checks']; work?: WorkKind | null; files?: string[] | null; after?: number[] | null; matters?: boolean | null; skills?: string[] | null; plugins?: string[] | null; login?: Omit<AutoLogin, 'id' | 'state'> | null }[], replanned = 0, part: AutoStep['part'] = run.repairing ? 'repair' : 'build') {
+  private addSteps(run: AutoRun, steps: { title: string; goal: string; difficulty: AutoStep['difficulty']; checks: AutoStep['checks']; work?: WorkKind | null; files?: string[] | null; after?: number[] | null; matters?: boolean | null; skills?: string[] | null; plugins?: string[] | null; login?: Omit<AutoLogin, 'id' | 'state'> | null }[], replanned = 0, part: AutoStep['part'] = run.options.routine ? 'routine' : run.repairing ? 'repair' : 'build') {
     // Only planned, never worked on: nothing of it has to be remembered.
     run.steps = run.steps.filter((s) => s.status !== 'waiting' || s.attempts.length);
     const ids = steps.map(() => randomUUID());
@@ -1453,7 +1526,17 @@ export class AutoService {
     }
   }
 
+  /** The steps of a routine were agreed long ago: every run does the same ones. */
+  private planned(run: AutoRun, signal: AbortSignal, { name, steps, plugins }: AutoRoutine) {
+    run.plugins = structuredClone(plugins);
+    run.summary = name;
+    const added = this.addSteps(run, steps.map((s) => ({ title: s.title, goal: s.goal, difficulty: s.difficulty, work: s.work, plugins: s.plugins, files: [s.file], checks: [{ type: 'file' as const, path: s.file }] })), AUTO_LIMITS.replans, 'routine');
+    added.forEach((s, i) => (s.prompt = steps[i].prompt));
+    this.commit(run, signal, { phase: 'work', current: added[0].id, approved: true });
+  }
+
   private async plan(run: AutoRun, signal: AbortSignal) {
+    if (run.options.routine && !run.steps.length) return this.planned(run, signal, run.options.routine);
     await this.readDocuments(run);
     const first = !run.steps.some((s) => s.attempts.length);
     let asked = false;
@@ -1497,7 +1580,8 @@ export class AutoService {
     if (plan.contract) run.contract = plan.contract;
     else if (first) delete run.contract;
     if (plan.features?.length && (first || !fixes)) run.features = first ? plan.features : [...new Set([...(run.features || []), ...plan.features])].slice(-40);
-    if (plan.acceptance?.length) run.acceptance = first ? plan.acceptance : [...new Set([...(run.acceptance || []), ...plan.acceptance])].slice(-40);
+    // A repair adds no conditions: a small thing on that list would be a serious fault at the next test, again and again.
+    if (plan.acceptance?.length && !(fixes && run.repairing && run.acceptance?.length)) run.acceptance = first ? plan.acceptance : [...new Set([...(run.acceptance || []), ...plan.acceptance])].slice(-40);
     for (const s of plan.sources || []) {
       const known = run.references?.find((r) => isDocument(r) && (r.path === s.file || r.text === s.file || r.name === s.file));
       if (known) (run.sourceUse ||= {})[known.path] = s.use;
@@ -1632,7 +1716,7 @@ export class AutoService {
       return this.save(run);
     }
     if (await this.lookAgain(run, signal)) return;
-    this.commit(run, signal, { phase: this.polishes(run) ? 'polish' : 'test', current: null, prompt: '' });
+    this.commit(run, signal, { phase: run.options.routine ? 'finish' : this.polishes(run) ? 'polish' : 'test', current: null, prompt: '' });
   }
   /** Hard steps that a free model accepted while the plans rested are judged once more, by Codex or Claude, before the end. */
   private async lookAgain(run: AutoRun, signal: AbortSignal) {
@@ -1757,14 +1841,10 @@ export class AutoService {
     if (!place) return true;
     if (!root) throw new Halt('The project folder is not available any more.', 'paused');
     const files = [...new Set(step.attempts.flatMap((a) => a.files))];
-    const back = (prompt: string, why: string) => {
-      step.joins = (step.joins || 0) + 1;
-      step.wanted ||= step.attempts.at(-1)!.pick;
-      this.move(run, signal, step, 'work', prompt);
-      this.log(run, `“${step.title}” is fitted to the other steps: ${why}`);
-      return false;
-    };
+    const back = (prompt: string, why: string) => this.fit(run, signal, step, prompt, why);
     for (let round = 0; round < 3; round++) {
+      // The user, or whoever tested the whole, may have edited the same files in the project itself: that is kept too.
+      if (run.git?.on) await saveStep(root, run.git, files, 'Changes made beside the steps');
       const state = await refreshPlace(root, place, files, step.title);
       if (signal.aborted) throw new Ended();
       if (state.ok) {
@@ -1776,7 +1856,7 @@ export class AutoService {
       }
       step.holds = run.steps.filter((s) => s.status === 'done').map((s) => s.id);
       if (state.why === 'conflict')
-        return back(`This step was accepted, but another step changed the same places meanwhile. The project now holds both, with conflict marks (<<<<<<<, =======, >>>>>>>) in: ${state.files.join(', ')}. The upper part of each mark is the project as it is now, the lower part is your change. Bring both together so that everything of both works, remove every mark, and change nothing else.`, `both changed ${state.files.join(', ')}.`);
+        return back(`This step was accepted, but ${CLASH(state.files)}`, `both changed ${state.files.join(', ')}.`);
       const checks = await this.runChecks(run, signal, allChecks(run, step), step);
       const bad = checks.filter((c) => c.status !== 'passed');
       if (bad.length) {
@@ -1785,6 +1865,29 @@ export class AutoService {
       }
     }
     throw new Halt(`“${step.title}” could not be joined, because the project kept changing.`, 'paused');
+  }
+  /** Its agent brings the step together with what others did meanwhile. That is no fix of its own work. */
+  private fit(run: AutoRun, signal: AbortSignal, step: AutoStep, prompt: string, why: string) {
+    step.joins = (step.joins || 0) + 1;
+    step.wanted ||= step.attempts.at(-1)!.pick;
+    this.move(run, signal, step, 'work', prompt);
+    this.log(run, `“${step.title}” is fitted to the other steps: ${why}`);
+    return false;
+  }
+  /**
+   * What other steps finished meanwhile comes into this step's copy before it is checked and looked at: a page would
+   * else be judged without their files. False: both changed the same lines, and its agent goes on.
+   */
+  private async catchUp(run: AutoRun, signal: AbortSignal, step: AutoStep): Promise<boolean> {
+    const root = this.folder(run.chatId);
+    const { place } = step;
+    if (!place || !root) return true;
+    const files = [...new Set(step.attempts.flatMap((a) => a.files))];
+    const state = await this.inTurn(`join/${run.chatId}`, () => catchUp(root, place, files, step.title));
+    if (signal.aborted) throw new Ended();
+    if (!state) return true;
+    step.holds = run.steps.filter((s) => s.status === 'done').map((s) => s.id);
+    return state.ok || state.why !== 'conflict' ? true : this.fit(run, signal, step, `Meanwhile ${CLASH(state.files)}`, `both changed ${state.files.join(', ')}.`);
   }
   private async checkpoint(run: AutoRun, step: AutoStep) {
     const root = this.folder(run.chatId);
@@ -2045,9 +2148,14 @@ export class AutoService {
 
   private async check(run: AutoRun, signal: AbortSignal, step: AutoStep) {
     const attempt = step.attempts.at(-1)!;
+    if (!(await this.catchUp(run, signal, step))) return;
     this.log(run, `Milo runs the checks of “${step.title}”.`);
     attempt.checks = await this.runChecks(run, signal, allChecks(run, step), step);
-    const worked = step.attempts.some((a) => didWork(step, a));
+    // A new plan sometimes names a finished step again: the same files, and all of them there. Then nothing has to
+    // change. Any other step on those files is new work, and doing nothing is no result.
+    const same = (a: AutoStep) => a.status === 'done' && a.files?.length === step.files?.length && step.files!.every((f) => a.files!.includes(f));
+    const there = Boolean(step.files?.length) && run.steps.some((s) => s.status === 'replaced') && run.steps.some(same);
+    const worked = there || step.attempts.some((a) => didWork(step, a));
     if (!worked) attempt.checks.unshift({ check: WORK_CHECK, status: 'failed', detail: 'No file of the product was changed by this step. Tests and notes alone do not count.' });
     const root = this.place(run, step);
     const empty = root ? await emptyTests(root, [...(step.files || []), ...attempt.files]) : [];
@@ -2075,6 +2183,13 @@ export class AutoService {
 
   private async review(run: AutoRun, signal: AbortSignal, step: AutoStep) {
     const attempt = step.attempts.at(-1)!;
+    // The user wants no second opinion: a result that is there and complete is enough.
+    if (run.options.routine && !run.options.routine.judge && attempt.checks.every((c) => c.status === 'passed')) {
+      Object.assign(step, { status: 'done', verdict: 'It is there and complete.' });
+      this.score(run, step, attempt, true);
+      this.log(run, `“${step.title}” is done.`);
+      return this.news(run, 'done', step.title, '', step.id);
+    }
     const left = AUTO_LIMITS.fixes - (step.attempts.filter((a) => !a.interrupted && !a.byUser).length - 1 - (step.joins || 0));
     // A fault of the page that no fix solved does not end the project: the polish and the final test bring it up again.
     const passed = () => attempt.checks.every((c) => c.status === 'passed' || (left <= 0 && checkText(c.check) === PAGE_CHECK.command));
@@ -2100,7 +2215,7 @@ export class AutoService {
       // Read when the lead's turn begins: a step built beside this one may have been accepted while this one waited.
       let next: AutoStep[] = [];
       const answer = await this.lead(run, signal, () => [note && `# From Milo\n- ${note}`, reviewRequest(run, step, attempt, left, seen?.text || null, changes, (next = freed()))].filter(Boolean).join('\n\n'), autoReviewSchema, (r) => ((judged = run.lead), '') ||
-        (r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : ''), undefined, key(attempt.pick), !step.rechecking);
+        (r.ask ? '' : !r.verdict ? '"verdict" is missing.' : r.verdict === 'replan' && run.options.routine ? 'the steps of a routine are fixed: use "accept" or "fix".' : r.verdict === 'replan' && !r.steps?.length ? '"steps" is missing for "replan".' : r.verdict === 'fix' && left > 0 && !r.prompt ? '"prompt" is missing for "fix".' : ''), undefined, key(attempt.pick), !step.rechecking);
       run.assumptions = [...new Set([...run.assumptions, ...(answer.assumptions || [])])].slice(-40);
       if (answer.learned?.length) run.learned = [...new Set([...(run.learned || []), ...answer.learned])].slice(-10);
       if (answer.howToRun) run.howToRun = answer.howToRun;
@@ -2185,7 +2300,7 @@ export class AutoService {
     step.status = 'failed';
     this.save(run);
     const bad = attempt.checks.filter((c) => c.status !== 'passed');
-    throw new Halt(`“${step.title}” could not be finished, also after planning it again. ${bad.length ? `Not passing: ${bad.map((c) => checkText(c.check)).join(', ')}. ` : ''}Tell me how to go on, or what to leave out.`);
+    throw new Halt(`“${step.title}” could not be finished, also after planning it again. ${bad.length ? `${bad.map((c) => (checkText(c.check) === WORK_CHECK.command ? 'Its agents changed nothing in the project' : `Not passing: ${checkText(c.check)}`)).join('. ')}. ` : ''}Tell me how to go on, or what to leave out.`);
   }
 
   /** The checks of everything that works so far, commands first: that a file exists says little. */
@@ -2291,6 +2406,8 @@ export class AutoService {
     const fixAgain = issues.length > 0 && run.finalRounds <= AUTO_LIMITS.finalRounds;
     this.commit(run, signal, { current: null, phase: fixAgain ? 'plan' : 'finish', ...(fixAgain ? { repairing: true, because: `The final test found ${issues.length} problem${issues.length === 1 ? '' : 's'}` } : {}), issues: fixAgain ? [...issues, ...minor.map((m) => `Minor: ${m}`)] : [...issues, ...minor] });
     if (attempt.pick.runtime === 'opencode') this.scores.did('opencode', attempt.pick.model, answer.ok, 'review');
+    // Tests that the tester added belong to the project, and whoever repairs something now starts from them.
+    if (fixAgain) await this.checkpoint(run, step);
     this.log(run, issues.length ? `The final test found ${issues.length} problem${issues.length === 1 ? '' : 's'}.` : answer.ok ? 'The final test passed.' : step.verdict);
   }
 
@@ -2300,6 +2417,10 @@ export class AutoService {
       Object.assign(run, { phase: 'plan', repairing: false, because: WISH });
       this.save(run);
       return;
+    }
+    if (run.options.routine) {
+      this.news(run, 'finished', run.summary);
+      return this.set(run, 'finished', 'The result is ready.');
     }
     const tests = run.steps.filter((s) => s.kind === 'test').at(-1);
     // Tests that the tester added belong to the project.
@@ -2463,7 +2584,7 @@ export class AutoService {
     const resets = [...agents.map((a) => a.until), ...tight].filter((u): u is string => Boolean(u)).sort();
     // A small model on this computer goes on while the others rest, with what it can handle.
     if (small.length && (judging || !resets.length)) return small;
-    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit or does not answer now. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.${shared && !run.options.share ? ' More free services could help now: they may learn from this project, so they only do it when you allow them under Controls.' : ''}`, resets[0]);
+    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit or does not answer now. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.${shared && !run.options.share ? ` More free services could help now: they may learn from this project, so they only do it when you allow them ${run.options.routine ? 'under Models in the plan of this routine' : 'under Controls'}.` : ''}`, resets[0]);
     if (resets.length && !step && run.options.openCode && agents.some((a) => a.runtime !== 'opencode' && a.until)) throw new Wait(`Codex and Claude have no room in their plans now, and planning and the final look wait for them. Milo goes on by itself ${clock(resets[0])}. You can also let a free model lead meanwhile.`, resets[0]);
     if (resets.length) throw new Wait(`No agent is free right now: each one has reached a limit, is busy or could not start. Milo goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
     if (shared && !run.options.share) throw new NoAgent('The free models you connected belong to services that may learn from what they are given, and this project is private. Allow them for this project, or connect a private one: Settings > AI & Agents > Free models shows which ones are.');

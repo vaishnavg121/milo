@@ -19,6 +19,7 @@ import './styles/panels.css';
 import './styles/plugins.css';
 import './styles/projects.css';
 import './styles/skills.css';
+import './styles/routines.css';
 import './styles/material.css';
 import './styles/voice.css';
 import './styles/phone.css';

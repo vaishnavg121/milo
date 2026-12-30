@@ -90,6 +90,15 @@ export async function refreshPlace(root: string, folder: string, files: string[]
   return clash ? { ok: false, why: 'conflict', files: open } : { ok: false, why: 'moved' };
 }
 
+/**
+ * Gives a copy what other steps finished meanwhile, while its own work is still under way. Null: nothing was new.
+ * Never leaves a saved step in the copy, so it can be asked as often as needed.
+ */
+export async function catchUp(root: string, folder: string, files: string[], message: string) {
+  if ((await git(root, 'rev-parse', 'HEAD')) === (await git(folder, 'rev-parse', 'HEAD'))) return null;
+  return refreshPlace(root, folder, files, message);
+}
+
 /** Puts one saved step of a copy into the project itself. */
 export async function joinPlace(root: string, state: AutoGitState, commit: string): Promise<string> {
   const current = await git(root, 'symbolic-ref', '--short', 'HEAD').catch(() => '');
@@ -98,7 +107,7 @@ export async function joinPlace(root: string, state: AutoGitState, commit: strin
     await git(root, 'cherry-pick', '--allow-empty', commit);
   } catch (e) {
     await git(root, 'cherry-pick', '--abort').catch(() => {});
-    throw Error(`The finished step could not be joined: ${(e as Error).message.split('\n').slice(0, 3).join(' ').slice(0, 300)}`);
+    throw Error(`The finished step could not be joined: ${(e as Error).message.replace(/^Command failed:.*\n/, '').split('\n').slice(0, 3).join(' ').slice(0, 300)}`);
   }
   return git(root, 'rev-parse', '--short', 'HEAD');
 }

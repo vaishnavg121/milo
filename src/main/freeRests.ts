@@ -51,7 +51,7 @@ export function limitIssue(message: string, limit: Limit): ConnectionIssue {
   return { kind: limit.kind, title: limit.kind === 'rate-limit' ? 'Request rate limited' : 'Free limit reached', message, status: null, retryAfterSeconds: null, resetAt: limit.until ? new Date(limit.until).toISOString() : null };
 }
 
-type Rest = { until: string; at: number; times: number; kind: Limit['kind'] };
+type Rest = { until: string; at: number; times: number; kind: Limit['kind']; /** When it would have ended, had the user not asked for another try. */ due?: string };
 const KEY = 'free.rests';
 
 /**
@@ -73,20 +73,21 @@ export class FreeRests {
     const provider = model.split('/')[0];
     const all = this.all();
     const kind = issue.kind as Limit['kind'];
-    // Several agents hear of the same limit at once: that is one refusal.
+    // Several agents hear of the same limit at once: that is one refusal. So is a try before its time.
     const before = all[provider];
-    const times = before && before.kind === kind && now - Date.parse(before.until) < 24 * HOUR ? before.times + (now - before.at > 30_000 ? 1 : 0) : 1;
-    const grown = kind === 'billing' ? 6 * HOUR : kind === 'quota' ? Math.min(6, 2 ** (times - 1)) * HOUR : Math.min(30, 2 ** times) * MINUTE;
+    const times = before && before.kind === kind && now - Date.parse(before.until) < 24 * HOUR ? before.times + (now - before.at > 30_000 && !(before.due && now < Date.parse(before.due)) ? 1 : 0) : 1;
+    // OpenCode's own service gave more after about twenty minutes, so the first rest is short.
+    const grown = kind === 'billing' ? 6 * HOUR : kind === 'quota' ? Math.min(6 * HOUR, 20 * MINUTE * 3 ** (times - 1)) : Math.min(30, 2 ** times) * MINUTE;
     // A plan that counts by the day is open again when the day changes, whatever the growing rest says.
     const until = issue.resetAt ? Math.max(Date.parse(issue.resetAt), now + 5000) : kind === 'quota' ? Math.min(now + grown, nextDay(now, provider)) : now + grown;
     all[provider] = { until: new Date(until).toISOString(), at: now, times, kind };
     this.repo.saveSetting(KEY, all);
     return all[provider].until;
   }
-  /** The user wants another try now. How often it refused is remembered. */
+  /** The user wants another try now. How often it refused is remembered, and this try does not count. */
   tryNow(now = Date.now()) {
     const all = this.all();
-    for (const rest of Object.values(all)) if (Date.parse(rest.until) > now) rest.until = new Date(now).toISOString();
+    for (const rest of Object.values(all)) if (Date.parse(rest.until) > now) Object.assign(rest, { due: rest.until, until: new Date(now).toISOString() });
     this.repo.saveSetting(KEY, all);
   }
   /** It answered a turn that began then: the next refusal is a first one again. Another agent may have met the limit since. */

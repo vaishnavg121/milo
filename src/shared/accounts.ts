@@ -1,5 +1,5 @@
 import type { AntigravitySetupState } from './antigravity';
-import type { CliAccount, CliDetection, CliRoute, CliRuntimeId } from './runtimes';
+import { isPlanRoute, type CliAccount, type CliDetection, type CliRoute, type CliRuntimeId } from './runtimes';
 
 /** Runtimes whose account Milo shows. OpenCode keeps its own per-provider sign-in. */
 export type AccountRuntime = 'antigravity' | CliRuntimeId;
@@ -149,4 +149,21 @@ export function accountSummary(status: AccountStatus | null | undefined): string
     case 'error':
       return status.error || 'Could not check the sign-in';
   }
+}
+
+/**
+ * Accounts whose program is there and was never asked who is signed in. `asked` remembers them, so that each is asked
+ * once; one that was answered may be asked again later, such as after an update of its program.
+ */
+export function accountsToAsk(accounts: AccountStatus[], asked: Set<string>): AccountStatus[] {
+  const next: AccountStatus[] = [];
+  for (const a of accounts) {
+    const key = accountKey(a.runtime, a.route);
+    if (a.state !== 'unchecked') asked.delete(key);
+    else if (a.runtime !== 'antigravity' && isPlanRoute(a.route) && a.installed && !asked.has(key)) {
+      asked.add(key);
+      next.push(a);
+    }
+  }
+  return next;
 }

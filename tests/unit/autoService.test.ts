@@ -173,10 +173,10 @@ test('two fixes, a new plan with a new lead, then the user is asked', async () =
 test('blockers from the final test are fixed and tested again; feedback starts another round', async () => {
   let tests = 0;
   const f = await autoFixture((t) => {
-    if (t.role === 'tester') return ++tests === 1 ? json({ works: false, summary: 'No.', issues: [{ title: 'Button does nothing', detail: 'Click it', severity: 'blocker' }] }) : works;
+    if (t.role === 'tester') return ++tests === 1 ? json({ works: false, summary: 'No.', issues: [{ title: 'Button does nothing', detail: 'Click it', severity: 'blocker' }] }) : json({ works: true, summary: 'Tried it, it works.', checked: ['adds', 'blue'], issues: [] });
     if (t.role === 'worker') return good(t);
-    if (isPlan(t) && /Button does nothing/.test(t.text)) return plan(`step ${tests}`).replace('A small tool.', 'Repairs the button.').replace('node index.js', 'node --test');
-    return isPlan(t) ? plan(`step ${tests}`) : json({ verdict: 'accept', reason: 'ok' });
+    if (isPlan(t) && /Button does nothing/.test(t.text)) return plan(`step ${tests}`).replace('A small tool.', 'Repairs the button.').replace('node index.js', 'node --test').replace('"steps"', '"acceptance":["The title is large"],"steps"');
+    return isPlan(t) ? plan(`step ${tests}`).replace('"steps"', `"acceptance":["${/Make it blue/.test(t.text) ? 'It is blue' : 'It adds'}"],"steps"`) : json({ verdict: 'accept', reason: 'ok' });
   });
   try {
     f.auto.start(f.chatId, 'x', { installs: false });
@@ -184,6 +184,7 @@ test('blockers from the final test are fixed and tested again; feedback starts a
     assert.equal(tests, 2);
     assert.deepEqual([f.run().summary, f.run().howToRun], ['A small tool.', 'node index.js'], 'a repair does not replace what the user reads about the whole result');
     assert.ok(f.turns.some((t) => isPlan(t) && /Button does nothing/.test(t.text)));
+    assert.deepEqual(f.run().acceptance, ['It adds'], 'a repair makes no new conditions out of small things');
     // Work after a failed test is a repair, from its plan to its last step.
     const way = () => f.run().way!.map((w) => [w.part, w.why].filter(Boolean).join(': '));
     assert.deepEqual(way(), ['plan', 'build', 'test', 'repair: The final test found 1 problem', 'test']);
@@ -193,6 +194,7 @@ test('blockers from the final test are fixed and tested again; feedback starts a
     await f.until('working');
     await f.until('finished');
     assert.equal(tests, 3);
+    assert.deepEqual(f.run().acceptance, ['It adds', 'It is blue']);
     assert.deepEqual(way().slice(-3), ['plan: You asked for changes', 'build: You asked for changes', 'test']);
     assert.ok(f.turns.some((t) => t.role === 'worker' && /Make it blue/.test(t.text)), 'workers hear what the user said');
   } finally {

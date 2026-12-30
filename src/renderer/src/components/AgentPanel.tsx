@@ -6,7 +6,7 @@ import type { CodingRuntime } from '../../../shared/antigravity';
 import { AntigravityPanel } from './AntigravityPanel';
 import { CliRuntimePanel } from './CliRuntimePanel';
 import type { RuntimeControl } from './SessionToolbar';
-import { draftChoices } from '../openCodeDraft';
+import { draftChoices, pickedModels } from '../openCodeDraft';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ArrowUp, ExternalLink, Square, RefreshCw } from 'lucide-react';
 import { useAgent } from '../agentState';
@@ -122,21 +122,42 @@ function OpenCodePanel({
   }, [chatId, workspace?.id]);
   const elsewhere =
     chatId && project?.kind === 'folder' && project.available && project.path.toLowerCase() !== workspace?.path.toLowerCase() ? project : null;
-  // A conversation with a saved session is opened again without a click, once. Nothing is sent by that.
+  // A conversation with a saved session is opened again without a click. Nothing is sent by that. OpenCode may just be
+  // starting for something else, such as the list of models, so a first failure is tried again.
   const opened = useRef('');
   const [opening, setOpening] = useState(false);
+  const [missed, setMissed] = useState({ id: '', times: 0 });
   useEffect(() => {
     if (!chatId || !session || !matches || opened.current === session.id) return;
-    if (state?.reconciled) return void (opened.current = session.id);
+    // Right after a disconnect this can still be the word from before, so it is no reason to never open it again.
+    if (state?.reconciled) return;
     if (!workspace || running || busy || !project || elsewhere || state?.installed === false || state?.phase === 'connecting') return;
-    opened.current = session.id;
+    const { id } = session;
+    opened.current = id;
     setOpening(true);
-    void request('agent.resume', { workspaceId: workspace.id, id: session.id })
+    void request('agent.resume', { workspaceId: workspace.id, id })
       .then(refreshAgent)
-      // The button is there for a second try, and says then what is wrong.
-      .catch(() => {})
+      // After the second failure the button is there, and says then what is wrong.
+      .catch(async () => {
+        const times = missed.id === id ? missed.times + 1 : 1;
+        if (times > 1) return;
+        await new Promise((r) => setTimeout(r, 1500));
+        if (opened.current !== id) return;
+        opened.current = '';
+        setMissed({ id, times });
+      })
       .finally(() => setOpening(false));
-  }, [chatId, session?.id, matches, state?.reconciled, state?.phase, workspace?.id, Boolean(running), busy, project, Boolean(elsewhere)]);
+  }, [chatId, session?.id, matches, state?.reconciled, state?.phase, workspace?.id, Boolean(running), busy, project, Boolean(elsewhere), missed]);
+  // Back to OpenCode from another agent, with another model than last time: its session changes to that one first.
+  useEffect(() => {
+    // Without a session yet, the new one starts with what the panel shows.
+    if (chatId && showSetup) pickedModels.delete(chatId);
+    const pick = chatId ? pickedModels.get(chatId) : undefined;
+    if (!pick || !chatId || !session || !workspace || !matches || !state?.reconciled || state.phase !== 'ready' || running || busy) return;
+    pickedModels.delete(chatId);
+    if (pick.providerId === session.providerId && pick.modelId === session.modelId && pick.variantId === (session.variantId || null)) return;
+    void run(() => request('agent.configure', { workspaceId: workspace.id, id: session.id, agentId: session.agentId, ...pick }));
+  }, [chatId, session?.id, matches, state?.reconciled, state?.phase, workspace?.id, Boolean(running), busy, showSetup]);
   const keepChoice = useRef(false);
   /** Open this conversation's project in the tools, connect OpenCode there, and reopen its session if it has one. */
   const openProject = () =>
@@ -951,7 +972,11 @@ function OpenCodePanel({
         <button
           className="agent-disconnect"
           disabled={busy}
-          onClick={() => void run(() => request('agent.disconnect', undefined))}
+          onClick={() => {
+            // Their own word: it stays closed until they open it again.
+            opened.current = session?.id || '';
+            void run(() => request('agent.disconnect', undefined));
+          }}
         >
           Disconnect OpenCode{running ? ' · requests task cancellation' : ''}
         </button>

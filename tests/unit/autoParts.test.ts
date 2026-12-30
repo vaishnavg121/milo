@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { autoPlanSchema, autoTestSchema, readAnswer, type AutoCandidate } from '../../src/shared/auto';
 import { z } from 'zod';
-import { cssFaults } from '../../src/main/pageCss';
+import { announced, cssFaults } from '../../src/main/pageCss';
 import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/main/autoRouter';
 import { freeModels } from '../../src/main/autoOpenCode';
 import { namedFiles } from '../../src/main/autoPrompts';
@@ -157,14 +157,14 @@ test('the context window is the one of the model that answered, not of a helper'
   assert.equal(window({ helper: { contextWindow: 1_000_000 }, other: { contextWindow: 200_000 } }), null);
 });
 
-test('OpenCode offers Auto Mode only free models with tools, of providers the user set up', () => {
+test('OpenCode offers Auto Mode only free models with tools, its own ones also without an account', () => {
   const model = (id: string, extra = {}) => ({ id, providerId: 'nvidia', inProject: true, connected: false, inputCost: 0, outputCost: 0, readiness: 'CONFIGURED', capabilities: { tools: true, input: ['text'], output: ['text'] }, favorite: false, recentAt: null, contextLimit: 100_000, ...extra }) as never;
   const ids = freeModels([
     model('plain'), model('favourite', { favorite: true }), model('paid', { inputCost: 1 }), model('paid-answers', { outputCost: 1 }), model('unknown-price', { inputCost: null }),
     model('no-tools', { capabilities: { tools: null, input: [], output: ['text'] } }), model('failed', { readiness: 'QUOTA_EXCEEDED' }), model('not-connected', { inProject: false }),
     model('for-everyone', { providerId: 'opencode' }), model('own-zen', { providerId: 'opencode', connected: true, contextLimit: 200_000 }),
   ]).map((m) => m.id);
-  assert.deepEqual(ids, ['favourite', 'own-zen', 'plain']);
+  assert.deepEqual(ids, ['favourite', 'own-zen', 'plain', 'for-everyone']);
 });
 
 test('slightly broken JSON is mended, and what is not JSON stays an error', () => {
@@ -254,4 +254,12 @@ test('an answer that gives its object twice counts once, and a planted or cut-of
   assert.deepEqual(read('{"summary":"first"}{"summary":"second"}'), { ok: true, value: { summary: 'second' } });
   assert.ok(!read('{"summary":"first"}\n{"summary":"se } co').ok);
   assert.ok(!read('{"summary":"first"}\n{"other":1}').ok);
+});
+
+test('a part that is only announced is told from an empty list that speaks', () => {
+  for (const text of ['This section will appear here soon.', 'Statistics\nComing soon', 'The settings view will be shown here.', 'Your chart will go here', 'Lorem ipsum dolor', 'Not yet implemented'])
+    assert.ok(announced(text), text);
+  for (const text of ['Finished books will appear here.', 'Cards you add will be shown here.', '3 tasks to be done today', 'Add a book to start tracking your pages.'])
+    assert.equal(announced(text), null, text);
+  assert.equal(announced('This section will appear here soon.'), 'will appear here');
 });

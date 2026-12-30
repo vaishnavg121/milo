@@ -28,7 +28,8 @@ async function team(steps: object[], worker: (t: Turn & { where: string }, name:
     if (t.role === 'tester') return works;
     if (/# Now: look at/.test(t.text)) return json({ verdict: 'good', reason: 'Fine.' });
     if (t.role === 'lead') return isPlan(t) ? json({ summary: 'S', steps, prompt: 'BUILD base' }) : json({ verdict: 'accept', reason: 'Fine.', prompt: `BUILD ${/next step, “(\w+)”/.exec(t.text)?.[1]}`, prompts: Object.fromEntries([...(/These steps can start then[^\n]*/.exec(t.text)?.[0] || '').matchAll(/(\d+)\. “(\w+)”/g)].map((m) => [m[1], `BUILD ${m[2]}`])) });
-    return { text: await worker({ ...t, where: project.path }, titleOf(t)), files: ['x'] };
+    const text = await worker({ ...t, where: project.path }, titleOf(t));
+    return { text, files: text === 'Nothing to change.' ? [] : ['x'] };
   }, null, { places: path.join(outer, 'places'), ...extra });
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: f.folder });
   for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com']]) execFileSync('git', ['config', k, v], { cwd: f.folder });
@@ -70,14 +71,102 @@ test('independent steps are built at the same time in copies, and joined with al
     assert.ok(!run.steps.some((s) => s.place) && !existsSync(path.join(outer, 'places', f.chatId.slice(0, 8), run.steps[1].id.slice(0, 8))), 'the copies are gone');
     const both = f.turns.find((t) => t.role === 'lead' && /These steps can start then/.test(t.text))!;
     assert.match(both.text, /2\. “week”, 3\. “marks”/);
-    // Week took longer: when it is judged, marks is there already, but not in the copy that week was built in.
-    assert.match(f.turns.find((t) => t.role === 'lead' && /judge the step “week”/.test(t.text))!.text, /These were finished after the copy was made[^\n]*“marks”[^\n]*nothing has to be restored/);
+    // Week took longer: when it is checked and judged, marks is in its copy already.
+    assert.doesNotMatch(f.turns.find((t) => t.role === 'lead' && /judge the step “week”/.test(t.text))!.text, /These were finished after the copy was made/);
+    assert.ok(run.steps[1].attempts.at(-1)!.checks.every((c) => c.status === 'passed'));
     assert.deepEqual([...new Set(learned)], [1, 2, 3, 4], 'the project’s memory is kept up to date after every step');
     const judged = f.turns.find((t) => t.role === 'lead' && /judge the step “week”/.test(t.text))!;
     assert.match(judged.text, /New file week\.js:\nmodule\.exports = 'week'/, 'the lead reads what changed without opening the copy');
     assert.deepEqual(run.news!.filter((n) => n.kind === 'done').length, 4);
   } finally {
     await close();
+  }
+});
+
+test('a step that works on known files and changes nothing is not done', async () => {
+  let built = false;
+  const { f, close } = await team([part('base'), part('week', { files: ['base.js'], checks: [{ type: 'command', command: 'node --test base.test.js' }] })], async (t, name) => {
+    if (!built) await build(t.where, name);
+    else return 'Nothing to change.';
+    built = true;
+    // File times are read a second back, so the next step must not begin at once.
+    await wait(1500);
+    return 'Built.';
+  });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    const log = run.log.map((l) => l.text).join('\n');
+    assert.match(log, /“week” goes straight to a fix\. Not every check passed: The step changed the project/);
+  } finally {
+    await close();
+  }
+});
+
+test('what the user edits in the project while a step is built is kept, in the same file too', async () => {
+  let f!: Awaited<ReturnType<typeof team>>['f'];
+  let mixed = '';
+  const all = await team([part('base'), part('week', { files: ['week.js', 'week.test.js', 'base.js'] }), part('marks')], async (t, name) => {
+    if (/conflict marks/.test(t.text)) {
+      mixed = readFileSync(path.join(t.where, 'base.js'), 'utf8');
+      await writeFile(path.join(t.where, 'base.js'), "module.exports = 'base'; // user and week\n");
+      return 'Both.';
+    }
+    await build(t.where, name);
+    if (name === 'week') {
+      await writeFile(path.join(t.where, 'base.js'), "module.exports = 'base'; // week\n");
+      await writeFile(path.join(f.folder, 'base.js'), "module.exports = 'base'; // user\n");
+    }
+    return 'Built.';
+  });
+  ({ f } = all);
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.match(mixed, /<<<<<<<[\s\S]*\/\/ user[\s\S]*=======[\s\S]*\/\/ week/);
+    assert.equal(readFileSync(path.join(f.folder, 'base.js'), 'utf8'), "module.exports = 'base'; // user and week\n");
+    assert.ok(all.log().includes('Changes made beside the steps'));
+  } finally {
+    await all.close();
+  }
+});
+
+test('tests that the final tester changed are saved before others repair what it found', async () => {
+  const outer = await mkdtemp(path.join(os.tmpdir(), 'milo-team-'));
+  let tests = 0;
+  const seen: string[] = [];
+  const f = await autoFixture(async (t) => {
+    const where = (f.projects.get(t.chatId) as { path: string }).path;
+    const file = path.join(where, 'base.test.js');
+    if (t.role === 'tester') {
+      if (++tests > 1) return works;
+      await writeFile(file, `${readFileSync(file, 'utf8')}// more cases\n`);
+      return { text: json({ works: false, summary: 'No.', issues: [{ title: 'Broken', detail: 'x', severity: 'blocker' }] }), files: ['base.test.js'] };
+    }
+    if (/# Now: look at/.test(t.text)) return json({ verdict: 'good', reason: 'Fine.' });
+    if (t.role === 'lead') {
+      if (!isPlan(t)) return json({ verdict: 'accept', reason: 'Fine.', prompt: 'BUILD x', prompts: { 1: 'BUILD week', 2: 'BUILD marks' } });
+      const repairs = [part('week', { after: [], files: ['week.js', 'week.test.js', 'base.test.js'] }), part('marks', { after: [] })];
+      return json({ summary: 'S', steps: tests ? repairs : [part('base')], prompt: tests ? 'BUILD week' : 'BUILD base' });
+    }
+    const name = /(?:BUILD |Build )(\w+)/.exec(t.text)?.[1] || 'base';
+    if (tests) seen.push(readFileSync(file, 'utf8'));
+    await build(where, name);
+    if (name === 'week') await writeFile(file, `${readFileSync(file, 'utf8')}// week\n`);
+    return { text: 'Built.', files: [`${name}.js`] };
+  }, null, { places: path.join(outer, 'places') });
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: f.folder });
+  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com']]) execFileSync('git', ['config', k, v], { cwd: f.folder });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.ok(seen.length && seen.every((s) => /more cases/.test(s)), 'who repairs starts from the new tests');
+    assert.match(readFileSync(path.join(f.folder, 'base.test.js'), 'utf8'), /more cases\n\/\/ week/);
+  } finally {
+    await f.close();
+    await rm(outer, { recursive: true, force: true, maxRetries: 5 });
   }
 });
 

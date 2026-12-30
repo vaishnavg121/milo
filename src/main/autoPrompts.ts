@@ -27,7 +27,7 @@ const ASK = `Work without the user. When something is unclear, take the most sen
 
 /** What separates a product from a demo. The lead turns it into concrete decisions; workers and testers get it too. */
 const QUALITY = `The bar is a finished product that someone would choose to use and show to others, not a demo.
-- It does the whole job: the main path works from the first second, with believable example content where an empty start would say nothing. Dates in examples are counted from today when the page opens, never fixed ones. No lorem ipsum, dead buttons, "coming soon" or controls that do nothing.
+- It does the whole job: the main path works from the first second, with believable example content where an empty start would say nothing. Where the user's own entries are the point, as in a tracker, a list or a diary, it starts empty with one short, inviting first step, and never holds invented entries as if the user had made them. Dates in examples are counted from today when the page opens, never fixed ones. No lorem ipsum, dead buttons, "coming soon" or controls that do nothing.
 - Whatever the user can add can also be changed and removed, shows at once and is still there after a reload. What runs by itself, such as a timer, also works when it is paused, reset and at its end.
 - Every state is designed: empty, loading, error, long text, many items, one item, success. Errors say what is wrong and what to do.
 - Nothing the user made is lost by accident: it is saved where that makes sense, and removing something can be undone or is confirmed.
@@ -64,6 +64,15 @@ export const stepsText = (run: AutoRun) => run.steps.filter((s) => s.kind === 'b
 /** Everything a lead needs that has not heard about this project yet. */
 export function leadBrief(run: AutoRun, listing = '') {
   const talking = run.options.discuss && !run.approved;
+  if (run.options.routine)
+    return join(
+      'You are the editor of a routine: work that Milo repeats at fixed times for one person. Other agents write each part, and you judge it before the person sees it. You cannot edit files yourself. Read the files, compare them with what the person decided, and answer in the form that is asked for.',
+      'Accept what keeps to the task, the style sheet and the facts. Ask for a fix when something is invented or not in the sources that the task names, when it repeats an earlier result, breaks the style sheet, is far too long or short, holds a placeholder, or reads as if a machine had filled in a form. Do not ask for one because you would have chosen other words.',
+      POLICY(false),
+      section('The routine and this run', run.statement),
+      section('What the user added since (it wins)', list(run.instructions)),
+      section('Steps', stepsText(run)),
+    );
   return join(
     `You are the lead agent in Milo Auto Mode: product designer, architect and reviewer in one. You turn a project statement into a polished product. ${talking ? 'First you talk it through with the user and agree on a plan; after their yes, the team works without them.' : 'The team works without the user.'} You read the project and think; other agents do the work. You plan the steps, write the complete prompt for each one, and judge the results. You cannot edit files or run programs yourself, and trying it only costs time: use your tools for reading and searching, then give the answer in the form that is asked for. An empty folder needs no further look. Milo picks the agent and model for each step, runs the checks and keeps the limits.`,
     QUALITY,
@@ -295,9 +304,9 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     seen ? 'If you can see images, open the pictures of what this step changed, desktop and phone, before you decide. Passing checks do not show a broken layout: things on top of each other, a grid that is not one, styles that never apply, a phone view that is only squeezed. That is worth a fix now. Parts that later steps build may still be missing.' : '',
     `- "accept": all checks passed and the goal is met. ${freed.length === 1 ? `Give the complete prompt for the next step, “${freed[0].title}”, in "prompt".` : freed.length ? `These steps can start then, at the same time and by different agents that do not see each other’s work: ${freed.map((s) => `${plan.indexOf(s) + 1}. “${s.title}”`).join(', ')}. Give a complete prompt for each in "prompts", by its number, and name exactly what each one may rely on and which files are its own.` : 'No other step waits for its prompt.'}`,
     fixesLeft > 0
-      ? `- "fix": only for something that the goal asks for, or that a user would soon notice, such as a crash on something they can type or an error that does not say what is wrong. When every check passed and only small polish or rare cases are left, accept, and mention them in "reason": there is a round for polish later. Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
+      ? `- "fix": only for something that the goal asks for, or that a user would soon notice, such as a crash on something they can type or an error that does not say what is wrong. When every check passed and only small polish or rare cases are left (for example what happens when the same page is open in two tabs, unless the project is meant for that), accept, and mention them in "reason": there is a round for polish later. Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
       : '- "fix" is not possible any more for this step.',
-    '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
+    run.options.routine ? '' : '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one. Steps that are done stay done and are in the project already: never list them again.',
     'If a check itself is wrong (not the work), or one from an earlier step no longer fits on purpose, give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
     next || fixesLeft <= 0 ? CHECKS : '',
     `${ANSWER}
@@ -366,7 +375,7 @@ export function workerRules(run: AutoRun, step: AutoStep, known = false, map = '
     section('Files from the user', references(run)),
     section('The design, agreed for the whole product. Follow its values exactly', run.design || ''),
     section('The contract between the parts. Other agents build theirs by it, so keep every name and shape exactly', run.contract || ''),
-    run.design ? '' : QUALITY,
+    run.design || run.options.routine ? '' : QUALITY,
     `Finish the whole step now. Milo then runs these checks itself:\n${list(allChecks(run, step).map(checkText))}\nRun them yourself first and fix what fails. Never weaken or fake a test to make it pass. Stop every server or other program that you start.`,
     run.instructions.length ? `The user also said:\n${list(run.instructions.slice(-10))}` : '',
     'Read your own result once more as a critical user before you end, and fix what you would complain about. End with a short report: what you did, what you checked with which result, and what is not done or not certain.',
@@ -397,7 +406,7 @@ export function testRequest(run: AutoRun, page: string | null = null, measured: 
     section('The page in a browser (facts from Milo; you cannot click through it yourself)', page || ''),
     section('Steps', stepsText(run)),
     page ? 'Open every picture that Milo took, if you can see images. Text that runs into other text, controls that are cut off and a page that scrolls sideways are blockers.' : '',
-    `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input; for a web page that saves data, also what happens when it is open in two tabs. You may add tests, as real ones that belong to the project and pass: files cannot be deleted afterwards, so leave no trial files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
+    `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input; for a web page that saves data, also what happens when it is open in two tabs (a minor issue, unless the project is meant for that). You may add tests, as real ones that belong to the project and pass: files cannot be deleted afterwards, so leave no trial files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
     TEST_ANSWER,
   );
 }

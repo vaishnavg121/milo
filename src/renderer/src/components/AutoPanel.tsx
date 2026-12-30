@@ -90,6 +90,16 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [side, setSide] = useState<'progress' | 'controls' | 'recap' | 'team' | null>(null);
+  // Escape closes the panel beside the work, unless something lies over it.
+  useEffect(() => {
+    if (!side) return;
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], .anchored-popover, .dropdown-menu, .choice-menu')) return;
+      setSide(null);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [Boolean(side)]);
   useEffect(() => {
     if (!onPhone || !side) return;
     const close = () => setSide(null);

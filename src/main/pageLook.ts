@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pageCssFaults } from './pageCss';
+import { announced, pageCssFaults } from './pageCss';
 import { tryPage, type PageTry } from './pageTry';
 
 /** Built pages first: the page beside the sources of a bundled app does not run by itself. */
@@ -99,8 +99,6 @@ const CUT = `(() => {
   }
   return [...found];
 })()`;
-/** Words of a section that is only announced. */
-const LATER = /\b(coming soon|under construction|not (yet )?implemented|placeholder|will (appear|go|be (shown|added|here|available)) here|to be (done|added)|lorem ipsum)\b/i;
 
 /** The page's own tabs and menu entries, by their words. Runs in the page. */
 const MENU = `(() => {
@@ -202,8 +200,8 @@ export async function lookAtPage(root: string, quick = false): Promise<PageLook 
         if (kind === 'phone' && large > 60 && here < large / 4) poor.push({ where, large });
         words.set(where, here);
         for (const label of await run<string[]>(CUT)) cut.push(`On a ${kind}, on ${where}, ${label} is cut off at the edge.`);
-        const later = kind === 'desktop' ? LATER.exec(await run<string>('document.body.innerText')) : null;
-        if (later) unfinished.push(`${where[0].toUpperCase()}${where.slice(1)} still says “${later[0]}”.`);
+        const later = kind === 'desktop' ? announced(await run<string>('document.body.innerText')) : null;
+        if (later) unfinished.push(`${where[0].toUpperCase()}${where.slice(1)} still says “${later}”.`);
         for (const pair of await run<string[]>(OVERLAPS)) overlaps.push(`On a ${kind}, on ${where}: ${pair}`);
         const image = await Promise.race([web.capturePage(), late]);
         if (bare) await web.removeInsertedCSS(bare);

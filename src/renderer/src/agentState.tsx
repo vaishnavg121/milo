@@ -80,14 +80,24 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   );
   useEffect(() => {
     let pending = false,
-      live = true;
+      live = true,
+      // What only this look at the state ran into. It goes away again when the next look works.
+      own = '';
     const poll = async () => {
       if (pending || !live) return;
       pending = true;
       try {
         await refresh();
+        if (own && live) {
+          const seen = own;
+          setError((now) => (now === seen ? '' : now));
+        }
+        own = '';
       } catch (e) {
-        if (live) setError((e as Error).message);
+        // One miss is no news: the folder may just have changed between the two questions.
+        const missed = (e as Error).message;
+        if (live && own === missed) setError(missed);
+        own = missed;
       } finally {
         pending = false;
       }

@@ -53,7 +53,7 @@ const failsOnly = (tools: { status?: string }[]) => {
 const NO_CIRCLES = 'You tried the same thing several times, and its result does not change. Do not do it again. Go on with the task without it. When you know enough, or nothing else is left to do, write your complete answer now, in the form that was asked for, without using a tool.';
 /** A model that thinks is at work, but not for ever: after this long without a word or an action, its thinking does not count any more. */
 const THINK_MS = 10 * 60_000;
-/** The primary agent holds up everybody, and another model can take over at once. */
+/** The primary agent holds up everybody, and another model can take over at once. Also for one that stops in the middle of its words. */
 const QUIET_LEAD_MS = 3 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
 const ANSWER_MS = 20_000;
@@ -111,7 +111,8 @@ const id = (m: { providerId: string; id: string }) => `${m.providerId}/${m.id}`;
 /**
  * Models that cost nothing, can use tools and are set up. Best known first. They cost nothing by OpenCode's own price
  * list, or because they run on this computer, or because the user said that the service's key is on its free plan.
- * OpenCode also lists free models of its own service to everyone: they count only once the user connected it.
+ * OpenCode's own free models answer without an account too, so they count for everyone. `allow` keeps out the ones that
+ * may learn from a project; whether one really answers is asked before it gets work.
  */
 export function freeModels(models: AgentModel[], plans: string[] = [], allow: Allow = () => true, on: FreeOn = {}): AgentModel[] {
   // The copy that Milo set up to read more stands for its original.
@@ -131,7 +132,7 @@ export function freeModels(models: AgentModel[], plans: string[] = [], allow: Al
   const there = (m: AgentModel) => ['CONFIGURED', 'VERIFIED'].includes(m.readiness) || (m.readiness === 'UNAVAILABLE' && m.verification?.kind === 'quota');
   const rank = (m: AgentModel) => (isListed(id(m)) ? 10 : 0) + (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
   return models
-    .filter((m) => m.inProject && (m.connected || m.providerId !== 'opencode') && free(m) && there(m) && m.capabilities.tools === true && talks(m) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
+    .filter((m) => m.inProject && free(m) && there(m) && m.capabilities.tools === true && talks(m) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
     .filter((m) => allow(id(m), Boolean(m.local)))
     .sort((a, b) => rank(b) - rank(a))
     .filter(room)
@@ -309,13 +310,16 @@ export class AutoOpenCode {
           ({ catalogue } = await agent.connect(slot.workspaceId));
         }
         free = this.free(catalogue.models, allow);
+        // Whoever cannot wait for the slow ones takes one of those that have answered so far.
+        const lists = () => (this.listed = { at: Date.now(), models: catalogue.models, providers: new Map(catalogue.providers.map((p) => [p.id, p.name])) });
+        lists();
         const unknown = free.filter((m) => !fresh(m) && !m.local);
         if (best) unknown.sort((a, b) => best(key(b)) - best(key(a)));
         for (let i = 0; i < unknown.length && !enough(); i += AT_ONCE) {
           // Another model of the same service may just have heard that its limit is used up.
           const some = unknown.slice(i, i + AT_ONCE).filter((m) => !allow || allow(key(m), false));
           const limited = new Set<string>();
-          const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS, (model, message) => void (this.refused(model, message) && limited.add(model)));
+          const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS, (model, message) => void (this.refused(model, message) && limited.add(model)), (model) => void this.asked.set(model, { at: Date.now(), answers: true }));
           // One at its limit has said nothing about itself: it is asked again when its service goes on.
           for (const m of some) this.asked.set(key(m), { at: limited.has(key(m)) ? 0 : Date.now(), answers: quick.has(key(m)) });
         }
@@ -330,7 +334,7 @@ export class AutoOpenCode {
             done();
           }
         }
-        this.listed = { at: Date.now(), models: catalogue.models, providers: new Map(catalogue.providers.map((p) => [p.id, p.name])) };
+        lists();
       } finally {
         slot.used--;
       }
@@ -572,9 +576,11 @@ export class AutoOpenCode {
         // Its thinking and a long file on their way show that it is at work, also when nothing of it can be seen yet.
         const waits = this.deps.waits || { quiet: QUIET_MS, silent: SILENT_MS, lead: QUIET_LEAD_MS, think: THINK_MS };
         const most = changed + waits.think;
+        // A command may be quiet for long. A model that is the one to go on may not: neither a word nor a sign of thinking came.
+        const commanded = local || fresh.some((m) => (m.toolEvents as { status?: string }[]).some((t) => t.status === 'running'));
         const alive = Math.max(changed, Math.min(s.selected?.lastWordAt || 0, most));
         if (
-          Date.now() - alive > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? waits.quiet : local ? LOCAL_SILENT_MS : waits.silent) ||
+          Date.now() - alive > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? (commanded ? waits.quiet : Math.min(waits.quiet, waits.lead)) : local ? LOCAL_SILENT_MS : waits.silent) ||
           (answered && !local && this.deps.unattended(chatId)?.readOnly && Date.now() - Math.max(alive, Math.min(s.selected?.lastEventAt || 0, most)) > waits.lead)
         ) {
           await agent.stop(id, s.selected!.id).catch(() => {});
@@ -647,7 +653,7 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode, points: (model: str
 
 /** What an agent does right now, in a few words: paths as they are in the project, not on this computer. */
 export function nowDoing(doing: string | null | undefined, root: string | null) {
-  let now = (doing || '').replace(/^Its latest step: /, '').replace(/ \[(completed|in_progress|running|inProgress)\]$/, '');
+  let now = (doing || '').replace(/^Its latest step: /, '').replace(/ \[(completed|in_progress|running|inProgress|streaming|pending|error|failed|stopped)\]$/, '');
   if (root) for (const p of [`${root}${path.sep}`, `${root.replaceAll('\\', '/')}/`]) now = now.replaceAll(p, '');
   return now;
 }

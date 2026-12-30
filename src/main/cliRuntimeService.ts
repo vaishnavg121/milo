@@ -481,7 +481,9 @@ export class CliRuntimeService {
 
   async detect(runtime: CliRuntimeId) {
     const configured = this.repo.setting<string | null>(`cliRuntime.executable/${runtime}`, null);
-    const detection = await detectCli(runtime, configured);
+    let detection = await detectCli(runtime, configured);
+    // On a busy computer the program may miss its time once. Believing that would end everything it does now.
+    if (detection.path && !detection.installed) detection = await detectCli(runtime, configured);
     const previous = this.detections.get(runtime);
     // A different executable or version invalidates processes and evidence from the old one.
     if (previous && (previous.path !== detection.path || previous.version !== detection.version)) this.reset(runtime);
@@ -541,8 +543,21 @@ export class CliRuntimeService {
     return { route, key };
   }
 
-  private async codex(route: CliRoute) {
+  /** Programs that are still starting. Whoever asks meanwhile waits for the same one: it must not be asked too early, or be started twice. */
+  private opening = new Map<string, Promise<unknown>>();
+  private open<T>(key: string, start: () => Promise<T>): Promise<T> {
+    const now = this.opening.get(key) as Promise<T> | undefined;
+    if (now) return now;
+    const next = start().finally(() => this.opening.delete(key));
+    this.opening.set(key, next);
+    return next;
+  }
+
+  private codex(route: CliRoute) {
     this.closeWhenIdle(route);
+    return this.open(`codex:${route}`, () => this.openCodex(route));
+  }
+  private async openCodex(route: CliRoute) {
     const existing = this.codexServers.get(route);
     if (existing && !existing.stopped) return existing;
     const detection = this.detections.get('codex') || (await this.detect('codex'));
@@ -561,7 +576,10 @@ export class CliRuntimeService {
     return server;
   }
 
-  private async cursor(route: CliRoute) {
+  private cursor(route: CliRoute) {
+    return this.open(`cursor:${route}`, () => this.openCursor(route));
+  }
+  private async openCursor(route: CliRoute) {
     const existing = this.cursorServers.get(route);
     if (existing && !existing.stopped) return existing;
     const detection = this.detections.get('cursor') || (await this.detect('cursor'));

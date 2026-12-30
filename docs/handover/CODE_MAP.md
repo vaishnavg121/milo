@@ -58,6 +58,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 **Context and memory**
 - `handoffService.ts` handoffs · `contextArchive.ts` record files · `storage.ts` how much room Milo takes (its names in `src/shared/storage.ts`) · `recoveryService.ts` going on after a provider failed
 - `projectMemory.ts`, `userMemory.ts`, `mainMemory.ts`, `memoryMatch.ts` memory · `notebook.ts` notes and search
+- `routines/`: `service.ts` planning, clock, runs and questions of routines · `schedule.ts` the times and missed ones · `planner.ts` what the models are asked · `views/Routines.tsx` (window) its page (docs/architecture/ROUTINES.md)
 - `vault/`: `service.ts` the user's Obsidian vault: rules, questions, the mark · `noteFormat.ts` reads a note · `vaultIndex.ts` the search · `vaultWriter.ts` Milo's own notes there (docs/architecture/VAULT.md)
 - `chatRecord.ts` decisions and open work · `recipes.ts` recipes · `projectIntelService.ts` facts about a folder
 
@@ -94,7 +95,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 ## src/shared
 
 - Contracts: `contracts.ts`, `validation.ts`, `push.ts`, `workspace.ts`, `tools.ts`, `browser.ts`, `attachments.ts`, `connections.ts`, `accounts.ts`,
-  `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `media.ts` services, models, voices and limits of Milo media, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`, `vault.ts`,
+  `recovery.ts`, `diagnostics.ts`, `update.ts`, `voice.ts`, `media.ts` services, models, voices and limits of Milo media, `github.ts`, `home.ts`, `hub.ts`, `skills.ts`, `nextMessages.ts`, `notebook.ts`, `projectMemory.ts`, `routines.ts`, `vault.ts`,
   `projectIntel.ts`, `telemetry.ts`, `executionEvents.ts`, `agentVersions.ts`, `antigravity.ts`, `plugins.ts`, `sideChat.ts`, `handoff.ts`, `jev.ts`, `team.ts`, `sentText.ts` (what stays in the message box after sending)
 - Agents and turns: `runtimes.ts` CLI agents and accounts, `agent.ts` OpenCode, `agentEvents.ts` one shape for all events, `agentSteps.ts` folding steps, `oneReply.ts` OpenCode's messages as one answer and a model that repeats itself, `elapsed.ts` how long something has taken, `planNote.ts` asks for the whole plan first,
   `turnLifecycle.ts`, `questions.ts`, `approvalLevels.ts`, `readiness.ts`, `modelOrder.ts`, `modelCost.ts` what a model costs in words and short names of thinking levels, `notices.ts`, `doing.ts` commands in plain words
@@ -135,7 +136,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 **styles/** (imported in order; later files settle what earlier ones say)
 - Present look: `material.css`, `moonlight.css` one light, `fit.css` last, for short room, `tokens.css` sizes and colours, `fonts.css`
-- One feature each: `mentions.css`, `github.css`, `widgets.css`, `skills.css`, `voice.css`, `phone.css`, `plugins.css`, `projects.css`, `panels.css`, `auto.css`,
+- One feature each: `mentions.css`, `github.css`, `widgets.css`, `skills.css`, `routines.css`, `voice.css`, `phone.css`, `plugins.css`, `projects.css`, `panels.css`, `auto.css`,
   `accounts.css`, `agent.css`, `studio.css`, `typography.css`
 - Grown over the versions: `app.css`, `shell.css`, `home.css`, `chat.css`, `conversation.css`, `components.css`, `workspace.css`, `development.css`, `library.css`,
   `preferences.css`, `settings.css`, `settings-system.css`, `interaction.css`, `stability.css`, `daily.css`, `simplified.css`, `refinement.css`, `polish.css`

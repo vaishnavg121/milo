@@ -66,6 +66,8 @@ requests and the lessons.
 | 56 | a.44: Version 3 of the skills, for every model | merged |
 | 59 | a.46 to a.48: an answer you can follow, widgets on Android, notices before keys run out, local models that load by themselves, sound effects, more voices, and the faults that real agents showed | merged |
 | 60 | The handover for a.48 and phone app 0.1.149 | merged |
+| 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
+| 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |
 | 58 | a.45: Version 4 of the skills, a page of its own; highlight, themes, Kilo's keys, no hidden notes in messages | merged |
 | 57 | Handover: the branches in work, and the decisions of 2026-12-29 | merged |
@@ -136,6 +138,13 @@ Voice typing's branch was once force-pushed with the owner's yes. Never bring ba
 - Windows logs a crash of the test copy (`0xc0000005`) during `journeys.spec.ts` since 12 December. The tests still pass.
 - The model window once closed by itself in a Windows run. Never seen again.
 - Once the owner's open Milo was closed while packaged tests ran. No cause found.
+
+- **Five small projects on 2026-12-30, tried as a user afterwards.** Work mode with switches (Codex, a free model, Codex): the context was right after each switch; the free model asked for more than 27 approvals, answered by the test. Milo mode: a habit tracker (helped by free models, private,
+  21 min 17 s), a bill splitter (helped, services that may learn allowed, 20 min 27 s) and a reading log (Codex only, 15 min 52 s) finished without a person. Flash cards (helped, private) took 38 min 26 s and stopped
+  for a person twice. What they taught, all repaired in a.50: a copy was checked without the files that others had finished (`catchUp`); a new plan listed a finished step again, and "nothing changed" counted as a failure;
+  Continue judged the old result again; test files that the final tester had changed were not saved, so Git refused to join a step (the user's own edits would have done the same); a repair plan turned
+  small things into conditions, which made them serious at the next test; "Finished books will appear here" was taken for a part that is only announced. The case of two open tabs came up in three of them,
+  so the prompts call it a rare case. OpenCode's own free models were at their limit for most of the time.
 
 ## Ideas from other apps
 
