@@ -104,6 +104,13 @@ const shortKey = (body: string) => createHash('sha256').update(body).digest('hex
 const why = (e: Error) => (e.name === 'TimeoutError' || e.name === 'AbortError' ? 'it took too long' : e.message.split('\n')[0].slice(0, 160));
 /** Who made it counts most, then how many people use it, roughly: a list with a few more is not better. */
 const worth = (s: Pick<Skill, 'source' | 'installs' | 'stars'>) => (knownMaker(s.source) ? 100 : 0) + Math.floor(Math.log10(1 + Math.max(s.installs ?? 0, s.stars ?? 0)));
+/** Which of a search to look at first: what its name says about the work, then who made it and how many use it. */
+const near = (need: string, s: Listed) => {
+  const has = new Set(s.name.toLowerCase().split(/[^a-z0-9]+/));
+  const words = [...new Set(need.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1))];
+  const fits = words.filter((w) => has.has(w) || has.has(w.replace(/s$/, '')) || has.has(`${w}s`)).length / (words.length || 1);
+  return fits * 4 + (knownMaker(s.source) ? 2 : 0) + Math.log10(1 + Math.max(s.installs ?? 0, s.stars ?? 0)) / 2;
+};
 const parts = (body: string) => [...body.replace(/```[\s\S]*?```/g, '').matchAll(/^#{1,3}\s+(.{2,70})$/gm)].map((m) => m[1].trim()).slice(0, 8);
 
 /** Every file of a skill on this computer, links left out. */
@@ -671,7 +678,7 @@ export class SkillService {
       await Promise.all(Array.from({ length: wanted }, one));
     }));
     const fit = (s: Skill) => ({ main: 2, part: 1, little: 0 })[s.fit || 'part'];
-    offers.sort((a, b) => fit(b.offer) - fit(a.offer) || worth(b.offer) - worth(a.offer) || b.pushed.localeCompare(a.pushed));
+    offers.sort((a, b) => fit(b.offer) - fit(a.offer) || Number(b.offer.used?.helped || 0) - Number(a.offer.used?.helped || 0) || worth(b.offer) - worth(a.offer) || b.pushed.localeCompare(a.pushed));
     return { offers: offers.map((o) => o.offer), dropped, problem: offers.length || dropped.length ? '' : problem };
   }
   /** Kept with the files, for the pages that show them later. */
@@ -820,7 +827,7 @@ export class SkillService {
   private async lists<T extends Listed>(words: string[], look: (need: string) => Promise<T[]>) {
     const wanted = [...new Set(words.map((w) => w.trim().replace(/\s+/g, ' ')).filter((w) => w.length > 1))].slice(0, SKILL_LIMITS.words);
     let problem = '';
-    const best = async (need: string) => [...(await look(need).catch((e: Error) => ((problem = why(e)), [])))].sort((a, b) => worth(b) - worth(a));
+    const best = async (need: string) => [...(await look(need).catch((e: Error) => ((problem = why(e)), [])))].sort((a, b) => near(need, b) - near(need, a));
     const lists = await Promise.all(wanted.map(async (need) => {
       const skills = await best(need);
       // Little for “react dashboard”: “dashboard” alone finds more. What fits all the words stays in front.

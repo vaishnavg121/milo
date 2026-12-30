@@ -231,6 +231,10 @@ skills.sh and Skills Directory.
 - **Choosing** (a.43). While a project is planned, the primary agent names up to four kinds of work in general words. For each, Milo takes the best three (known maker,
   then installs or stars), eight in all, checks them and gives a dropped one's place to the next. The plan proposes at most two for a step, says why, shows what was checked
   and which ones were left out and why. One yes covers the plan and its skills. Skills that helped before are named first.
+- **The look (a.55).** The lead writes the exact design into the plan, so a guide about the look has to reach it before that: `AutoSkills.looks` picks up to three found or own guides that `aboutLook` (`shared/skills.ts`) recognises,
+  and `looksPart` (`autoPrompts.ts`) gives them in full (long ones and free models: the main parts). The lead names the one it followed in `designFrom`; `AutoSkills.of` gives it to every step with HTML, CSS or component files, also when the plan forgot, and
+  `polishRequest` holds the result against it. `withLook` adds the search "frontend design" when a search is about a look, because the general guides are filed under that name.
+- **Which one (a.55).** Within a search `near` orders by words in the name, then a known maker, then installs and stars (as a logarithm). After the reading, `fit` comes first, then what helped before, then `worth`. The lead must be able to say what will be different in the product.
 - **Five checks.** Who made it (age of the project, borrowed names); what the sites say (grade, scanners of skills.sh); every file by fixed rules (`skillCheck.ts`); a model
   without tools that reads all of it (`skillReader.ts`), after it found the tricks in made-up guides; and the hash of the files each time they are used. "Not sure" is a no.
   Notes about a skill are kept by the hash of its files, so nothing is read twice.

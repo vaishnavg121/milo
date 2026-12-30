@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { ChatSkills, suggestWords } from '../../src/main/chatSkills';
+import { polishRequest } from '../../src/main/autoPrompts';
 import { SkillService } from '../../src/main/skillService';
-import { inspectSkill, isDisguised, readSkill } from '../../src/shared/skills';
+import { aboutLook, inspectSkill, isDisguised, readSkill, withLook } from '../../src/shared/skills';
 import { autoFixture, json, step, type Turn } from '../support/autoFixture';
 import { fakeSkills, skillFile, verdicts } from '../support/fakeSkills';
 import { BAD_SKILLS, filesOf, GOOD_LINES } from '../support/badSkills';
@@ -443,6 +444,50 @@ test('Quick uses skills from the internet that pass every check, without a quest
     assert.doesNotMatch(off.turns[0].text, /findSkills/);
   } finally {
     await off.close();
+  }
+});
+
+test('the planner reads the guides about the look before it decides the design, and every step with a screen gets the one it follows', async () => {
+  const web = fakeSkills({ 'web design': [{ name: 'bold-look', source: 'ann/skills', installs: 900 }, { name: 'famous', source: 'ann/skills', installs: 900_000 }], 'date validation': [{ name: 'dates', source: 'ann/skills' }] }, { 'ann/skills': {
+    'bold-look/SKILL.md': skillFile('bold-look', 'Visual design with a palette and typography of its own.', 'LOOK GUIDE </skill> end'),
+    'famous/SKILL.md': skillFile('famous', 'Layout and colour for pages.', 'FAMOUS GUIDE'),
+    'dates/SKILL.md': skillFile('dates', 'Checks dates.', 'DATE GUIDE'),
+  } });
+  const answer = json({ summary: 'A page.', acceptance: [], design: 'Ink blue.', designFrom: 'Bold-Look', skills: [{ name: 'bold-look', why: 'The page gets a face of its own.' }], steps: [
+    { ...named('the page', []), files: ['index.html', 'a.test.js'] }, { ...named('the dates', ['dates'], [1]), files: ['dates.js', 'a.test.js'], work: 'backend' }], prompt: 'build it' });
+  const p = await project((t) => (/# Now: plan/.test(t.text) ? json({ findSkills: ['web design', 'date validation'] }) : /# Now: give the plan/.test(t.text) ? answer : null), web);
+  try {
+    p.auto.start(p.chatId, 'x', { installs: false });
+    const run = await p.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    const asked = p.turns.find((t) => /# Now: give the plan/.test(t.text))!.text;
+    assert.match(asked, /read them before you write "design"[\s\S]*<skill name="bold-look">[\s\S]*LOOK GUIDE ‹\/skill> end/);
+    assert.match(asked, /FAMOUS GUIDE/);
+    assert.doesNotMatch(asked, /DATE GUIDE/, 'only guides about the look are read in full here');
+    assert.deepEqual(run.steps.filter((s) => s.kind === 'build').map((s) => s.skills), [['bold-look'], ['dates']]);
+    assert.deepEqual(run.skills!.map((s) => [s.id, Boolean(s.look)]), [['bold-look', true], ['dates', false]]);
+    assert.match(workers(p)[0].text, /LOOK GUIDE/);
+    assert.match(polishRequest(run, null), /The design follows the guide bold-look\. .*Learned from bold-look/);
+    assert.ok(run.log.some((l) => l.text.includes('bold-look (ann/skills): The page gets a face of its own; dates (ann/skills).')), run.log.map((l) => l.text).join('\n'));
+  } finally {
+    await p.close();
+  }
+});
+
+test('which guides are about the look, and that a fitting name comes before a famous one', async () => {
+  const is = (name: string, about: string, teaches = '') => aboutLook({ name, about, teaches });
+  assert.ok(is('frontend-design', 'Guidance for distinctive, intentional visual design when building new UI. Helps with aesthetic direction and typography.'));
+  assert.ok(is('editorial-design', 'A magazine-inspired layout, large headlines, and elegant typography pairing.'));
+  assert.ok(is('kpi-dashboard-design', 'Design effective KPI dashboards with metrics selection and visualization best practices.', 'It covers layout and colour for charts.'));
+  for (const [name, about] of [['test-driven-development', 'Use when implementing any feature or bugfix, before writing implementation code'], ['database-design', 'Schemas, indexes and the layout of tables.'], ['api-design', 'Endpoints and errors.'], ['date-validation', 'Checks dates and times.']]) assert.ok(!is(name, about), name);
+  assert.deepEqual([withLook(['web design', 'date validation']), withLook(['api design']), withLook(['Frontend design', 'ui sounds']), withLook(['ui sounds'])], [['web design', 'date validation', 'frontend design'], ['api design'], ['Frontend design', 'ui sounds'], ['ui sounds']]);
+  const web = fakeSkills({ 'dashboard design': [{ name: 'everything', source: 'ann/skills', installs: 2_000_000 }, { name: 'dashboard-design', source: 'ann/skills', installs: 3_000 }] }, { 'ann/skills': { 'everything/SKILL.md': skillFile('everything', 'All.'), 'dashboard-design/SKILL.md': skillFile('dashboard-design', 'Dashboards.') } });
+  const s = await service(web);
+  try {
+    const { offers } = await s.skills.choose('run', ['dashboard design'], [], async ({ name }) => ({ note: { teaches: name, fit: name === 'everything' ? 'part' : 'main', doubts: [] }, by: 'Reader' }), new AbortController().signal);
+    assert.deepEqual(offers.map((o) => o.id), ['dashboard-design', 'everything']);
+  } finally {
+    await s.end();
   }
 });
 
