@@ -9,6 +9,7 @@
 - When a search finds little, Milo tries once more with simpler words.
 - **Milo looks for a plugin when your project needs one it does not have,** such as live train times. It searches the official list with a few general words, and proposes only what passes its rules: a known or long-standing maker, an address that is really theirs, no borrowed name. You add it, a model reads what its tools say, and each use still waits for your click.
 - **Plugins from the open list are checked before you add them:** who made them, whether they start a program while installing, how old the version is. What is bad is not added.
+- **Plugins of the open list can be added again on the Plugins page.** Milo refused each of them because of its own check of their name.
 - **Packages like Superpowers, taken apart.** Plugins > Packages reads any package for Claude Code or other agents from GitHub, and Anthropic's official list of over 300. Milo shows its guides, its connections and what it leaves out and why. You take what you want, and every agent can use it. Programs that start by themselves never come along.
 - **A plugin that fits is one click away in Work,** also with OpenCode: the hint under the message box opens it right there. “Find me a plugin for live train times” opens the search, with guides and plugins in one list.
 - **Newer versions of plugins** wait for you under Updates, once Milo has looked at them. One that does not work is taken back by itself.

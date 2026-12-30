@@ -11,6 +11,7 @@ import { PluginPackages, packageLink, readConnection, readList, within } from '.
 import { Repository } from '../../src/main/database';
 import { SkillService } from '../../src/main/skillService';
 import type { CatalogEntry } from '../../src/shared/pluginCatalog';
+import { schemas } from '../../src/shared/validation';
 
 const guide = (name: string, about: string, body = '# How\nDo it well.') => `---\nname: ${name}\ndescription: ${about}\n---\n\n${body}\n`;
 const sha = (text: string) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
@@ -73,6 +74,12 @@ test('a connection is the reviewed plugin that it is, one to be checked, or stay
     [{ command: 'npx', args: ['-y', 'some-tool'] }, /no exact version/], [{ command: 'npx', args: ['-y', 'some-tool@latest'] }, /no exact version/], [{ command: 'C:\\x\\tool.exe' }, /does not know/],
     [{ url: 'http://tools.example.com/mcp' }, /not encrypted/], [{ url: 'https://${HOST}/mcp' }, /blank/], [{ type: 'sse', url: 'https://x.example.com/sse' }, /old way/], [{}, /does not say/],
   ] as [object, RegExp][]) { const r = at(given); assert.ok('why' in r, JSON.stringify(given)); assert.match(r.why, why); }
+});
+
+test('the window may add a reviewed plugin, one of the open list and one of a package, by its own name', () => {
+  const ok = (catalogId: string) => schemas['plugins.preview'].safeParse({ draft: { name: 'Trains', transport: 'http', url: 'https://trains.example.com/mcp', catalogId } }).success;
+  for (const id of ['notion', 'registry:io.github.sly/notion-times', 'registry:com.Example/Some_Server.v2', 'package:io.github.maker/trains']) assert.ok(ok(id), id);
+  for (const id of ['', 'Not one', 'other:a/b', 'registry:a b', `registry:${'a'.repeat(300)}`]) assert.ok(!ok(id), id);
 });
 
 test('a package is taken apart: its guides are checked like any skill, and what starts by itself stays out, also where it hides', async () => {

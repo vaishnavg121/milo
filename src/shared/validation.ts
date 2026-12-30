@@ -43,7 +43,8 @@ const pluginDraft = z.strictObject({
   scope: pluginScope.optional(),
   runtimes: pluginRuntimes.optional(),
   capabilities: z.array(pluginCapability).max(20).optional(),
-  catalogId: z.string().regex(/^[a-z0-9-]{1,40}$/).nullable().optional(),
+  // A reviewed plugin, or one of the open list (registry:…) or of a package (package:…).
+  catalogId: z.string().regex(/^(?:[a-z0-9-]{1,40}|(?:registry|package):[\w.@/-]{1,240})$/i).nullable().optional(),
   description: z.string().max(400).optional(),
 });
 const pluginSecretsInput = z.record(z.string().regex(/^(env|header):[A-Za-z_][A-Za-z0-9_-]{0,63}$/), z.string().max(8192));
@@ -911,7 +912,7 @@ export const schemas = {
   'hub.openWorktree': z.strictObject({ chatId: id.optional(), path: z.string().min(1).max(1024) }),
   'hub.diff': z.strictObject({ chatId: id, path: z.string().min(1).max(1024) }),
   'plugins.registry': z.strictObject({ query: z.string().max(100), cursor: z.string().max(300).nullable().optional() }),
-  'plugins.packages': empty,
+  'plugins.packages': z.strictObject({}),
   'plugins.package': z.strictObject({ link: z.string().trim().min(3).max(500) }),
   'plugins.look': z.strictObject({ now: z.boolean() }),
   'plugins.renew': z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/), to: z.string().regex(/^\d[\w.+-]{0,60}$/) }),

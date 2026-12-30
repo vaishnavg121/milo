@@ -90,6 +90,7 @@ test('a routine chooses its skills once, shows them with the plan, and gives the
     await main.getByLabel('What should Milo do again and again?').fill('A price list with skills every Friday');
     await main.getByRole('combobox', { name: 'Models' }).selectOption('paid');
     await main.getByRole('button', { name: 'Plan it with me' }).click();
+    await main.getByRole('button', { name: 'Use your suggestions for the rest' }).click({ timeout: 30_000 });
     const list = main.locator('.plan-skill-list');
     await expect(list.getByRole('switch', { name: 'Use receipt-look' })).toBeChecked({ timeout: 60_000 });
     await expect(list).toContainText('The prices line up, so the list reads at a glance.');
@@ -118,7 +119,7 @@ test('Milo mode: a skill for a wish after the yes waits for the user’s word, a
     const { parts: _parts, ...skill } = found;
     const at = new Date().toISOString();
     const step = (sid: string, title: string, status: string, more = {}) => ({ id: sid, title, goal: `${title}.`, difficulty: 'normal', checks: [], kind: 'build', part: 'build', replanned: 0, status, attempts: [], verdict: '', after: [], ...more });
-    repo.saveSetting('auto.all', [id]);
+    repo.saveSetting('auto.runs', [id]);
     repo.saveSetting(`auto.run/${id}`, {
       version: 1, chatId: id, statement: 'Split a bill', options: { installs: false, discuss: true, findSkills: true }, accounts: {}, excluded: [], status: 'paused', note: 'You paused it.', until: null, phase: 'work', startedAt: at, updatedAt: at,
       lead: null, summary: 'A bill splitter.', assumptions: [], howToRun: '', approved: true, current: 'b', prompt: '', feedback: [], instructions: [], notices: [], finalRounds: 0, turns: 0, issues: [], log: [],
@@ -126,6 +127,7 @@ test('Milo mode: a skill for a wish after the yes waits for the user’s word, a
       skills: [{ ...skill, ...got, why: 'You want it to look like a printed receipt.', on: false, scripts: false, fresh: true }],
     } as unknown as AutoRun);
   }, async ({ page, shot }) => {
+    await page.getByRole('button', { name: 'Milo', exact: true }).click();
     await page.locator('.sidebar').getByText('Bill splitter').first().click();
     const asks = page.getByRole('region', { name: 'Skills that wait for your yes' });
     await expect(asks).toContainText('A skill for “The printed receipt”: receipt-look', { timeout: 20_000 });

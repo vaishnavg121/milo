@@ -61,7 +61,7 @@ export function PluginHint({ draft, runtime, disabled }: { draft: string; runtim
     <>
       {hint && (
         <p className="plugin-hint" role="note" aria-label="Plugin suggestion">
-          <Puzzle size={13} aria-hidden="true" /> The {hint.name} plugin could help with this ({hint.description.replace(/\.$/, '').toLowerCase()}). Nothing is installed unless you add it.
+          <Puzzle size={13} aria-hidden="true" /> The {hint.name} plugin could help with this ({hint.description[0].toLowerCase() + hint.description.slice(1).replace(/\.$/, '')}). Nothing is installed unless you add it.
           <button type="button" disabled={disabled} onClick={() => setAdding(hint)}>{hint.auth === 'none' ? 'Add' : 'Connect'} {hint.name}</button>
           <button type="button" aria-label={`Dismiss the ${hint.name} suggestion`} onClick={() => setDismissed([...dismissed, hint.id])}>Dismiss</button>
         </p>

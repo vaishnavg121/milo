@@ -318,7 +318,7 @@ export class PluginService {
     if (catalog?.availability === 'unavailable') throw new Error(catalog.note || 'This catalog entry is not available.');
     const bad = catalog && (await this.check(catalog.id))?.bad;
     if (bad?.length) throw new Error(`Milo does not add it: ${bad.join(' ')}`);
-    const id = pluginIdFrom(draft.catalogId || draft.name, taken);
+    const id = pluginIdFrom(catalog && !catalog.id.includes(':') ? catalog.id : draft.name, taken);
     const scope = draft.scope?.kind === 'project' ? draft.scope : { kind: 'global' as const };
     const record: PluginRecord = {
       id,
