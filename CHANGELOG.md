@@ -9,7 +9,7 @@
 - When a search finds little, Milo tries once more with simpler words.
 - **Connect an account right in the plan.** When your project is about something in Notion, GitHub, Figma or another service that Milo has reviewed, the plan offers it with a Connect button. You sign in at the service, or paste a key, and choose the tools. Without it the project goes on.
 
-## 0.11.0-stage-a.53 (being built)
+## 0.11.0-stage-a.53
 
 - **Routines write posts for LinkedIn and X.** You see each one before it goes out, change its words, and say yes, on the computer or on the phone. If you do not answer, Milo keeps it and reminds you once, or does what you chose. Milo remembers old posts, and learns from what you change if you allow it.
 - **Milo posts the official way, with your own app at LinkedIn or X.** Your sign-in stays on your computer, and no model sees it. X takes money for each post, so Milo posts there only up to the amount you set for a month. Without all that, one button opens X with the text filled in, or copies it for LinkedIn.
