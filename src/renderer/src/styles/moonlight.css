@@ -228,7 +228,7 @@
  * a list that scrolls cuts off what stands over it: theirs is drawn inside. Buttons keep theirs around them, and the
  * lists leave a little room for it (tests/desktop/focus-outline.spec.ts).
  */
-:is(#root, body) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea, select, summary,
+:is(#root, body) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea:not(:is(.agent-configuration, .agent-composer, .chat-composer) *), select, summary,
   .choice-select, .page-row, .nav-item:not(.new-chat-action), .recent-item, .settings-categories .button, .window-controls button,
   .resize-handle, [role='tab']):focus-visible {
   outline-width: 2px;
