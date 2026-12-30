@@ -461,6 +461,47 @@ test('no model passes the made-up skills: only those of known makers are used', 
   }
 });
 
+test('a new wish after the yes: Milo looks again, asks for one from the internet, and works on without it until the answer', async () => {
+  for (const yes of [true, false]) {
+    let f!: Awaited<ReturnType<typeof project>>;
+    let last: string[] = [];
+    f = await project((t) => {
+      if (/# Now: start/.test(t.text)) return json({ message: 'Nice.', questions: [], findSkills: ['dashboard design'], ready: false });
+      if (/# Now: answer the user/.test(t.text)) return json({ message: 'Sounds come next.', change: 'Add sounds.' });
+      if (/# Now: (plan|change|give the plan)/.test(t.text)) {
+        if (!/Add sounds/.test(t.text) && !last.length) return plan(named('the page', ['dash']));
+        const found = /- sounds \(/.test(t.text);
+        last.push(found ? 'found' : 'asked');
+        // Two steps: the user decides while the first one is built.
+        return found ? plan(named('the engine', []), named('the sounds', ['sounds'], [1])) : json({ findSkills: ['ui sounds'] });
+      }
+      // The user's word comes while the first of the new steps is built.
+      if (t.role === 'worker' && f.run().skills!.some((s) => s.fresh)) f.auto.skill(f.chatId, 'sounds', { on: yes });
+      return null;
+    });
+    try {
+      f.auto.start(f.chatId, 'A dashboard', { installs: false, discuss: true, findSkills: true });
+      await f.until('needs-you');
+      f.auto.next(f.chatId);
+      await f.until('needs-you');
+      f.auto.next(f.chatId);
+      await f.until('finished');
+      const before = f.web.asked.length;
+      f.auto.say(f.chatId, 'Add sounds.');
+      await f.until('working');
+      await f.until('finished');
+      assert.deepEqual(last.slice(0, 2), ['asked', 'found']);
+      assert.ok(f.web.asked.slice(before).some((u) => /q=ui(\+|%20)sounds/.test(u)) && !f.web.asked.slice(before).some((u) => /q=dashboard/.test(u)));
+      const skill = f.run().skills!.find((s) => s.id === 'sounds')!;
+      assert.deepEqual([skill.on, skill.origin, skill.fresh, skill.scripts], [yes, yes ? 'approved' : 'online', undefined, false]);
+      assert.ok(f.repo.chat(f.chatId).messages.some((m) => /found a skill that could help: sounds/.test(m.content)));
+      assert.equal(workers(f).some((t) => /sounds\/SKILL\.md|SOUND GUIDE/.test(t.text)), yes);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
 test('Quick uses the user’s own skills; a search that fails holds up nothing', async () => {
   const quick = await project((t) => (/# Now: plan/.test(t.text) ? plan(named('the page', ['dash'])) : null));
   try {

@@ -144,6 +144,38 @@ export function SkillChoices({ skills, parts, busy, change, read }: { skills: Pl
   );
 }
 
+/** Found for something the user asked for after their yes. The work does not wait for the answer. */
+export function FreshSkills({ run, chatId, busy, act }: { run: AutoRun; chatId: string; busy: boolean; act: (work: () => Promise<AutoView>) => Promise<boolean> }) {
+  const [reading, setReading] = useState<string | null>(null);
+  const waits = run.steps.filter((s) => s.status === 'waiting');
+  const skills = run.awaiting === 'approval' || ['finished', 'stopped'].includes(run.status) ? [] : (run.skills || []).filter((k) => k.fresh && waits.some((s) => s.skills?.includes(k.id)));
+  if (!skills.length) return null;
+  const open = skills.find((s) => s.id === reading);
+  const say = (id: string, on: boolean) => void act(() => request('auto.skill', { chatId, id, on }));
+  return (
+    <section className="auto-logins skill-asks" aria-label="Skills that wait for your yes">
+      {skills.map((k) => (
+        <article key={k.id}>
+          <div>
+            <strong>A skill for “{waits.find((s) => s.skills?.includes(k.id))!.title}”: {k.name}</strong>
+            <p>{k.why || first(k.about)} The work goes on without it until you say yes.</p>
+            <small>{from(k)}</small>
+            <Grade skill={k} />
+            <Checks skill={k} />
+            {k.notes.length > 0 && <Notes skill={k} />}
+          </div>
+          <footer>
+            <Button type="button" variant="primary" disabled={busy} onClick={() => say(k.id, true)}>Use it</Button>
+            <Button type="button" disabled={busy} onClick={() => say(k.id, false)}>Leave it out</Button>
+            <Button type="button" variant="ghost" aria-label={`Read ${k.name}`} onClick={() => setReading(k.id)}>Read</Button>
+          </footer>
+        </article>
+      ))}
+      {open && <SkillReader skill={open} chatId={chatId} close={() => setReading(null)} />}
+    </section>
+  );
+}
+
 /** While and after the team works: the skills of the project, to be read. In a Quick project nobody was asked about them. */
 export function RunSkills({ run, chatId }: { run: AutoRun; chatId: string }) {
   const [reading, setReading] = useState<string | null>(null);

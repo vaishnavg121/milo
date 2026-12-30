@@ -83,6 +83,8 @@ export type PlanSkill = Skill & {
   scripts: boolean;
   /** What the user saw is what gets used. */
   hash: string;
+  /** Found for something that the user asked for after their yes to the plan. The work goes on without it until they decide. */
+  fresh?: boolean;
 };
 export type SkillText = {
   name: string;

@@ -384,6 +384,8 @@ export class AutoService {
   });
   private skills = new AutoSkills(() => this.deps.skills, () => this.repo, {
     log: (run, text) => this.log(run, text),
+    tell: (run, text) => this.tell(run, text),
+    wished: (run) => run.phase === 'plan' && run.because === WISH && !this.talking(run),
     folder: (chatId) => this.folder(chatId),
     place: (run, step) => this.place(run, step),
     talking: (run) => this.talking(run),
@@ -1052,6 +1054,11 @@ export class AutoService {
     const run = this.need(chatId);
     const skill = run.skills?.find((s) => s.id === id);
     if (!skill) throw Error('This skill is not in the plan any more.');
+    if (skill.fresh) {
+      this.skills.decide(run, skill, change);
+      this.save(run);
+      return this.view(chatId);
+    }
     if (run.awaiting !== 'approval') throw Error('Skills can be changed while the plan waits for your yes.');
     if (change.on !== undefined) skill.on = change.on;
     if (change.scripts !== undefined) skill.scripts = change.scripts;
@@ -1582,7 +1589,7 @@ export class AutoService {
     if (looks(plan)) {
       searched = run.lead!.chatId;
       await this.keepFindings(run, plan.findings);
-      this.commit(run, signal, { skillWords: [...new Set([...plan.findSkills, ...(run.skillWords || [])])].slice(0, SKILL_LIMITS.words) });
+      this.commit(run, signal, { skillWords: (first ? [...new Set([...plan.findSkills, ...(run.skillWords || [])])] : plan.findSkills).slice(0, SKILL_LIMITS.words) });
       ({ offers, problem } = await this.skills.offers(run, signal));
       plan = await answer();
     }
