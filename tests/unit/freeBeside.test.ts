@@ -12,12 +12,13 @@ test('while another agent could start, free models do not hold it up, and none o
   const f = await cliServiceFixture({});
   const online = model('nvidia', 'nvidia/nemotron-3-super'), slow = model('nvidia', 'z-ai/slow'), here = model('ollama', 'big:9b', { local: true });
   const asked: string[] = [];
-  let slowMs = 400;
+  let slowMs = 400, early = false;
   const agent = {
     snapshot: () => ({ catalogue: { models: [online, slow, here], providers: [{ id: 'nvidia', name: 'NVIDIA' }, { id: 'ollama', name: 'Ollama' }] } }),
     connect: async () => agent.snapshot(),
     disconnect: async () => {},
-    answering: async (_w: string, some: { providerId: string; id: string }[]) => {
+    answering: async (_w: string, some: { providerId: string; id: string }[], _ms?: number, _refused?: unknown, heard?: (key: string) => void) => {
+      if (early) heard?.('nvidia/nvidia/nemotron-3-super');
       asked.push(...some.map((m) => m.id));
       await new Promise((r) => setTimeout(r, slowMs));
       return new Map(some.filter((m) => m.id !== 'z-ai/slow').map((m) => [`${m.providerId}/${m.id}`, 100]));
@@ -37,8 +38,12 @@ test('while another agent could start, free models do not hold it up, and none o
     await new Promise((r) => setTimeout(r, 500));
     assert.deepEqual((await openCode.models('c', undefined, () => 1, 6, true)).map((m) => m.id), ['nvidia/nvidia/nemotron-3-super'], 'whoever answered meanwhile is there');
     assert.deepEqual(asked.sort(), ['nvidia/nemotron-3-super', 'z-ai/slow'], 'each is asked once, and nothing here');
+    // One slow service does not hide the others: who has answered by now can start.
+    early = true;
+    assert.deepEqual((await make().models('c', undefined, () => 1, 6, true)).map((m) => m.id), ['nvidia/nvidia/nemotron-3-super'], 'the quick one is there before the slow one is done');
     // Alone, the free models are what there is: everyone is asked, also here.
     slowMs = 1;
+    early = false;
     const alone = await make().models('c', undefined, () => 1, 6);
     assert.deepEqual(alone.map((m) => m.id).sort(), ['nvidia/nvidia/nemotron-3-super', 'ollama/big:9b']);
   } finally {

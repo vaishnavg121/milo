@@ -2324,7 +2324,7 @@ export class AgentService {
    * Asks several models at once to list the project folder, and returns the ones that called the tool in
    * time, with how long it took. Free models are often listed but silent, or cannot use tools after all.
    */
-  async answering(workspaceId: string, models: { providerId: string; id: string }[], limitMs: number, refused?: (key: string, message: string) => void): Promise<Map<string, number>> {
+  async answering(workspaceId: string, models: { providerId: string; id: string }[], limitMs: number, refused?: (key: string, message: string) => void, /** Told at once, while slower ones are still being asked. */ heard?: (key: string) => void): Promise<Map<string, number>> {
     const directory = this.workspaces.root(workspaceId),
       client = this.ready(),
       agent = this.agents.find((a) => a.id === 'build')?.id || this.agents[0]?.id;
@@ -2344,7 +2344,10 @@ export class AgentService {
           while (!signal.aborted) {
             const list = await client.message.list({ sessionID, limit: 10, order: 'desc' }, { signal });
             const said = list.data.filter((x) => x.type === 'assistant');
-            if (said.some((x) => x.content.some((p) => p.type === 'tool'))) return void quick.set(`${m.providerId}/${m.id}`, Date.now() - started);
+            if (said.some((x) => x.content.some((p) => p.type === 'tool'))) {
+              quick.set(`${m.providerId}/${m.id}`, Date.now() - started);
+              return void heard?.(`${m.providerId}/${m.id}`);
+            }
             const why = this.refusals.get(sessionID) || (said.find((x) => x.error) ? providerError(said.find((x) => x.error)!.error) : '');
             if (why && limitOf(why, Date.now(), m.providerId)) return void refused?.(`${m.providerId}/${m.id}`, why);
             // Nobody is there, such as a program on this computer that is off. OpenCode tries for almost a minute and a half more.

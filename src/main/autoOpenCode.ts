@@ -310,13 +310,16 @@ export class AutoOpenCode {
           ({ catalogue } = await agent.connect(slot.workspaceId));
         }
         free = this.free(catalogue.models, allow);
+        // Whoever cannot wait for the slow ones takes one of those that have answered so far.
+        const lists = () => (this.listed = { at: Date.now(), models: catalogue.models, providers: new Map(catalogue.providers.map((p) => [p.id, p.name])) });
+        lists();
         const unknown = free.filter((m) => !fresh(m) && !m.local);
         if (best) unknown.sort((a, b) => best(key(b)) - best(key(a)));
         for (let i = 0; i < unknown.length && !enough(); i += AT_ONCE) {
           // Another model of the same service may just have heard that its limit is used up.
           const some = unknown.slice(i, i + AT_ONCE).filter((m) => !allow || allow(key(m), false));
           const limited = new Set<string>();
-          const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS, (model, message) => void (this.refused(model, message) && limited.add(model)));
+          const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS, (model, message) => void (this.refused(model, message) && limited.add(model)), (model) => void this.asked.set(model, { at: Date.now(), answers: true }));
           // One at its limit has said nothing about itself: it is asked again when its service goes on.
           for (const m of some) this.asked.set(key(m), { at: limited.has(key(m)) ? 0 : Date.now(), answers: quick.has(key(m)) });
         }
@@ -331,7 +334,7 @@ export class AutoOpenCode {
             done();
           }
         }
-        this.listed = { at: Date.now(), models: catalogue.models, providers: new Map(catalogue.providers.map((p) => [p.id, p.name])) };
+        lists();
       } finally {
         slot.used--;
       }
