@@ -584,14 +584,21 @@ html,
 #root .phone-chat .is-line :is(.session-toolbar, .composer-limits, .composer-next) {
   display: none;
 }
-#root .phone-chat .is-line .composer-action {
+/* A file, the voice and Send: three signs of one size, in one line and as far from the ends of the field. */
+.phone-chat .is-line .attachment-menu-container {
+  padding-left: 3px;
+}
+#root .phone-chat .is-line :is(.composer-action, .attachment-menu-container > .button) {
   min-height: 40px;
   height: 40px;
   border-radius: 20px;
 }
-#root .phone-chat .is-line.agent-configuration .composer-action[type='submit'] {
+#root .phone-chat .is-line :is(.composer-action[type='submit'], .attachment-menu-container > .button, .voice-button:not(.is-open)) {
   width: 40px;
   min-width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
 }
 #root .phone-chat .agent-configuration > .composer-status {
   position: static;

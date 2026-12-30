@@ -6,6 +6,7 @@
 - **Milo posts the official way, with your own app at LinkedIn or X.** Your sign-in stays on your computer, and no model sees it. X takes money for each post, so Milo posts there only up to the amount you set for a month. Without all that, one button opens X with the text filled in, or copies it for LinkedIn.
 - A post goes out only once. If nobody can tell whether it is there, Milo asks you instead of sending it again.
 - **Milo looks for skills in every new project,** as planned: before, the planning model could skip that, and with Codex it always did. It still takes only what fits, and none is a good answer.
+- **The plus and the microphone are plain signs again,** in one line and of one size with Send, on the phone and the computer.
 - The Routines page has Milo's own look: fields are pressed in, and cards stand up a little.
 
 ## 0.11.0-stage-a.52

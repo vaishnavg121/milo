@@ -221,18 +221,30 @@
   .composer-toolbar .button:not(.button-primary, .composer-action) {
     box-shadow: none;
   }
-  /* The keys at both ends of the message box: a file, the voice, and what waits. */
+  /* The signs at both ends of the message box, a file, the voice, and what waits, are plain signs beside Send. */
   :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-open)):not(:disabled) {
-    background: var(--highest);
-    color: var(--text);
-    box-shadow: var(--soft-key);
+    background: none;
+    color: var(--secondary);
+    box-shadow: none;
   }
-  :is(.composer-bottom, .composer-toolbar) .attachment-menu-container > .button > svg {
-    width: 18px;
-    height: 18px;
+  :is(.composer-bottom, .composer-toolbar) :is(.composer-end > .button, .voice-mark) svg {
+    width: 19px;
+    height: 19px;
+  }
+  /* The plus fills less of its square than the others do. */
+  :is(.composer-bottom, .composer-toolbar) .attachment-menu-container > .button svg {
+    width: 22px;
+    height: 22px;
+  }
+  @media (hover: hover) {
+    :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-open)):hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 8%, transparent);
+      color: var(--text);
+    }
   }
   :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-open)):is(:active, [aria-expanded='true'], [aria-pressed='true']):not(:disabled) {
-    box-shadow: var(--hollow-part);
+    background: color-mix(in srgb, var(--text) 12%, transparent);
+    color: var(--text);
   }
 }
 /*
