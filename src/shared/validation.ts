@@ -31,6 +31,8 @@ const pluginSetting = z.strictObject({ name: settingName, secret: z.boolean(), v
 const pluginCapability = z.enum(['read-files', 'modify-files', 'execute-commands', 'network', 'read-repositories', 'modify-repositories', 'read-databases', 'modify-databases', 'send-messages', 'browser', 'deploy', 'documentation', 'design']);
 const pluginScope = z.union([z.strictObject({ kind: z.literal('global') }), z.strictObject({ kind: z.literal('project'), workspaceId: id, name: z.string().max(200) })]);
 const pluginRuntimes = z.strictObject({ 'claude-code': z.boolean().optional(), codex: z.boolean().optional(), cursor: z.boolean().optional(), opencode: z.boolean().optional(), antigravity: z.boolean().optional() });
+/** A reviewed plugin, or one of the open list (registry:…) or of a package (package:…). */
+const catalogId = z.string().regex(/^(?:[a-z0-9-]{1,40}|(?:registry|package):[\w.@/-]{1,240})$/i);
 const pluginDraft = z.strictObject({
   name: z.string().min(1).max(60),
   transport: z.enum(['stdio', 'http', 'milo']),
@@ -43,8 +45,7 @@ const pluginDraft = z.strictObject({
   scope: pluginScope.optional(),
   runtimes: pluginRuntimes.optional(),
   capabilities: z.array(pluginCapability).max(20).optional(),
-  // A reviewed plugin, or one of the open list (registry:…) or of a package (package:…).
-  catalogId: z.string().regex(/^(?:[a-z0-9-]{1,40}|(?:registry|package):[\w.@/-]{1,240})$/i).nullable().optional(),
+  catalogId: catalogId.nullable().optional(),
   description: z.string().max(400).optional(),
 });
 const pluginSecretsInput = z.record(z.string().regex(/^(env|header):[A-Za-z_][A-Za-z0-9_-]{0,63}$/), z.string().max(8192));
@@ -917,7 +918,7 @@ export const schemas = {
   'plugins.look': z.strictObject({ now: z.boolean() }),
   'plugins.renew': z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/), to: z.string().regex(/^\d[\w.+-]{0,60}$/) }),
   'plugins.find': z.strictObject({ words: z.string().trim().min(2).max(160), online: z.boolean() }),
-  'plugins.check': z.strictObject({ id: z.string().min(1).max(260) }),
+  'plugins.check': z.strictObject({ id: catalogId }),
   'plugins.dependencies': empty,
   'plugins.installDependency': z.strictObject({ id: z.enum(['node', 'uv', 'ffmpeg']) }),
   'phone.view': empty,

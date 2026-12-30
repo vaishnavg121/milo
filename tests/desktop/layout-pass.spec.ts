@@ -115,11 +115,11 @@ test('layout: the start pages, lists and plugins', async () => {
       const list = { plugins: Array.from({ length: 5 }, (_, i) => ({ name: `a-package-with-a-rather-long-name-${i}`, description: 'Plans, reviews and remembers for your coding agent, and says so in a sentence that is longer than one line on most windows.', category: 'development', source: './plugins/x' })) };
       net.fetch = (async (url: string) => new Response(String(url).endsWith('marketplace.json') ? JSON.stringify(list) : '', { status: String(url).endsWith('marketplace.json') ? 200 : 404 })) as typeof net.fetch;
     });
-    await button(page, 'Packages').click();
+    await page.getByRole('tab', { name: 'Packages' }).click();
     await expect(page.getByRole('list', { name: 'Official packages' }).getByRole('listitem')).toHaveCount(5);
     await look('plugins: packages');
     await showLayout(app, page, wide);
-    await button(page, 'Updates').click();
+    await page.getByRole('tab', { name: /^Updates/ }).click();
     await look('plugins: updates');
     await button(page, 'Routines').click();
     await look('routines');
