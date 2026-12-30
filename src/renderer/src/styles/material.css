@@ -3288,6 +3288,10 @@
   .milo-stage:has(.auto-status.is-working) .milo-side .way:not(:has(li:not([aria-current]))) {
     display: none;
   }
+  /* Nothing to say, such as beside a finished project in a low window. */
+  .milo-side:not(:has(h3, p, .agent-card, .way)) {
+    display: none;
+  }
   .milo-side h3 {
     margin: 0;
     font-size: 13px;
