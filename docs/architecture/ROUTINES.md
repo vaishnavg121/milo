@@ -48,6 +48,14 @@ videos, and publishing videos. Do not start a version before the owner has seen 
 
 What waits for the user is one list for all routines (`routines.asks`). At night (22:00 to 7:00) notifications wait until the morning, if the user wants that.
 
+## Skills
+
+- The planning model names up to four kinds of work in general words (`findSkills`). When there are no more questions, `guides` looks for skills with all the checks of Milo mode (`auto.skillsFor`),
+  and a model chooses which part gets which, at most two for a part. The plan can be read meanwhile; "Go on without" ends the search.
+- The page shows each one with its reason, its checks, its whole text and a switch. The yes to the plan keeps exactly those files. Every run gets them; no run looks for anything.
+- Before the yes, a change of the parts chooses again. After it, a part keeps its skills when its words change, and a model can neither add nor remove one. New ones for an approved routine are not looked for.
+- A search or a choice that fails only means a routine without skills. Scripts are allowed at the computer only.
+
 ## Limits
 
 - A PC that is off, or a closed Milo, cannot run anything. The page says so and offers to start Milo together with Windows, without a window

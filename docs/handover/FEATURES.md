@@ -236,6 +236,12 @@ skills.sh and Skills Directory.
   Notes about a skill are kept by the hash of its files, so nothing is read twice.
 - **Quick** uses new skills without a question, only those that pass everything and never a script. Settings > AI & Agents > Skills switches it off. The project lists what it uses.
 - **Work:** a button in the message box shows and adds them, at most three, with the fixed checks; the user reads one before it is used. **Chat:** one of the user's skills as reading.
+- **Offered by itself** (a.54). `KINDS` in `chatSkills.ts` turns a message into general words, the result of the work before its subject ("make the login page look nicer" is "ui design"). In Work, `offerKind`
+  shows them on the button when no skill of the user's fits and none is on, once for each kind, and not for words that stand in every second message (`PLAIN`). The click searches; nothing is sent before.
+  `askedSkill` (`shared/skills.ts`) recognises "Find me a skill for X" as a whole message: the window opens with X, the only case in which the user's own words are searched by themselves.
+- **Second try** (a.54): with fewer than three results for a kind of work, `lists` asks once more without the first word, unless what is left says nothing (`TOO_PLAIN`).
+- **Routines** (a.54): chosen once with the plan, see `docs/architecture/ROUTINES.md`. **New wishes** (a.54): after the yes, `maySearch` is true again only while something new that the user asked for is
+  planned (`wished`). Discuss first: a new one from the internet is `fresh`, off, and shown above the work until the user decides; steps that begin after the yes get it. Quick: its usual rule.
 - **On the PC:** the fixed rules also look at the user's own folders. A skill with a doubt is off until the user switches it on, and off again when its files change.
 - **Limits.** Files never change by themselves. Scripts of online skills are left out unless allowed. A package, website or command that only a skill asks for is not allowed by itself (a.47)
   (`approvalPolicy.ts`). Milo runs nothing of a skill itself. A site that is down, slow or changed never stops a project.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-stage-a.54 (being built)
+
+- **Milo offers skills by itself in Work.** When your message is about a kind of work that has good guides, such as slides, a résumé or a chart, and none of yours fits, the button in the message box says so. Nothing is sent before you click it, and then only those general words.
+- **“Find me a skill for charts”** as a message in Work opens the skills with the search done.
+- **Routines work with skills.** Milo looks for them once, when the plan is there, and shows them with it. You can read each one and switch it off. After your yes, every run gets the same ones.
+- **A new wish can bring a new skill.** When you ask for something new after the plan was agreed, Milo looks again and asks you about each one. The work goes on meanwhile.
+- When a search finds little, Milo tries once more with simpler words.
+
 ## 0.11.0-stage-a.53 (being built)
 
 - **Routines write posts for LinkedIn and X.** You see each one before it goes out, change its words, and say yes, on the computer or on the phone. If you do not answer, Milo keeps it and reminds you once, or does what you chose. Milo remembers old posts, and learns from what you change if you allow it.
