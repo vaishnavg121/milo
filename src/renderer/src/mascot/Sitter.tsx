@@ -83,7 +83,7 @@ export function Sitter({ chatId, size = 4, home = false, className = 'milo-sitte
       rest = setTimeout(() => setAsleep(true), REST_MS);
     };
     const typed = (e: Event) => {
-      if (!(e.target instanceof HTMLTextAreaElement)) return;
+      if (!(e.target instanceof HTMLTextAreaElement) || !around.contains(e.target)) return;
       wake();
       latest.current(readTyping(written.get(e.target) ?? '', e.target.value));
       written.set(e.target, e.target.value);
@@ -106,7 +106,8 @@ export function Sitter({ chatId, size = 4, home = false, className = 'milo-sitte
     const chips = new MutationObserver(files);
     const slot = around.querySelector('.attachment-slot');
     if (slot) chips.observe(slot, { childList: true, subtree: true });
-    around.addEventListener('input', typed);
+    // After React: a change of state before it has read the box would draw the box with its old text, and the new letters were gone.
+    document.addEventListener('input', typed);
     around.addEventListener('submit', sent, true);
     around.addEventListener('pointerdown', wake);
     wake();
@@ -116,7 +117,7 @@ export function Sitter({ chatId, size = 4, home = false, className = 'milo-sitte
       clearTimeout(refused);
       clearTimeout(hello);
       chips.disconnect();
-      around.removeEventListener('input', typed);
+      document.removeEventListener('input', typed);
       around.removeEventListener('submit', sent, true);
       around.removeEventListener('pointerdown', wake);
     };

@@ -3,7 +3,7 @@
 Work that Milo repeats at the times the user chose: news in the morning, practice questions from notes, a report every Friday. The user says what
 they want, answers a few questions once, checks one page, tries it, and switches it on. This page says how it works and which rules hold.
 
-**Built so far: version 1, and version 2 (the phone), which is not tested yet.** Results stay in Milo and in a folder. The plan has three more versions: posts
+**Built so far: version 1, and version 2 (the phone, a.51).** Results stay in Milo and in a folder. The plan has three more versions: posts
 on LinkedIn and X, videos, and publishing videos. Do not start a version before the owner has seen the one before.
 
 ## The parts
