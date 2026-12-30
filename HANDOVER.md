@@ -100,8 +100,9 @@ Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.49**. The 
 
 ### The GitHub widget on Android's home screen
 
-Changed on 2026-12-30 for the first phone app after `phone-v0.1.156` (`gh release list` has its number): the graph fills the height (FEATURES.md, the phone). `HomeWidget.java` compiles against Android's own classes, and its drawing was looked at in five sizes outside of
-Android. Open: a look at it on a real phone. Milo for Windows does not change.
+Changed on 2026-12-30 for the first phone app after `phone-v0.1.156` (`gh release list` has its number): the graph fills the height (FEATURES.md, the phone). Checked: type checks, all unit tests (907 passed, 1 skipped; two that search for
+the computer over Wi-Fi passed only at the second try), the app built by GitHub in an emulator (Android 17) with a made-up GitHub account: the message without data, 19 weeks at 373 x 210 dp, 21 weeks that fill the height at
+373 x 158 dp, “Looking…” after a tap on the days in a row, and Milo opens after a tap elsewhere. Open: a look at it on a real phone. Milo for Windows does not change.
 
 ### Voice typing on the phone (a.49)
 
