@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0-stage-a.52 (being built, not tested yet)
+## 0.11.0-stage-a.52
 
 - **See what is left while you write.** Two small rings stand beside the model's name, on the computer and the phone: one for your plan, one for the conversation's context. They are full while everything is left and turn from green to yellow to red. Click one to see each limit and when it starts anew.
 - **A new message box in Milo's own look:** your words in a pressed-in field, the model as a raised button in its own hollow, raised round keys for files and the microphone, and a round Send button.
