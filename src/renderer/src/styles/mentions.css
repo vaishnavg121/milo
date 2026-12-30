@@ -151,8 +151,10 @@
     flex-direction: column;
     overflow: hidden;
   }
+  /* The list gives way first, so that the button below it is always in sight. */
   .mention-chooser.model-steps > .quick-picker {
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
     max-height: 480px;
     overflow: auto;
@@ -266,6 +268,13 @@
     font-size: 13px;
     font-weight: 500;
     text-align: left;
+  }
+  .model-steps .quick-picker > * {
+    flex: none;
+  }
+  .model-steps .quick-picker > .mention-models {
+    flex: 0 1 auto;
+    min-height: 130px;
   }
   .model-steps .mention-models {
     max-height: min(330px, 38vh);
