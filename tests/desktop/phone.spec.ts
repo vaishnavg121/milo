@@ -759,7 +759,7 @@ test('The message area holds in every state, on small and large phones, sideways
   const source = { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, files: names.map((name) => ({ name, bytes: 1000, sha256: createHash('sha256').update(Buffer.alloc(1000, name)).digest('hex') })) };
   const s = await setup('milo-phone-area-', { MILO_TEST_VOICE: JSON.stringify({ source, words: 'please add a service charge of ten percent and split the rest between three people'.split(' ') }) });
   const { page, phone, web, faults } = s;
-  const SIZES = [[412, 915, 1], [360, 740, 1], [320, 568, 1], [412, 430, 1], [844, 390, 1], [361, 741, 1.3]] as const;
+  const SIZES = [[412, 915, 1], [360, 740, 1], [320, 568, 1], [412, 430, 1], [915, 412, 1], [361, 741, 1.3]] as const;
   const found: string[] = [];
   const form = phone.locator('.phone-chat .agent-configuration');
   const box = form.getByRole('textbox');
@@ -777,6 +777,10 @@ test('The message area holds in every state, on small and large phones, sideways
         const r = el.getBoundingClientRect();
         const wrong: string[] = [];
         if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight + 1) wrong.push(`the box leaves the screen: ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight}`);
+        // It is one block with the sections below it.
+        const bar = document.querySelector('.phone-bar');
+        const b = bar?.checkVisibility() && bar.getBoundingClientRect();
+        if (b && (Math.abs(b.left - r.left) > 1.5 || Math.abs(b.right - r.right) > 1.5)) wrong.push(`the sections are ${Math.round(b.left)} to ${Math.round(b.right)}, the box ${Math.round(r.left)} to ${Math.round(r.right)}`);
         for (const b of el.querySelectorAll<HTMLElement>('button')) {
           const k = b.getBoundingClientRect();
           if (!b.checkVisibility() || !k.width || b.closest('.attachment-slot, .next-messages')) continue;

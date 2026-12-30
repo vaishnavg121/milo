@@ -530,9 +530,14 @@ html,
   max-width: 100%;
   min-height: 28px;
 }
+/* Held sideways a phone is as wide as a small window, and its message box still goes from edge to edge. */
+#root .phone-chat .conversation-agent {
+  --chat-gap: 16px;
+}
 /* The message box and the sections are one block. At rest it is one line over the sections; a tap on it opens it. */
 #root .phone-chat .conversation-agent.has-history-frame > .agent-configuration {
   width: auto;
+  max-width: none;
   /* Its panel keeps 16px at the sides and below. */
   margin: 0 -6px -6px;
   padding: 8px;
@@ -1315,6 +1320,8 @@ html,
 @media (max-height: 540px) {
   /* With the keyboard up Milo stays in the project header. */
   #root .phone-chat .milo-walker { visibility: hidden; }
+  /* What waits and why it waits take the room over the box. */
+  .phone-chat .agent-configuration:has(> .next-messages):has(> .composer-status) .milo-sitter { visibility: hidden; }
   #root .auto-talk .message-scroll { padding-bottom: 18px; scroll-padding-bottom: 18px; }
   #root .milo-mode > .auto-body { flex: 1; min-height: 0; }
   #root .phone-chat .auto-status { max-height: 40%; }
