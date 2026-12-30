@@ -137,6 +137,13 @@ Voice typing's branch was once force-pushed with the owner's yes. Never bring ba
 - The model window once closed by itself in a Windows run. Never seen again.
 - Once the owner's open Milo was closed while packaged tests ran. No cause found.
 
+- **Five small projects on 2026-12-30, tried as a user afterwards.** Work mode with switches (Codex, a free model, Codex): the context was right after each switch; the free model asked for more than 27 approvals, answered by the test. Milo mode: a habit tracker (helped by free models, private,
+  21 min 17 s), a bill splitter (helped, services that may learn allowed, 20 min 27 s) and a reading log (Codex only, 15 min 52 s) finished without a person. Flash cards (helped, private) took 38 min 26 s and stopped
+  for a person twice. What they taught, all repaired in a.50: a copy was checked without the files that others had finished (`catchUp`); a new plan listed a finished step again, and "nothing changed" counted as a failure;
+  Continue judged the old result again; test files that the final tester had changed were not saved, so Git refused to join a step (the user's own edits would have done the same); a repair plan turned
+  small things into conditions, which made them serious at the next test; "Finished books will appear here" was taken for a part that is only announced. The case of two open tabs came up in three of them,
+  so the prompts call it a rare case. OpenCode's own free models were at their limit for most of the time.
+
 ## Ideas from other apps
 
 Two apps were read for ideas; no code was taken. One friend's app showed a memory that fills itself, small handoffs with a way

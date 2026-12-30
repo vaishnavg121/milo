@@ -161,8 +161,9 @@ one step and one improvement. Free models alone, with services that may learn: 3
 same name, and the lead dropped out half way and was replaced by itself. The page works, but looks less polished. Free models alone in a private project did not get past step 1 in 15 minutes: only one service was
 allowed and reached its limit, and Milo waited 84 s for each local model whose program was off, and planned 8 steps instead of 1 (both fixed in a.49).
 
-Next: more real projects, with Codex until 31 December (switches between agents midway, with and without Jev) and with free models only from 1 January. And a short list for the owner of what
-only they can try for real. Then routines, version 1 (branch `claude/routines`): not to be published before the owner has seen it.
+**Real projects of 2026-12-30** (switches midway, helped by free models twice private and once shared, Codex only): HISTORY.md, "What real runs of Milo mode taught". Three of the four in Milo mode needed nobody; the faults are repaired in a.50.
+
+Next: a.50 after the owner's yes. Then with Jev (the owner has to enter a key in the test window: agents never do) and, from 1 January, with free models only, with and without skills. The owner has the list of what only they can try.
 
 ### What is next
 
