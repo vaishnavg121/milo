@@ -253,7 +253,7 @@ test('routines on the phone: names instead of folders, and folders and Windows s
   const run = { id: 'x', chatId: CHAT, slot: '', status: 'done', startedAt: '', note: '', files: ['news.md'], text: 'a'.repeat(1500) };
   const view = {
     routines: [{ id: CHAT, name: 'News', folder: 'C:\\Users\\someone\\Routines\\News', sources: ['C:\\Users\\someone\\My notes', '/home/someone/more/'], deliver: 'D:\\Results', runs: Array(30).fill(run) }],
-    asks: [], startsWithWindows: true,
+    asks: [], startsWithWindows: true, posts: Array(30).fill({ state: 'posted' }), accounts: [], money: { most: 0, spent: 0 },
   };
   const { phone, calls, told } = desk({ 'routines.view': view, 'routines.decide': view, 'routines.read': 'The news.' });
   const seen = (await phone.answer('routines.view', undefined)) as any;
@@ -264,6 +264,8 @@ test('routines on the phone: names instead of folders, and folders and Windows s
   assert.equal(told.times, 0, 'reading changes nothing');
   assert.equal(((await phone.answer('routines.decide', { ask: CHAT, value: 'again' })) as any).away, true);
   assert.equal(told.times, 1);
+  assert.equal(seen.posts.length, 20);
+  for (const op of ['posts.connect', 'posts.disconnect', 'posts.money', 'posts.console']) await assert.rejects(phone.answer(op, { place: 'x', most: 5 }), /only be done on your computer/, op);
   for (const op of ['routines.source', 'routines.deliver', 'routines.open', 'routines.windows']) await assert.rejects(phone.answer(op, { id: CHAT, on: true }), /only be done on your computer/, op);
   assert.equal(calls.length, 3);
   assert.deepEqual(await phone.answer('phone.news', undefined), { news: [], asks: [], due: [] });

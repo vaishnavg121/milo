@@ -97,7 +97,7 @@ export class MiloOAuthProvider implements OAuthClientProvider {
  * A one-time loopback receiver for the sign-in result: 127.0.0.1 only, one request, closed after
  * it or after the timeout. The page it shows contains no data from the request.
  */
-export async function loopback(timeoutMs = 5 * 60 * 1000) {
+export async function loopback(timeoutMs = 5 * 60 * 1000, /** For services where the address is entered beforehand. */ at = 0) {
   let server: Server;
   let settle: (v: URLSearchParams) => void;
   let fail: (e: Error) => void;
@@ -112,7 +112,7 @@ export async function loopback(timeoutMs = 5 * 60 * 1000) {
     settle(url.searchParams);
     server.close();
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(at, '127.0.0.1', resolve));
   const port = (server.address() as { port: number }).port;
   const timer = setTimeout(() => {
     fail(new Error('Sign-in was not finished in time.'));

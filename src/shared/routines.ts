@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AutoTeam } from './auto';
 import type { PlanPlugin } from './miloPlugins';
+import { PLACES, POST_PLACES, type PostAccount, type PostMoney, type PostPlace, type RoutinePost } from './posts';
 import { WORK_KINDS } from './workModels';
 
 /**
@@ -37,6 +38,9 @@ export const RULES = {
   silent: { ask: 'And if you do not answer in time?', name: 'No answer from you', options: { without: 'Go on without me', skip: 'Skip this time' } },
   busy: { ask: 'If Milo mode is at work on something else at that time?', name: 'Milo is busy', options: { routine: 'The routine waits', work: 'The other work pauses until the routine is done' } },
   tell: { ask: 'What should Milo tell you?', name: 'Notifications', options: { all: 'When it is done, and when it needs me', asks: 'Only when it needs me or something failed', none: 'Nothing. I look myself' } },
+  post: { ask: 'Who posts what it writes?', name: 'Posting', options: { yes: 'Milo, after my yes to each one', me: 'I post it myself', self: 'Milo by itself, half an hour after I could see it' } },
+  unsaid: { ask: 'And if you do not say yes in time?', name: 'No yes from you', options: { hold: 'Keep it and remind me once', post: 'Post it after 3 hours', drop: 'Drop it after a day' } },
+  learn: { ask: 'Should it learn from what you change in a post?', name: 'Your changes to posts', options: { yes: 'Learn from them for the next ones', no: 'Do not use them' } },
   quiet: { ask: 'Should it be quiet at night, from 22:00 to 7:00?', name: 'Quiet at night', options: { night: 'Yes, tell me in the morning', no: 'No, tell me at once' } },
 } as const;
 export type RuleKey = keyof typeof RULES;
@@ -59,6 +63,14 @@ export const routineStepSchema = z.object({
   plugins: z.array(line(100)).max(3).nullish().catch(null),
 });
 export type RoutineStep = z.infer<typeof routineStepSchema>;
+
+/** Where a routine posts: a step writes the file for it. */
+export const placesOf = (steps: Pick<RoutineStep, 'file'>[]): PostPlace[] => PLACES.filter((p) => steps.some((s) => s.file.toLowerCase() === POST_PLACES[p].file));
+/** The rules that mean something for this routine. */
+export const rulesFor = (r: { steps: Pick<RoutineStep, 'file'>[]; rules: RoutineRules }): RuleKey[] => {
+  const posts = placesOf(r.steps).length > 0;
+  return RULE_KEYS.filter((k) => (k === 'silent' ? r.rules.input === 'before' : k === 'post' || k === 'learn' ? posts : k === 'unsaid' ? posts && r.rules.post === 'yes' : true));
+};
 
 export type RoutineModels = { team: AutoTeam; share: boolean; /** Percent of a week's plan that one run may use of each service. */ budget: number };
 export type RoutineQuestion = { id: string; text: string; options: string[]; /** One of the rules: the options are its choices. */ rule?: RuleKey; answer?: string };
@@ -93,7 +105,7 @@ export type RoutineRun = {
 /** A time that came and is not done yet. */
 export type RoutineDue = { slot: string; /** Seen when it was time, so only other work held it up. */ onTime: boolean; /** Not before this. */ from: string; /** Given up after this. */ until: string; input?: string; asked?: boolean; decided?: boolean };
 /** Something that waits for the user. */
-export type RoutineAsk = { id: string; routineId: string; runId?: string; slot?: string; kind: 'missed' | 'input' | 'problem' | 'limit' | 'look'; text: string; options: { value: string; label: string }[]; /** An answer in their own words is possible. */ free?: boolean; at: string };
+export type RoutineAsk = { id: string; routineId: string; runId?: string; slot?: string; kind: 'missed' | 'input' | 'problem' | 'limit' | 'look' | 'post'; /** The post that waits. */ post?: string; text: string; options: { value: string; label: string }[]; /** An answer in their own words is possible. */ free?: boolean; at: string };
 /** What a routine told its user: Windows shows it at once, a phone asks for it later. */
 export type RoutineNews = { id: string; at: string; kind: 'ready' | 'failed' | 'asks'; routineId?: string; /** The question it is about. Once that is answered, nobody needs to hear of it. */ ask?: string; title: string; text: string };
 /** `due`: when a phone should have heard of the next result, so that it can say if the computer stays silent. */
@@ -146,6 +158,10 @@ export type RoutineShown = Omit<Routine, 'due' | 'seen' | 'chatId'> & { folder: 
 export type RoutinesView = {
   routines: RoutineShown[];
   asks: RoutineAsk[];
+  /** What routines wrote for LinkedIn and X, the newest first. */
+  posts: RoutinePost[];
+  accounts: PostAccount[];
+  money: PostMoney;
   /** Milo starts with Windows; null where that cannot be set, such as in a test build. */
   startsWithWindows: boolean | null;
   /** Seen from a phone: folders are chosen and opened on the computer, and only their names are here. */
@@ -175,6 +191,22 @@ export interface RoutineOperations {
   'routines.read': { input: { id: string; run: string; file: string }; output: string };
   'routines.remove': { input: { id: string }; output: RoutinesView };
   'routines.windows': { input: { on: boolean }; output: RoutinesView };
+  'posts.save': { input: { id: string; text: string }; output: RoutinesView };
+  /** Goes out now, with these words when there are new ones. */
+  'posts.send': { input: { id: string; text?: string }; output: RoutinesView };
+  /** `done`: the user posted it, or it is there. `missing`: it is not there. `look`: Milo looks itself. `bare`: without its picture. */
+  'posts.set': { input: { id: string; to: 'hold' | 'drop' | 'done' | 'missing' | 'look' | 'bare' }; output: RoutinesView };
+  /** As a data address, small enough for a phone. */
+  'posts.picture': { input: { id: string }; output: string | null };
+  /** The service's own page, with the text filled in or copied. */
+  'posts.page': { input: { id: string }; output: boolean };
+  /** With the user's own app there; without `app`, the one that is known. */
+  'posts.connect': { input: { place: PostPlace; app?: { id: string; secret?: string } }; output: RoutinesView };
+  'posts.cancel': { input: undefined; output: RoutinesView };
+  'posts.disconnect': { input: { place: PostPlace }; output: RoutinesView };
+  'posts.money': { input: { most: number }; output: RoutinesView };
+  /** Where the user makes their app. */
+  'posts.console': { input: { place: PostPlace }; output: boolean };
 }
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

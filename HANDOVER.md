@@ -107,6 +107,12 @@ Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized wi
 Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14 unit tests (`vault.test.ts`) and the whole way in the real window with stand-in agents
 (`tests/desktop/vault.spec.ts`). Open: the owner's real vault (closed until they say so), Milo mode, the phone. The same branch makes projects with free models only quicker: see "In progress".
 
+### Routines, version 3: posts on LinkedIn and X (branch `claude/routines-posts`, made from `claude/routines-phone`, for a.52)
+
+Built on 2026-12-30: docs/architecture/ROUTINES.md, "Posts". Tested: `tests/unit/posts.test.ts` and the posts test in `routines.test.ts`, with made-up answers of the services. **Not tested:** the page in the real window (no window test is written yet),
+the phone, and any real account. A first real post needs the owner's own app at LinkedIn or X and their yes to that one post.
+Also on `claude/routines-phone`: no empty panel beside a finished project of Milo mode.
+
 ### Routines, version 2: the phone (branch `claude/routines-phone`, made from `claude/routines`, for a.51)
 
 **Written on 2026-12-30, not one test has run, neither has the Android app been built with it.** The owner stopped all testing for a while; building goes on. What it is and how it works: docs/architecture/ROUTINES.md, "On the phone".

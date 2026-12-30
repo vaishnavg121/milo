@@ -7,14 +7,16 @@ import type { AutoOptions, AutoRun } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
 import { MEDIA } from '../../shared/media';
 import { WEB, type PlanPlugin } from '../../shared/miloPlugins';
+import { POST_PICTURE, POST_PLACES, placesText } from '../../shared/posts';
 import {
-  ROUTINE_LIMITS, SUGGESTED, ruleText, timeText,
+  ROUTINE_LIMITS, SUGGESTED, placesOf, ruleText, timeText,
   type Routine, type RoutineAsk, type RoutineChange, type RoutineDue, type RoutineModels, type RoutineNews, type RoutineRules, type RoutineRun, type RoutineStep, type RoutinesForPhone, type RoutinesView, type RoutineTime, type RuleKey,
 } from '../../shared/routines';
 import { Wait, type AutoService } from '../autoService';
 import { PRIVATE } from '../autoGit';
 import type { ConversationProjects } from '../conversationProjects';
 import type { Repository } from '../database';
+import type { PostService } from '../posts/service';
 import { selectedDirectory } from '../policy';
 import { filesOf } from '../teamCopy';
 import { changeRequest, changeSchema, planRequest, plannedSchema, ruleQuestion, rulesToAsk, ruleValue, runText, stepText, wrongSteps, type Planned } from './planner';
@@ -27,6 +29,8 @@ type Deps = {
   /** Where each routine gets its folder. */
   place: () => string;
   plugins?: { offers: (chatId: string) => Offer[]; describe: (id: string) => Promise<PlanPlugin | null> };
+  /** Drafts for LinkedIn and X, and posting them. */
+  posts?: PostService;
   /** Folders that go to agents only through their own rules, such as the user's vault. */
   keptOut?: () => string[];
   /** Codex or Claude is signed in, so “with their help” means something. */
@@ -73,6 +77,8 @@ export class RoutineService {
       const r = repo.setting<Routine | null>(ONE(id), null);
       if (!r) continue;
       if (r.thinking) Object.assign(r, { thinking: false, problem: 'Milo was closed while it was thinking.', again: new Date(0).toISOString() });
+      // Rules that came with a newer Milo start as it suggests them.
+      r.rules = { ...SUGGESTED, ...r.rules };
       this.all.set(id, r);
     }
     this.asks = repo.setting<RoutineAsk[]>(ASKS, []);
@@ -81,6 +87,24 @@ export class RoutineService {
 
   /** Starts the clock. */
   begin() {
+    void this.deps.posts?.begin({
+      rules: (id) => this.all.get(id)?.rules || null,
+      folder: (p) => {
+        const r = this.all.get(p.routineId);
+        const root = r && this.folder(r);
+        const run = r?.runs.find((x) => x.id === p.runId);
+        return root && run?.folder ? path.join(root, run.folder) : null;
+      },
+      ask: (p, text, tell) => {
+        const r = this.all.get(p.routineId);
+        if (r) this.put({ routineId: r.id, runId: p.runId, post: p.id, kind: 'post', text: `“${r.name}”: ${text}`, options: [] }, tell ? r : null);
+      },
+      settled: (p) => this.drop((a) => a.post === p.id),
+      tell: (p, kind, title, text) => {
+        const r = this.all.get(p.routineId);
+        if (r) this.news(r, kind, title, text);
+      },
+    }).catch((e) => console.warn('Posts:', first(e)));
     this.timer = setInterval(() => void this.tick(), TICK_MS);
     this.timer.unref?.();
     void this.tick();
@@ -88,6 +112,7 @@ export class RoutineService {
   close() {
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
+    this.deps.posts?.close();
     for (const s of this.stops.values()) s.abort();
   }
   /** Something happened to a project of Milo mode, or the computer woke up. */
@@ -133,6 +158,7 @@ export class RoutineService {
         return { ...r, folder: this.folder(this.all.get(r.id)!), next: next?.toISOString() || null, begins: begins && begins < next! ? begins.toISOString() : null, expected, waits: ready ? 'Its time has come. It begins as soon as Milo mode is free.' : '' };
       }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       asks: this.asks,
+      ...(this.deps.posts?.view() || { posts: [], accounts: [], money: { most: 0, spent: 0 } }),
       startsWithWindows: this.deps.windows?.get() ?? null,
     };
   }
@@ -196,6 +222,9 @@ export class RoutineService {
   private async plan(r: Routine) {
     const mayAsk = r.rounds < 1;
     const p = await this.ask(r, 'Plans a routine', planRequest(r, this.offers(r), this.now(), mayAsk), plannedSchema, (a) => wrongSteps(a.steps));
+    // Posting without the user's yes is theirs to choose in so many words, never a model's reading of them.
+    if (p.rules.post === 'self') delete p.rules.post;
+    if (p.rules.unsaid === 'post') delete p.rules.unsaid;
     await this.take(r, p);
     r.needs = p.files;
     r.rounds++;
@@ -254,6 +283,7 @@ export class RoutineService {
         if (given) r.decided = [...new Set([...r.decided, q.rule])];
         // The question after it matters only now.
         if (q.rule === 'input' && value === 'before' && !r.questions.some((x) => x.rule === 'silent')) r.questions.push({ id: 'silent', rule: 'silent', ...ruleQuestion('silent', r.rules.silent), ...(rest ? { answer: ruleText('silent', r.rules.silent) } : {}) });
+        if (q.rule === 'post' && value === 'yes' && !r.questions.some((x) => x.rule === 'unsaid')) r.questions.push({ id: 'unsaid', rule: 'unsaid', ...ruleQuestion('unsaid', r.rules.unsaid), ...(rest ? { answer: ruleText('unsaid', r.rules.unsaid) } : {}) });
       } else if (q.answer !== q.options[0]) more = true;
     }
     if (r.questions.some((q) => !q.answer)) {
@@ -404,6 +434,7 @@ export class RoutineService {
     this.repo.saveSetting(ALL, [...this.all.keys()]);
     this.repo.saveSetting(ONE(id), null);
     this.drop((a) => a.routineId === id);
+    this.deps.posts?.forget(id);
     for (const key of [HELD, NEWS]) this.repo.saveSetting(key, this.repo.setting<RoutineNews[]>(key, []).filter((n) => n.routineId !== id));
     // Its folder with the results stays: those are the user's.
     this.deps.changed();
@@ -430,6 +461,8 @@ export class RoutineService {
   private async once() {
     const now = this.now();
     this.morning(now);
+    // On its own: a service that answers slowly holds up no routine.
+    void this.deps.posts?.tick(now).catch((e) => console.warn('Posts:', first(e)));
     for (const r of this.all.values()) {
       const run = this.running(r);
       if (run) await this.follow(r, run, now);
@@ -580,7 +613,9 @@ export class RoutineService {
       this.hide(id);
       this.deps.projects.set(id, { kind: 'path', path: root });
       run.chatId = id;
-      const text = runText(r, { slot, now, folder: name, input: run.input || '', earlier, sources, trial });
+      const wrote = placesOf(r.steps).flatMap((p) => this.deps.posts?.before(r.id, p) || []);
+      const changed = r.rules.learn === 'yes' ? wrote.filter((p) => p.first !== p.text && (p.state === 'posted' || p.state === 'draft')).slice(0, 4).map((p) => ({ from: p.first, to: p.text })) : [];
+      const text = runText(r, { posts: wrote.slice(0, 12), edits: changed, slot, now, folder: name, input: run.input || '', earlier, sources, trial });
       const on = r.plugins.filter((p) => p.on).map((p) => p.id);
       this.deps.auto.start(id, text, {
         ...this.options(r),
@@ -602,7 +637,7 @@ export class RoutineService {
     const to = (status: RoutineRun['status'], note: string) => {
       if (run.status === status && run.note === note) return;
       Object.assign(run, { status, note });
-      if (status !== 'asks') this.drop((x) => x.runId === run.id);
+      if (status !== 'asks') this.drop((x) => x.runId === run.id && x.kind !== 'post');
       this.save(r);
     };
     if (a.status === 'working') return to('running', '');
@@ -659,23 +694,29 @@ export class RoutineService {
     let note = lost.length ? `Without ${lost.join(' and ')}, which did not work.` : '';
     if (r.deliver && !run.trial)
       await cp(at!, path.join(r.deliver, `${projectFolderName(r.name) || 'Routine'} ${path.basename(run.folder!).replaceAll('_', ' ')}`), { recursive: true, force: false, errorOnExist: false }).catch((e) => (note = `${note} It could not be copied to your folder: ${first(e)}`.trim()));
-    if (r.rules.check === 'me' || run.trial) {
+    // A trial posts nothing: what it wrote is only shown.
+    const places = run.trial || !this.deps.posts ? [] : placesOf(r.steps).filter((p) => run.files.some((f) => f.toLowerCase() === POST_PLACES[p].file));
+    const picture = run.files.find((f) => POST_PICTURE.test(f));
+    for (const p of places) this.deps.posts!.take(r.id, run.id, p, await readFile(path.join(at!, POST_PLACES[p].file), 'utf8').catch(() => ''), picture);
+    if (places.length) note = `${note} It wrote for ${placesText(places)}.`.trim();
+    // The post itself waits for the user then.
+    if ((r.rules.check === 'me' && !places.length) || run.trial) {
       run.look = 'open';
       if (!run.trial) this.put({ routineId: r.id, runId: run.id, kind: 'look', free: true, text: `“${r.name}” is done. Is it good?`, options: [{ value: 'good', label: 'It is good' }, { value: 'later', label: 'Look later' }] }, null);
     }
-    this.over(r, run, 'done', note, a);
+    this.over(r, run, 'done', note, a, places.length > 0);
   }
   /** A run is over, however it ended. */
-  private over(r: Routine, run: RoutineRun, status: RoutineRun['status'], note: string, a?: AutoRun) {
+  private over(r: Routine, run: RoutineRun, status: RoutineRun['status'], note: string, a?: AutoRun, /** The user hears of its posts instead. */ quiet = false) {
     Object.assign(run, { status, note, endedAt: this.now().toISOString(), ...(a?.clock ? { ms: a.clock.ms } : {}), ...(a ? { used: [...new Set(a.steps.flatMap((s) => s.attempts.map((x) => x.pick.modelName)))] } : {}) });
-    this.drop((x) => x.runId === run.id && x.kind !== 'look');
+    this.drop((x) => x.runId === run.id && x.kind !== 'look' && x.kind !== 'post');
     this.save(r);
     if (run.paused) try {
       this.deps.auto.resume(run.paused);
     } catch {
       /* the user stopped it meanwhile */
     }
-    if (status === 'done') this.news(r, 'ready', `${r.name} is ready`, note || (run.trial ? 'The trial run is done. Have a look.' : (run.text || '').replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160)));
+    if (status === 'done' && !quiet) this.news(r, 'ready', `${r.name} is ready`, note || (run.trial ? 'The trial run is done. Have a look.' : (run.text || '').replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160)));
     if (status === 'failed') this.news(r, 'failed', `${r.name} did not work`, note);
   }
 
@@ -692,7 +733,7 @@ export class RoutineService {
 
   private put(ask: Omit<RoutineAsk, 'id' | 'at'>, tell: Routine | null) {
     const id = randomUUID();
-    this.asks = [...this.asks.filter((a) => !(a.routineId === ask.routineId && a.kind === ask.kind && a.runId === ask.runId && a.slot === ask.slot)), { ...ask, id, at: this.now().toISOString() }];
+    this.asks = [...this.asks.filter((a) => !(a.routineId === ask.routineId && a.kind === ask.kind && a.runId === ask.runId && a.slot === ask.slot && a.post === ask.post)), { ...ask, id, at: this.now().toISOString() }];
     this.saveAsks();
     if (tell) this.news(tell, 'asks', 'A routine needs you', ask.text, id);
   }

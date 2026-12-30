@@ -10,6 +10,7 @@ import { APPROVAL_LEVELS } from './approvalLevels';
 import { MAX_ATTACHMENTS, type DroppedFile } from './attachments';
 import { MAX_HANDOFF_CHARS } from './handoff';
 import { ABOUT_MOST } from './projectMemory';
+import { PLACES } from './posts';
 import { ROUTINE_LIMITS, routineRulesSchema, routineStepSchema, routineTimeSchema } from './routines';
 import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
@@ -22,6 +23,7 @@ const memoryId = z.string().min(1).max(40);
 const skill = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/);
 // ---------------------------------------------------------------- plugins (v0.10.5)
 const pluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+const postPlace = z.enum(PLACES as [string, ...string[]]) as unknown as z.ZodType<import('./posts').PostPlace>;
 const routineModels = z.strictObject({ team: z.enum(['free', 'helped', 'paid']), share: z.boolean(), budget: z.number().int().min(1).max(100) });
 const pluginRuntime = z.enum(['claude-code', 'codex', 'cursor', 'opencode', 'antigravity']);
 const settingName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/);
@@ -751,6 +753,16 @@ export const schemas = {
   'routines.read': z.strictObject({ id, run: id, file: z.string().min(1).max(400) }),
   'routines.remove': z.strictObject({ id }),
   'routines.windows': z.strictObject({ on: z.boolean() }),
+  'posts.save': z.strictObject({ id, text: z.string().max(20_000) }),
+  'posts.send': z.strictObject({ id, text: z.string().max(20_000).optional() }),
+  'posts.set': z.strictObject({ id, to: z.enum(['hold', 'drop', 'done', 'missing', 'look', 'bare']) }),
+  'posts.picture': z.strictObject({ id }),
+  'posts.page': z.strictObject({ id }),
+  'posts.connect': z.strictObject({ place: postPlace, app: z.strictObject({ id: z.string().trim().regex(/^[\x21-\x7e]{6,200}$/), secret: z.string().trim().regex(/^[\x21-\x7e]{6,300}$/).optional() }).optional() }),
+  'posts.cancel': z.undefined(),
+  'posts.disconnect': z.strictObject({ place: postPlace }),
+  'posts.money': z.strictObject({ most: z.number().min(0).max(500) }),
+  'posts.console': z.strictObject({ place: postPlace }),
   'vault.view': z.undefined(),
   'vault.choose': z.undefined(),
   'vault.forget': z.undefined(),

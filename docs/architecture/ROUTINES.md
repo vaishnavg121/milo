@@ -3,8 +3,8 @@
 Work that Milo repeats at the times the user chose: news in the morning, practice questions from notes, a report every Friday. The user says what
 they want, answers a few questions once, checks one page, tries it, and switches it on. This page says how it works and which rules hold.
 
-**Built so far: version 1, and version 2 (the phone), which is not tested yet.** Results stay in Milo and in a folder. The plan has three more versions: posts
-on LinkedIn and X, videos, and publishing videos. Do not start a version before the owner has seen the one before.
+**Built so far: version 1; version 2 (the phone) and version 3 (posts on LinkedIn and X), which nobody has tried in the real window or on a phone yet.** The plan has two more versions:
+videos, and publishing videos.
 
 ## The parts
 
@@ -14,6 +14,7 @@ on LinkedIn and X, videos, and publishing videos. Do not start a version before 
 | What the model is asked while planning, what each run tells its agents, the questions about rules | `src/main/routines/planner.ts` |
 | The routines themselves: planning, clock, runs, what waits for the user | `src/main/routines/service.ts` |
 | Types, the rules with their choices, the limits | `src/shared/routines.ts` |
+| Posts: counting and the rules of the services; signing in and posting; the drafts | `src/shared/posts.ts`, `src/main/posts/places.ts`, `src/main/posts/service.ts`, `components/Posts.tsx` |
 | The page | `src/renderer/src/views/Routines.tsx`, `styles/routines.css` |
 | The work of a run | Milo mode: `AutoService.start` with `options.routine`, and `think`, `without`, `busy` |
 
@@ -30,7 +31,7 @@ on LinkedIn and X, videos, and publishing videos. Do not start a version before 
 - **Planning waits for models at their limit** (`again`). The page says so, the clock tries again by itself, also after a restart, and "Try again now" or other models do it at once.
 - **The user's folders are only copied** (`bring`): fresh for each run into `input/`, without secrets (`PRIVATE` in `autoGit.ts`), up to 2,000 files and
   200 MB. A folder of the user's Obsidian vault is refused, because notes go to agents only by the vault's own rules (VAULT.md).
-- **A run never posts, sends or signs in.** That is true for every agent of Milo mode; the planner says so to the user when they want it.
+- **A run never posts, sends or signs in.** That is true for every agent of Milo mode. It only leaves a text; Milo posts it by the user's rules (see "Posts").
 - **Spending:** a run is a project of Milo mode with the team and the budget the user chose. Extra credits stay out, as everywhere.
 
 ## A run
@@ -54,6 +55,24 @@ What waits for the user is one list for all routines (`routines.asks`). At night
 - Milo closed in the middle of a run goes on with it at the next start, for a day.
 - Private free models alone are few and small, and make more mistakes. In a trial on 2026-12-30 one of three answers was wrong; Codex helped by free models had all right.
 - A phone hears of news late: see below.
+
+## Posts
+
+A step that writes for LinkedIn or X writes the plain text into `post-linkedin.txt` or `post-x.txt` of its run; `placesOf` reads from the steps where a routine posts, so there is no second setting. A `picture.jpg` beside it goes along.
+When the run is done, `PostService.take` makes a draft of it. A trial makes none.
+
+- **The rules:** `post` (after the yes, the user posts it, by itself half an hour after it could be seen), `unsaid` (keep it and remind once, post it after 3 hours, drop it after a day), `learn` (what the user
+  changed in earlier posts goes along to the next run). Posting without a yes is never taken from a model's plan: Milo asks the user in its own words.
+- **The official ways only** (checked on 2026-12-30): LinkedIn's "Share on LinkedIn" (`v2/ugcPosts`, `v2/assets`) and X's API v2 with OAuth 2 and PKCE. Never by steering a website. No replies, no messages, no other places.
+- **The user's own app at each service** signs in, in the browser, and comes back to port 47831 on this computer. Client ID, secret and sign-in are kept with Windows' encryption (`credentials/posts`). No model, no phone
+  and no log sees them. LinkedIn's sign-in lasts 60 days and is not renewed by itself; X's is renewed before a post.
+- **Once.** `posting` is written down before a post goes out. A clear no makes it a draft again; no answer, a broken server or Milo closed in between makes it `unsure`, and then only the user (or, on X, a look at the last posts) decides.
+- **Money:** X costs about 0.015 dollars a post and 0.20 with a link. `posts.money` is the most for a month, 0 at first, which means that Milo does not post there. It is counted before it is spent.
+- **Without an app or money** the button opens X with the text filled in, or copies the text and opens LinkedIn.
+- A text that is too long, may hold a key, or was written before never goes out by itself.
+- **On the phone:** reading, changing, dropping and saying yes, which asks for the fingerprint if the user wants that for approvals. Signing in and the money stay on the computer.
+- **Not known:** whether LinkedIn takes `http://localhost` as the address to come back to (its page says HTTPS; other tools use localhost), and whether X takes `http://127.0.0.1`. No real post was made yet.
+  LinkedIn wants people to look at AI-made posts first, and X wants the label "Automated" for accounts that post by themselves; the page says so when a rule goes against that.
 
 ## On the phone
 

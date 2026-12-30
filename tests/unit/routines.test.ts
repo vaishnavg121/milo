@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { Places } from '../../src/main/posts/places';
+import { PostService } from '../../src/main/posts/service';
+import { PluginSecrets } from '../../src/main/pluginSecrets';
 import { RoutineService } from '../../src/main/routines/service';
 import { Wait } from '../../src/main/autoService';
 import type { AutoRun } from '../../src/shared/auto';
@@ -17,7 +20,7 @@ const plan = (more = {}) => json({
 });
 const PAID = { team: 'paid' as const, share: false, budget: 100 };
 type Say = (turn: Turn, n: number) => string | Error;
-async function fixture(planner: Say, worker?: (turn: Turn, folder: string) => Promise<string | object>) {
+async function fixture(planner: Say, worker?: (turn: Turn, folder: string) => Promise<string | object>, web?: typeof fetch) {
   const f = await autoFixture(async (turn, n) => {
     if (/You plan a routine|wants to change it/.test(turn.text)) return planner(turn, n);
     if (/"verdict"/.test(turn.text)) return json(/ exists: failed/.test(turn.text) ? { verdict: 'fix', reason: 'It is missing.', prompt: `Write the result into “${/^- (.+?) exists: failed/m.exec(turn.text)?.[1]}”` } : { verdict: 'accept', reason: 'Good.' });
@@ -30,7 +33,10 @@ async function fixture(planner: Say, worker?: (turn: Turn, folder: string) => Pr
   });
   let now = new Date(2027, 0, 4, 6);
   const told: string[] = [];
-  const make = () => new RoutineService(f.repo, { auto: f.auto, projects: f.projects, place: () => path.join(f.root, 'Routines'), tell: (title) => told.push(title), changed: () => {}, now: () => now, plans: () => true });
+  const plain = { encrypt: async (v: string) => Buffer.from(v), decrypt: async (v: Buffer) => v.toString('utf8'), valid: () => true };
+  const secrets = new PluginSecrets(path.join(f.root, 'posts'), plain);
+  let posts: PostService | undefined;
+  const make = () => new RoutineService(f.repo, { posts: (posts = web && new PostService(f.repo, { secrets, places: new Places(web), open: async () => {}, loopback: (() => Promise.reject(Error('no'))) as never, changed: () => {}, now: () => now })), auto: f.auto, projects: f.projects, place: () => path.join(f.root, 'Routines'), tell: (title) => told.push(title), changed: () => {}, now: () => now, plans: () => true });
   let s = make();
   const one = () => s.view().routines[0];
   const till = async (is: () => unknown, what = 'it') => {
@@ -42,7 +48,7 @@ async function fixture(planner: Say, worker?: (turn: Turn, folder: string) => Pr
     throw Error(`${what} did not happen: ${JSON.stringify(one()?.runs[0] || one())} ${JSON.stringify(s.view().asks)}`);
   };
   return {
-    ...f, told, one, till, get s() { return s; }, clock: (...at: [number, number, number?]) => (now = new Date(2027, 0, at[0], at[1], at[2] || 0)), reopen: () => { s.close(); f.reopen(); s = make(); },
+    ...f, told, one, till, secrets, get posts() { return posts!; }, get s() { return s; }, clock: (...at: [number, number, number?]) => (now = new Date(2027, 0, at[0], at[1], at[2] || 0)), reopen: () => { s.close(); f.reopen(); s = make(); },
     ready: async (wish = 'Summarise the news every morning at 7') => {
       s.create(wish, PAID);
       await till(() => !one().thinking, 'the plan');
@@ -370,6 +376,62 @@ test('a phone hears of results, and knows when the next one is due', async () =>
     // Nothing of it stays when the routine goes.
     await f.s.remove(id);
     assert.deepEqual(f.s.forPhone(), { news: [], asks: [], due: [] });
+  } finally {
+    await f.end();
+  }
+});
+
+test('posts: asked who posts, a trial posts nothing, and after the yes it is out and remembered', async () => {
+  const sent: string[] = [];
+  const web = (async (_url: string, init: RequestInit) => (sent.push(JSON.parse(String(init.body)).specificContent['com.linkedin.ugc.ShareContent'].shareCommentary.text), new Response('{}', { status: 201, headers: { 'x-restli-id': 'urn:li:share:7' } }))) as unknown as typeof fetch;
+  const prompts: string[] = [];
+  let n = 0;
+  const f = await fixture(
+    // A model may not decide that something goes out without the user.
+    () => plan({ name: 'My posts', rules: { missed: 'skip', post: 'self', unsaid: 'post' }, steps: [step('Post', 'post-linkedin.txt')] }),
+    async (turn, folder) => {
+      prompts.push(turn.text);
+      const at = /Write the result into “(.+?)”/.exec(turn.text)![1];
+      await writeFile(path.join(folder, at), `Thought number ${++n}.\n`);
+      return { text: 'Written.', files: [at] };
+    }, web);
+  try {
+    f.s.begin();
+    f.s.create('A LinkedIn post every morning', PAID);
+    await f.till(() => !f.one().thinking);
+    assert.deepEqual(f.one().questions.map((q) => q.rule), ['post']);
+    assert.equal(f.one().rules.post, 'yes');
+    f.s.answer(f.one().id, [{ id: 'post', text: 'Milo, after my yes to each one' }]);
+    assert.deepEqual(f.one().questions.map((q) => q.rule), ['post', 'unsaid']);
+    f.s.answer(f.one().id, [], true);
+    assert.equal(f.one().state, 'summary');
+    const { id } = f.one();
+    await f.s.approve(id);
+
+    await f.s.run(id, true);
+    await f.till(() => f.one().runs[0].status === 'done');
+    assert.match(prompts[0], /This file is the post itself/);
+    assert.equal(f.s.view().posts.length, 0);
+
+    await f.secrets.set('linkedin', 'token', JSON.stringify({ access: 'a', until: null, me: '42', name: 'Ann' }));
+    await f.s.run(id);
+    await f.till(() => f.s.view().posts.length === 1);
+    const view = f.s.view();
+    assert.deepEqual(view.asks.filter((a) => a.kind === 'post').map((a) => a.post), [view.posts[0].id]);
+    assert.equal(sent.length, 0);
+    await f.posts.send(view.posts[0].id, 'My own words.');
+    assert.deepEqual(sent, ['My own words.']);
+    assert.equal(f.s.view().asks.length, 0);
+
+    await f.s.run(id);
+    await f.till(() => f.s.view().posts.length === 2);
+    const last = prompts.at(-1)!;
+    assert.match(last, /Posts from before[\s\S]*My own words\./);
+    assert.match(last, /Written: Thought number 2\.\s+Changed to: My own words\./);
+    // Without the routine, nothing of it goes out any more.
+    await f.s.remove(id);
+    assert.equal(f.s.view().posts[0].state, 'dropped');
+    assert.equal(f.s.view().asks.length, 0);
   } finally {
     await f.end();
   }
