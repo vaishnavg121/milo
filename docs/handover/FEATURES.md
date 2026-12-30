@@ -458,7 +458,8 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
 Version 1 of five (a.50). Work that repeats: docs/architecture/ROUTINES.md says how it works, what it keeps to and where. In short: a wish in the user's words, one or two
 rounds of questions with suggestions, one page with the whole plan, a trial, a switch. Runs are projects of Milo mode with fixed steps (`options.routine`), one at a time. The
 clock and the rules are in `routines/service.ts`. Results: read in Milo, kept in `Documents\Milo Routines\<name>\results`, copied to a folder if wanted.
-*Not built yet:* anything on the phone, posts and videos. *Untested:* real models (stand-ins only), starting together with Windows, a computer that was really asleep.
+*Tried for real* (Codex helped by free models, 2026-12-30): practice questions from notes and morning news from the web, planned, tried, changed by words, and one run that began by itself at its time.
+*Not built yet:* anything on the phone, posts and videos. *Untested:* Claude Code and Jev in a routine, starting together with Windows, a computer that was really asleep.
 
 ## 23. Jev
 

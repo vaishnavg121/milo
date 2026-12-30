@@ -119,8 +119,12 @@ test('layout: the start pages, lists and plugins', async () => {
     await look('a routine: questions');
     await showLayout(app, page, wide);
     await button(page, 'Use your suggestions for the rest').click();
-    await expect(button(page, 'This is right')).toBeVisible({ timeout: 30_000 });
+    await expect(button(page, 'This is right, without a folder')).toBeVisible({ timeout: 30_000 });
     await look('a routine: the plan');
+    await showLayout(app, page, wide);
+    await button(page, 'Choose the folder').click();
+    await expect(button(page, 'This is right')).toBeVisible();
+    await look('a routine: the plan with a folder');
     await showLayout(app, page, wide);
     await button(page, 'Search').click();
     await look('search');
