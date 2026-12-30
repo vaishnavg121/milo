@@ -129,7 +129,8 @@ function OpenCodePanel({
   const [missed, setMissed] = useState({ id: '', times: 0 });
   useEffect(() => {
     if (!chatId || !session || !matches || opened.current === session.id) return;
-    if (state?.reconciled) return void (opened.current = session.id);
+    // Right after a disconnect this can still be the word from before, so it is no reason to never open it again.
+    if (state?.reconciled) return;
     if (!workspace || running || busy || !project || elsewhere || state?.installed === false || state?.phase === 'connecting') return;
     const { id } = session;
     opened.current = id;
@@ -961,7 +962,11 @@ function OpenCodePanel({
         <button
           className="agent-disconnect"
           disabled={busy}
-          onClick={() => void run(() => request('agent.disconnect', undefined))}
+          onClick={() => {
+            // Their own word: it stays closed until they open it again.
+            opened.current = session?.id || '';
+            void run(() => request('agent.disconnect', undefined));
+          }}
         >
           Disconnect OpenCode{running ? ' · requests task cancellation' : ''}
         </button>
