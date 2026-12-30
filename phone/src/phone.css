@@ -327,6 +327,25 @@ html,
 .phone-host.is-on i {
   background: var(--success);
 }
+.phone-connected {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 14px;
+  font-weight: 600;
+}
+.phone-connected i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+}
 .phone-hello {
   display: grid;
   justify-items: center;
@@ -670,11 +689,20 @@ html,
 }
 .phone-chat .model-chip .model-choice-label {
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   white-space: normal;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
+  overflow-wrap: break-word;
+  text-overflow: ellipsis;
   line-height: 1.25;
   text-align: left;
+}
+/* On a small phone the name needs the room of the number: the ring is red anyway, and a tap says it. */
+@media (max-width: 385px) {
+  .phone-chat .left-ring b {
+    display: none;
+  }
 }
 .phone-chat .model-chip :is(small, .agent-logo) {
   flex: none;
@@ -1270,7 +1298,7 @@ html,
 }
 .phone-internet > :is(p, h3, ol) { margin: 0; font-size: 14px; }
 .phone-internet > :is(p, ol) { color: var(--secondary); }
-.phone-internet ol { padding-inline-start: 20px; }
+.phone-internet ol { padding-inline-start: 20px; list-style: decimal; }
 .phone-internet strong { color: var(--text); font-size: 13px; }
 .phone-internet p:empty { display: none; }
 .phone-internet .button { min-height: 46px; }

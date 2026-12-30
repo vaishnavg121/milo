@@ -141,9 +141,9 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 ## Phone
 
 - **The message box and the sections are one block** (2026-12-29): one line at rest, everything else once it is tapped, like the owner's examples from other apps but in Milo's own look. A draft stays visible.
-- **Two rings beside the model's name show the plan and the context that are left**, in green, yellow and red, on the computer and the phone (2026-12-30: "2 indicators"). The message box is one surface without a field inside it, with a round Send button; the owner looks at pictures before it is published.
+- **Two rings beside the model's name show the plan and the context that are left**, in green, yellow and red, on the computer and the phone (2026-12-30: "2 indicators"). The message box is made of Milo's own parts (hollow field, raised keys, the model in a hollow, a round Send button), because a first, flat version was "very plain"; the owner looks at pictures before it is published.
 - Home shows only the mascot and the widgets. The sidebar stays as it is: its dots say enough about what runs. The same widgets are wanted on Android's home screen (2026-12-29).
-- On Android's home screen the GitHub widget gives its height to the graph: large square days, somewhat more weeks than GitHub's own widget, the rest in one small line below. The one inside the app stays as it is (2026-12-30).
+- On Android's home screen the GitHub widget gives its height to the graph: large square days, somewhat more weeks than GitHub's own widget, the rest in one small line below, with today's contributions in a short form ("5 today"). The one inside the app stays as it is (2026-12-30).
 - The phone should keep new chats clear, show distinct project names and put Milo projects in one place. The proposed four sections are in a.28 for the owner to try. The user wants a staged model choice, home widgets, full project controls within the phone limits, and guided reconnection.
 
 - The phone works only through the computer. Same look as the desktop app. It must also connect on different networks.
@@ -182,6 +182,6 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | New projects | a `Milo Projects` folder in Documents, or the last place used |
 | Phone | Capacitor instead of React Native, because it reuses the desktop's own screens |
 | Phone | It opens normally without the computer (the owner's wish). For that it keeps up to 60 entries it has shown, such as conversations, in the app's own storage, until the phone is disconnected or removed |
-| Phone | Pair first, then set up a relay and check on mobile data. The owner deploys the relay. Reconnect keeps the pairing. A phone can ask the computer to confirm a relay session. Network settings stay with the owner. |
+| Phone | Pair first, then set up a relay and check on mobile data. The owner deploys the relay. Reconnect keeps the pairing; on the phone it is there only while the connection is lost (2026-12-30). A phone can ask the computer to confirm a relay session. Network settings stay with the owner. |
 | Phone | Home, Chat, Milo and Files. The phone opens on Chat. Home holds running projects and requests for attention. Milo starts projects and reopens them (a.28). The bar is hidden inside a conversation. A conversation can be deleted from the phone; the approval level, sign-ins, npm installs and new folders stay on the computer |
 | Phone | Widgets on Android's home screen show no titles, words or account names, because anybody who sees the phone can read them. Android refreshes them about every 30 minutes while Milo is closed, to spare the battery |

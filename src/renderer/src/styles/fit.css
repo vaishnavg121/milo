@@ -179,7 +179,7 @@
     justify-content: center;
     min-width: 36px;
     min-height: 36px;
-    border-radius: 12px;
+    border-radius: 18px;
   }
   /* The small tools of the message box are one family: one size, one colour. */
   .composer-plugin-button:not(.is-on, .has-fit, :hover, [aria-expanded='true']) {

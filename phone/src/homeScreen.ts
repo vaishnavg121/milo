@@ -26,7 +26,7 @@ export type HomeRow = {
   /** Where a tap leads, as `milo://open/…`. */
   go?: string;
 };
-export type HomeScreenWidget = { text?: string; small?: string; rows?: HomeRow[]; /** GitHub's levels, seven for each week, `.` for a day that is not there. */ days?: string; asks?: boolean; go?: string };
+export type HomeScreenWidget = { text?: string; small?: string; rows?: HomeRow[]; /** GitHub's levels, seven for each week, `.` for a day that is not there. */ days?: string; /** The contributions of one day: the widget says so only while it is that day. */ today?: { date: string; text: string }; asks?: boolean; go?: string };
 export type HomeScreenData = Partial<Record<HomeScreenKind, HomeScreenWidget>>;
 
 const LINK = 'milo://open/';
@@ -83,14 +83,17 @@ export const projectsWidget = (choices: ProjectChoice, data: Pick<Snapshot, 'pro
   const rows = recentProjects(choices, data).filter((p) => p.available).map((p): HomeRow => ({ text: p.name, small: 'Open files', go: placeOf.files(p.path, p.name) }));
   return rows.length ? { rows } : { small: 'No projects yet.' };
 };
-export function gitHubWidget(graph: Pick<GitHubGraph, 'total' | 'weeks'>): HomeScreenWidget {
+export function gitHubWidget(graph: Pick<GitHubGraph, 'total' | 'weeks'>, now = new Date()): HomeScreenWidget {
   const row = streak(graph.weeks);
+  // As the phone counts days. GitHub may not have begun this one yet: then nothing is said of it.
+  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const today = graph.weeks.flat().find((d) => d.date === date);
   const days = graph.weeks.slice(-53).map((week, i) => {
     const levels = week.map((d) => d.level).join('');
     // The first week may begin late, the last one end early.
     return i === 0 && graph.weeks.length > 1 ? levels.padStart(7, '.') : levels.padEnd(7, '.');
   }).join('');
-  return { text: `${graph.total.toLocaleString()} contribution${graph.total === 1 ? '' : 's'}`, small: row > 1 ? `${row} days in a row` : 'In the last year', days, go: placeOf.page('home') };
+  return { text: `${graph.total.toLocaleString()} contribution${graph.total === 1 ? '' : 's'}`, small: row > 1 ? `${row} days in a row` : 'In the last year', days, ...(today ? { today: { date, text: `${today.count.toLocaleString()} today` } } : {}), go: placeOf.page('home') };
 }
 
 /** Asks the computer for what the widgets that the user placed need. What does not come stays as it was. */

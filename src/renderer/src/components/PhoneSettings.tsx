@@ -75,7 +75,7 @@ export function PhoneSettings() {
             </SettingsRow>
             {retried && <p className="phone-note" role="status">{view.phones.some((p) => p.connected)
               ? 'A paired phone answered. Check its connection below.'
-              : 'Looking again. Keep the phone app open. If nothing appears, tap Reconnect in Settings on your phone.'}</p>}
+              : 'Looking again. Keep the phone app open. If nothing appears, open Settings on your phone and tap Reconnect there.'}</p>}
           </div>
           <div className="control-card phone-add">
             {view.invite ? (
@@ -200,7 +200,7 @@ function Relay({ view, busy, save }: { view: PhoneView; busy: boolean; save: (ur
           <p>{ok ? `Mobile data test passed for ${ok.name} on this connection.` :
             internet ? 'Connected through the relay. On your phone, turn off Wi-Fi and tap Test mobile data in Settings.' :
             'In phone Settings, check the relay address before leaving Wi-Fi. Turn off Wi-Fi on the phone, keep the computer awake with Milo running, then tap Test mobile data. Turn Wi-Fi back on afterwards.'}</p>
-          {!ok && <p>If the address is missing, stay on the same Wi-Fi and tap Reconnect on the phone. Scan a fresh code if the computer address also changed.</p>}
+          {!ok && <p>If the address is missing there, open Milo on the phone while both are on the same Wi-Fi. Scan a fresh code if the computer address also changed.</p>}
         </>
       )}
     </section>

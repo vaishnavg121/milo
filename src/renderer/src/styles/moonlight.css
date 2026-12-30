@@ -121,14 +121,39 @@
     background: var(--accent);
     box-shadow: var(--raised-part);
   }
-  /* The message box is one surface: the words stand on it, without a field inside the box. */
+  /*
+   * The message box is made like the rest of the window: a raised part, the words in a field that is pressed into it, and
+   * below them the model as a raised part in the hollow of its row, as the chosen mode is in its switch.
+   */
   :is(.agent-configuration, .agent-composer, .chat-composer) textarea:is(*, :focus, :focus-visible) {
-    padding: 8px 12px;
-    background: none;
-    box-shadow: none;
+    padding: 11px 16px;
+    border-radius: 20px;
+    background: var(--hollow);
+    box-shadow: var(--hollow-part);
   }
-  .composer-bottom {
-    padding-top: 4px;
+  .composer-bottom,
+  .composer-toolbar {
+    padding-top: 9px;
+  }
+  .composer-bottom > .session-toolbar {
+    gap: 2px;
+    padding: 4px;
+    border-radius: 22px;
+    background: var(--hollow);
+    box-shadow: var(--hollow-part);
+  }
+  .composer-bottom .session-toolbar > .model-chip,
+  :is(.composer-bottom, .composer-toolbar) > .project-chip,
+  .composer-toolbar > .way-chip {
+    background: var(--secondary-container);
+    border-radius: 18px;
+    color: var(--on-secondary-container);
+    box-shadow: var(--raised-part);
+  }
+  .composer-bottom .session-toolbar > .model-chip:is(:active, [aria-expanded='true']),
+  :is(.composer-bottom, .composer-toolbar) > .project-chip:is(:active, [aria-expanded='true']),
+  .composer-toolbar > .way-chip:is(button):active {
+    box-shadow: var(--hollow-part);
   }
   input:is([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], :not([type])):not(:focus-visible),
   input[role='switch'] {
@@ -156,6 +181,19 @@
   .has-history-frame .composer-bottom .button:not(.composer-action),
   .composer-toolbar .button:not(.button-primary, .composer-action) {
     box-shadow: none;
+  }
+  /* The keys at both ends of the message box: a file, the voice, and what waits. */
+  :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-on, .is-ending)):not(:disabled) {
+    background: var(--highest);
+    color: var(--text);
+    box-shadow: var(--raised-part);
+  }
+  :is(.composer-bottom, .composer-toolbar) .attachment-menu-container > .button > svg {
+    width: 18px;
+    height: 18px;
+  }
+  :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button):is(:active, [aria-expanded='true'], [aria-pressed='true']):not(:disabled) {
+    box-shadow: var(--hollow-part);
   }
 }
 /* Windows' high contrast draws its own edges. */

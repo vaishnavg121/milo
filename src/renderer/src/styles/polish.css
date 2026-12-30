@@ -121,13 +121,13 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 34px;
-  height: 36px;
-  padding: 0 5px;
+  min-width: 36px;
+  height: 34px;
+  padding: 0 4px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 17px;
   background: none;
-  color: var(--secondary);
+  color: var(--text);
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
@@ -157,29 +157,26 @@ button:disabled {
   position: relative;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
 }
 .left-ring-face > svg {
   grid-area: 1 / 1;
 }
 .left-ring-face > svg:first-child {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   fill: none;
-  stroke-width: 3;
+  stroke-width: 4;
 }
 .left-track {
   stroke: color-mix(in srgb, var(--left, var(--secondary)) 24%, transparent);
 }
 .left-ring[data-tone='unknown'] .left-track {
-  stroke-width: 2;
-  stroke-dasharray: 2.2 4.083;
-  stroke: color-mix(in srgb, var(--secondary) 55%, transparent);
+  stroke: color-mix(in srgb, var(--secondary) 38%, transparent);
 }
 .left-arc {
   stroke: var(--left);
-  stroke-linecap: round;
   transition: stroke-dasharray 400ms ease-out, stroke 200ms;
 }
 .left-ring b {

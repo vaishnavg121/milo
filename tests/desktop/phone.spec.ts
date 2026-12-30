@@ -388,8 +388,10 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
     await expect(page.locator('#phone-access')).not.toContainText('Mobile data test passed');
     await expect(page.locator('#phone-access')).toContainText('over the internet', { timeout: 20_000 });
-    await phone.getByRole('button', { name: 'Reconnect', exact: true }).click();
-    await expect(phone.getByText(/Connected over the internet/)).toBeVisible({ timeout: 20_000 });
+    // The phone comes back by itself, and then says so instead of offering to connect again.
+    await expect(phone.getByText(/^Over the internet/)).toBeVisible({ timeout: 20_000 });
+    await expect(phone.locator('.phone-connected')).toHaveText('Connected');
+    await expect(phone.getByRole('button', { name: 'Reconnect', exact: true })).toHaveCount(0);
     await phone.getByRole('button', { name: 'Back', exact: true }).click();
 
     await page.evaluate(async ([program, script, log]) => {

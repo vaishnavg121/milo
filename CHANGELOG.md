@@ -2,8 +2,10 @@
 
 ## 0.11.0-stage-a.52 (being built, not tested yet)
 
-- **See what is left while you write.** Two small rings stand beside the model's name, on the computer and the phone: one for your plan, one for the conversation's context. They are full while everything is left and turn from green to yellow to red. Click one to see each limit and when it starts anew.
-- **A calmer message box:** one surface instead of a field inside a box, a round Send button, and small buttons of one size.
+- **See what is left while you write.** Two small rings made of blocks stand beside the model's name, on the computer and the phone: one for your plan, one for the conversation's context. They are full while everything is left and turn from green to yellow to red. Click one to see each limit and when it starts anew.
+- **A new message box in Milo's own look:** your words in a pressed-in field, the model as a raised button in its own hollow, raised round keys for files and the microphone, and a round Send button.
+- **Settings on the phone say “Connected”** while your computer is there. “Reconnect” appears only when the connection is lost.
+- **The GitHub widget on Android's home screen** also says how much you did today, such as “1,240 · 5 today”.
 - **The computer follows the phone:** a conversation that is open on both now changes on the computer at once when you choose another agent on the phone. Before, the answer was missing there until you opened the conversation again.
 - On the phone, a longer hint under the message box is no longer cut off.
 
