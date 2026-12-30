@@ -96,6 +96,27 @@ async function fixture(options: { idleAccountMs?: number } = {}) {
   return { ...f, homes, opened, removed, recovered, finish, add };
 }
 
+test('a second question waits until Codex has started, instead of asking a program that is not ready', async () => {
+  let started = false, made = 0;
+  const f = await cliServiceFixture({
+    makeCodex: () => {
+      made++;
+      const ready = <T>(value: T) => async () => {
+        if (!started) throw Error('Not initialized');
+        return value;
+      };
+      const account = { checked: true, checkedAt: new Date().toISOString(), signedIn: true, method: 'chatgpt', plan: 'plus', error: '', email: null };
+      return { stopped: false, start: async () => (await new Promise((r) => setTimeout(r, 150)), (started = true), account), readAccount: ready(account), models: ready([]), rateLimits: ready([]), close: () => {} } as never;
+    },
+  });
+  try {
+    const [first, second] = await Promise.all([f.service.status('codex', true), f.service.models('codex', 'subscription')]);
+    assert.deepEqual([first.account.signedIn, first.account.error, second, made], [true, '', [], 1]);
+  } finally {
+    await f.close();
+  }
+});
+
 test('each account gets its own Codex folder; nothing about the main sign-in changes', () => {
   const source = { PATH: 'x', CODEX_HOME: 'C:\\mine', OPENAI_API_KEY: 'sk-no' } as NodeJS.ProcessEnv;
   assert.equal(runtimeEnvironment('codex', { route: 'subscription' }, source).CODEX_HOME, undefined);

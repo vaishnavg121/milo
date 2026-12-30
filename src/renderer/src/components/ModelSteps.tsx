@@ -289,7 +289,7 @@ function Providers({ runtime, inUse, free, freeOnly, everyone, blocked, agents, 
     if (plans.length > 1) return `${plans.length} accounts`;
     if (plans.length) return plans[0].accountType || 'Ready';
     const others = (snapshot?.accounts || []).filter((a) => a.runtime === id);
-    return others.some((a) => a.route === 'api-key' && a.keyPresent) ? 'API key' : !snapshot || others.some((a) => a.busy === 'checking' || a.state === 'checking') ? 'Checking…' : 'Not checked yet';
+    return others.some((a) => a.route === 'api-key' && a.keyPresent) ? 'API key' : !snapshot || others.some((a) => a.busy === 'checking' || a.state === 'checking') ? 'Checking…' : others.some((a) => a.state === 'error') ? 'Could not be checked' : 'Not checked yet';
   };
   const paid = useMemo(() => {
     const seen = new Map<string, number>();
