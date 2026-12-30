@@ -178,6 +178,7 @@ phone-sized window, not on a phone.
 The first version was one flat surface; the owner found it "very plain" and missing "the UI language, used everywhere". Now: a pressed-in field, the model as a raised part in a hollow, rings of ten blocks, raised round keys, a round Send.
 Looked at with stand-in agents in the main window, a narrow one, the side chat, dark and light, and in a phone-sized window (412 and 360 wide). The owner has the new pictures: **publish it only after the owner's word.**
 With it: the phone's Settings say "Connected" and show Reconnect only when the connection is lost; the GitHub widget says today's contributions while the day it knows is still today (`today` in `homeScreen.ts`).
+The notices in the sidebar (`auto-popup` in `auto.css`, `update-popup`, `update-button` in `moonlight.css`) have the same look; in the narrow sidebar the symbol had been pushed to the left edge (the owner's screenshot of 2026-12-30).
 Found and repaired on the way: a conversation open on the computer did not notice that the phone had given it to another agent (`moved` in `desk.ts` sends the window the push it already knew).
 
 **The same project both ways** (2026-12-30, a packing list as one page, Quick, nobody stepped in, both pages checked in a browser). Codex helped by free models: 11 min 50 s, plan 2 min 49 s,
