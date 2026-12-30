@@ -1580,7 +1580,8 @@ export class AutoService {
     if (plan.contract) run.contract = plan.contract;
     else if (first) delete run.contract;
     if (plan.features?.length && (first || !fixes)) run.features = first ? plan.features : [...new Set([...(run.features || []), ...plan.features])].slice(-40);
-    if (plan.acceptance?.length) run.acceptance = first ? plan.acceptance : [...new Set([...(run.acceptance || []), ...plan.acceptance])].slice(-40);
+    // A repair adds no conditions: a small thing on that list would be a serious fault at the next test, again and again.
+    if (plan.acceptance?.length && !(fixes && run.repairing && run.acceptance?.length)) run.acceptance = first ? plan.acceptance : [...new Set([...(run.acceptance || []), ...plan.acceptance])].slice(-40);
     for (const s of plan.sources || []) {
       const known = run.references?.find((r) => isDocument(r) && (r.path === s.file || r.text === s.file || r.name === s.file));
       if (known) (run.sourceUse ||= {})[known.path] = s.use;
