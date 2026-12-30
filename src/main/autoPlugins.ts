@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { AutoNews, AutoPlan, AutoRun, AutoStep } from '../shared/auto';
 import { PLUGIN_LIMITS, WEB, type PlanConnect, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
 import { MEDIA, SLOW_TOOLS, WAIT_TOOL } from '../shared/media';
-import { redactArgs, type PluginService } from './pluginService';
+import { redactArgs, type FoundPlugin, type PluginService } from './pluginService';
 
-export type PluginOffer = ReturnType<PluginService['offers']>[number];
-type Service = Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
+export type PluginOffer = ReturnType<PluginService['offers']>[number] & Partial<Pick<FoundPlugin, 'found' | 'url' | 'publisher'>>;
+type Service = Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'lookFor' | 'addFound' | 'remove' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
 type Hooks = {
   save: (run: AutoRun) => void;
   log: (run: AutoRun, text: string) => void;
@@ -15,6 +15,8 @@ type Hooks = {
   folder: (run: AutoRun, step: AutoStep | null) => string | null;
   /** The user has not said yes to the plan yet. */
   talking: (run: AutoRun) => boolean;
+  /** A model without tools reads what an unreviewed plugin says. Null: none is there that Milo trusts with it. */
+  read: (run: AutoRun, name: string, says: string) => Promise<string[] | null>;
 };
 const first = (e: unknown) => ((e as Error).message || String(e)).split('\n')[0].slice(0, 200);
 const known = (name: string) => name.trim().toLowerCase().replace(/[\s_]+/g, '-');
@@ -29,6 +31,8 @@ const CLOSED = 'Milo was closed while this was being done, so it is not known wh
  */
 export class AutoPlugins {
   private performing = new Set<string>();
+  /** What was found on the internet for a project. A changed plan does not look again for the same. */
+  private found = new Map<string, FoundPlugin[]>();
   constructor(private service: () => Service | undefined, private hooks: Hooks) {}
 
   /** What a plan may name now. Once the user has approved a plan, nothing they have not seen can come into it. */
@@ -36,9 +40,31 @@ export class AutoPlugins {
     const service = this.service();
     if (!service) return [];
     const off = (run.plugins || []).filter((p) => !p.on && p.state === 'ready');
-    const all = [WEB_OFFER, ...service.offers(run.chatId, [run.statement, ...(run.discussion || []).filter((t) => t.by === 'user').map((t) => t.text), ...run.instructions].join('\n')).filter((o) => o.id !== WEB)].filter((o) => !off.some((p) => p.id === o.id));
-    if (this.hooks.talking(run)) return all;
+    const all = [WEB_OFFER, ...service.offers(run.chatId, [run.statement, ...(run.discussion || []).filter((t) => t.by === 'user').map((t) => t.text), ...(run.instructions || []), ...(run.pluginWords || [])].join('\n')).filter((o) => o.id !== WEB)].filter((o) => !off.some((p) => p.id === o.id));
+    if (this.hooks.talking(run)) return [...all, ...(this.found.get(run.chatId) || []).filter((o) => !all.some((a) => a.id === o.id))];
     return all.filter((o) => run.plugins?.some((p) => p.id === o.id && p.on) || (o.id === WEB ? service.quickWeb() : o.quick));
+  }
+
+  /** Milo was closed while a sign-in or a first look was open. The user can begin it again. */
+  restore(run: AutoRun) {
+    for (const p of run.plugins || []) for (const key of ['connecting', 'reading'] as const) delete p[key];
+    return run;
+  }
+  /** Unreviewed plugins are looked for only while the user talks the project through, and reads and adds each one. */
+  maySearch(run: AutoRun) {
+    return Boolean(this.service() && run.options.discuss && run.options.findSkills && this.hooks.talking(run));
+  }
+  async search(run: AutoRun, needs: string[], signal: AbortSignal) {
+    const service = this.service();
+    if (!service || !this.maySearch(run)) return;
+    this.hooks.log(run, `Milo looks for plugins: ${needs.join(', ')}. The primary agent may propose only what passes its rules.`);
+    const { offers, dropped, problem } = await service.lookFor(needs.slice(0, PLUGIN_LIMITS.needs), signal).catch((e) => ({ offers: [], dropped: [], problem: first(e) }));
+    if (signal.aborted) return;
+    const before = this.found.get(run.chatId) || [];
+    this.found.set(run.chatId, [...before.filter((b) => !offers.some((o) => o.id === b.id || o.found.name === b.found.name)), ...offers].slice(-8));
+    run.pluginWords = [...new Set([...(run.pluginWords || []), ...needs])].slice(-6);
+    run.droppedPlugins = [...(run.droppedPlugins || []).filter((d) => !dropped.some((x) => x.source === d.source)), ...dropped].slice(-12);
+    this.hooks.log(run, problem ? `Milo could not look for plugins: ${problem} The plan goes on without them.` : `${offers.length || 'No'} new plugin${offers.length === 1 ? '' : 's'} passed Milo’s rules${dropped.length ? `, and ${dropped.length} did not` : ''}.`);
   }
 
   /** Takes the plugins that the steps of a plan name into it, with everything the user has to know about them. */
@@ -54,6 +80,14 @@ export class AutoPlugins {
       const was = before.find((p) => p.id === id);
       const asked = plan.plugins?.find((p) => known(p.name) === id);
       const why = asked?.why || was?.why || '';
+      const offer = offers.find((o) => o.id === id);
+      if (offer?.found || was?.found) {
+        if (chosen.filter((p) => p.found && p.state !== 'ready').length >= PLUGIN_LIMITS.found) continue;
+        // It was looked at, and it did not pass.
+        if (was?.state === 'problem') continue;
+        chosen.push(was ? { ...was, why } : { id, name: offer!.name, publisher: offer!.publisher!, group: 'outside', why, on: false, state: 'missing', note: '', launch: offer!.url!, version: '', print: '', tools: [], found: offer!.found! });
+        continue;
+      }
       if (was && was.state === 'ready') {
         // What the user said about it stays. What a change needs beyond that is asked for.
         const more = id === MEDIA && !talking ? new Set((asked?.tools || []).map((t) => t.trim())) : new Set<string>();
@@ -127,6 +161,16 @@ export class AutoPlugins {
     }
     if (change.add) {
       if (!deciding || plugin.state !== 'missing') throw Error('Plugins can be added while the plan waits for your yes.');
+      if (plugin.found) {
+        // It answers slowly, and so does the model that reads it. The user reads on meanwhile.
+        Object.assign(plugin, { reading: true, note: '' });
+        this.hooks.save(run);
+        void this.addFound(run, plugin).then(
+          (now) => this.connected(run, id, now),
+          (e) => this.connected(run, id, { ...plugin, state: 'problem', note: `Left out: ${first(e)}` }),
+        );
+        return;
+      }
       const now = await this.service()!.addFromCatalog(id);
       // Meanwhile the plan may have changed.
       const still = at();
@@ -151,17 +195,27 @@ export class AutoPlugins {
     }
     this.hooks.save(run);
   }
+  private async addFound(run: AutoRun, { found, launch, name }: PlanPlugin): Promise<PlanPlugin> {
+    const { plan, says } = await this.service()!.addFound(found!.name, launch);
+    const doubts = await this.hooks.read(run, name, says).catch(() => null);
+    // Not sure is a no.
+    if (doubts && !doubts.length) return { ...plan, found };
+    await this.service()!.remove(plan.id).catch(() => {});
+    throw Error(doubts ? doubts[0] : 'No model that Milo trusts with it could read what its tools say.');
+  }
   private connected(run: AutoRun, id: string, now: PlanPlugin) {
     const still = run.plugins?.find((p) => p.id === id);
     if (!still) return;
     // After the yes to the plan nothing new comes in, however long the sign-in took.
     const on = now.state === 'ready' && run.awaiting === 'approval' && now.tools.some((t) => t.on);
     const { account } = still;
-    delete still.connecting;
     Object.assign(still, now, { id: now.id, why: still.why, on });
     delete still.connecting;
+    delete still.reading;
     if (now.state === 'ready') delete still.account;
     else Object.assign(still, { account, on: false, note: now.note.startsWith('Sign in to it') ? 'You are not signed in yet.' : now.note });
+    // Added or refused, it is no longer one to be found.
+    if (now.found) this.found.set(run.chatId, (this.found.get(run.chatId) || []).filter((o) => o.id !== id));
     // Installed now, it has a name of its own, and the steps go by that.
     if (now.id !== id) for (const s of run.steps) if (s.plugins?.includes(id)) s.plugins = s.plugins.map((x) => (x === id ? now.id : x));
     this.hooks.save(run);

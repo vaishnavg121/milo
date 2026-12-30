@@ -83,7 +83,7 @@ Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<t
 | Source | File | Trust | How entries get there |
 | --- | --- | --- | --- |
 | Reviewed catalog | `src/shared/pluginCatalog.ts` | official, MCP reference, third party | Checked by hand before listing; each entry carries the date and how. Added on 2026-11-29: Hugging Face, Astro Docs (live initialize); Cloudflare Workers, Netlify, Stripe, Todoist, Canva (OAuth challenge); arXiv, Paper Search, Zotero, AWS Documentation, Fetch, Git, Time (PyPI); Tavily, Firecrawl, MongoDB, Azure (beta), Kubernetes, Memory, Sequential Thinking (npm) |
-| Official MCP Registry | `src/main/pluginRegistry.ts` | community (“not reviewed by Milo”) | Searched live (`/v0/servers?version=latest&search=…`, 40 per page, cursor paging); inactive listings skipped |
+| Official MCP Registry | `src/main/pluginRegistry.ts` | community (“not reviewed by Milo”) | Searched live (`/v0.1/servers?version=latest&search=…`, 40 per page, cursor paging); inactive listings skipped |
 
 ### Registry safety
 

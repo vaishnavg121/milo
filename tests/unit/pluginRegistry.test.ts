@@ -71,7 +71,7 @@ test('registry search: live results, inactive listings skipped, an outage falls 
     };
     const registry = new PluginRegistry({ fetch, cacheFile, now: () => new Date(AT) });
     const live = await registry.search('');
-    assert.match(asked, /^https:\/\/registry\.modelcontextprotocol\.io\/v0\/servers\?version=latest&limit=40$/);
+    assert.match(asked, /^https:\/\/registry\.modelcontextprotocol\.io\/v0\.1\/servers\?version=latest&limit=40$/);
     assert.deepEqual(live.entries.map((e) => e.id), ['registry:com.example/a']);
     assert.equal(live.skipped, 1);
     assert.equal(live.next, 'com.example/a:1.0.0');

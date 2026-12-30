@@ -78,7 +78,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 **The rest**
 - `skillService.ts` finds, checks, keeps and hands out skills · `skillCheck.ts` the fixed rules and the known makers · `skillReader.ts` what a model without tools is asked about a skill, and its test · `skillForm.ts` shorter guides for small models and notes on words of other agents · `views/Skills.tsx` (window) the Skills page, also shown by `phone/src/Skills.tsx` · `autoSkills.ts` skills of a project in Milo mode · `chatSkills.ts` skills of a conversation · `localModels.ts`, `localSetup.ts` local models · `jevService.ts` Jev
 - `githubService.ts`, `githubGit.ts` GitHub · `homeService.ts` widgets · `hubService.ts` Workspace Hub · `telemetryService.ts` local numbers
-- `pluginService.ts`, `pluginRegistry.ts`, `pluginOAuth.ts`, `pluginSecrets.ts`, `pluginImport.ts` plugins
+- `pluginService.ts`, `pluginRegistry.ts`, `pluginCheck.ts` (the fixed rules for plugins that nobody reviewed), `pluginOAuth.ts`, `pluginSecrets.ts`, `pluginImport.ts` plugins
 - `workspace.ts` files · `terminal.ts` terminals · `browserPreview.ts` browser tabs · `attachments.ts` attached files
 - `background.ts` icon by the clock · `appIcon.ts` the icon in the theme's colours · `logo.ts` draws it · `agentNews.ts` notifications · `updater.ts` Milo's updates
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `programs.ts` (looks at programs from the outside), `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PlanPlugin, PluginClick, PlanConnect } from './miloPlugins';
+import type { PlanPlugin, PluginClick, PlanConnect, DroppedPlugin } from './miloPlugins';
 import type { Picker } from './jev';
 import type { CliRoute } from './runtimes';
 import { SKILL_LIMITS, type DroppedSkill, type PlanSkill } from './skills';
@@ -148,6 +148,8 @@ export const autoPlanSchema = tidy(z.object({
   findSkills: words,
   /** Why each skill that a step names is worth it. */
   skills: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default('') })).nullish().catch(null),
+  /** Tools that no plugin in the list gives. Milo looks for one first; the plan comes after that. */
+  findPlugins: words,
   /** Why each plugin that a step names is needed, and which of its tools. */
   plugins: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default(''), tools: z.array(line(120)).max(60).nullish().catch(null) })).nullish().catch(null),
   /** What the user said about themselves or wants in every project. They are asked before Milo keeps it. */
@@ -451,6 +453,9 @@ export type AutoRun = {
   droppedSkills?: DroppedSkill[];
   /** Plugins of the plan. Approving it approves those that are on, for the steps that name them. */
   plugins?: PlanPlugin[];
+  /** What Milo looked for among plugins on the internet, and those it did not take. */
+  pluginWords?: string[];
+  droppedPlugins?: DroppedPlugin[];
   /** Changes outside the project that agents asked for. Each waits for the user's click. */
   clicks?: PluginClick[];
   /** What Milo looked for among skills on the internet. */

@@ -911,6 +911,7 @@ export const schemas = {
   'hub.openWorktree': z.strictObject({ chatId: id.optional(), path: z.string().min(1).max(1024) }),
   'hub.diff': z.strictObject({ chatId: id, path: z.string().min(1).max(1024) }),
   'plugins.registry': z.strictObject({ query: z.string().max(100), cursor: z.string().max(300).nullable().optional() }),
+  'plugins.check': z.strictObject({ id: z.string().min(1).max(260) }),
   'plugins.dependencies': empty,
   'plugins.installDependency': z.strictObject({ id: z.enum(['node', 'uv', 'ffmpeg']) }),
   'phone.view': empty,

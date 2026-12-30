@@ -412,7 +412,7 @@ test('an agent outside a step gets no plugin, and the gate answers nobody who do
 test('a change that Milo was doing when it was closed is never done twice, and a step that is over cannot ask any more', () => {
   const click = (state: string) => ({ id: state, at: '', stepId: 's', plugin: 'sly', name: 'Sly', tool: 'change', args: { text: state }, print: '', toolPrint: '', state });
   const run = { steps: [{ id: 's', status: 'working', attempts: [] }], clicks: [click('running'), click('open')], plugins: [], options: {} } as unknown as AutoRun;
-  const hooks = { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => os.tmpdir(), talking: () => false };
+  const hooks = { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => os.tmpdir(), talking: () => false, read: async () => null };
   const plugins = new AutoPlugins(() => undefined, hooks);
   assert.ok(plugins.waits(run, run.steps[0]));
   assert.deepEqual([run.clicks![0].state, /not known whether it worked/.test(run.clicks![0].result!)], ['done', true]);

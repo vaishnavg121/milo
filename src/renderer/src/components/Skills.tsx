@@ -34,11 +34,11 @@ export function Checks({ skill }: { skill: Skill }) {
   );
 }
 /** Those that Milo looked at and did not take, with the reason. */
-export function Dropped({ skills }: { skills: DroppedSkill[] | undefined }) {
+export function Dropped({ skills, what = 'skill' }: { skills: DroppedSkill[] | undefined; what?: 'skill' | 'plugin' }) {
   if (!skills?.length) return null;
   return (
     <details className="skill-dropped">
-      <summary>{skills.length === 1 ? 'One other skill was left out' : `${skills.length} other skills were left out`}</summary>
+      <summary>{skills.length === 1 ? `One other ${what} was left out` : `${skills.length} other ${what}s were left out`}</summary>
       <ul>{skills.map((s) => <li key={`${s.source}/${s.name}`}><strong>{s.name}</strong> <small>{s.source}</small><span>{s.why}</span></li>)}</ul>
     </details>
   );

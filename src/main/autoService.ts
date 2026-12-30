@@ -115,7 +115,7 @@ type Deps = {
   /** Guides that make agents better at one kind of work. */
   skills?: SkillUse;
   /** Tools beyond an agent's own, approved with the plan. */
-  plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'connect' | 'stopConnect' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
+  plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'lookFor' | 'addFound' | 'remove' | 'connect' | 'stopConnect' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
   learned?: (run: AutoRun) => void;
   /** Something the user said about themselves: Milo asks them before it is kept. */
@@ -284,7 +284,7 @@ export class AutoService {
     const known = this.runs.get(chatId);
     if (known) return known;
     const saved = this.repo.setting<AutoRun | null>(RUN(chatId), null);
-    if (saved) this.runs.set(chatId, saved);
+    if (saved) this.runs.set(chatId, this.plugins.restore(saved));
     return saved;
   }
   private save(run: AutoRun) {
@@ -381,8 +381,9 @@ export class AutoService {
     wake: (run, note) => this.wake(run, note),
     folder: (run, step) => this.place(run, step),
     talking: (run) => this.talking(run),
+    read: (run, name, says) => this.skills.readTools(run, name, says, new AbortController().signal),
   });
-  private skills = new AutoSkills(() => this.deps.skills, () => this.repo, {
+  private skills: AutoSkills = new AutoSkills(() => this.deps.skills, () => this.repo, {
     log: (run, text) => this.log(run, text),
     tell: (run, text) => this.tell(run, text),
     wished: (run) => run.phase === 'plan' && run.because === WISH && !this.talking(run),
@@ -1572,8 +1573,8 @@ export class AutoService {
     let { offers, problem } = await this.skills.offers(run, signal);
     /** The conversation in which the lead asked Milo to look for skills. */
     let searched = '';
-    const looks = (p: AutoPlan) => !searched && this.skills.maySearch(run) && p.findSkills.length > 0 && !p.steps?.length;
-    const request = () => (searched && searched === run.lead?.chatId ? foundRequest(run, offers, problem) : planRequest(run, offers, !searched && this.skills.maySearch(run), this.plugins.offers(run)));
+    const looks = (p: AutoPlan) => !searched && !p.steps?.length && ((this.skills.maySearch(run) && p.findSkills.length > 0) || (this.plugins.maySearch(run) && p.findPlugins.length > 0));
+    const request = () => (searched && searched === run.lead?.chatId ? foundRequest(run, offers, problem, this.plugins.offers(run)) : planRequest(run, offers, !searched && this.skills.maySearch(run), this.plugins.offers(run), !searched && this.plugins.maySearch(run)));
     const answer = () => this.lead(run, signal, request, autoPlanSchema, (p) => {
       if (looks(p)) return '';
       if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
@@ -1589,8 +1590,11 @@ export class AutoService {
     if (looks(plan)) {
       searched = run.lead!.chatId;
       await this.keepFindings(run, plan.findings);
-      this.commit(run, signal, { skillWords: (first ? [...new Set([...plan.findSkills, ...(run.skillWords || [])])] : plan.findSkills).slice(0, SKILL_LIMITS.words) });
+      if (plan.findSkills.length && this.skills.maySearch(run)) this.commit(run, signal, { skillWords: (first ? [...new Set([...plan.findSkills, ...(run.skillWords || [])])] : plan.findSkills).slice(0, SKILL_LIMITS.words) });
+      const found = plan.findPlugins.length ? this.plugins.search(run, plan.findPlugins, signal) : null;
       ({ offers, problem } = await this.skills.offers(run, signal));
+      await found;
+      if (signal.aborted) throw new Ended();
       plan = await answer();
     }
     this.aboutUser(run, plan.aboutUser);

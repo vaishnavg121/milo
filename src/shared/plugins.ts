@@ -92,6 +92,8 @@ export type DiscoveredTool = {
   /** Its own words try to steer agents. */
   orders?: string;
 };
+/** What Milo's fixed rules found about a plugin that it has not reviewed. `bad` is never added; `unsure` is for the user to weigh. */
+export type PluginFindings = { bad: string[]; unsure: string[]; good: string[] };
 export type PluginDiscovery = {
   at: string;
   serverName: string;
@@ -399,6 +401,8 @@ export interface PluginOperations {
     input: { query: string; cursor?: string | null };
     output: { entries: import('./pluginCatalog').CatalogEntry[]; next: string | null; at: string; stale: boolean; error: string; skipped: number };
   };
+  /** What Milo's rules say about a listing of the registry; null for one that Milo has reviewed. */
+  'plugins.check': { input: { id: string }; output: PluginFindings | null };
   /** Programs local servers need (Node.js, uv, Python, Docker): found or not, and how to get them. */
   'plugins.dependencies': { input: undefined; output: PluginDependency[] };
   /** Install Node.js, uv or FFmpeg with winget, in a terminal tab you can watch (after you confirm). */

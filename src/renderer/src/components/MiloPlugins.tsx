@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Dropped } from './Skills';
 import { Globe, Puzzle } from 'lucide-react';
 import type { AutoRun } from '../../../shared/auto';
 import { LICENCE_NOTE, MEDIA, MEDIA_WORDS, MODEL_OF, inBytes } from '../../../shared/media';
@@ -93,7 +94,8 @@ function Account({ plugin: p, busy, connect }: { plugin: PlanPlugin; busy: boole
 export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: string; busy: boolean; act: Act }) {
   const steps = run.steps.filter((s) => s.status === 'waiting');
   const plugins = (run.plugins || []).filter((p) => steps.some((s) => s.plugins?.includes(p.id)));
-  if (!plugins.length) return null;
+  const dropped = run.droppedPlugins?.map((d) => ({ ...d, source: d.source.replace(/^registry:/, '') }));
+  if (!plugins.length) return dropped?.length ? <div className="plan-skills plan-plugins" role="group" aria-label="Plugins"><h4>Plugins</h4><p>None for this plan.</p><Dropped skills={dropped} what="plugin" /></div> : null;
   const change = (id: string, to: { on?: boolean; add?: boolean; tool?: { name: string; on: boolean }; get?: { tool: string; yes: boolean }; connect?: PlanConnect }) => void act(() => request('auto.plugin', { chatId, id, ...to }));
   return (
     <div className="plan-skills plan-plugins" role="group" aria-label="Plugins">
@@ -110,14 +112,17 @@ export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: 
               <small>{p.id === WEB ? 'Agents search the web and read public pages. Runs without asking once you approve the plan.' : GROUP[p.group]}</small>
               {p.launch && <small className="plan-plugin-launch">{p.publisher === 'You' ? 'Added by you: ' : p.publisher && `By ${p.publisher}: `}<code>{p.launch}</code></small>}
               {p.state === 'ready' && <Wanted plugin={p} busy={busy} deciding get={(tool, yes) => change(p.id, { get: { tool, yes } })} />}
+              {p.found && <small>Milo has not reviewed it. {p.found.good.join(' ')} Each use waits for your click.</small>}
+              {p.reading && <small role="status">Milo connects to it without telling it anything, and a model reads what its tools say…</small>}
               {p.note && <small className="plan-plugin-note">{p.note}</small>}
               {p.account && p.state !== 'ready' && <Account plugin={p} busy={busy} connect={(c) => change(p.id, { connect: c })} />}
               {p.state === 'ready' && <Tools plugin={p} disabled={busy || !p.on} change={(name, on) => change(p.id, { tool: { name, on } })} />}
             </div>
-            {p.state === 'missing' && !p.account && (onPhone ? <small>Add it on your computer.</small> : <Button type="button" disabled={busy} aria-label={`Add ${p.name}`} onClick={() => change(p.id, { add: true })}>Add</Button>)}
+            {p.state === 'missing' && !p.account && !p.reading && (onPhone ? <small>Add it on your computer.</small> : <Button type="button" disabled={busy} aria-label={`Add ${p.name}`} onClick={() => change(p.id, { add: true })}>Add</Button>)}
           </li>
         ))}
       </ul>
+      <Dropped skills={dropped} what="plugin" />
     </div>
   );
 }

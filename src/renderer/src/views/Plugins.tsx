@@ -23,6 +23,7 @@ import {
   type PluginToolCall,
   type RuntimeSupport,
   reaches,
+  type PluginFindings,
 } from '../../../shared/plugins';
 import { pluginGroup } from '../../../shared/miloPlugins';
 
@@ -331,6 +332,13 @@ function SetupDialog({ entry, draft: initial, support, close, done }: { entry: C
   const [preview, setPreview] = useState<{ problems: string[]; launch: string; warnings: string[] } | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  // One that Milo has not reviewed is looked up first.
+  const [looked, setLooked] = useState<PluginFindings | 'looking' | null>(entry?.trust === 'community' ? 'looking' : null);
+  useEffect(() => {
+    let live = true;
+    if (entry?.trust === 'community') void request('plugins.check', { id: entry.id }).then((f) => live && setLooked(f)).catch((e) => live && setLooked({ bad: [], unsure: [(e as Error).message], good: [] }));
+    return () => void (live = false);
+  }, [entry?.id]);
   useEffect(() => {
     let live = true;
     void request('plugins.preview', { draft }).then((p) => live && setPreview(p)).catch((e) => live && setError((e as Error).message));
@@ -379,6 +387,21 @@ function SetupDialog({ entry, draft: initial, support, close, done }: { entry: C
             </p>
           ))}
         </section>
+        {looked && (
+          <section aria-label="What Milo checked" className="plugin-preview" aria-busy={looked === 'looking'}>
+            <h3>What Milo checked</h3>
+            {looked === 'looking' ? (
+              <p className="muted" role="status">Looking at its maker, its address and its package…</p>
+            ) : (
+              <>
+                {looked.bad.map((w) => <p key={w} className="inline-error" role="alert">{w}</p>)}
+                {looked.unsure.map((w) => <p key={w} className="plugin-warn"><TriangleAlert size={13} /> {w}</p>)}
+                {looked.good.map((w) => <p key={w} className="muted"><ShieldCheck size={13} /> {w}</p>)}
+                {looked.bad.length > 0 && <p className="muted">Milo does not add it.</p>}
+              </>
+            )}
+          </section>
+        )}
         {draft.transport === 'stdio' && <DependencyCheck command={draft.command} />}
         {settings.length > 0 && (
           <section aria-label="Keys and settings" className="plugin-preview">
@@ -453,7 +476,7 @@ function SetupDialog({ entry, draft: initial, support, close, done }: { entry: C
           <Button type="button" onClick={close}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={Boolean(busy) || !preview || preview.problems.length > 0 || missingRequired.length > 0} onClick={() => void confirm()}>
+          <Button variant="primary" disabled={Boolean(busy) || looked === 'looking' || Boolean(looked?.bad.length) || !preview || preview.problems.length > 0 || missingRequired.length > 0} onClick={() => void confirm()}>
             {busy || 'Add and test'}
           </Button>
         </div>

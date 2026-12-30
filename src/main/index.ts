@@ -101,7 +101,8 @@ import { DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models
 import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
-import { PluginRegistry } from './pluginRegistry';
+import { PluginCheck } from './pluginCheck';
+import { PluginRegistry, REGISTRY } from './pluginRegistry';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
 import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
@@ -1658,6 +1659,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'plugins.setForChat': return plugins.setForChat(input.chatId, input.pluginId, input.on);
     case 'plugins.capabilities': return plugins.capabilities();
     case 'plugins.registry': return plugins.registrySearch(input.query, input.cursor);
+    case 'plugins.check': return plugins.check(input.id);
     case 'plugins.dependencies': return plugins.dependencies();
     case 'plugins.installDependency': {
       // Node.js, uv or FFmpeg from winget's official packages, after you confirm, in a terminal tab you can watch.
@@ -2808,6 +2810,7 @@ if (ownInstance)
         // Sign-in pages open in the system browser (never inside Milo).
         openUrl: (url) => shell.openExternal(url),
         // The official MCP Registry, read with Chromium's network stack; its last list is cached.
+        check: new PluginCheck({ fetch: (url, init) => net.fetch(url, init as never) as never, registry: REGISTRY }),
         registry: new PluginRegistry({ fetch: (url, init) => net.fetch(url, init as never) as never, cacheFile: join(app.getPath('userData'), 'plugins', 'registry-cache.json') }),
         // Remote servers use Chromium's network stack (proxy settings, IPv4/IPv6 fallback).
         fetch: (url, init) => net.fetch(String(url), init as never),

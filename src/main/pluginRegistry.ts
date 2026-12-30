@@ -75,7 +75,7 @@ export function fromRegistry(server: RegistryServer, at: string): CatalogEntry |
   if (!NAME.test(name)) return null;
   const title = clip(server.title, 80) || name.split('/')[1];
   const description = clip(server.description, 400);
-  const homepage = httpsUrl(server.websiteUrl) || httpsUrl(server.repository?.url) || `${REGISTRY}/v0/servers?search=${encodeURIComponent(name)}`;
+  const homepage = httpsUrl(server.websiteUrl) || httpsUrl(server.repository?.url) || `${REGISTRY}/v0.1/servers?search=${encodeURIComponent(name)}`;
   const base = {
     id: `registry:${name}`,
     name: title,
@@ -100,7 +100,8 @@ export function fromRegistry(server: RegistryServer, at: string): CatalogEntry |
   // Remote servers first: nothing runs on this computer.
   for (const r of server.remotes || []) {
     const url = httpsUrl(r.url);
-    if (!url || r.type !== 'streamable-http') continue;
+    // One with a blank to fill in belongs to somebody's own account there.
+    if (!url || r.type !== 'streamable-http' || /[{}]|%7[bd]/i.test(url)) continue;
     const headers = settings(r.headers, HEADER_NAME);
     if (!headers) continue;
     return {
@@ -177,7 +178,7 @@ export class PluginRegistry {
   async search(query: string, cursor?: string | null): Promise<{ entries: CatalogEntry[]; next: string | null; at: string; stale: boolean; error: string; skipped: number }> {
     const q = query.trim().slice(0, 100);
     const key = `${q.toLowerCase()}|${cursor || ''}`;
-    const url = `${REGISTRY}/v0/servers?version=latest&limit=40${q ? `&search=${encodeURIComponent(q)}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const url = `${REGISTRY}/v0.1/servers?version=latest&limit=40${q ? `&search=${encodeURIComponent(q)}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.deps.timeoutMs ?? 10000);
     try {
@@ -223,6 +224,27 @@ export class PluginRegistry {
   /** An entry this session has listed (install uses exactly what you were shown). */
   entry(id: string) {
     return this.known.get(id) || null;
+  }
+
+  /** The same after Milo was closed: the listing as the registry has it now. */
+  async find(id: string) {
+    if (this.known.has(id)) return this.entry(id);
+    const name = id.replace(/^registry:/, '');
+    if (!NAME.test(name)) return null;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), this.deps.timeoutMs ?? 10000);
+    try {
+      const res = await this.deps.fetch(`${REGISTRY}/v0.1/servers/${encodeURIComponent(name)}/versions/latest`, { signal: stop.signal, headers: { Accept: 'application/json' } });
+      const body = (res.ok ? await res.json() : {}) as { server?: RegistryServer; _meta?: Record<string, { status?: string }> };
+      const active = body._meta?.['io.modelcontextprotocol.registry/official']?.status === 'active';
+      const entry = active && body.server ? fromRegistry(body.server, (this.deps.now?.() || new Date()).toISOString()) : null;
+      if (entry) this.known.set(entry.id, entry);
+      return entry?.id === id ? entry : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** The registry's own listings are cached (not Milo's entries), and mapped again on load. */

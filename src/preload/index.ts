@@ -15,7 +15,7 @@ const operations: Operation[] = [
   'telemetry.summary', 'telemetry.configure', 'telemetry.clear', 'telemetry.export',
   'intel.state', 'intel.refresh', 'intel.forget', 'intel.configure', 'intel.note', 'intel.exclude',
   'fonts.list',
-  'plugins.list', 'plugins.quick', 'plugins.quickWeb', 'plugins.catalog', 'plugins.preview', 'plugins.install', 'plugins.update', 'plugins.remove', 'plugins.test', 'plugins.call', 'plugins.cancel', 'plugins.signIn', 'plugins.signOut', 'plugins.logs', 'plugins.calls', 'plugins.external', 'plugins.import', 'plugins.forChat', 'plugins.setForChat', 'plugins.capabilities', 'plugins.registry', 'plugins.dependencies', 'plugins.installDependency',
+  'plugins.list', 'plugins.quick', 'plugins.quickWeb', 'plugins.catalog', 'plugins.preview', 'plugins.install', 'plugins.update', 'plugins.remove', 'plugins.test', 'plugins.call', 'plugins.cancel', 'plugins.signIn', 'plugins.signOut', 'plugins.logs', 'plugins.calls', 'plugins.external', 'plugins.import', 'plugins.forChat', 'plugins.setForChat', 'plugins.capabilities', 'plugins.registry', 'plugins.check', 'plugins.dependencies', 'plugins.installDependency',
   'fonts.library', 'fonts.catalog', 'fonts.download', 'fonts.downloadPack', 'fonts.remove', 'fonts.import', 'fonts.inspect',
   'sidechat.list', 'sidechat.create', 'sidechat.configure', 'sidechat.inspect', 'sidechat.prepare', 'sidechat.promote',
   'auto.state', 'auto.open', 'auto.start', 'auto.say', 'auto.next', 'auto.skill', 'auto.plugin', 'auto.click', 'auto.preview', 'auto.looks', 'auto.pause', 'auto.resume', 'auto.stop', 'auto.budget', 'auto.choices', 'auto.picker', 'auto.news', 'auto.guide', 'auto.step', 'auto.models', 'auto.model', 'auto.login', 'auto.account',

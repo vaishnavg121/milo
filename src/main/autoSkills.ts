@@ -6,7 +6,7 @@ import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { skillsGiven, unreadable } from './autoPrompts';
 import type { Repository } from './database';
 import { chosenSchema } from './skillForm';
-import { examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
+import { toolsRequest, examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
 import type { GivenSkill, ReadSkill, SkillOffer, SkillService } from './skillService';
 
 export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'words' | 'quick' | 'shorten' | 'usedIn'>;
@@ -277,6 +277,13 @@ export class AutoSkills {
       lanes[lane] = mine.catch(() => {});
       return mine;
     };
+  }
+  /** What makes the tools of an unreviewed plugin suspicious. Null: no model that Milo trusts with it could read them. */
+  async readTools(run: AutoRun, name: string, says: string, signal: AbortSignal): Promise<string[] | null> {
+    const pick = await this.reader(run, signal);
+    const answer = pick && (await this.answer(run, signal, pick, (mark) => toolsRequest(name, says.slice(0, 40_000), mark), 0));
+    if (!answer) return null;
+    return answer.skills.flatMap((s) => (s.suspicious || s.doubts.length ? (s.doubts.length ? s.doubts : ['The model that read it does not trust it.']) : []));
   }
   private async answer(run: AutoRun, signal: AbortSignal, pick: AutoPick, request: (mark: string) => string, lane: number) {
     let answer: ReaderAnswer | null = null;
