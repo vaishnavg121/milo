@@ -7,7 +7,7 @@
 - The phone's widgets go on by themselves after the phone was restarted.
 - **A project or routine that waits hours for a limit holds up nobody else.** Others work meanwhile, and it goes on when its limit is over and the others are done.
 - **Changing to a free model** counts that model's own size, not the one used before, and the line in the conversation names the model. A model that Milo does not know no longer repeats the same sentence in every row.
-- **“Reached its limit” stays readable** further up in a conversation, with the service's own words behind a click, and it is still there after Milo was restarted.
+- **“Reached its limit” stays readable** further up in a conversation, with long or technical words of the service behind a click, and it is still there after Milo was restarted.
 
 ## 0.11.0-stage-a.50
 

@@ -150,8 +150,8 @@ export function ConversationMessage({ message, reply, part, open = false }: { me
   const { first, last } = part || { first: true, last: true };
   const all = part?.said ?? message.content;
   const name = !agent ? 'You' : ownName && model ? modelTitle(model) : runtimeName || 'OpenCode';
-  // The service's own words are long and full of codes, so they stand behind a click.
-  const atLimit = notice?.tone === 'error' && Boolean(limitOf(`${notice.title}: ${notice.text}`));
+  // A service's own words that are long or full of codes stand behind a click. A plain sentence stays as it is.
+  const atLimit = notice?.tone === 'error' && (notice.text.length > 160 || /[{}\[\]]|https?:|\b[45]\d\d\b/.test(notice.text)) && Boolean(limitOf(`${notice.title}: ${notice.text}`));
   // An answer without a word looks like a fault of Milo, so it is said.
   const silent = agent && last && !open && !notice && message.state === 'complete' && !all.trim() && !message.agentId?.startsWith('milo:');
   const did = (reply?.steps || (message.toolEvents as AgentTool[])).length;
