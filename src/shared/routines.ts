@@ -76,7 +76,7 @@ export type RoutineRun = {
   /** Working time, without waiting for the user. */
   ms?: number;
   note: string;
-  /** Its folder inside the routine's own, such as `results/2026-12-30 07.00`. */
+  /** Its folder inside the routine's own, such as `results/2026-12-30_07.00`. */
   folder?: string;
   files: string[];
   /** The beginning of the result, when it is a text. */

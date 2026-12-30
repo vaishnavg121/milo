@@ -114,8 +114,11 @@ export class RoutineService {
     return p.kind === 'folder' && p.available ? p.path : null;
   }
   private running = (r: Routine) => r.runs.find((x) => ['running', 'waiting', 'asks'].includes(x.status) && x.chatId);
-  /** Any routine at work: they take turns. */
-  private atWork = () => [...this.all.values()].find((r) => this.running(r));
+  /** Any routine at work: they take turns. One that waits for the user's word, or was paused, holds up nobody else. */
+  private atWork = () => [...this.all.values()].find((r) => {
+    const run = this.running(r);
+    return run && ['working', 'waiting'].includes(this.deps.auto.run(run.chatId!)?.status || '');
+  });
 
   view(): RoutinesView {
     const now = this.now();
@@ -432,7 +435,14 @@ export class RoutineService {
     }
     if (this.closed || this.atWork()) return;
     const ready = [...this.all.values()].filter((r) => r.state === 'on').flatMap((r) => ripe(r.due, now).now.map((d) => ({ r, d }))).sort((a, b) => a.d.slot.localeCompare(b.d.slot));
-    for (const { r, d } of ready) if (await this.mayBegin(r)) return void (await this.start(r, { due: d }));
+    for (const { r, d } of ready) {
+      const before = this.running(r);
+      if (before && before.status !== 'asks') continue;
+      if (!(await this.mayBegin(r))) continue;
+      // An unanswered question must not end a routine for good.
+      if (before) await this.give(r, before, this.deps.auto.run(before.chatId!)!, 'failed', `You did not answer before the next one began. ${before.note}`.trim());
+      return void (await this.start(r, { due: d }));
+    }
   }
   private dueOf(r: Routine, now: Date) {
     const before = JSON.stringify([r.due, r.seen, r.runs.length]);
@@ -444,7 +454,7 @@ export class RoutineService {
     for (const s of v.skipped) this.skip(r, s.slot, s.why);
     for (const slot of v.ask) this.put({ routineId: r.id, slot, kind: 'missed', text: `“${r.name}” was missed ${when(slot)}, because Milo was not running. Do it now?`, options: [{ value: 'now', label: 'Do it now' }, { value: 'skip', label: 'Skip it' }] }, r);
     const over = ripe(r.due, now).over;
-    for (const d of over) this.skip(r, d.slot, d.onTime ? 'Milo mode was busy with something else for too long.' : 'There was no time for it any more.');
+    for (const d of over) this.skip(r, d.slot, this.running(r) ? 'The run before it was not over yet.' : d.onTime ? 'Milo mode was busy with something else for too long.' : 'There was no time for it any more.');
     r.due = r.due.filter((d) => !over.includes(d));
     if (over.length) this.drop((a) => a.kind === 'input' && a.routineId === r.id && over.some((d) => d.slot === a.slot));
     if (r.rules.input === 'before') this.askInput(r, now);
@@ -492,8 +502,10 @@ export class RoutineService {
   async run(id: string, trial = false): Promise<RoutinesView> {
     const r = this.need(id);
     if (!r.approved) throw Error('Finish the plan first.');
+    const mine = this.running(r);
+    if (mine) throw Error(mine.status === 'asks' ? 'The last run still waits for your answer. Answer it or stop it first.' : 'It is running already.');
     const other = this.atWork();
-    if (other) throw Error(other === r ? 'It is running already.' : `“${other.name}” is running now. One routine runs at a time.`);
+    if (other) throw Error(`“${other.name}” is running now. One routine runs at a time.`);
     if (this.deps.auto.busy().length) throw Error('Milo mode is at work on something else. Pause it first, or wait until it is done.');
     await this.start(r, { trial });
     return this.view();
@@ -693,6 +705,7 @@ export class RoutineService {
     const r = this.need(ask.routineId);
     const run = ask.runId ? r.runs.find((x) => x.id === ask.runId) : undefined;
     const now = this.now();
+    if (ask.kind === 'look' && value === 'text' && r.thinking) throw Error('Milo is still thinking about what you said before.');
     this.drop((a) => a.id === askId);
     if (ask.kind === 'missed') {
       if (value === 'now') r.due.push({ slot: ask.slot!, onTime: false, from: now.toISOString(), until: new Date(now.getTime() + 24 * 3_600_000).toISOString() });

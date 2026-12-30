@@ -38,7 +38,8 @@ on LinkedIn and X, videos, and publishing videos. Do not start a version before 
 1. `tick` looks every 20 seconds, when the computer wakes up, and when something happens in Milo mode. `look` says which times came due.
 2. A time that Milo saw in time only waits its turn, until the end of the day. One that came while Milo was off goes by the rules "missed" and "several".
    For "ready by", the work begins earlier by the usual length of the last runs (45 minutes before the first one).
-3. One routine runs at a time, and not beside a project of Milo mode; the rule "busy" says who waits.
+3. One routine works at a time, and not beside a project of Milo mode; the rule "busy" says who waits. A run that waits for the user's word, or that they paused, holds up
+   only its own routine. When the next time of that routine comes and there is still no answer, the old run is given up and the new one begins.
 4. The run gets a conversation of its own, which the sidebar does not show ("How it was made" opens it), and a folder `results/<day>_<time>`, without spaces, because small models forget to quote them. The copy for the user's own folder has a readable name.
 5. The steps are fixed. Each must leave its file. A second model judges style and facts, unless the user wants only completeness checked.
 6. `follow` turns what the engine says into what the user's rules want: ask, leave a part out, skip, go on with Codex or Claude.

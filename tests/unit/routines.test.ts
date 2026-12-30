@@ -216,6 +216,38 @@ test('a part that fails: left out by the rule, or the user is asked', async () =
   }
 });
 
+test('a run that waits for the user holds up no other routine, and gives way to its own next time', async () => {
+  const f = await fixture(() => plan({ rules: { missed: 'skip', fails: 'ask' } }), async (turn, folder) => {
+    const at = /Write the result into “(.+?)”/.exec(turn.text)![1];
+    if (/Broken/.test(turn.text)) return { text: 'I could not.', files: [] };
+    await writeFile(path.join(folder, at), 'Fine.');
+    return { text: 'Written.', files: [at] };
+  });
+  try {
+    const bad = await f.ready();
+    f.s.set(bad, { steps: [{ title: 'Broken', goal: 'Broken.', file: 'news.md', work: null, difficulty: 'easy', plugins: null }] });
+    const of = (id: string) => f.s.view().routines.find((r) => r.id === id)!;
+    f.s.switch(bad, true);
+    f.clock(4, 7);
+    await f.till(() => of(bad).runs[0]?.status === 'asks', 'the question');
+    await assert.rejects(f.s.run(bad), /waits for your answer/);
+    f.clock(4, 8);
+    f.s.create('Another one', PAID);
+    const good = f.s.view().routines.find((r) => r.id !== bad)!.id;
+    await f.till(() => !of(good).thinking, 'the plan');
+    if (of(good).state === 'asking') f.s.answer(good, [], true);
+    await f.s.approve(good);
+    await f.s.run(good);
+    await f.till(() => of(good).runs[0].status === 'done', 'the other routine');
+    assert.equal(of(bad).runs[0].status, 'asks');
+    f.clock(5, 7);
+    await f.till(() => of(bad).runs.length === 2, 'the next day');
+    assert.deepEqual([of(bad).runs[1].status, /did not answer/.test(of(bad).runs[1].note)], ['failed', true]);
+  } finally {
+    await f.end();
+  }
+});
+
 test('changing it later by saying so: shown first, and new times count from now', async () => {
   const f = await fixture((t) => (/wants to change it/.test(t.text) ? json(/thank/.test(t.text) ? { message: 'You are welcome.' } : { message: 'From now on at 9, and never on Sundays.', time: { mode: 'start', times: ['09:00'], repeat: 'week', days: [1, 2, 3, 4, 5, 6] }, rules: { tell: 'none', made: 'up' } }) : plan()));
   try {
