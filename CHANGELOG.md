@@ -1,11 +1,12 @@
 # Changelog
 
-## 0.11.0-stage-a.51 (being built, not tested yet)
+## 0.11.0-stage-a.51
 
 - **Routines on the phone.** Plan one, answer what waits for you, start a trial and read the results from the phone. Folders are still chosen on the computer. The menu says when something waits.
 - **The phone tells you about your routines while Milo is closed there**, if you switch it on in its Settings. It asks your own computer about every half hour, so a notification can come a little later, and nobody else is in between. It only says “Milo needs you” or “Your routine is done”, unless you want more. If your computer cannot be reached an hour after a result was due, it says that once.
 - **The microphone on the phone says why it cannot work** when Milo on the computer is too old for it, and what to do.
 - The phone's widgets go on by themselves after the phone was restarted.
+- **The first letters you write no longer vanish** now and then, on the computer and the phone. The dinosaur beside the message box noticed the typing a moment before the box did.
 - **A project or routine that waits hours for a limit holds up nobody else.** Others work meanwhile, and it goes on when its limit is over and the others are done.
 - **Changing to a free model** counts that model's own size, not the one used before, and the line in the conversation names the model. A model that Milo does not know no longer repeats the same sentence in every row.
 - **“Reached its limit” stays readable** further up in a conversation, with long or technical words of the service behind a click, and it is still there after Milo was restarted.

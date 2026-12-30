@@ -155,6 +155,6 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 ## scripts and settings of the project
 
-- `scripts/`: `brand.ts` the icon and pictures of the logo, `bundle-fonts.mjs`, `verify-native.cjs` terminal module, `installer-smoke.ps1`
+- `scripts/`: `brand.ts` the icon and pictures of the logo, `bundle-fonts.mjs`, `verify-native.cjs` terminal module, `hidden-desktop.ps1` runs window tests where nobody sees them, `installer-smoke.ps1`
 - `electron-builder.yml` package and installer, `resources/installer.nsh` installer pages, `electron.vite.config.ts`, `playwright*.config.ts`,
   `.github/workflows/phone-app.yml`
