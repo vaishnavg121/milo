@@ -41,6 +41,9 @@
   .sidebar .new-chat-action,
   .agent-slot .agent-card:not(:hover, :focus, :focus-within, .is-open),
   .side-pill,
+  .routine-new,
+  .routine-card,
+  .routine-asks li,
   .start-way,
   .status-card,
   .hub-section .hub-row:not(.is-compact),
@@ -184,6 +187,15 @@
   }
   input:is([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], :not([type])):not(:focus-visible),
   input[role='switch'] {
+    box-shadow: var(--hollow-part);
+  }
+  /* Routines: what one writes into is pressed into its card, like the message box. */
+  .routines-page :is(textarea, input:not([type='checkbox'], [type='radio'])) {
+    border-color: transparent;
+    border-radius: 16px;
+    background: var(--hollow);
+  }
+  .routines-page :is(textarea, input:not([type='checkbox'], [type='radio'])):not(:focus-visible) {
     box-shadow: var(--hollow-part);
   }
   :is(.filter-field, .plugins-search, .shortcut-search, .project-search) {

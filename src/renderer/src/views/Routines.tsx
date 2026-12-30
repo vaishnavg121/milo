@@ -237,8 +237,8 @@ function One({ r, asks, view, act, gone }: { r: RoutineShown; asks: RoutineAsk[]
           )}
         </section>
       )}
-      {r.approved && !view.away && placesOf(r.steps).length > 0 && <PostAccounts view={{ ...view, accounts: view.accounts.filter((a) => placesOf(r.steps).includes(a.place)) }} act={act} />}
       {r.runs.length > 0 && <Runs r={r} posts={view.posts.filter((p) => p.routineId === r.id)} />}
+      {r.approved && !view.away && placesOf(r.steps).length > 0 && <PostAccounts view={{ ...view, accounts: view.accounts.filter((a) => placesOf(r.steps).includes(a.place)) }} act={act} />}
       {r.steps.length > 0 && r.state !== 'asking' && <Plan r={r} act={act} />}
       {r.steps.length > 0 && r.state !== 'asking' && !r.change && <Say r={r} act={act} />}
       <footer>

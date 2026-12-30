@@ -133,8 +133,12 @@ test('layout: the start pages, lists and plugins', async () => {
     await button(page, 'Plan it with me').click();
     await button(page, 'Use your suggestions for the rest').click({ timeout: 30_000 });
     await button(page, 'This is right').click({ timeout: 30_000 });
+    const did = page.getByRole('region', { name: 'What it did' }).getByRole('listitem');
+    await button(page, 'Trial run').click();
+    await expect(did.first()).toContainText('Done', { timeout: 60_000 });
     await button(page, 'Run now').click();
-    await expect(page.getByRole('region', { name: 'What it did' }).getByRole('listitem').first()).toContainText('Done', { timeout: 60_000 });
+    await expect(did).toHaveCount(2, { timeout: 30_000 });
+    await expect(did.first()).toContainText('Done', { timeout: 60_000 });
     await look('a routine that wrote posts');
     await showLayout(app, page, wide);
     if (await button(page, 'All routines').count()) await button(page, 'All routines').click();
