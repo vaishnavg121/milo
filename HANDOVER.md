@@ -112,7 +112,7 @@ Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14
 Built on 2026-12-30: docs/architecture/ROUTINES.md. Tested: 12 unit tests and the whole way in the real window with stand-in agents (`tests/desktop/routines.spec.ts`: wish, questions,
 plan, trial, a change by words, a run at its time, "Start Milo together with Windows" with a stand-in for the entry). **With real models** (Codex helped by free models): practice questions from lecture notes, a trial in 4 min 8 s and a run that began by itself at its time in
 3 min 49 s, all answers right; morning news with web pages in 3 min 5 s, both sources really say it; two changes by words in 28 and 37 s. With private free services only, one small model was left:
-one of three answers was wrong, and it fell silent. Open: the full test rounds, the installer.
+one of three answers was wrong, and it fell silent. **Checks for a.50:** window round 164 passed at once, five more alone, three tests followed the new menu entry (all pass). Open: unit round, installer, packaged tests, then the owner's yes before the merge and release.
 **Do not publish it before the owner has seen it.** The owner got pictures on 2026-12-30 at about 06:20 and was asked.
 
 ### Voices (a.49)

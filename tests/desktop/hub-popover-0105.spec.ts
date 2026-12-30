@@ -127,7 +127,8 @@ test('Workspace Hub pop-up: anchored, dismissible, no layout shift, Git with bra
     // Outside click closes (and the click still reaches the conversation).
     await button.click();
     await expect(pop).toBeVisible();
-    await page.mouse.click(200, 450);
+    const free = (await main.boundingBox())!;
+    await page.mouse.click(free.x + 6, free.y + free.height / 2);
     await expect(pop).toBeHidden();
     // Ctrl+Shift+B toggles it too (menu accelerator).
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('milo:shortcut', 'workspace-hub'));
