@@ -119,6 +119,12 @@ function Models({ models, set }: { models: RoutineModels; set: (m: RoutineModels
   );
 }
 
+/** Moves at once, and goes back if it did not work: Windows, or a busy Milo, may take a moment to answer. */
+function Switch({ on, set, label }: { on: boolean; set: (on: boolean) => Promise<unknown>; label?: string }) {
+  const [wish, setWish] = useState<boolean | null>(null);
+  return <input type="checkbox" role="switch" aria-label={label} checked={wish ?? on} onChange={(e) => (setWish(e.target.checked), void set(e.target.checked).finally(() => setWish(null)))} />;
+}
+
 function Card({ r, act, open }: { r: RoutineShown; act: Act; open: () => void }) {
   const run = atWork(r);
   const last = r.runs.find((x) => !atWork(r) || x !== run);
@@ -130,7 +136,7 @@ function Card({ r, act, open }: { r: RoutineShown; act: Act; open: () => void })
         <span>{r.time ? timeText(r.time) : r.wish}</span>
         <small>{run ? `${STATUS[run.status]}${run.note ? `: ${run.note}` : ''}` : r.waits || (r.next ? `Next: ${when(r.next)}` : plan)}{!run && last ? ` · Last: ${STATUS[last.status].toLowerCase()}, ${when(last.slot)}` : ''}</small>
       </button>
-      {r.approved && <input type="checkbox" role="switch" aria-label={`${r.name} is on`} checked={r.state === 'on'} onChange={(e) => void act(request('routines.switch', { id: r.id, on: e.target.checked }))} />}
+      {r.approved && <Switch label={`${r.name} is on`} on={r.state === 'on'} set={(on) => act(request('routines.switch', { id: r.id, on }))} />}
     </li>
   );
 }
@@ -166,7 +172,7 @@ function Computer({ view, act }: { view: RoutinesView; act: Act }) {
   return (
     <section className="routine-computer" aria-label="So that they run">
       <p className="muted">Routines run while this computer is on and Milo is open. Its window may be closed.</p>
-      {view.startsWithWindows !== null && <label className="routine-check"><input type="checkbox" role="switch" checked={view.startsWithWindows} onChange={(e) => void act(request('routines.windows', { on: e.target.checked }))} /><span>Start Milo together with Windows<small>Without a window. You find it by the clock.</small></span></label>}
+      {view.startsWithWindows !== null && <label className="routine-check"><Switch on={view.startsWithWindows} set={(on) => act(request('routines.windows', { on }))} /><span>Start Milo together with Windows<small>Without a window. You find it by the clock.</small></span></label>}
     </section>
   );
 }

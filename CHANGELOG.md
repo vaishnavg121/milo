@@ -7,7 +7,7 @@
 - **Everything that waits for you stands in one list**, and each result can be read in Milo, with who made it and how. Results can also be copied to a folder of yours. A routine never posts or sends anything.
 - **Milo can start together with Windows**, without a window, if you want that. Routines need a computer that is on.
 - **A free model that falls silent in the middle of its work** is given up after 3 minutes instead of 6, and another one goes on.
-- **Codex and Cursor are started once, not twice,** when two parts of Milo ask for them at the same moment, and nobody asks them before they are ready. This could leave Codex at “Not checked yet” after a start. A sign-in that could not be checked now says so.
+- **Codex and Cursor are started once, not twice,** when two parts of Milo ask for them at the same moment, and nobody asks them before they are ready. This could leave Codex at “Not checked yet” after a start, and so could a list of models that was opened before Milo had found every program. A sign-in that could not be checked now says so.
 - **A saved OpenCode conversation opens again by itself every time.** After OpenCode had been closed it sometimes waited for “Resume saved session”.
 - **Milo mode also uses OpenCode’s own free models**, such as DeepSeek V4.1 Flash, without an OpenCode account. A private project uses only the four that do not learn from it. OpenCode gives each computer a limited amount. The free models that answer first can work at once; before, Milo waited for the slowest one and gave the step to a paid agent.
 - Going back to OpenCode with another model than last time takes that model.

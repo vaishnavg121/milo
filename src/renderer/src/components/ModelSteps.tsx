@@ -6,6 +6,7 @@ import { serviceLimits, type FreeServiceRow } from '../../../shared/freeSources'
 import { COST, costOf, costOfPrice, newest, shortEffort } from '../../../shared/modelCost';
 import { compareModels, usableModel } from '../../../shared/modelOrder';
 import { isPlanRoute, runtimeLabel, type CliModel, type CliRoute, type CliRuntimeId, type CliRuntimeState } from '../../../shared/runtimes';
+import { accountsToAsk } from '../../../shared/accounts';
 import { useAgent } from '../agentState';
 import { pickedModels } from '../openCodeDraft';
 import { applyChoice, getFreeModels, isCli, type ModelChoice } from '../modelChoice';
@@ -278,11 +279,11 @@ function Providers({ runtime, inUse, free, freeOnly, everyone, blocked, agents, 
   const { snapshot, refresh } = useAccounts();
   const { state } = useAgent();
   // Whether someone is signed in is known only from the program itself, so those that were never asked are asked now.
-  const asked = useRef(false);
+  // Milo finds the programs one after another, and on a busy computer some come long after this list is open.
+  const asked = useRef(new Set<string>());
   useEffect(() => {
-    if (!agents || !snapshot || asked.current) return;
-    asked.current = true;
-    for (const a of snapshot.accounts) if (a.runtime !== 'antigravity' && isPlanRoute(a.route) && a.installed && a.state === 'unchecked') void refresh(a.runtime, a.route).catch(() => {});
+    if (!agents || !snapshot) return;
+    for (const a of accountsToAsk(snapshot.accounts, asked.current)) void refresh(a.runtime, a.route).catch(() => {});
   }, [snapshot, agents]);
   const [others, setOthers] = useState(false);
   const using = [inUse.name, inUse.effort && cap(inUse.effort)].filter(Boolean).join(' · ');

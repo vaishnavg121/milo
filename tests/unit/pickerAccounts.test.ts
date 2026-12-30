@@ -1,6 +1,6 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { accountSummary, accountType, antigravityAccountStatus, cliAccountStatus } from '../../src/shared/accounts';
+import { accountsToAsk, accountSummary, accountType, antigravityAccountStatus, cliAccountStatus } from '../../src/shared/accounts';
 import { AccountHub } from '../../src/main/accountHub';
 import { STOP_CONFIRM_MS } from '../../src/shared/turnLifecycle';
 import { schemas } from '../../src/shared/validation';
@@ -250,4 +250,18 @@ test('persistence: per-conversation choice, per-runtime default, favorites and r
   } finally {
     await f.close();
   }
+});
+
+test('each account is asked once who is signed in, also when its program is found late', () => {
+  const at = (runtime: string, state: string, installed = true, route = 'subscription') => ({ runtime, route, state, installed }) as never;
+  const asked = new Set<string>();
+  const ask = (...accounts: never[]) => accountsToAsk(accounts, asked).map((a) => `${a.runtime}:${a.route}`);
+  // A busy computer: Codex is found first, Claude Code only later.
+  assert.deepEqual(ask(at('codex', 'unchecked'), at('claude-code', 'unchecked', false)), ['codex:subscription']);
+  assert.deepEqual(ask(at('codex', 'unchecked'), at('claude-code', 'unchecked')), ['claude-code:subscription']);
+  assert.deepEqual(ask(at('codex', 'checking'), at('claude-code', 'unchecked')), [], 'nobody is asked twice');
+  assert.deepEqual(ask(at('codex', 'signed-in'), at('claude-code', 'error')), []);
+  // Its program was updated, so what was known about the account is gone.
+  assert.deepEqual(ask(at('codex', 'unchecked'), at('claude-code', 'error')), ['codex:subscription']);
+  assert.deepEqual(ask(at('antigravity', 'unchecked'), at('claude-code', 'unchecked', true, 'api-key')), []);
 });
