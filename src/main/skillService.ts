@@ -13,6 +13,8 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 type Entry = { path: string; size: number; sha: string };
 /** A skill that a search found. Only its SKILL.md is read until the primary agent chooses it. */
 export type FoundSkill = Skill & { text: string; repo: string; dir: string; entries: Entry[] };
+/** A guide in a package for coding agents. A command or a helper agent is one text, and becomes a skill of its own. */
+export type FoundGuide = { kind: 'skill' | 'command' | 'agent'; path: string; id: string };
 /** One line of a public list. Nothing of the skill itself is loaded yet. */
 type Listed = Pick<Skill, 'id' | 'name' | 'source' | 'installs' | 'stars' | 'grade'> & { /** Its page in Skills Directory, which names the grade. */ slug?: string };
 export type SkillOffer = Skill & { /** Its sections, so it can be judged without reading all of it. */ parts: string[]; /** Exactly the files that were checked. Only for one from the internet. */ hash?: string };
@@ -490,6 +492,45 @@ export class SkillService {
     return null;
   }
 
+  /** All files of a repository, for a package that the user looks at. */
+  async everything(repo: string, signal: AbortSignal): Promise<Files> {
+    if (!fromGitHub(repo)) throw Error('This is no project on GitHub.');
+    if (this.shut > Date.now()) throw this.closed(this.shut);
+    return tree.parse(JSON.parse((await this.get(`${API}/repos/${repo}/git/trees/HEAD?recursive=1`, MOST.json, signal).catch((e: Error & { status?: number }) => {
+      throw e.status === 404 ? Error('This project is not there, or it is private.') : e;
+    })).toString('utf8'))).tree.filter((e) => e.type === 'blob' && e.mode !== '120000');
+  }
+  async textOf(repo: string, file: { path: string; sha: string }, signal: AbortSignal) {
+    return (await this.file(repo, file.path, file.sha, MOST.text * 2, signal)).toString('utf8');
+  }
+  async rawOf(repo: string, name: string, max: number, signal: AbortSignal) {
+    return (await this.get(`${RAW}/${repo}/HEAD/${name}`, max, signal)).toString('utf8');
+  }
+  /** The guides of a package. Each one is opened, checked and kept like any other skill that was found. */
+  async guides(repo: string, all: { path: string; sha: string; size?: number }[], guides: FoundGuide[], signal: AbortSignal): Promise<Skill[]> {
+    const waiting = [...guides];
+    const found: FoundSkill[] = [];
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let g = waiting.shift(); g; g = waiting.shift()) {
+        const e = all.find((x) => x.path === g!.path)!;
+        if ((e.size ?? 0) > MOST.text) continue;
+        const own = (await this.file(repo, e.path, e.sha, MOST.text, signal)).toString('utf8');
+        const read = readSkill(own);
+        const text = g.kind === 'skill' ? own : `---\nname: ${JSON.stringify(read.name || g.id)}\ndescription: ${JSON.stringify(read.about || `The ${g.kind} “${g.id}” of ${repo}.`)}\n---\n\n${read.body}\n`;
+        const skill = readSkill(text);
+        if (!skill.about || !skill.body || isDisguised(text)) continue;
+        const dir = path.posix.dirname(e.path) === '.' ? '' : `${path.posix.dirname(e.path)}/`;
+        const entries = g.kind === 'skill' ? all.filter((x) => (dir ? x.path.startsWith(dir) : x === e)).map((x) => ({ path: x.path.slice(dir.length), size: x.size ?? 0, sha: x.sha })) : [{ path: MAIN, size: text.length, sha: e.sha }];
+        found.push({
+          id: g.id, name: skill.name || g.id, about: skill.about, origin: 'online', source: repo, url: `https://github.com/${repo}/tree/HEAD/${g.kind === 'skill' ? dir.replace(/\/$/, '') : e.path}`, installs: null,
+          code: entries.filter((x) => isCode(x.path)).length, ...inspectSkill(text), text, repo, dir, entries, ...(g.kind === 'skill' ? {} : { made: true }),
+        });
+      }
+    }));
+    for (const s of found) this.found.set(s.id, s);
+    return guides.flatMap((g) => found.some((s) => s.id === g.id) ? [this.offered(g.id)!] : []);
+  }
+
   /** When a repository was made and last changed. */
   private async about(repo: string, signal: AbortSignal): Promise<About> {
     const kept = path.join(this.deps.root, 'looked', `${repo.toLowerCase().replace('/', '__')}.about.json`);
@@ -719,7 +760,8 @@ export class SkillService {
   private async newer(id: string, fresh: boolean): Promise<SkillNews | null> {
     const dir = this.kept(id);
     const saved = JSON.parse(readFileSync(path.join(dir, 'milo.json'), 'utf8')) as Partial<Skill>;
-    if (!saved.source || !fromGitHub(saved.source)) return null;
+    // One that Milo made from a command or a helper agent has no folder of its own to compare with.
+    if (!saved.source || !fromGitHub(saved.source) || saved.made) return null;
     const signal = AbortSignal.timeout(SEARCH_MS);
     const gone: SkillNews = { id, state: 'gone', why: 'Milo does not find it at its old place any more. It stays as you approved it.' };
     let now: FoundSkill | null;
@@ -930,7 +972,7 @@ export class SkillService {
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, data);
     }
-    writeFileSync(path.join(dir, 'milo.json'), JSON.stringify({ source: s.source, url: s.url, installs: s.installs, stars: s.stars, grade: s.grade, at: new Date().toISOString() }));
+    writeFileSync(path.join(dir, 'milo.json'), JSON.stringify({ source: s.source, url: s.url, installs: s.installs, stars: s.stars, grade: s.grade, ...(s.made ? { made: true } : {}), at: new Date().toISOString() }));
     return { hash: hashOf(dir), code: [...files.keys()].filter(isCode).length, notes, risky: seen.risky };
   }
   /** The user approved the plan: what they saw is kept for this and later projects. */

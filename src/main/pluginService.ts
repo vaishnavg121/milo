@@ -149,11 +149,6 @@ export type OpenCodeServer =
   | { type: 'local'; command: string[]; cwd?: string; environment: Record<string, string>; codemode: false; timeout: { startup: number; execution: number } }
   | { type: 'remote'; url: string; headers: Record<string, string>; oauth: false; codemode: false; timeout: { startup: number; execution: number } };
 
-/**
- * The plugin registry and Milo's own MCP client (testing, discovery and direct calls), plus the
- * per-runtime server lists handed to agents. One connection per plugin at a time; failures retry at
- * most once, never in a loop; everything Milo started is closed on exit.
- */
 /** Words that nearly every listing has. */
 const PLAIN_WORDS = new Set('the and for with from get find search look current live data api mcp server service tool tools plugin access online information info public free'.split(' '));
 export type FoundPlugin = { id: string; name: string; about: string; group: PlanPlugin['group']; installed: false; quick: false; tools: string[]; account?: boolean; url: string; publisher: string; found: NonNullable<PlanPlugin['found']> };
@@ -168,6 +163,14 @@ const accountOf = (c: CatalogEntry | null): Pick<PlanPlugin, 'account'> => {
   return key ? { account: { by: 'key', what: c.authNote, url: c.keyUrl || c.homepage } } : {};
 };
 
+const wordsOf = (need: string) => [...new Set(need.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !PLAIN_WORDS.has(w)))].slice(0, 4);
+const stemsOf = (need: string) => wordsOf(need).map((w) => (w.length > 4 ? w.replace(/(ies|es|s)$/, '') : w));
+
+/**
+ * The plugin registry and Milo's own MCP client (testing, discovery and direct calls), plus the
+ * per-runtime server lists handed to agents. One connection per plugin at a time; failures retry at
+ * most once, never in a loop; everything Milo started is closed on exit.
+ */
 export class PluginService {
   private active = new Map<string, { client: Client; abort: AbortController; started: number }>();
   private signIns = new Map<string, { cancel: () => void }>();
@@ -232,7 +235,13 @@ export class PluginService {
   /** A catalog entry by id: Milo's reviewed catalog, or a registry listing shown in this session. */
   catalogEntry(id: string | null | undefined) {
     if (!id) return null;
-    return PLUGIN_CATALOG.find((c) => c.id === id) || (id.startsWith('registry:') ? this.deps.registry?.entry(id) || null : null);
+    return PLUGIN_CATALOG.find((c) => c.id === id) || this.packaged.get(id) || (id.startsWith('registry:') ? this.deps.registry?.entry(id) || null : null);
+  }
+
+  /** The connections of a package that the user looks at now. */
+  private packaged = new Map<string, CatalogEntry>();
+  remember(entries: CatalogEntry[]) {
+    for (const e of entries) this.packaged.set(e.id, e);
   }
 
   registrySearch(query: string, cursor?: string | null) {
@@ -974,9 +983,9 @@ export class PluginService {
     const dropped: DroppedPlugin[] = [];
     let problem = '';
     for (const need of needs) {
-      const words = [...new Set(need.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !PLAIN_WORDS.has(w)))].slice(0, 4);
+      const words = wordsOf(need);
       if (!words.length) continue;
-      const stems = words.map((w) => (w.length > 4 ? w.replace(/(ies|es|s)$/, '') : w));
+      const stems = stemsOf(need);
       const lists = await Promise.all([...new Set([words.join('-'), ...stems])].map((q) => this.registrySearch(q)));
       if (signal.aborted) return { offers: [], dropped: [], problem: '' };
       if (lists.every((l) => l.error)) problem = lists[0].error;
@@ -995,6 +1004,16 @@ export class PluginService {
       }
     }
     return { offers, dropped, problem };
+  }
+  /** For a kind of work that the user named: reviewed ones first, and online only when they asked for that. */
+  async findFor(words: string, online: boolean) {
+    const mine = new Set(this.all().map((p) => p.catalogId));
+    const stems = stemsOf(words);
+    const fits = (c: CatalogEntry) => stems.filter((w) => new RegExp(`(^|[^\\p{L}\\p{N}])${w}`, 'iu').test(`${c.name} ${c.description} ${c.category}`)).length;
+    const known = PLUGIN_CATALOG.filter((c) => c.availability === 'available' && c.install.transport !== 'milo' && c.id !== 'everything' && !mine.has(c.id) && stems.length && (fits(c) >= Math.min(2, stems.length) || stems.some((w) => c.category.startsWith(w)))).sort((a, b) => fits(b) - fits(a));
+    const reviewed = [...new Set([...suggestPlugins(words, mine, 3), ...known])].slice(0, 5);
+    const { offers, dropped, problem } = online ? await this.lookFor([words], AbortSignal.timeout(30_000)) : { offers: [], dropped: [], problem: '' };
+    return { plugins: [...reviewed, ...offers.flatMap((o) => this.catalogEntry(o.found.name) || [])], dropped, problem };
   }
   /**
    * The user added one of those from the plan. Milo connects to it without any key or word about the project, and reads

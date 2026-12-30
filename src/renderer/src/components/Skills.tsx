@@ -3,8 +3,10 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ExternalLink, FolderPlus, GraduationCap, Search, ShieldCheck, TriangleAlert } from 'lucide-react';
 import type { AutoRun, AutoView } from '../../../shared/auto';
-import { askedSkill, type ChatSkillsView, type DroppedSkill, type PlanSkill, type Skill, type SkillsView, type SkillText } from '../../../shared/skills';
+import { askedFor, type ChatSkillsView, type DroppedSkill, type FetchedSkill, type PlanSkill, type Skill, type SkillsView, type SkillText } from '../../../shared/skills';
 import { request } from '../state';
+import type { CatalogEntry } from '../../../shared/pluginCatalog';
+import { AddPlugin, PluginRows } from './PluginOffers';
 import { SettingsGroup } from './SettingsControls';
 import { Button, Dialog } from './ui';
 
@@ -44,6 +46,26 @@ export function Dropped({ skills, what = 'skill' }: { skills: DroppedSkill[] | u
   );
 }
 export const helped = (s: Skill) => (s.used?.helped ? `It helped in ${s.used.helped} of ${s.used.times} ${s.used.times === 1 ? 'step' : 'steps'} before.` : '');
+
+/** One from the internet, read before it is kept for every project. */
+export function KeepSkill({ reading, close, kept }: { reading: FetchedSkill; close: () => void; kept: (view: SkillsView) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const keep = () => {
+    setBusy(true);
+    void request('skills.keep', { id: reading.skill.id, hash: reading.hash }).then(kept).catch((e: Error) => (setError(e.message), setBusy(false)));
+  };
+  return (
+    <Dialog title={reading.skill.name} close={close} wide>
+      <SkillText skill={reading.skill} read={reading.text} error={error} />
+      {reading.skill.code > 0 && <p className="muted">Its {reading.skill.code === 1 ? 'script stays' : `${reading.skill.code} scripts stay`} away from agents, unless you allow {reading.skill.code === 1 ? 'it' : 'them'} in a plan or a conversation.</p>}
+      <div className="skill-answer">
+        <Button onClick={close}>Do not keep it</Button>
+        <Button variant="primary" disabled={busy} onClick={keep}>Keep this skill</Button>
+      </div>
+    </Dialog>
+  );
+}
 
 /** The whole skill as an agent reads it. Plain text on purpose: a rendered page would hide comments. */
 export function SkillReader({ skill, chatId = null, routine, close }: { skill: Skill; chatId?: string | null; /** One in the plan of this routine. */ routine?: string; close: () => void }) {
@@ -209,12 +231,12 @@ export function StepSkills({ run, ids }: { run: AutoRun; ids: string[] | undefin
 /** In the message box: the skills of this conversation, and in Work mode those that could help. In Chat one can be added to read. */
 export function SkillControl({ chatId, draft, work, disabled, clear }: { chatId: string; draft: string; work: boolean; disabled?: boolean; /** The message was a wish for a skill, and is answered here. */ clear?: () => void }) {
   const [view, setView] = useState<ChatSkillsView | null>(null);
-  /** The window is open; with words when the user asked for a skill in the message. */
-  const [open, setOpen] = useState<{ words?: string } | null>(null);
+  /** The window is open; with words when the user asked for a skill or a plugin in the message. */
+  const [open, setOpen] = useState<{ words?: string; plugin?: boolean } | null>(null);
   /** Offered once: who has looked at it does not need to be told again. */
   const [seen, setSeen] = useState<string[]>([]);
   const button = useRef<HTMLButtonElement>(null);
-  const asked = work && !view?.blocked ? askedSkill(draft) : '';
+  const asked = work && !view?.blocked ? askedFor(draft) : null;
   // “Find me a skill for …” opens the window instead of going to the agent. On `document`, so that it comes before the box's own.
   useEffect(() => {
     if (!asked) return;
@@ -222,7 +244,7 @@ export function SkillControl({ chatId, draft, work, disabled, clear }: { chatId:
       if (disabled || e.target !== button.current?.form) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      setOpen({ words: asked });
+      setOpen({ words: asked.words, plugin: asked.what === 'plugin' });
       clear?.();
     };
     document.addEventListener('submit', catches, true);
@@ -256,16 +278,18 @@ export function SkillControl({ chatId, draft, work, disabled, clear }: { chatId:
         {fit ? <span>{fit.name}?</span> : offer ? <span>Skills for {offer}?</span> : on || ''}
       </button>
       {/* Outside of the message box's own form. */}
-      {open && createPortal(<ChatSkillsDialog chatId={chatId} first={view} asked={open.words} change={setView} close={() => setOpen(null)} />, document.body)}
+      {open && createPortal(<ChatSkillsDialog chatId={chatId} first={view} asked={open.words} plugin={open.plugin} change={setView} close={() => setOpen(null)} />, document.body)}
     </>
   );
 }
 
 type Reading = { skill: Skill; hash: string | null; text: SkillText | null };
-function ChatSkillsDialog({ chatId, first: start, asked, change, close }: { chatId: string; first: ChatSkillsView | null; asked?: string; change: (v: ChatSkillsView) => void; close: () => void }) {
+function ChatSkillsDialog({ chatId, first: start, asked, plugin, change, close }: { chatId: string; first: ChatSkillsView | null; asked?: string; /** They asked for a plugin: those come first. */ plugin?: boolean; change: (v: ChatSkillsView) => void; close: () => void }) {
   const [view, setView] = useState(start);
   const [words, setWords] = useState(asked || start?.words || '');
   const [found, setFound] = useState<{ skills: Skill[]; dropped: DroppedSkill[]; problem: string } | null>(null);
+  const [others, setOthers] = useState<{ plugins: CatalogEntry[]; dropped: DroppedSkill[]; problem: string } | null>(null);
+  const [adding, setAdding] = useState<CatalogEntry | null>(null);
   const [looking, setLooking] = useState(false);
   const [reading, setReading] = useState<Reading | null>(null);
   const [scripts, setScripts] = useState(false);
@@ -287,18 +311,24 @@ function ChatSkillsDialog({ chatId, first: start, asked, change, close }: { chat
       if (live.current) setBusy('');
     }
   };
-  const search = async (text: string) => {
+  const search = async (text: string, online: boolean) => {
     if (text.trim().length < 2) return;
     setLooking(true);
     setFound(null);
-    const result = await request('skills.search', { chatId, words: text.trim() }).catch((e: Error) => ({ skills: [], dropped: [], problem: e.message }));
+    setOthers(null);
+    // The user need not know whether a guide or a connection helps: both come in one list.
+    const [result, plugins] = await Promise.all([
+      request('skills.search', { chatId, words: text.trim() }).catch((e: Error) => ({ skills: [], dropped: [], problem: e.message })),
+      onPhone ? null : request('plugins.find', { words: text.trim(), online }).catch((e: Error) => ({ plugins: [], dropped: [], problem: e.message })),
+    ]);
     if (!live.current) return;
     setFound(result);
+    setOthers(plugins);
     setLooking(false);
   };
   // Milo looks by itself with general words that it suggested, and with the user's own only when they asked for a skill.
   useEffect(() => {
-    if (words && !start?.blocked) void search(words);
+    if (words && !start?.blocked) void search(words, Boolean(asked));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const set = (v: ChatSkillsView) => {
@@ -329,7 +359,9 @@ function ChatSkillsDialog({ chatId, first: start, asked, change, close }: { chat
     </li>
   );
   const readButton = (s: Skill) => <Button type="button" variant="ghost" aria-label={`Read ${s.name}`} disabled={Boolean(busy)} onClick={() => read(s)}>{busy === s.id ? 'Opening…' : 'Read'}</Button>;
+  const connections = others && <PluginRows plugins={others.plugins} add={setAdding} busy={Boolean(busy)} />;
   const known = (list: Skill[]) => <ul className="skill-list">{list.map((s) => row(s, <>{readButton(s)}<Button type="button" aria-label={`Use ${s.name}`} disabled={Boolean(busy)} onClick={() => use(s, null, s.origin === 'own')}>Use</Button></>, s.id === view?.fit))}</ul>;
+  if (adding) return <AddPlugin entry={adding} close={(added) => (setAdding(null), added && setOthers((o) => o && { ...o, plugins: o.plugins.filter((c) => c.id !== adding.id) }))} />;
   if (reading)
     return (
       <Dialog title={reading.skill.name} close={close} wide>
@@ -342,7 +374,7 @@ function ChatSkillsDialog({ chatId, first: start, asked, change, close }: { chat
       </Dialog>
     );
   return (
-    <Dialog title="Skills for this conversation" close={close} wide>
+    <Dialog title={plugin ? 'Skills and plugins for this conversation' : 'Skills for this conversation'} close={close} wide>
       <div className="chat-skills">
         <p>{view?.reading ? 'A guide for one kind of work that the agent reads with your next message, like an attached text. In Chat it runs and changes nothing. One at a time.' : 'Guides that show the agent how to do a kind of work well. It gets them once, with your next message. Each one uses a little of your plan, so choose only what fits.'}</p>
         {view?.blocked && <p role="status">{view.blocked}</p>}
@@ -363,15 +395,16 @@ function ChatSkillsDialog({ chatId, first: start, asked, change, close }: { chat
             </section>
             {!view.reading && <section aria-label="From the internet">
               <h3>From the internet</h3>
-              <form className="skill-search" onSubmit={(e) => (e.preventDefault(), e.stopPropagation(), void search(words))}>
+              <form className="skill-search" onSubmit={(e) => (e.preventDefault(), e.stopPropagation(), void search(words, true))}>
                 <input type="search" aria-label="Kind of work" placeholder="Kind of work, such as dashboard design" maxLength={60} value={words} onChange={(e) => setWords(e.target.value)} />
                 <Button type="submit" disabled={looking || words.trim().length < 2}><Search size={14} aria-hidden="true" /> Search</Button>
               </form>
-              <p className="muted">Only these words are sent, to skills.sh and Skills Directory. Milo checks who made a skill, what security scanners say and every file. Then you read it before the agent gets it: no model has done that for you here, unless it says so.</p>
-              {looking && <p role="status">Looking for skills…</p>}
-              {found && !found.skills.length && <p role="status">{found.problem ? `Milo could not look for skills: ${found.problem}.` : found.dropped.length ? 'Nothing that Milo would use.' : 'Nothing found that enough people use. Try other words.'}</p>}
-              {found && <ul className="skill-list">{found.skills.map((s) => row(s, <Button type="button" aria-label={`Read ${s.name} before you use it`} disabled={Boolean(busy)} onClick={() => read(s)}>{busy === s.id ? 'Opening…' : 'Read first'}</Button>))}</ul>}
+              <p className="muted">Only these words are sent, to skills.sh, Skills Directory and the open list of plugins. Milo checks who made a skill, what security scanners say and every file. Then you read it before the agent gets it: no model has done that for you here, unless it says so.</p>
+              {looking && <p role="status">Looking for skills and plugins…</p>}
+              {found && !found.skills.length && !others?.plugins.length && <p role="status">{found.problem ? `Milo could not look for skills: ${found.problem}.` : found.dropped.length ? 'Nothing that Milo would use.' : 'Nothing found that enough people use. Try other words.'}</p>}
+              {found && <ul className="skill-list" aria-label="Found">{plugin && connections}{found.skills.map((s) => row(s, <Button type="button" aria-label={`Read ${s.name} before you use it`} disabled={Boolean(busy)} onClick={() => read(s)}>{busy === s.id ? 'Opening…' : 'Read first'}</Button>))}{!plugin && connections}</ul>}
               <Dropped skills={found?.dropped} />
+              <Dropped skills={others?.dropped} what="plugin" />
             </section>}
           </>
         )}

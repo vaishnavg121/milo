@@ -102,6 +102,7 @@ import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
 import { PluginCheck } from './pluginCheck';
+import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
 import type { CodingRuntime } from '../shared/antigravity';
@@ -496,6 +497,7 @@ let home: HomeService;
 let github: GitHubService;
 let fontLibrary: FontLibrary;
 let plugins: PluginService;
+let packages: PluginPackages;
 let media: MediaService;
 /** What Milo's media tools can do changed: the Plugins page and plans that wait for a yes show it. */
 async function mediaChanged<T>(work: Promise<T>) {
@@ -1660,6 +1662,9 @@ async function dispatch(operation: Operation, input: any) {
     case 'plugins.capabilities': return plugins.capabilities();
     case 'plugins.registry': return plugins.registrySearch(input.query, input.cursor);
     case 'plugins.check': return plugins.check(input.id);
+    case 'plugins.find': return plugins.findFor(input.words, input.online);
+    case 'plugins.packages': return packages.list();
+    case 'plugins.package': return packages.look(input.link);
     case 'plugins.dependencies': return plugins.dependencies();
     case 'plugins.installDependency': {
       // Node.js, uv or FFmpeg from winget's official packages, after you confirm, in a terminal tab you can watch.
@@ -2792,6 +2797,10 @@ if (ownInstance)
           stayAwake();
           background?.update();
         },
+      });
+      packages = new PluginPackages({
+        remember: (entries) => plugins.remember(entries),
+        repo: { tree: (repo, signal) => skills.everything(repo, signal), text: (repo, file, signal) => skills.textOf(repo, file, signal), raw: (...at) => skills.rawOf(...at), guides: (...at) => skills.guides(...at) },
       });
       plugins = new PluginService(repository, {
         media,

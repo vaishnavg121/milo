@@ -1,7 +1,7 @@
 import { GraduationCap, RefreshCw, Search, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SKILL_KINDS, skillKind, type DroppedSkill, type FetchedSkill, type Skill, type SkillNews, type SkillPlace, type SkillsView, type SkillUpdate } from '../../../shared/skills';
-import { Checks, Dropped, first, from, Grade, helped, SkillReader, SkillText } from '../components/Skills';
+import { Checks, Dropped, first, from, Grade, helped, KeepSkill, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
 import { onPhone } from '../device';
 import { request } from '../state';
@@ -258,16 +258,7 @@ function FindMore({ done }: { done: (view: SkillsView) => void }) {
         </ul>
       )}
       <Dropped skills={found?.dropped} />
-      {reading && (
-        <Dialog title={reading.skill.name} close={() => setReading(null)} wide>
-          <SkillText skill={reading.skill} read={reading.text} error="" />
-          {reading.skill.code > 0 && <p className="muted">Its {reading.skill.code === 1 ? 'script stays' : `${reading.skill.code} scripts stay`} away from agents, unless you allow {reading.skill.code === 1 ? 'it' : 'them'} in a plan or a conversation.</p>}
-          <div className="skill-answer">
-            <Button onClick={() => setReading(null)}>Do not keep it</Button>
-            <Button variant="primary" disabled={Boolean(busy)} onClick={() => void act('keep', async () => done(await request('skills.keep', { id: reading.skill.id, hash: reading.hash })))}>Keep this skill</Button>
-          </div>
-        </Dialog>
-      )}
+      {reading && <KeepSkill reading={reading} close={() => setReading(null)} kept={done} />}
     </>
   );
 }

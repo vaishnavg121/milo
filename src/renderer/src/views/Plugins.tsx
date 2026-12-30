@@ -26,10 +26,12 @@ import {
   type PluginFindings,
 } from '../../../shared/plugins';
 import { pluginGroup } from '../../../shared/miloPlugins';
+import { Packages } from './PluginPackages';
 
-export type PluginsTab = 'discover' | 'github' | 'installed' | 'updates' | 'custom' | 'runtimes' | 'diagnostics';
+export type PluginsTab = 'discover' | 'packages' | 'github' | 'installed' | 'updates' | 'custom' | 'runtimes' | 'diagnostics';
 const TABS: [PluginsTab, string][] = [
   ['discover', 'Discover'],
+  ['packages', 'Packages'],
   ['github', 'GitHub'],
   ['installed', 'Installed'],
   ['updates', 'Updates'],
@@ -87,6 +89,7 @@ export function PluginsView({ initialTab, focus }: { initialTab?: PluginsTab; fo
       </nav>
       <div className="plugins-body" role="tabpanel" aria-label={TABS.find(([id]) => id === tab)?.[1]}>
         {tab === 'discover' && <Discover installed={installedIds} add={(entry) => setAdding({ entry, draft: draftFrom(entry, workspace) })} />}
+        {tab === 'packages' && <Packages installed={installedIds} add={(entry) => setAdding({ entry, draft: draftFrom(entry, workspace) })} />}
         {tab === 'github' && <GitHubView />}
         {tab === 'installed' && <QuickWeb />}
         {tab === 'installed' && <Installed plugins={plugins} support={support} reload={load} focus={focus} />}
@@ -113,7 +116,7 @@ export function PluginsView({ initialTab, focus }: { initialTab?: PluginsTab; fo
   );
 }
 
-function draftFrom(entry: CatalogEntry, workspace: { id: string; name: string } | null): PluginDraft {
+export function draftFrom(entry: CatalogEntry, workspace: { id: string; name: string } | null): PluginDraft {
   return {
     name: entry.name,
     transport: entry.install.transport,
@@ -325,7 +328,7 @@ function DependencyCheck({ command }: { command: string | null | undefined }) {
   );
 }
 
-function SetupDialog({ entry, draft: initial, support, close, done }: { entry: CatalogEntry | null; draft: PluginDraft; support: RuntimeSupport[]; close: () => void; done: (p: PluginRecord) => void }) {
+export function SetupDialog({ entry, draft: initial, support, close, done }: { entry: CatalogEntry | null; draft: PluginDraft; support: RuntimeSupport[]; close: () => void; done: (p: PluginRecord) => void }) {
   const { workspace } = useAgent();
   const [draft, setDraft] = useState<PluginDraft>({ ...initial, runtimes: initial.runtimes || { 'claude-code': true, codex: true } });
   const [secrets, setSecrets] = useState<Record<string, string>>({});

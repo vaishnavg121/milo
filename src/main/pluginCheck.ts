@@ -41,7 +41,7 @@ export function siteOf(url: string) {
   const parts = host.split('.');
   return parts.slice(/^(co|com|org|net|gov|ac|edu)$/.test(parts.at(-2) || '') && parts.at(-1)!.length === 2 ? -3 : -2).join('.');
 }
-const nameOf = (c: CatalogEntry) => c.id.replace(/^registry:/, '');
+const nameOf = (c: CatalogEntry) => c.id.replace(/^(registry|package):/, '');
 const spaceOf = (c: CatalogEntry) => nameOf(c).split('/')[0].toLowerCase();
 /** The GitHub account that the registry checked, or null when the name stands for a website. */
 const accountOf = (c: CatalogEntry) => /^io\.github\.([a-z0-9-]+)$/i.exec(spaceOf(c))?.[1] || null;
@@ -151,6 +151,7 @@ export class PluginCheck {
     return said && said.owner?.login?.toLowerCase() === owner.toLowerCase() ? { owner, created: String(said.created_at || ''), homepage: String(said.homepage || '') } : null;
   }
   private async listed(c: CatalogEntry) {
+    if (!c.id.startsWith('registry:')) return null;
     const said = await this.read<{ servers?: { _meta?: Record<string, { publishedAt?: string }> }[] }>(`${this.deps.registry}/v0.1/servers/${encodeURIComponent(nameOf(c))}/versions`);
     const all = (Array.isArray(said?.servers) ? said.servers : []).map((s) => String(s._meta?.['io.modelcontextprotocol.registry/official']?.publishedAt || '')).filter((at) => Date.parse(at));
     return all.sort()[0] || null;

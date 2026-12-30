@@ -184,3 +184,12 @@ test('a quick project, and one that may not look online, never looks for plugins
     }
   }
 });
+
+test('for a kind of work that the user names, the reviewed ones that fit are found here, without asking anybody', async () => {
+  const service = new PluginService({ setting: (_key: string, usual: unknown) => usual, saveSetting: () => {} } as never, { registry: { search: () => assert.fail('nothing goes online') } } as never);
+  const names = async (words: string) => (await service.findFor(words, false)).plugins.map((p) => p.id);
+  assert.ok((await names('design mockups')).includes('figma'));
+  assert.ok((await names('browser testing')).includes('playwright'));
+  assert.deepEqual(await names('notes in Notion'), ['notion']);
+  assert.deepEqual(await names('live train times'), []);
+});

@@ -27,6 +27,7 @@ import { AgentApprovals } from './AgentApproval';
 import { ContextIndicator } from './ContextIndicator';
 import { PROJECT_CHANGED, ProjectInComposer, type ProjectView } from './ProjectPicker';
 import { PluginControl } from './PluginControl';
+import { PluginHint } from './PluginOffers';
 import { SkillControl } from './Skills';
 import { LimitControl, LimitNotice, pickFree } from './LimitControl';
 import { AttachmentTray, attachmentsChanged, takesFiles } from './AttachmentTray';
@@ -872,6 +873,7 @@ function OpenCodePanel({
                   next={!busy && Boolean(prompt.trim())}
                 />
               </div>
+              {interfaceMode === 'work' && <PluginHint draft={prompt} runtime="opencode" disabled={busy} />}
               <ComposerStatus text={status.text} tone={status.tone} actions={status.actions} />
             </form>
           ) : (

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { offerKind, suggestWords } from '../../src/main/chatSkills';
-import { askedSkill } from '../../src/shared/skills';
+import { askedFor } from '../../src/shared/skills';
 
 test('a message names the kind of work, and what is to come out of it counts most', () => {
   const want: [string, string, string?][] = [
@@ -22,6 +22,8 @@ test('“Find me a skill for …” gives the words after it, and nothing else d
     ['Milo, get me the best skill that helps me with landing pages.', 'landing pages'], ['I need a skill for pdf extraction', 'pdf extraction'],
     ['Find the skill level of each player', ''], ['Add a list of skills to my resume', ''], ['Show the skills of the team on the page', ''], ['Find me a skill', ''], ['Find me a skill for charts\nand then build the page', ''], ['Fix the skill for charts', ''],
   ];
-  for (const [message, words] of want) assert.deepEqual([message, askedSkill(message)], [message, words]);
-  assert.ok(askedSkill(`Find me a skill for ${'very long words '.repeat(9)}`).length <= 60);
+  for (const [message, words] of want) assert.deepEqual([message, askedFor(message)?.words || ''], [message, words]);
+  assert.ok(askedFor(`Find me a skill for ${'very long words '.repeat(9)}`)!.words.length <= 60);
+  assert.deepEqual(['Find me a plugin for live train times', 'is there a connector for my calendar?', 'Find me a skill for charts'].map((m) => askedFor(m)?.what), ['plugin', 'plugin', 'skill']);
+  assert.equal(askedFor('Write a plugin for WordPress'), null);
 });
