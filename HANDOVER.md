@@ -61,12 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.54**. The newest published installer is a.54 (`v0.11.0-stage-a.54`); its phone app is the newest release named `phone-v…`.
+Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.55**. The newest published installer is a.54 (`v0.11.0-stage-a.54`); its phone app is the newest release named `phone-v…`.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.54 (PR 69). |
-| Working branch | `claude/project-thread-s4hyun`, equal to `main`. |
+| Working branch | `claude/better-skill-choice`, based on a.54. Windows verification for a.55 in progress. |
+| a.55 | The planner reads the design guides before it chooses a look. Steps that make screens get the chosen guide. Skill fit comes before popularity. Release checks in progress. |
 | a.54 | Skills and plugins that come to the user: CHANGELOG. **Installer:** `Milo-Setup-0.11.0-stage-a.54-x64.exe` (225,802,179 bytes, unsigned, SHA-256 `ABDD48FAC0FD55474DF81C79F31C138F1F479C1D7269CA04E0949AD6D9CE674E`), in `release` on the owner's PC, built from `59adf5e`; after it only documents changed. Checks: see “Skills and plugins that come to the user”. |
 | a.53 | Routines write posts for LinkedIn and X, skills are looked for in every new project, flat plus and microphone: CHANGELOG. **Installer:** `Milo-Setup-0.11.0-stage-a.53-x64.exe` (225,787,283 bytes, unsigned, SHA-256 `480520C4DB29ABF121E4DB8B9642138F563D4A2317507E526B4CE1D9B8772BE6`), in `release` on the owner's PC, built from `e6fd592`; after it only documents changed. Checks: see “Routines, version 3”. |
 | a.52 | The message box in Milo's own look, the microphone as a running wave, a phone message area that fits everywhere, whole outlines: CHANGELOG. **Installer:** `Milo-Setup-0.11.0-stage-a.52-x64.exe` (225,776,290 bytes, unsigned, SHA-256 `D9A809BCC032B058C1EAFCA03338CC3CF0F1834BA823FF8C8FDC4D21738034F6`), in `release` on the owner's PC, built from `a9c2b4c`; after it only documents changed. Published on `main` (PR 67, tag `v0.11.0-stage-a.52`, target `92275f4`; downloaded again from the public page, same SHA-256). **Windows:** type checks, 942 unit tests (1 skipped), all 94 desktop test files (172 passed at first; three faults: a second outline around the message box, repaired, a locked file, and a step that ended before the test could pause it; all pass now), the packaged tests (50 passed, 5 opt-in ones skipped). **Android emulator:** microphone, keyboard, large text, sideways. **Not tested:** a real phone. |
@@ -118,11 +119,11 @@ Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized wi
 Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14 unit tests (`vault.test.ts`) and the whole way in the real window with stand-in agents
 (`tests/desktop/vault.spec.ts`). Open: the owner's real vault (closed until they say so), Milo mode, the phone. The same branch makes projects with free models only quicker: see "In progress".
 
-### Skills that change the result (a.55, being built)
+### Skills that change the result (a.55, being checked)
 
 Started on 2026-12-30 on `claude/better-skill-choice`, because the owner saw little difference between the two bakery pages. The cause: the lead writes exact colours, type and layout into the plan, and it did so before it had read any guide;
 the agents then had to follow that design, whatever their guide said. Now the lead reads the guides about the look in full before it writes `design`, and names the one it follows (`designFrom`); the rest is in FEATURES.md, "Skills", the lines marked a.55.
-**Being checked:** a harder project (a sales dashboard from a CSV with mistakes in it) three times with Codex and the same models: plain, with skills, with skills and plugins.
+**Checks:** both type checks and builds passed. Windows unit tests: 982 passed, 1 skipped. The earlier media timing failure passed in the full run and three more times alone. All four skills window tests passed. The full desktop and package checks still have to finish.
 The same day the free models used guides out of Superpowers in a real project for the first time (`test-driven-development`).
 
 ### Skills and plugins that come to the user (a.54)
@@ -218,6 +219,8 @@ allowed and reached its limit, and Milo waited 84 s for each local model whose p
 Next: with Jev (the owner has to enter a key in the test window: agents never do) and, from 1 January, with free models only, with and without skills. The owner has the list of what only they can try.
 
 ### What is next
+
+First finish the checks and publish a.55 if they pass. The two real trial projects stopped before all their steps finished. Check the remaining plan and get permission before another run on a paid plan.
 
 1. **The free models plan** is done with Version 5 (a.31 to a.35). The plan page is linked in `private-handover/`.
    Suggested, no yes yet: one more small real project with free models only, to see whether the stricter checks of a.33 hold.

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0-stage-a.55 (being built)
+## 0.11.0-stage-a.55
 
 - **Skills now change how a project looks.** The agent that plans reads the guides about design in full before it decides colours, type and layout, and picks the one that gives your project the most. Before, it had decided the look first, and the guide could change little.
 - **Every step that makes a screen gets that guide,** and the look at the finished whole is measured against it.
