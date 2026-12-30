@@ -107,7 +107,7 @@ export async function joinPlace(root: string, state: AutoGitState, commit: strin
     await git(root, 'cherry-pick', '--allow-empty', commit);
   } catch (e) {
     await git(root, 'cherry-pick', '--abort').catch(() => {});
-    throw Error(`The finished step could not be joined: ${(e as Error).message.split('\n').slice(0, 3).join(' ').slice(0, 300)}`);
+    throw Error(`The finished step could not be joined: ${(e as Error).message.replace(/^Command failed:.*\n/, '').split('\n').slice(0, 3).join(' ').slice(0, 300)}`);
   }
   return git(root, 'rev-parse', '--short', 'HEAD');
 }

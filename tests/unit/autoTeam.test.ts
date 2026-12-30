@@ -103,6 +103,73 @@ test('a step that works on known files and changes nothing is not done', async (
   }
 });
 
+test('what the user edits in the project while a step is built is kept, in the same file too', async () => {
+  let f!: Awaited<ReturnType<typeof team>>['f'];
+  let mixed = '';
+  const all = await team([part('base'), part('week', { files: ['week.js', 'week.test.js', 'base.js'] }), part('marks')], async (t, name) => {
+    if (/conflict marks/.test(t.text)) {
+      mixed = readFileSync(path.join(t.where, 'base.js'), 'utf8');
+      await writeFile(path.join(t.where, 'base.js'), "module.exports = 'base'; // user and week\n");
+      return 'Both.';
+    }
+    await build(t.where, name);
+    if (name === 'week') {
+      await writeFile(path.join(t.where, 'base.js'), "module.exports = 'base'; // week\n");
+      await writeFile(path.join(f.folder, 'base.js'), "module.exports = 'base'; // user\n");
+    }
+    return 'Built.';
+  });
+  ({ f } = all);
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.match(mixed, /<<<<<<<[\s\S]*\/\/ user[\s\S]*=======[\s\S]*\/\/ week/);
+    assert.equal(readFileSync(path.join(f.folder, 'base.js'), 'utf8'), "module.exports = 'base'; // user and week\n");
+    assert.ok(all.log().includes('Changes made beside the steps'));
+  } finally {
+    await all.close();
+  }
+});
+
+test('tests that the final tester changed are saved before others repair what it found', async () => {
+  const outer = await mkdtemp(path.join(os.tmpdir(), 'milo-team-'));
+  let tests = 0;
+  const seen: string[] = [];
+  const f = await autoFixture(async (t) => {
+    const where = (f.projects.get(t.chatId) as { path: string }).path;
+    const file = path.join(where, 'base.test.js');
+    if (t.role === 'tester') {
+      if (++tests > 1) return works;
+      await writeFile(file, `${readFileSync(file, 'utf8')}// more cases\n`);
+      return { text: json({ works: false, summary: 'No.', issues: [{ title: 'Broken', detail: 'x', severity: 'blocker' }] }), files: ['base.test.js'] };
+    }
+    if (/# Now: look at/.test(t.text)) return json({ verdict: 'good', reason: 'Fine.' });
+    if (t.role === 'lead') {
+      if (!isPlan(t)) return json({ verdict: 'accept', reason: 'Fine.', prompt: 'BUILD x', prompts: { 1: 'BUILD week', 2: 'BUILD marks' } });
+      const repairs = [part('week', { after: [], files: ['week.js', 'week.test.js', 'base.test.js'] }), part('marks', { after: [] })];
+      return json({ summary: 'S', steps: tests ? repairs : [part('base')], prompt: tests ? 'BUILD week' : 'BUILD base' });
+    }
+    const name = /(?:BUILD |Build )(\w+)/.exec(t.text)?.[1] || 'base';
+    if (tests) seen.push(readFileSync(file, 'utf8'));
+    await build(where, name);
+    if (name === 'week') await writeFile(file, `${readFileSync(file, 'utf8')}// week\n`);
+    return { text: 'Built.', files: [`${name}.js`] };
+  }, null, { places: path.join(outer, 'places') });
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: f.folder });
+  for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com']]) execFileSync('git', ['config', k, v], { cwd: f.folder });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', `${run.note}\n${run.log.map((l) => l.text).join('\n')}`);
+    assert.ok(seen.length && seen.every((s) => /more cases/.test(s)), 'who repairs starts from the new tests');
+    assert.match(readFileSync(path.join(f.folder, 'base.test.js'), 'utf8'), /more cases\n\/\/ week/);
+  } finally {
+    await f.close();
+    await rm(outer, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test('steps that own the same file are never built at the same time', async () => {
   let now = 0;
   const { f, close } = await team([part('base'), part('week', { files: ['views/'] }), part('marks', { files: ['views/marks.js'] })], async (t, name) => {

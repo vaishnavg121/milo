@@ -184,7 +184,7 @@ const key = (p: { runtime: AutoRuntime; model: string }) => `${p.runtime}/${p.mo
 const FINDINGS_FILE = 'findings.md';
 /** Whether an attempt touched the product itself. A step about tests or documents may change only those. */
 const didWork = (step: AutoStep, attempt: AutoAttempt) => attempt.files.some((f) => !/^\.milo[\\/]/.test(f) && (step.part === 'routine' || !ASIDE.test(f) || /\b(tests?|docs?|documentation|readme)\b/i.test(step.title)));
-const CLASH = (files: string[]) => `another step changed the same places meanwhile. The project now holds both, with conflict marks (<<<<<<<, =======, >>>>>>>) in: ${files.join(', ')}. The upper part of each mark is the project as it is now, the lower part is your change. Bring both together so that everything of both works, remove every mark, and change nothing else.`;
+const CLASH = (files: string[]) => `another step or the user changed the same places meanwhile. The project now holds both, with conflict marks (<<<<<<<, =======, >>>>>>>) in: ${files.join(', ')}. The upper part of each mark is the project as it is now, the lower part is your change. Bring both together so that everything of both works, remove every mark, and change nothing else.`;
 const WISH = 'You asked for changes';
 const RUN = (chatId: string) => `auto.run/${chatId}`;
 const KEPT_LOG = 300;
@@ -1842,6 +1842,8 @@ export class AutoService {
     const files = [...new Set(step.attempts.flatMap((a) => a.files))];
     const back = (prompt: string, why: string) => this.fit(run, signal, step, prompt, why);
     for (let round = 0; round < 3; round++) {
+      // The user, or whoever tested the whole, may have edited the same files in the project itself: that is kept too.
+      if (run.git?.on) await saveStep(root, run.git, files, 'Changes made beside the steps');
       const state = await refreshPlace(root, place, files, step.title);
       if (signal.aborted) throw new Ended();
       if (state.ok) {
@@ -2403,6 +2405,8 @@ export class AutoService {
     const fixAgain = issues.length > 0 && run.finalRounds <= AUTO_LIMITS.finalRounds;
     this.commit(run, signal, { current: null, phase: fixAgain ? 'plan' : 'finish', ...(fixAgain ? { repairing: true, because: `The final test found ${issues.length} problem${issues.length === 1 ? '' : 's'}` } : {}), issues: fixAgain ? [...issues, ...minor.map((m) => `Minor: ${m}`)] : [...issues, ...minor] });
     if (attempt.pick.runtime === 'opencode') this.scores.did('opencode', attempt.pick.model, answer.ok, 'review');
+    // Tests that the tester added belong to the project, and whoever repairs something now starts from them.
+    if (fixAgain) await this.checkpoint(run, step);
     this.log(run, issues.length ? `The final test found ${issues.length} problem${issues.length === 1 ? '' : 's'}.` : answer.ok ? 'The final test passed.' : step.verdict);
   }
 

@@ -12,6 +12,7 @@
 - **Milo mode also uses OpenCode’s own free models**, such as DeepSeek V4.1 Flash, without an OpenCode account. A private project uses only the four that do not learn from it. OpenCode gives each computer a limited amount. The free models that answer first can work at once; before, Milo waited for the slowest one and gave the step to a paid agent.
 - Going back to OpenCode with another model than last time takes that model.
 - **Agents that build side by side get each other’s finished files before their work is checked**, and a finished step that a new plan lists again is not given back. Both could make a project stop and ask you for no good reason.
+- **You can edit files of the project while Milo works.** If a step changes the same file, both are kept and its agent brings them together. Before, that stopped the project, and so did a test file that the final tester had changed.
 - **Continue after a failed step measures it again first**, instead of judging the old result once more. After a free limit without an end, Milo tries again after 20 minutes, not after an hour.
 - A tracker, list or diary that Milo builds starts empty, not with invented entries.
 - Escape closes the panel beside the work in Milo mode.
