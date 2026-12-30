@@ -121,7 +121,7 @@ Built on 2026-12-30: docs/architecture/ROUTINES.md, "On the phone". Checked: typ
 On the emulator (Android 17), with made-up news in a test computer: Android's question, a notification with the app closed and without its subject, a tap on it opens Routines, the same after the phone was restarted, and no false alarm with the computer off.
 Speaking there: Android's question, listening and writing, a refusal, and a computer that is too old. The emulator has no sound, so no real voice was heard on a phone yet.
 The round found one real fault: the first letters written could vanish (`Sitter.tsx`, see TESTING_AND_RELEASING.md); 2 to 6 of 130 tries before, 0 of 260 after the repair. The
-packaged tests on the final build: 50 passed, 5 opt-in ones skipped; the files of the message box, the phone and voice typing again on it: all passed. Not tried on a phone: "Your routine has not reported" (unit tests only).
+packaged tests on the final build: 50 passed, 5 opt-in ones skipped; the files of the message box, the phone and voice typing again on it: 24 passed, 3 skipped, 1 failed. That one ("The phone finds the computer again after a change of network", known to fail now and then) passed 12 of 12 times afterwards; its cause is not found. Not tried on a phone: "Your routine has not reported" (unit tests only).
 
 **The microphone on the owner's phone did nothing** (2026-12-30): Milo on their computer was a.44, which does not know voice typing for the phone (a.49 does), and the phone only said "This can only be done on your computer." `phone/src/older.ts` now says that Milo on the computer must be updated.
 
