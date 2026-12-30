@@ -5,6 +5,7 @@ import { ATTACH_PART, base64url, fromBase64url, readInvite, type PairingInvite, 
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { addressBook } from '../../src/shared/phoneFind';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
+import { older } from './older';
 import { confirmOwner, phoneName, vault } from './native';
 import { askForNetwork, findComputer } from './network';
 import { readPlace } from './homeScreen';
@@ -148,11 +149,7 @@ export function reconnect(testRelay = false) {
 export async function ask<K extends keyof PhoneOperations>(op: K, input: PhoneOperations[K]['input']): Promise<PhoneOperations[K]['output']> {
   if (!link) throw new Error('Connect to your computer first.');
   touched = Date.now();
-  return link.ask(op, input).catch(older);
-}
-/** The computer refuses what it does not know. For what this app is made to ask, that means that Milo there is older. */
-function older(e: Error): never {
-  throw /only be done on your computer/.test(e.message) ? new Error('This needs a newer Milo on your computer. Update it there.') : e;
+  return link.ask(op, input).catch((e) => Promise.reject(older(e, op === 'phone.listen' || op === 'phone.hear')));
 }
 /** Kept from another day: what the agent did then is over, and nothing can be answered now. */
 const resting = <T,>(value: T): T => {
@@ -367,7 +364,7 @@ async function answer(op: string, input: any): Promise<unknown> {
   if (op === 'attachment.list' && link.state.at !== 'ready') return [];
   if (!WATCHED.has(op)) {
     if (!/\.(list|state|preview|choices|forChat|image|looks|models|usage|agents)$/.test(op)) touched = Date.now();
-    return (op === 'home.usage' || op === 'home.agents') ? link.ask(op, input).catch(older) : link.ask(op, input);
+    return /^(home\.(usage|agents)|voice\.\w+)$/.test(op) ? link.ask(op, input).catch((e) => Promise.reject(older(e, op.startsWith('voice.')))) : link.ask(op, input);
   }
   if (link.state.at === 'ready' && Date.now() - touched < FRESH_MS) {
     void watched(op, input).catch(() => {});

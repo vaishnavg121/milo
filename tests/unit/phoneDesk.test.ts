@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PhoneDesk } from '../../src/main/phone/desk';
+import { older } from '../../phone/src/older';
 
 const CHAT = '11111111-1111-4111-8111-111111111111';
 function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknown> = {}) {
@@ -44,6 +45,13 @@ test('the phone speaks and the computer writes: sound arrives as it was, and set
   await assert.rejects(phone.answer('phone.hear', { id: CHAT, base64: 'not sound!', cut: 1 }), /Invalid input/);
   for (const op of ['voice.start', 'voice.audio', 'voice.online', 'voice.groq', 'voice.download', 'voice.remove']) await assert.rejects(phone.answer(op, undefined), /only be done on your computer/, op);
   assert.equal(told.times, 0);
+});
+test('a computer that is too old for something is named as the reason, and other faults keep their words', async () => {
+  const { phone } = desk();
+  const refused = await phone.answer('something.newer', undefined).then(() => null, (e: Error) => e);
+  assert.match(older(refused!).message, /needs a newer Milo on your computer/);
+  assert.match(older(refused!, true).message, /writes down what you say, and its Milo is too old/);
+  assert.equal(older(new Error('The microphone was disconnected.'), true).message, 'The microphone was disconnected.');
 });
 test('what comes with an allowed operation is checked', async () => {
   const { phone, calls } = desk();
