@@ -1221,6 +1221,8 @@ export class AutoService {
     // The user wants another try at what could not be solved.
     for (const s of run.steps) if (s.kind === 'build' && s.status === 'failed') {
       s.status = 'working';
+      // What Milo measured then may not be true any more, so it is measured again before anyone judges.
+      if (s.phase === 'review') s.phase = 'check';
       // The rounds that failed are over: it gets new ones, or it would stop again at the first look.
       s.joins = s.attempts.filter((a) => !a.interrupted && !a.byUser).length;
       delete s.escalated;
@@ -2294,7 +2296,7 @@ export class AutoService {
     step.status = 'failed';
     this.save(run);
     const bad = attempt.checks.filter((c) => c.status !== 'passed');
-    throw new Halt(`“${step.title}” could not be finished, also after planning it again. ${bad.length ? `Not passing: ${bad.map((c) => checkText(c.check)).join(', ')}. ` : ''}Tell me how to go on, or what to leave out.`);
+    throw new Halt(`“${step.title}” could not be finished, also after planning it again. ${bad.length ? `${bad.map((c) => (checkText(c.check) === WORK_CHECK.command ? 'Its agents changed nothing in the project' : `Not passing: ${checkText(c.check)}`)).join('. ')}. ` : ''}Tell me how to go on, or what to leave out.`);
   }
 
   /** The checks of everything that works so far, commands first: that a file exists says little. */
