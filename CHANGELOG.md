@@ -15,6 +15,7 @@
 - **Newer versions of plugins** wait for you under Updates, once Milo has looked at them. One that does not work is taken back by itself.
 - **Milo remembers which plugins helped,** and offers to switch off one that no agent has used for 60 days.
 - **Routines can read an account you connected,** such as your tasks. It is off until you switch it on, it changes nothing there, and only models that do not learn from your data work on it.
+- **Less going back in Milo mode:** a page is no longer sent back for a file that another agent finished a moment before.
 - **Connect an account right in the plan.** When your project is about something in Notion, GitHub, Figma or another service that Milo has reviewed, the plan offers it with a Connect button. You sign in at the service, or paste a key, and choose the tools. Without it the project goes on.
 
 ## 0.11.0-stage-a.53

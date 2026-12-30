@@ -665,7 +665,10 @@ export class AutoService {
     // The page already names files that other steps are still to write.
     if (seen && step) {
       const later = run.steps.filter((s) => s !== step && s.kind === 'build' && !['done', 'replaced'].includes(s.status)).flatMap((s) => s.files || []);
-      const coming = (line: string) => later.some((f) => line.replace(/^- /, '') === `Not loaded: ${f}`);
+      // Or that one finished meanwhile, and this step's own copy of the project is older.
+      const missing = (line: string) => /^(?:- )?Not loaded: (.+)$/.exec(line)?.[1] || '';
+      const there = (f: string) => Boolean(step.place && main && f && !path.isAbsolute(f) && existsSync(path.join(main, f)));
+      const coming = (line: string) => later.includes(missing(line)) || there(missing(line));
       seen.faults = seen.faults.filter((f) => !coming(f));
       seen.text = seen.text.split('\n').map((l) => (coming(l) ? `${l} (another step writes it, so this is no fault yet)` : l)).join('\n');
     }
