@@ -2,7 +2,7 @@
 
 ## 0.11.0-stage-a.52 (being built, not tested yet)
 
-- **See what is left while you write.** Two small rings made of blocks stand beside the model's name, on the computer and the phone: one for your plan, one for the conversation's context. They are full while everything is left and turn from green to yellow to red. Click one to see each limit and when it starts anew.
+- **See what is left while you write.** Two small rings stand beside the model's name, on the computer and the phone: one for your plan, one for the conversation's context. They are full while everything is left and turn from green to yellow to red. Click one to see each limit and when it starts anew.
 - **A new message box in Milo's own look:** your words in a pressed-in field, the model as a raised button in its own hollow, raised round keys for files and the microphone, and a round Send button.
 - **Settings on the phone say “Connected”** while your computer is there. “Reconnect” appears only when the connection is lost.
 - **Notices in the sidebar look like the rest of it:** a key that runs out, changed terms, a project's news and an update stand on raised cards. In the narrow sidebar they are round keys with their symbol in the middle.

@@ -139,13 +139,24 @@
   }
   /*
    * The message box is made like the rest of the window: a raised part, the words in a field that is pressed into it, and
-   * below them the model as a raised part in the hollow of its row, as the chosen mode is in its switch.
+   * below them the model as a raised part in the hollow of its row, as the chosen mode is in its switch. It is looked at
+   * all the time, so its depth is softer than elsewhere: shallower hollows and lower keys.
    */
+  :is(.agent-configuration, .agent-composer, .chat-composer) {
+    --soft-hollow: color-mix(in srgb, var(--hollow) 42%, var(--raised));
+    --soft-part:
+      inset calc(var(--lx) * 1.5) calc(var(--ly) * 1.5) 0 color-mix(in srgb, var(--cast-soft) 55%, transparent),
+      calc(var(--lx) * 1) calc(var(--ly) * 1) 0 color-mix(in srgb, var(--glint) 9%, transparent);
+    --soft-key:
+      inset calc(var(--lx) * 1.2) calc(var(--ly) * 1.2) 0 color-mix(in srgb, var(--lit-edge) 65%, transparent),
+      calc(var(--lx) * 1.5) calc(var(--ly) * 1.5) 0 color-mix(in srgb, var(--step) 45%, transparent),
+      calc(var(--lx) * 3) calc(var(--ly) * 3) 6px color-mix(in srgb, var(--cast-soft) 50%, transparent);
+  }
   :is(.agent-configuration, .agent-composer, .chat-composer) textarea:is(*, :focus, :focus-visible) {
     padding: 11px 16px;
     border-radius: 20px;
-    background: var(--hollow);
-    box-shadow: var(--hollow-part);
+    background: var(--soft-hollow);
+    box-shadow: var(--soft-part);
   }
   .composer-bottom,
   .composer-toolbar {
@@ -155,8 +166,8 @@
     gap: 2px;
     padding: 4px;
     border-radius: 22px;
-    background: var(--hollow);
-    box-shadow: var(--hollow-part);
+    background: var(--soft-hollow);
+    box-shadow: var(--soft-part);
   }
   .composer-bottom .session-toolbar > .model-chip,
   :is(.composer-bottom, .composer-toolbar) > .project-chip,
@@ -164,12 +175,12 @@
     background: var(--secondary-container);
     border-radius: 18px;
     color: var(--on-secondary-container);
-    box-shadow: var(--raised-part);
+    box-shadow: var(--soft-key);
   }
   .composer-bottom .session-toolbar > .model-chip:is(:active, [aria-expanded='true']),
   :is(.composer-bottom, .composer-toolbar) > .project-chip:is(:active, [aria-expanded='true']),
   .composer-toolbar > .way-chip:is(button):active {
-    box-shadow: var(--hollow-part);
+    box-shadow: var(--soft-part);
   }
   input:is([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], :not([type])):not(:focus-visible),
   input[role='switch'] {
@@ -202,7 +213,7 @@
   :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-on, .is-ending)):not(:disabled) {
     background: var(--highest);
     color: var(--text);
-    box-shadow: var(--raised-part);
+    box-shadow: var(--soft-key);
   }
   :is(.composer-bottom, .composer-toolbar) .attachment-menu-container > .button > svg {
     width: 18px;

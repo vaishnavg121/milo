@@ -55,9 +55,9 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Account status** has one source (`accountHub.ts`) that all screens read. "Signed in" comes only from the CLI's own answer.
 - **Models, thinking levels and limits** come from the agents. Choices are kept for each conversation and agent, with favorites and recent
   ones. Usage and context are shown only when the agent reports them; Claude Code reports its limits only after an answer.
-- **What is left, at the message box** (`LeftRing.tsx`): two rings of ten blocks beside the model's name, the bolt for the account's plan (its limit that ends first) and the lines for the
+- **What is left, at the message box** (`LeftRing.tsx`): two smooth rings beside the model's name, the bolt for the account's plan (its limit that ends first) and the lines for the
   conversation's context. A ring is full while everything is left, green, yellow from 40% and red from 15%, then with its number (`leftTone` in `contextView.ts`). A click shows
-  each limit and when it starts anew. Without a reported limit there is no plan ring; a conversation without words has all of its context left; a ring of dim blocks means not known. On a phone under 386 px wide the red ring has no number.
+  each limit and when it starts anew. Without a reported limit there is no plan ring; a conversation without words has all of its context left; a dim ring means not known. On a phone under 386 px wide the red ring has no number.
 - **Choosing a model** (`ModelSteps.tsx`, a.39) goes in steps, in the look of the `@` window: who offers it (Codex, Claude Code, Cursor, "Free models"; paid
   OpenCode providers and Antigravity are folded under "Other providers"), then the account if there is more than one, the model, and how hard it thinks. All of it is a draft:
   only the last click changes the conversation, Back and Escape change nothing. The button in the message box shows the logo, the name and a short level. An agent with

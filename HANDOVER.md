@@ -175,7 +175,7 @@ Live tests with the real OpenCode (`autoOpenCode`, `autoTryout`, `localModels`, 
 phone-sized window, not on a phone.
 
 **The message box in Milo's own look, with two rings** (the owner's requests of 2026-12-30), branch `claude/message-box`, planned for a.52: `LeftRing.tsx`, `moonlight.css`, FEATURES.md "What is left, at the message box".
-The first version was one flat surface; the owner found it "very plain" and missing "the UI language, used everywhere". Now: a pressed-in field, the model as a raised part in a hollow, rings of ten blocks, raised round keys, a round Send.
+The first version was one flat surface; the owner found it "very plain" and missing "the UI language, used everywhere". Now: a pressed-in field, the model as a raised part in a hollow, raised round keys, a round Send. The second pictures had rings cut into ten blocks and darker hollows: the owner wants "uniform" circles and a background that is less harsh, and otherwise it is fine.
 Looked at with stand-in agents in the main window, a narrow one, the side chat, dark and light, and in a phone-sized window (412 and 360 wide). The owner has the new pictures: **publish it only after the owner's word.**
 With it: the phone's Settings say "Connected" and show Reconnect only when the connection is lost; the GitHub widget says today's contributions while the day it knows is still today (`today` in `homeScreen.ts`).
 The notices in the sidebar (`auto-popup` in `auto.css`, `update-popup`, `update-button` in `moonlight.css`) have the same look; in the narrow sidebar the symbol had been pushed to the left edge (the owner's screenshot of 2026-12-30).

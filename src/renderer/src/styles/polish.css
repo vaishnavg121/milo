@@ -167,7 +167,7 @@ button:disabled {
   width: 28px;
   height: 28px;
   fill: none;
-  stroke-width: 4;
+  stroke-width: 3;
 }
 .left-track {
   stroke: color-mix(in srgb, var(--left, var(--secondary)) 24%, transparent);
@@ -177,6 +177,7 @@ button:disabled {
 }
 .left-arc {
   stroke: var(--left);
+  stroke-linecap: round;
   transition: stroke-dasharray 400ms ease-out, stroke 200ms;
 }
 .left-ring b {
