@@ -266,7 +266,8 @@ export function VoiceButton() {
         return setOffer(view);
       }
       current?.stop();
-      field.focus();
+      // On a phone that would open the keyboard, which nobody needs who speaks.
+      if (!onPhone) field.focus();
       const mine = new Dictation(field, {
         level: (n) => {
           // The wave moves on by one bar with each piece of sound; the edge of the message box glows with it.
@@ -276,7 +277,7 @@ export function VoiceButton() {
           field.form?.style.setProperty('--voice', n.toFixed(2));
         },
         ready: () => setLoaded(true),
-        quiet: () => notify('Milo hears nothing. Check that the right microphone is chosen in Windows and that it is not muted.', true),
+        quiet: () => notify(onPhone ? 'Milo hears nothing. Check that no other app uses the microphone.' : 'Milo hears nothing. Check that the right microphone is chosen in Windows and that it is not muted.', true),
         end: (why) => void finish(why),
       });
       talk.current = mine;
@@ -285,6 +286,7 @@ export function VoiceButton() {
       if (talk.current !== mine) return mine.drop();
       setSince(Date.now());
       setState((live.current = 'on'));
+      if (onPhone && document.visibilityState === 'hidden') void finish();
     } catch (e) {
       talk.current?.drop();
       talk.current = null;
@@ -310,9 +312,13 @@ export function VoiceButton() {
       e.stopImmediatePropagation();
       void finish();
     };
+    // Out of sight the phone does not listen.
+    const hidden = () => onPhone && document.visibilityState === 'hidden' && live.current === 'on' && void finish();
+    document.addEventListener('visibilitychange', hidden);
     form.addEventListener('submit', submit, true);
     form.addEventListener('keydown', key, true);
     return () => {
+      document.removeEventListener('visibilitychange', hidden);
       form.removeEventListener('submit', submit, true);
       form.removeEventListener('keydown', key, true);
       if (talk.current) current = null;
@@ -321,8 +327,6 @@ export function VoiceButton() {
     };
   }, []);
 
-  // The phone's own keyboard has a microphone.
-  if (onPhone) return null;
   const on = state === 'on';
   const seconds = Math.max(0, Math.floor((Date.now() - since) / 1000));
   const label = on ? 'Stop voice typing' : state === 'ending' ? 'Writing the last words' : 'Speak your message';
@@ -334,7 +338,7 @@ export function VoiceButton() {
         className={`voice-button${state === 'off' ? '' : ` is-${state}`}`}
         aria-label={label}
         aria-pressed={on}
-        title={`${label} (Ctrl+Shift+M)`}
+        title={onPhone ? label : `${label} (Ctrl+Shift+M)`}
         disabled={state === 'starting' || state === 'ending' || (blocked && state === 'off')}
         onPointerEnter={() => state === 'off' && void request('voice.warm', undefined).catch(() => {})}
         onClick={() => (on ? void finish() : offer ? setOffer(null) : void start())}
@@ -346,6 +350,7 @@ export function VoiceButton() {
       {offer && button.current && (
         <ComposerPopover anchor={button.current} close={() => setOffer(null)} title="Voice typing">
           <div className="voice-offer">
+            {onPhone ? <p>{offer.state === 'missing' ? 'Your computer writes down what you say. Set voice typing up there first: Settings, General, Voice typing. It is free.' : offer.state === 'ready' ? 'Your computer is ready.' : 'Your computer is still downloading what it needs. Try again in a few minutes.'}</p> : <>
             <p>Speak, and Milo writes your words into the message box. You can correct them before you send.</p>
             <p>It is free and works on this computer. What you say is not sent anywhere or saved. It understands English.</p>
             <VoiceDownload view={offer} change={setOffer} />
@@ -355,6 +360,7 @@ export function VoiceButton() {
                 <button type="button" className="media-link" onClick={() => (setOffer(null), window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'general', target: '#voice-typing' } })))}>Choose one</button>
               </p>
             )}
+            </>}
             {offer.state === 'ready' && <Button type="button" variant="primary" onClick={() => void start()}>Start speaking</Button>}
           </div>
         </ComposerPopover>

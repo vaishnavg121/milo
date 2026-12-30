@@ -206,6 +206,8 @@ nothing, and misses things that are said in other words.
 - **Record of a conversation** (`chatRecord.ts`): corrected, decided, turned down, still open. The next agent gets it. After a while away the
   conversation shows what was open.
 - **Recipes** (`recipes.ts`): how something the user liked was made, offered to the agent when a similar wish comes.
+- **The user's Obsidian vault** (a.49, `vault/`): Settings > Memory > Your vault. How it works, its rules and its limits: docs/architecture/VAULT.md. *Untested:* a real vault, and
+  notes in Obsidian itself. The owner's vault stays closed until they say so.
 - **Taking something back** (a.25): `ProjectMemory.revoke` runs after sharing is switched off, a line is changed, forgotten or restored, a project is
   cleared, the memory is switched off, or an undo. `ContextArchive.dropAll` takes `memory.md` and the leave to read it from every conversation; each gets
   a new file with its next message. A native session keeps what it already read: Milo can only tell it.
@@ -308,6 +310,9 @@ only when the user sends. The sound is neither saved nor sent. A sherpa stream t
 Each part is sent once, at a pause (after 5 seconds of speech, at Groq 20), and never when it holds only silence. When the service fails, the words so far stay and Milo says why. The window shows which service listens.
 *Untested:* both services with a real key.
 
+**On the phone** (a.49): the same `VoiceButton.tsx` in the phone's message boxes. `bridge.ts` turns the samples into base64 for `phone.hear`; `desk.ts` hands them to the same service. The computer's microphone stays off meanwhile (`VoiceService.listening`), only one of the two speaks at a time, and a phone that sends nothing for a
+minute is let go. The keyboard stays closed, the phone stops listening when it is out of sight, and `RECORD_AUDIO` is asked at the first use only. When voice typing is not set up, the phone says where to do that on the computer.
+
 ## 14. Projects
 
 A project is a folder with a name. Every conversation has its own project or none (`conversationProjects.ts`); without one it works in a private folder. When an agent
@@ -363,6 +368,7 @@ video" (computer only).
 | Videos | FastWan 2.2 5B, up to 5 seconds, no sound, wide, tall or square | 9.3 GB, a card with 8 GB, 16 GB of memory; .mp4 needs FFmpeg. Without it (a.48): Agnes Video 2.5 Flash (`agnes.ts`), only for shared projects, 4 to 12 seconds there and cut to length with FFmpeg, never from a picture of the project |
 | Sound effects (a.48) | Stable Audio 3 Small SFX in a 4-bit form, 0.5 to 30 seconds. `music.ts` with `EFFECTS`: the same process as the music. The model knows only whole seconds, so Milo makes at least two and cuts (`strike`); an effect begins where it is heard | 0.7 GB, or 0.4 GB beside the music: the parts that both use are linked, not downloaded twice (`near` in `voice/model.ts`). The same licence as the music |
 | Other languages (a.48) | Supertonic 3 through sherpa-onnx, 31 languages without Telugu, three women and three men of its ten voices (`Tongues` in `speech.ts`). It also speaks English when Kokoro is not there, before Cloudflare is asked; amounts of money are written out for it | 145 MB; OpenRAIL-M: free also for work, but not to harm or deceive |
+| Pitch, loudness, sounds between words (a.49) | `voicing.ts`: `pitch` in half tones (the model speaks slower or faster first, so the length stays), `volume` in decibels, pressed together instead of cut off. `<laugh>`, `<sigh>` and `<breath>` are the only marks that Supertonic turns into sounds; it reads every other one aloud (measured with 40 of them), so Milo takes those out and says so. It has no moods. For moods Qwen3-TTS through speech.cpp was found (2.3 GB, Apache 2.0 and MIT); the owner was asked on 2026-12-30 whether it may be downloaded for a test | nothing to download |
 | Small sounds | computed (`sounds.ts`) | nothing |
 | Cutting and mixing | FFmpeg | FFmpeg |
 

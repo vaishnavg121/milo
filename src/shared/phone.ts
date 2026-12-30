@@ -5,6 +5,7 @@ import type { ChatDetail, ChatKind, Message } from './contracts';
 import type { Patch } from './phonePatch';
 import type { AgentQuestion, QuestionAnswers } from './questions';
 import type { CliActivity, CliApproval, CliRoute } from './runtimes';
+import type { VoiceText } from './voice';
 
 /** Milo on the phone: what the two say to each other inside the encrypted connection (phoneChannel.ts). */
 export const PHONE_VERSION = 1;
@@ -172,6 +173,10 @@ export interface PhoneOperations {
   'phone.files': { input: { project?: string }; output: PhoneFiles };
   'phone.folder': { input: { project: string; path: string }; output: PhoneFolder };
   'phone.file': { input: { project: string; path: string; at: number; stamp?: string }; output: PhoneFilePart };
+  /** The user speaks into the phone, and the computer writes it down: with its own model, or at the service chosen there. */
+  'phone.listen': { input: undefined; output: string };
+  /** 16-bit samples as base64, a few times a second. */
+  'phone.hear': { input: { id: string; base64: string; cut: number }; output: VoiceText };
   /** The file that a message names. */
   'phone.find': { input: { chatId: string | null; name: string }; output: PhoneFile };
 }

@@ -1,9 +1,10 @@
 // Milo on the phone against Milo's real main process: pairing with the code, chats, approvals and Milo mode through the
 // encrypted connection. The phone app runs in Chromium at the size of a phone; only the CLIs are stand-ins.
 import qrcode from 'qrcode-generator';
+import { createHash } from 'node:crypto';
 import { chromium, expect, test, _electron as electron, type Browser, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
@@ -62,7 +63,7 @@ async function setup(prefix: string, extra: Record<string, string> = {}, openCod
   }, project);
   await page.evaluate(async () => void (await (window as any).milo.invoke('workspace.open', {})));
   const web = await serve();
-  const browser = await chromium.launch({ args: ['--no-proxy-server'], ...(process.env.MILO_CHROMIUM ? { executablePath: process.env.MILO_CHROMIUM } : process.platform === 'win32' ? { channel: 'msedge' } : {}) });
+  const browser = await chromium.launch({ args: ['--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...(process.env.MILO_VOICE_SOUND ? [`--use-file-for-fake-audio-capture=${process.env.MILO_VOICE_SOUND}`] : [])], ...(process.env.MILO_CHROMIUM ? { executablePath: process.env.MILO_CHROMIUM } : process.platform === 'win32' ? { channel: 'msedge' } : {}) });
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: shots ? 2 : 1, hasTouch: true, isMobile: true });
   const phone = await context.newPage();
   const faults: string[] = [];
@@ -1047,6 +1048,105 @@ test('Skills on the phone: read and switched there, and one with a doubt is swit
     await list.getByRole('switch', { name: 'Agents may use house-forms' }).click();
     await expect(list.getByRole('switch', { name: 'Agents may use house-forms' })).not.toBeChecked();
     expect(await page.evaluate(async () => (await (window as any).milo.invoke('skills.view', {})).value.skills.find((x: any) => x.id === 'house-forms').on)).toBe(false);
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
+test('Speaking a message on the phone: the computer writes it down, and nothing is lost when it goes out of reach', async () => {
+  test.setTimeout(120_000);
+  const names = ['tokens.txt', 'joiner.int8.onnx', 'decoder.int8.onnx', 'encoder.int8.onnx'];
+  const server = createServer((q, r) => void r.end(Buffer.alloc(1000, q.url!.slice(1))));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const source = { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, files: names.map((name) => ({ name, bytes: 1000, sha256: createHash('sha256').update(Buffer.alloc(1000, name)).digest('hex') })) };
+  const words = 'please make the page blue and add a small table with the prices of bread and cake'.split(' ');
+  const s = await setup('milo-phone-voice-', { MILO_TEST_VOICE: JSON.stringify({ source, words }) });
+  const { page, phone, web, context, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    await phone.addInitScript(() => localStorage.setItem('milo.agent', 'codex'));
+    await pairUp(page, phone, web.url, async () => {});
+    const mic = phone.getByRole('button', { name: 'Speak your message' });
+    await expect(mic).toBeVisible();
+    // The microphone stands in the slim line, too.
+    await expect(phone.locator('.phone-chat .agent-configuration')).toHaveClass(/is-line/);
+    await shot('phone-voice-rest');
+    // Not set up on the computer yet: the phone says where to do it.
+    await mic.click();
+    await expect(phone.getByText(/Set voice typing up there first/)).toBeVisible();
+    await phone.waitForTimeout(400);
+    await shot('phone-voice-missing');
+    await mic.click();
+    await page.evaluate(async () => void (await (window as any).milo.invoke('voice.download', { action: 'start' })));
+    await expect.poll(() => page.evaluate(async () => (await (window as any).milo.invoke('voice.view', undefined)).value.state)).toBe('ready');
+
+    await mic.click();
+    const box = phone.getByRole('textbox', { name: /^Message to/ });
+    const stop = phone.getByRole('button', { name: 'Stop voice typing' });
+    await expect(stop).toBeVisible();
+    await phone.waitForTimeout(300);
+    await shot('phone-voice-listens');
+    await expect(box).toHaveValue(/^please make the/, { timeout: 20_000 });
+    // The keyboard stays closed while somebody speaks.
+    expect(await box.evaluate((e) => e === document.activeElement)).toBe(false);
+    await shot('phone-voice-words');
+    await stop.click();
+    await expect(mic).toBeVisible({ timeout: 15_000 });
+    const said = await box.inputValue();
+    expect(said.split(' ').length).toBeGreaterThan(3);
+    // Nothing is sent by itself.
+    await expect(phone.locator('.own-message')).toHaveCount(0);
+
+    // Milo mode has it, too.
+    await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Milo' }).click();
+    await phone.getByRole('button', { name: 'Start a project' }).click();
+    await phone.getByRole('button', { name: /^Quick/ }).click();
+    await phone.getByRole('dialog', { name: 'Set up your project' }).getByRole('button', { name: 'Continue' }).click();
+    await mic.click();
+    await expect(phone.getByLabel('Project statement')).toHaveValue(/^please make/, { timeout: 20_000 });
+    await shot('phone-voice-milo');
+    await stop.click();
+    await expect(mic).toBeVisible({ timeout: 15_000 });
+    await phone.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect(phone.locator('.phone-chat .agent-configuration')).toBeVisible();
+
+    // The computer goes out of reach in the middle: what was heard stays, and the phone says why it stopped.
+    await box.fill('Hello,');
+    await mic.click();
+    await expect(box).toHaveValue(/^Hello, please/, { timeout: 20_000 });
+    await page.evaluate(async () => void (await (window as any).milo.invoke('phone.configure', { on: false })));
+    await expect(phone.getByText(/Your words so far are kept/)).toBeVisible({ timeout: 20_000 });
+    await expect(box).toHaveValue(/^Hello, please/);
+    await shot('phone-voice-away');
+    expect(faults).toEqual([]);
+  } finally {
+    server.close();
+    await context.close().catch(() => {});
+    await end(s);
+  }
+});
+
+test('Speaking a message on the phone: the real model on the computer writes it', async () => {
+  const model = process.env.MILO_VOICE_MODEL;
+  test.skip(!model || !process.env.MILO_VOICE_SOUND, 'Needs MILO_VOICE_MODEL and MILO_VOICE_SOUND, see voice.spec.ts.');
+  test.setTimeout(120_000);
+  const files = readdirSync(model!).map((name) => ({ name, bytes: statSync(path.join(model!, name)).size, sha256: '' }));
+  const s = await setup('milo-phone-real-voice-', { MILO_TEST_VOICE_MODEL: model!, MILO_TEST_VOICE: JSON.stringify({ source: { base: '', files } }) });
+  const { page, phone, web, faults } = s;
+  try {
+    await phone.addInitScript(() => localStorage.setItem('milo.agent', 'codex'));
+    await pairUp(page, phone, web.url, async () => {});
+    const box = phone.getByRole('textbox', { name: /^Message to/ });
+    const clicked = Date.now();
+    await phone.getByRole('button', { name: 'Speak your message' }).click();
+    await expect(box).toHaveValue(/\w+ \w+/, { timeout: 40_000 });
+    console.log(`first words after ${Date.now() - clicked} ms`);
+    await phone.waitForTimeout(Number(process.env.MILO_VOICE_SECONDS || 10) * 1000);
+    const stopped = Date.now();
+    await phone.getByRole('button', { name: 'Stop voice typing' }).click();
+    await expect(phone.getByRole('button', { name: 'Speak your message' })).toBeEnabled({ timeout: 30_000 });
+    console.log(`last words after ${Date.now() - stopped} ms\n${await box.inputValue()}`);
     expect(faults).toEqual([]);
   } finally {
     await end(s);

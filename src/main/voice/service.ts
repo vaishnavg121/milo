@@ -9,18 +9,33 @@ import type { VoiceAnswer, VoiceJob } from './process';
 /** The model takes about 900 MB of memory, so it is let go some time after the last use. */
 const REST_MS = 5 * 60_000;
 const LAST_WORDS_MS = 60_000;
+/** Nobody sends sound any more: the phone went out of reach, or the window ended. */
+const GONE_MS = 60_000;
+/** With sound this fresh, somebody is speaking right now. */
+const SPEAKS_MS = 3000;
 const BROKEN = 'Voice typing stopped working. Click the microphone to try again.';
 
 export class VoiceService {
   private child: UtilityProcess | null = null;
-  private now: { id: string; heard: VoiceText; stopping: ((r: VoiceText | Error) => void) | null; error: string | null; /** An online service writes it down. */ far?: FarTalk } | null = null;
+  private now: { id: string; from: 'computer' | 'phone'; last: number; heard: VoiceText; stopping: ((r: VoiceText | Error) => void) | null; error: string | null; /** An online service writes it down. */ far?: FarTalk } | null = null;
   private rest: NodeJS.Timeout | null = null;
+  private gone: NodeJS.Timeout | null = null;
   private ready = false;
-  constructor(readonly model: VoiceModel, private fork: () => UtilityProcess, private words?: string[], private restMs = REST_MS, private online?: OnlineVoice) {}
+  constructor(readonly model: VoiceModel, private fork: () => UtilityProcess, private words?: string[], private restMs = REST_MS, private online?: OnlineVoice, private goneMs = GONE_MS) {}
 
-  /** The microphone is only allowed while the user is speaking to Milo. */
+  /** The computer's microphone is only allowed while the user is speaking to Milo there. */
   get listening() {
-    return Boolean(this.now);
+    return this.now?.from === 'computer';
+  }
+  private alive() {
+    if (this.gone) clearTimeout(this.gone);
+    if (this.now) this.now.last = Date.now();
+    this.gone = setTimeout(() => {
+      if (!this.now || this.now.stopping) return;
+      this.now = null;
+      this.letGo();
+    }, this.goneMs);
+    this.gone.unref?.();
   }
   private letGo() {
     if (this.rest) clearTimeout(this.rest);
@@ -65,13 +80,15 @@ export class VoiceService {
     this.now.error = BROKEN;
     this.now.stopping?.(Error(BROKEN));
   }
-  start() {
+  start(from: 'computer' | 'phone' = 'computer') {
+    if (this.now && this.now.from !== from && Date.now() - this.now.last < SPEAKS_MS) throw Error(from === 'phone' ? 'Somebody is speaking to Milo at the computer right now.' : 'Somebody is speaking to Milo from the phone right now.');
     const far = this.online?.use ? this.online.talk() : undefined;
     if (!far && !this.model.ready) throw Error('Download voice typing first.');
     if (this.rest) clearTimeout(this.rest);
     this.now?.stopping?.(this.now.heard);
     const id = randomUUID();
-    this.now = { id, heard: { text: '', cut: 0 }, stopping: null, error: null, far };
+    this.now = { id, from, last: 0, heard: { text: '', cut: 0 }, stopping: null, error: null, far };
+    this.alive();
     if (far) return id;
     this.open();
     this.tell({ kind: 'start', id });
@@ -80,6 +97,7 @@ export class VoiceService {
   audio(id: string, pcm: Uint8Array, cut: number): VoiceText {
     if (this.now?.id !== id) throw Error('This recording has ended.');
     if (this.now.error) throw Error(this.now.error);
+    this.alive();
     const { far } = this.now;
     if (far) {
       far.add(new Int16Array(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength)), cut);

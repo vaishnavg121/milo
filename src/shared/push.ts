@@ -4,6 +4,8 @@ export type Push =
   | { type: 'open'; chatId: string; auto: boolean }
   /** Waiting messages of this conversation changed; `sent`: one of them went to the agent. */
   | { type: 'next'; chatId: string; sent: boolean }
+  /** What the vault gave to this conversation changed, or the vault itself. */
+  | { type: 'vault'; chatId?: string }
   /** The agent of this conversation reached its limit, or another one took over (`moved`). */
   | { type: 'limits'; chatId: string; moved: boolean }
   /** Milo gave this conversation a folder, because its agent needs one. */

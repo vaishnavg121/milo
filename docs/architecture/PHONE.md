@@ -123,7 +123,7 @@ The workflow **Phone app** publishes such a release only when it is run by hand 
 - No message reaches a closed app: that needs Firebase, which is not set up. Then a push would say only "Something needs you".
 - OpenCode answers a phone only for the project that is open in Milo's tools.
 - Antigravity works on the computer only.
-- Voice typing uses the phone keyboard's own microphone.
+- Voice typing needs the computer: the phone sends the sound over the encrypted connection (`phone.listen`, `phone.hear`), and the computer writes it down with its own model, or at the service chosen there. The phone cannot download the model or change that choice. The keyboard's own microphone works as in any app.
 - Enter starts a new line on the phone, because its keyboard has no Shift+Enter.
 
 ## Tests

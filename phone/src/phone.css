@@ -1317,3 +1317,26 @@ html,
   box-shadow: none;
   opacity: 1;
 }
+/* Speaking: the wave says enough, and the words have the line. */
+.phone-chat .voice-button {
+  min-width: 44px;
+  height: 44px;
+  border-radius: 22px;
+}
+.phone-chat .voice-button:is(.is-on, .is-ending) {
+  padding: 0 12px;
+}
+.phone-chat .voice-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.phone-chat .voice-wave i:nth-child(n + 9) {
+  display: none;
+}
+/* The sections close the block: the glow stays open there. */
+#root .phone-shell:has(> .phone-bar) .agent-configuration[data-voice='on']:not(.is-writing)::after {
+  border-bottom: 0;
+}

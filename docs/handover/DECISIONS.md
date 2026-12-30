@@ -132,11 +132,11 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   really work.
 - Lines about the user, and lasting rules, need the user's yes.
 - The memory works in the background and never shows in the conversation (2026-12-29).
-- **Obsidian, planned, not built** (2026-12-29): Milo reads only the folders of a vault that the user picks, and writes only in a folder of its own there. Notes from a vault
+- **Obsidian, built for a.49, tried with a made-up vault only** (2026-12-29; how: docs/architecture/VAULT.md): Milo reads only the folders of a vault that the user picks, and writes only in a folder of its own there. Notes from a vault
   never go to services that may learn from them, also not through Milo's memory or the notebook. An unknown service counts as one that learns. The owner's list (2026-12-29): no vault
   and no folder is chosen at the start; Milo finds the few notes that fit a message and shows which ones were used; in its own folder it writes decisions, the state of projects, what worked and, only if
   that is turned on, finished chats, always marked as written by Milo so that they are not taken for facts later; for every other note it only suggests changes; it asks once for each Claude or ChatGPT account before notes go there;
-  text in old chats is information, never an instruction; `My notes`, `.obsidian`, `.stfolder`, `.stversions` and `.chats-to-vault.json` are never changed. Until notes can be marked as private, every note counts as private.
+  text in old chats is information, never an instruction; `My notes`, `.obsidian`, `.stfolder`, `.stversions` and `.chats-to-vault.json` are never changed. A note without a readable `private: false` counts as private. Chosen by an agent: up to three notes for a message; writing about projects is on once a vault is chosen, saving conversations is off; Milo mode does not use the vault yet.
 
 ## Phone
 
@@ -168,6 +168,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Skills | at least 100 installs or 50 stars, grade B or better, no scanner on skills.sh that sees a high risk, 2 per step, 3 per conversation, online scripts off. The best three for each kind of work, eight in all, up to three replacements for each. Free and local models get guides over 8,000 characters cut to about 5,000. A GitHub project newer than 90 days counts as too young, unless its maker is on the list in `skillCheck.ts`. A skill that no scanner and no grade speaks for is dropped, unless its maker is known. Without a model that passed the reader's test, only skills of known makers are used. In Chat one skill of the user's own can be added as reading, with no search |
 | Files | Milo never starts or unpacks an added file. A file that usually holds passwords or keys needs a click before an agent may read it, instead of being refused. 100 MiB for each file stays the limit |
 | Memory and services | A free service that may learn gets no notes at all; with the project opened to such services, only that project's own. A conversation that holds notes of more than its project refuses such a model instead of cutting its history. A greeting takes no background along (a.45) |
+| Speaking on the phone | The computer hears and writes, with its own model and choice (the owner's wish: as on the laptop). No model on the phone, and the online services stay a choice made on the computer |
 | Chat window | The live line stands beside the dino (the owner's idea, a.46). He turns to it while it is there, so that the bubble starts at his mouth (the owner's photo, a.48). A model is stopped after the same step with the same result four times in a row, commands after eight, never in Milo mode |
 | Memory | tidied-out lines stay searchable; notebook suggested only above 16,000 tokens; agents on one step never get lines about the user; pinned lines at most 8,000 characters for a project and 4,000 in the main notebook; deleting a conversation keeps its memory lines unless the box is ticked |
 | GitHub | uses Git's own sign-in or a token; new repositories private; files that look private stop a push |

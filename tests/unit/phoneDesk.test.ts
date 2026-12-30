@@ -14,6 +14,7 @@ function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknow
       if (a instanceof Error) throw a;
       return a;
     }) as never,
+    listen: () => 'v1',
     chat: () => ({ chat: { id: CHAT, title: 'A', pinned: false, projectId: null }, messages: [], runtime: 'codex', ...chat }) as never,
     accounts: () => [],
     working: () => [],
@@ -33,6 +34,16 @@ test('a phone cannot reach the terminal, settings, sign-ins or GitHub', async ()
     assert.equal(calls.length, 0);
     assert.equal(phone.every(op), null);
   }
+});
+test('the phone speaks and the computer writes: sound arrives as it was, and settings stay out of reach', async () => {
+  const { phone, calls, told } = desk({ 'voice.audio': { text: 'hello', cut: 1 } });
+  assert.equal(await phone.answer('phone.listen', undefined), 'v1');
+  const pcm = new Uint8Array([1, 0, 255, 127]);
+  assert.deepEqual(await phone.answer('phone.hear', { id: CHAT, base64: Buffer.from(pcm).toString('base64'), cut: 1 }), { text: 'hello', cut: 1 });
+  assert.deepEqual(calls.at(-1), ['voice.audio', { id: CHAT, pcm, cut: 1 }]);
+  await assert.rejects(phone.answer('phone.hear', { id: CHAT, base64: 'not sound!', cut: 1 }), /Invalid input/);
+  for (const op of ['voice.start', 'voice.audio', 'voice.online', 'voice.groq', 'voice.download', 'voice.remove']) await assert.rejects(phone.answer(op, undefined), /only be done on your computer/, op);
+  assert.equal(told.times, 0);
 });
 test('what comes with an allowed operation is checked', async () => {
   const { phone, calls } = desk();

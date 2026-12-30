@@ -21,6 +21,8 @@ type Desktop = <K extends Operation>(operation: K, input: Operations[K]['input']
 type Deps = {
   /** The desktop's own operations, checked again here before each use. */
   desktop: Desktop;
+  /** Voice typing for the phone: the computer's own microphone stays off. */
+  listen: () => string;
   chat(id: string): ChatDetail;
   accounts(): AccountStatus[];
   /** Every agent at work or with a question, and Milo's own projects. */
@@ -59,9 +61,10 @@ const SAME = {
   'project.remember': null, 'recipe.make': null,
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.plugin': null, 'auto.click': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
   'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null, 'skills.view': null, 'skills.set': null, 'free.notices': null, 'free.later': null,
+  'voice.view': null, 'voice.warm': null, 'voice.stop': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage']);
+const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -84,6 +87,8 @@ const OWN = {
   'phone.files': z.strictObject({ project: folder.optional() }),
   'phone.folder': z.strictObject({ project: folder, path: relativePath }),
   'phone.file': z.strictObject({ project: folder, path: relativePath.min(1), at: z.number().int().min(0), stamp: z.string().max(60).optional() }),
+  'phone.listen': z.undefined().or(z.null()),
+  'phone.hear': z.strictObject({ id, base64: z.string().max(2_700_000).regex(/^[A-Za-z0-9+/]*={0,2}$/), cut: z.number().int().min(0) }),
   'phone.find': z.strictObject({ chatId: id.nullable(), name: z.string().min(1).max(2000) }),
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
 const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
@@ -188,6 +193,8 @@ export class PhoneDesk implements Desk {
           : this.openCodeAgent(chatId, this.deps.openCode(chatId)?.snapshot || null, null, false);
         return { models: preview.models, reason: preview.reason, ...(runtime === 'opencode' && this.startable(chatId) ? { startable: true as const } : {}) };
       }
+      case 'phone.listen': return this.deps.listen();
+      case 'phone.hear': return this.deps.desktop('voice.audio', { id: input.id, pcm: new Uint8Array(Buffer.from(input.base64, 'base64')), cut: input.cut });
       case 'phone.chat': return this.chat(input.chatId, input.most);
       case 'phone.send': return this.send(input.chatId, input.text, input.attachments || []);
       case 'phone.attach': return this.attach(input);

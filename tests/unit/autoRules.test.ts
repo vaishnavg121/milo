@@ -27,6 +27,14 @@ test('without Jev: free and cheap models do plain work, strong ones what matters
   assert.ok(['sol', 'opus'].includes(await picks(task({ difficulty: 'hard' }), all)));
 });
 
+test('a small project is planned with less thinking', async () => {
+  const levels = { efforts: ['low', 'medium', 'high', 'xhigh'] };
+  assert.equal((await router.pick(task({ role: 'lead', difficulty: 'hard' }), [sol(levels)])).effort, 'high');
+  assert.equal((await router.pick(task({ role: 'lead', difficulty: 'hard', small: true }), [sol(levels)])).effort, 'medium');
+  assert.equal((await router.pick(task({ role: 'lead', difficulty: 'hard', small: true }), [sol()])).effort, null, 'it has no such level');
+  assert.equal((await router.pick(task({ difficulty: 'hard' }), [sol(levels)])).effort, 'high', 'hard work itself is as before');
+});
+
 test('without Jev: work goes where more of the plan is left, and is spread over the plans', async () => {
   assert.equal(await picks(task({ role: 'lead' }), [sol({ usedPercent: 90 }), opus({ usedPercent: 10 })]), 'opus');
   assert.equal(await picks(task({ role: 'lead' }), [sol({ usedPercent: 10 }), opus({ usedPercent: 90 })]), 'sol');

@@ -927,6 +927,25 @@ test('completed ordinary run failures update public model health without changin
   }
 });
 
+test('a sign of life is not waited for when nobody is there, such as a local program that is off', async () => {
+  const f = fixture();
+  try {
+    f.api.event.subscribe = async function* ({ signal }: any) {
+      for (const told = new Set<string>(); !signal.aborted; await new Promise((r) => setTimeout(r, 20)))
+        for (const s of f.sessions.values())
+          if (!told.has(s.id) && told.add(s.id)) yield { id: `evt-${s.id}`, type: 'session.retry.scheduled', data: { sessionID: s.id, error: { type: 'provider.transport', message: 'ConnectionRefused: Unable to connect. Is the computer able to access the url?' } } };
+    };
+    await f.service.connect(f.id);
+    const began = Date.now();
+    const refused: string[] = [];
+    assert.equal((await f.service.answering(f.id, [{ providerId: 'nvidia', id: 'a' }], 20_000, (m) => refused.push(m))).size, 0);
+    assert.ok(Date.now() - began < 5000, 'OpenCode itself tries for more than a minute');
+    assert.deepEqual(refused, [], 'that is no limit');
+  } finally {
+    await f.close();
+  }
+});
+
 test('connection verification waits for native retry recovery without replaying the prompt', async () => {
   const f = fixture();
   try {
