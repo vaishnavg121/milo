@@ -95,6 +95,22 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 7px;
   }
+  /* What Milo has to say there stands on a raised part of its own; in the narrow sidebar that is a round key. */
+  .sidebar .nav-item.update-button {
+    min-height: 44px;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--raised) 60%, var(--sidebar));
+    color: var(--accent-text);
+    box-shadow: var(--raised-part);
+  }
+  .sidebar.collapsed .nav-item.update-button {
+    justify-self: center;
+    width: 36px;
+    min-height: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent-text) 18%, var(--sidebar));
+  }
   @media (hover: hover) {
     .sidebar .nav-item:not(.new-chat-action, .active):hover {
       background: var(--highest);
