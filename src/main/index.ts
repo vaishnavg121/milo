@@ -911,6 +911,7 @@ function createPhone() {
     setting: store,
     openCode: openCodeHere,
     toolsFree,
+    routines: () => routines?.forPhone() || { news: [], asks: [], due: [] },
     working: () => {
       const { chats } = repository.snapshot();
       const listed = new Map(chats.map((c) => [c.id, c]));
@@ -2849,6 +2850,7 @@ if (ownInstance)
         keptOut: () => [vault.place()].flatMap((f) => f || []),
         plans: () => (['codex', 'claude-code'] as const).some((r) => cliRuntimes.namedAccounts(r).length > 0),
         tell: (title, text) => notify(title, text, undefined, false, 'routines'),
+        watched: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()),
         changed: () => push({ type: 'routines' }),
         forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
         windows: startup,

@@ -148,8 +148,9 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `seen.ts` what was seen last, `bridge.ts`
   (`window.milo` answered by the computer), `native.ts`, `network.ts`, `networkStandIn.ts`, `release.ts`, `update.ts`, `updateStandIn.ts`, `phone.css`, `vite.d.ts`
   · for Android's home screen: `homeScreen.ts` what the widgets show, `homeScreenApp.ts` the app's side, `widgetPage.ts` (with `phone/widgets.html`) asks the computer while the app is closed
+  · for routines: `Routines.tsx` the page, `newsApp.ts` what waits for the user and the app's side of notifications, `tidings.ts` what is new and how much is said, `News.tsx` their settings, `newsStandIn.ts`
 - `phone/android/app/src/main/java/app/milo/phone`: `MainActivity.java`, `MiloNetwork.java`, `MiloUpdate.java`, `MiloFiles.java`, and for the home screen `HomeWidget.java` draws the widgets, `WidgetStore.java` keeps them,
-  `WidgetJob.java` looks for news now and then, `MiloWidgets.java` the plugin
+  `WidgetJob.java` looks for news now and then, `MiloWidgets.java` the plugin, `MiloNews.java` the notifications about routines
 - `relay/src`: `worker.ts`, `protocol.ts`
 
 ## scripts and settings of the project

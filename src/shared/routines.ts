@@ -94,6 +94,10 @@ export type RoutineRun = {
 export type RoutineDue = { slot: string; /** Seen when it was time, so only other work held it up. */ onTime: boolean; /** Not before this. */ from: string; /** Given up after this. */ until: string; input?: string; asked?: boolean; decided?: boolean };
 /** Something that waits for the user. */
 export type RoutineAsk = { id: string; routineId: string; runId?: string; slot?: string; kind: 'missed' | 'input' | 'problem' | 'limit' | 'look'; text: string; options: { value: string; label: string }[]; /** An answer in their own words is possible. */ free?: boolean; at: string };
+/** What a routine told its user: Windows shows it at once, a phone asks for it later. */
+export type RoutineNews = { id: string; at: string; kind: 'ready' | 'failed' | 'asks'; routineId?: string; /** The question it is about. Once that is answered, nobody needs to hear of it. */ ask?: string; title: string; text: string };
+/** `due`: when a phone should have heard of the next result, so that it can say if the computer stays silent. */
+export type RoutinesForPhone = { news: RoutineNews[]; asks: string[]; due: { id: string; at: string }[] };
 export type RoutineChange = { message: string; name?: string; about?: string; time?: RoutineTime; rules?: Partial<RoutineRules>; steps?: RoutineStep[]; style?: string };
 export type RoutineState = 'planning' | 'asking' | 'summary' | 'off' | 'on';
 export type Routine = {
@@ -144,6 +148,8 @@ export type RoutinesView = {
   asks: RoutineAsk[];
   /** Milo starts with Windows; null where that cannot be set, such as in a test build. */
   startsWithWindows: boolean | null;
+  /** Seen from a phone: folders are chosen and opened on the computer, and only their names are here. */
+  away?: true;
 };
 export interface RoutineOperations {
   'routines.view': { input: undefined; output: RoutinesView };

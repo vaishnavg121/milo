@@ -48,6 +48,29 @@ final class WidgetStore {
         edit.apply();
     }
 
+    /** Whether the user wants to hear of routines, how much may be said, and what was told already. */
+    boolean newsOn() {
+        return kept.getBoolean("news", false);
+    }
+
+    boolean newsWords() {
+        return kept.getBoolean("newsWords", false);
+    }
+
+    String newsKept() {
+        return kept.getString("newsKept", "");
+    }
+
+    void saveNews(boolean on, boolean words, String told) {
+        SharedPreferences.Editor edit = kept.edit().putBoolean("news", on).putBoolean("newsWords", words);
+        if (told != null) edit.putString("newsKept", told);
+        edit.apply();
+    }
+
+    void keepNews(String told) {
+        kept.edit().putString("newsKept", told).apply();
+    }
+
     void clear() {
         kept.edit().clear().commit();
         try {

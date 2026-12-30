@@ -107,6 +107,12 @@ Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized wi
 Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14 unit tests (`vault.test.ts`) and the whole way in the real window with stand-in agents
 (`tests/desktop/vault.spec.ts`). Open: the owner's real vault (closed until they say so), Milo mode, the phone. The same branch makes projects with free models only quicker: see "In progress".
 
+### Routines, version 2: the phone (branch `claude/routines-phone`, made from `claude/routines`, for a.51)
+
+**Written on 2026-12-30, not one test has run, neither has the Android app been built with it.** The owner stopped all testing for a while; building goes on. What it is and how it works: docs/architecture/ROUTINES.md, "On the phone".
+Tests are written: `tidings.test.ts`, new ones in `routines.test.ts` and `phoneDesk.test.ts`, and "Routines on the phone" in `tests/desktop/phone.spec.ts`. Before release: all of them, the app built on GitHub, and then on the emulator: the question for permission, a notification with the app closed (`adb shell cmd jobscheduler run -f app.milo.phone 71`), a tap on it, a restart of the phone, a computer that is off.
+The version is still a.50 in `package.json`; raise it once a.50 is published.
+
 ### Routines, version 1 (branch `claude/routines`, made from a.49, for a.50)
 
 Built on 2026-12-30: docs/architecture/ROUTINES.md. Tested: 12 unit tests and the whole way in the real window with stand-in agents (`tests/desktop/routines.spec.ts`: wish, questions,

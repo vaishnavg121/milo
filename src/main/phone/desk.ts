@@ -6,6 +6,7 @@ import type { CodingRuntime } from '../../shared/antigravity';
 import { plainly } from '../../shared/doing';
 import type { AutoView } from '../../shared/auto';
 import type { ChatDetail, Message, Operation, Operations, Preferences, Snapshot } from '../../shared/contracts';
+import type { RoutinesForPhone, RoutinesView } from '../../shared/routines';
 import { ATTACH_PART, type PhoneAgent, type PhoneAgentChoice, type PhoneChat, type PhoneOperations, type PhoneWork } from '../../shared/phone';
 import { isPlanRoute, runtimeLabel, type CliModel, type CliRoute, type CliRuntimeId, type CliRuntimeState } from '../../shared/runtimes';
 import { isLive } from '../../shared/turnLifecycle';
@@ -27,6 +28,8 @@ type Deps = {
   accounts(): AccountStatus[];
   /** Every agent at work or with a question, and Milo's own projects. */
   working(): PhoneWork[];
+  /** What routines have to say. */
+  routines?(): RoutinesForPhone;
   openCode(chatId: string): { workspaceId: string; snapshot: AgentSnapshot } | null;
   /** Whether another folder can be opened in the tools without anything being lost there. */
   toolsFree?(): boolean;
@@ -62,9 +65,12 @@ const SAME = {
   'auto.state': 900, 'auto.open': null, 'auto.start': null, 'auto.say': null, 'auto.next': null, 'auto.skill': null, 'auto.plugin': null, 'auto.click': null, 'auto.looks': null, 'auto.pause': null, 'auto.resume': null,
   'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null, 'skills.view': null, 'skills.set': null, 'free.notices': null, 'free.later': null,
   'voice.view': null, 'voice.warm': null, 'voice.stop': null,
+  // Folders of the user are chosen and opened on the computer, and only there Milo starts with Windows.
+  'routines.view': 1500, 'routines.create': null, 'routines.say': null, 'routines.answer': null, 'routines.set': null, 'routines.approve': null, 'routines.switch': null, 'routines.run': null, 'routines.again': null,
+  'routines.stop': null, 'routines.decide': null, 'routines.read': null, 'routines.remove': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
+const READS = new Set<string>(['routines.view', 'routines.read', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
 /** Settings the phone needs to look and behave like the computer. Everything else stays there. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
 
@@ -89,10 +95,20 @@ const OWN = {
   'phone.file': z.strictObject({ project: folder, path: relativePath.min(1), at: z.number().int().min(0), stamp: z.string().max(60).optional() }),
   'phone.listen': z.undefined().or(z.null()),
   'phone.hear': z.strictObject({ id, base64: z.string().max(2_700_000).regex(/^[A-Za-z0-9+/]*={0,2}$/), cut: z.number().int().min(0) }),
+  'phone.news': z.undefined().or(z.null()),
   'phone.find': z.strictObject({ chatId: id.nullable(), name: z.string().min(1).max(2000) }),
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
-const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000 };
+const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000, 'phone.news': 4000 };
 
+const nameOf = (folder: string) => folder.split(/[\\/]/).filter(Boolean).at(-1) || folder;
+/** Names instead of folders, and no more of old runs than a phone shows. */
+export const routinesAway = (v: RoutinesView): RoutinesView => ({
+  ...v, startsWithWindows: null, away: true,
+  routines: v.routines.map((r) => ({
+    ...r, folder: null, sources: r.sources.map(nameOf), deliver: r.deliver && nameOf(r.deliver),
+    runs: r.runs.slice(0, 20).map((x) => (x.text ? { ...x, text: x.text.slice(0, 300) } : x)),
+  })),
+});
 /** The phone's list of agents comes after this long, whoever has not answered yet. */
 const LOOK_MS = 3000;
 
@@ -161,6 +177,7 @@ export class PhoneDesk implements Desk {
     }
     // Where the folders are on the computer is not the phone's business.
     if (op === 'skills.view' || op === 'skills.set') return { ...(value as Operations['skills.view']['output']), folders: [] };
+    if (op.startsWith('routines.') && op !== 'routines.read') return routinesAway(value as RoutinesView);
     if (op === 'app.info') return { version: (value as Operations['app.info']['output']).version };
     return value;
   }
@@ -193,6 +210,7 @@ export class PhoneDesk implements Desk {
           : this.openCodeAgent(chatId, this.deps.openCode(chatId)?.snapshot || null, null, false);
         return { models: preview.models, reason: preview.reason, ...(runtime === 'opencode' && this.startable(chatId) ? { startable: true as const } : {}) };
       }
+      case 'phone.news': return this.deps.routines?.() || { news: [], asks: [], due: [] };
       case 'phone.listen': return this.deps.listen();
       case 'phone.hear': return this.deps.desktop('voice.audio', { id: input.id, pcm: new Uint8Array(Buffer.from(input.base64, 'base64')), cut: input.cut });
       case 'phone.chat': return this.chat(input.chatId, input.most);

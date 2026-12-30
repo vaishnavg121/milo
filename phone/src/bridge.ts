@@ -5,7 +5,7 @@ import { ATTACH_PART, base64url, fromBase64url, readInvite, type PairingInvite, 
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { addressBook } from '../../src/shared/phoneFind';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
-import { phoneName, vault } from './native';
+import { confirmOwner, phoneName, vault } from './native';
 import { askForNetwork, findComputer } from './network';
 import { readPlace } from './homeScreen';
 import { forgetSeen, keep, lastSeen } from './seen';
@@ -341,6 +341,10 @@ async function answer(op: string, input: any): Promise<unknown> {
       return true;
     }
     // Speech: this phone's microphone, and the computer's ears.
+    case 'routines.remove': {
+      await confirmOwner('Remove this routine');
+      break;
+    }
     case 'voice.start': return ask('phone.listen', undefined).catch(unheard);
     case 'voice.audio': return ask('phone.hear', { id: input.id, base64: await base64Of(new Blob([input.pcm])), cut: input.cut }).catch(unheard);
     case 'voice.stop': return link ? link.ask(op, input).catch(unheard) : { text: '', cut: 0 };

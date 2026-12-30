@@ -64,7 +64,7 @@ public abstract class HomeWidget extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context context) {
-        if (placed(context).length() == 0) WidgetJob.stop(context);
+        if (placed(context).length() == 0 && !new WidgetStore(context).newsOn()) WidgetJob.stop(context);
     }
 
     static ComponentName component(Context context, String kind) {
@@ -183,7 +183,7 @@ public abstract class HomeWidget extends AppWidgetProvider {
         return System.currentTimeMillis() - at < 20 * 3600_000L ? clock : DateFormat.format("d MMM", then) + ", " + clock;
     }
 
-    private static PendingIntent open(Context context, String place) {
+    static PendingIntent open(Context context, String place) {
         // Only Milo's own places, and always Milo itself.
         Uri to = Uri.parse(place.startsWith("milo://open/") ? place : "milo://open/home");
         Intent intent = new Intent(Intent.ACTION_VIEW, to, context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

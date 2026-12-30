@@ -9,7 +9,7 @@ import { MEDIA } from '../../shared/media';
 import { WEB, type PlanPlugin } from '../../shared/miloPlugins';
 import {
   ROUTINE_LIMITS, SUGGESTED, ruleText, timeText,
-  type Routine, type RoutineAsk, type RoutineChange, type RoutineDue, type RoutineModels, type RoutineRules, type RoutineRun, type RoutineStep, type RoutinesView, type RoutineTime, type RuleKey,
+  type Routine, type RoutineAsk, type RoutineChange, type RoutineDue, type RoutineModels, type RoutineNews, type RoutineRules, type RoutineRun, type RoutineStep, type RoutinesForPhone, type RoutinesView, type RoutineTime, type RuleKey,
 } from '../../shared/routines';
 import { Wait, type AutoService } from '../autoService';
 import { PRIVATE } from '../autoGit';
@@ -32,6 +32,8 @@ type Deps = {
   /** Codex or Claude is signed in, so “with their help” means something. */
   plans?: () => boolean;
   tell: (title: string, text: string) => void;
+  /** The user has Milo's window in front of them, so a phone need not say what is done. */
+  watched?: () => boolean;
   /** Conversations of runs that are too old for the list. Their results stay in the folder. */
   forget?: (chatId: string) => void;
   changed: () => void;
@@ -39,7 +41,7 @@ type Deps = {
   windows?: { get: () => boolean | null; set: (on: boolean) => void };
   now?: () => Date;
 };
-const ALL = 'routines.all', ASKS = 'routines.asks', HELD = 'routines.held';
+const ALL = 'routines.all', ASKS = 'routines.asks', HELD = 'routines.held', NEWS = 'routines.news';
 const ONE = (id: string) => `routine/${id}`;
 const TICK_MS = 20_000;
 const READS = /\.(md|txt|csv|html?|json)$/i;
@@ -402,6 +404,7 @@ export class RoutineService {
     this.repo.saveSetting(ALL, [...this.all.keys()]);
     this.repo.saveSetting(ONE(id), null);
     this.drop((a) => a.routineId === id);
+    for (const key of [HELD, NEWS]) this.repo.saveSetting(key, this.repo.setting<RoutineNews[]>(key, []).filter((n) => n.routineId !== id));
     // Its folder with the results stays: those are the user's.
     this.deps.changed();
     return this.view();
@@ -672,8 +675,8 @@ export class RoutineService {
     } catch {
       /* the user stopped it meanwhile */
     }
-    if (status === 'done') this.news(r, 'all', `${r.name} is ready`, note || (run.trial ? 'The trial run is done. Have a look.' : (run.text || '').replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160)));
-    if (status === 'failed') this.news(r, 'asks', `${r.name} did not work`, note);
+    if (status === 'done') this.news(r, 'ready', `${r.name} is ready`, note || (run.trial ? 'The trial run is done. Have a look.' : (run.text || '').replace(/[#*_>`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 160)));
+    if (status === 'failed') this.news(r, 'failed', `${r.name} did not work`, note);
   }
 
   async stop(id: string): Promise<RoutinesView> {
@@ -688,9 +691,10 @@ export class RoutineService {
   // ---------- what waits for the user ----------
 
   private put(ask: Omit<RoutineAsk, 'id' | 'at'>, tell: Routine | null) {
-    this.asks = [...this.asks.filter((a) => !(a.routineId === ask.routineId && a.kind === ask.kind && a.runId === ask.runId && a.slot === ask.slot)), { ...ask, id: randomUUID(), at: this.now().toISOString() }];
+    const id = randomUUID();
+    this.asks = [...this.asks.filter((a) => !(a.routineId === ask.routineId && a.kind === ask.kind && a.runId === ask.runId && a.slot === ask.slot)), { ...ask, id, at: this.now().toISOString() }];
     this.saveAsks();
-    if (tell) this.news(tell, 'asks', 'A routine needs you', ask.text);
+    if (tell) this.news(tell, 'asks', 'A routine needs you', ask.text, id);
   }
   private drop(which: (a: RoutineAsk) => boolean) {
     const left = this.asks.filter((a) => !which(a));
@@ -738,18 +742,46 @@ export class RoutineService {
   }
 
   /** Windows' notification, unless the user wants none or it is night. */
-  private news(r: Routine, kind: 'all' | 'asks', title: string, text: string) {
-    if (r.rules.tell === 'none' || (kind === 'all' && r.rules.tell !== 'all')) return;
-    if (r.rules.quiet === 'night' && quietNow(this.now())) return this.repo.saveSetting(HELD, [...this.repo.setting<{ title: string; text: string }[]>(HELD, []), { title, text }].slice(-20));
-    this.deps.tell(title, text);
+  private news(r: Routine, kind: RoutineNews['kind'], title: string, text: string, ask?: string) {
+    if (r.rules.tell === 'none' || (kind === 'ready' && r.rules.tell !== 'all')) return;
+    const one: RoutineNews = { id: randomUUID(), at: this.now().toISOString(), kind, routineId: r.id, ...(ask ? { ask } : {}), title, text };
+    if (r.rules.quiet === 'night' && quietNow(this.now())) return this.repo.saveSetting(HELD, [...this.repo.setting<RoutineNews[]>(HELD, []), one].slice(-20));
+    this.announce(one);
   }
   private morning(now: Date) {
     if (quietNow(now)) return;
-    const held = this.repo.setting<{ title: string; text: string }[]>(HELD, []);
+    const held = this.repo.setting<RoutineNews[]>(HELD, []);
     if (!held.length) return;
     this.repo.saveSetting(HELD, []);
-    if (held.length === 1) this.deps.tell(held[0].title, held[0].text);
-    else this.deps.tell(`${held.length} things from your routines last night`, held.map((h) => h.title).join('. '));
+    // What was answered in the night is no news any more.
+    const left = held.filter((h) => !h.ask || this.asks.some((a) => a.id === h.ask));
+    if (left.length === 1) this.announce(left[0]);
+    else if (left.length) this.announce({ id: randomUUID(), at: now.toISOString(), kind: left.find((h) => h.kind !== 'ready')?.kind || 'ready', title: `${left.length} things from your routines last night`, text: left.map((h) => h.title).join('. ') });
+  }
+  /** On the computer now, and kept for a phone that asks later. */
+  private announce(one: RoutineNews) {
+    this.deps.tell(one.title, one.text);
+    // A question stays one until it is answered; a result that the user just watched coming needs no second word.
+    if (one.kind === 'asks' || !this.deps.watched?.()) this.repo.saveSetting(NEWS, [...this.repo.setting<RoutineNews[]>(NEWS, []), one].slice(-30));
+  }
+  forPhone(): RoutinesForPhone {
+    const now = this.now();
+    const open = new Set(this.asks.map((a) => a.id));
+    const due = [...this.all.values()].filter((r) => r.rules.tell === 'all').flatMap((r) => {
+      const run = this.running(r);
+      const next = r.state === 'on' && r.time ? nextSlot(r.time, now) : null;
+      const long = expectedMs(r);
+      // One at work first: it is what the user waits for.
+      const at = run ? Math.max(Date.parse(run.slot), Date.parse(run.startedAt) + long) : next && next.getTime() + (r.time!.mode === 'start' ? long : 0);
+      if (!at || run?.status === 'asks') return [];
+      const d = new Date(at);
+      if (r.rules.quiet === 'night' && quietNow(d)) {
+        if (d.getHours() >= 22) d.setDate(d.getDate() + 1);
+        d.setHours(7, 0, 0, 0);
+      }
+      return [{ id: r.id, at: d.toISOString() }];
+    });
+    return { news: this.repo.setting<RoutineNews[]>(NEWS, []).filter((n) => !n.ask || open.has(n.ask)), asks: [...open], due };
   }
 
   // ---------- files ----------

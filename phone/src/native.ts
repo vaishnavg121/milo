@@ -37,6 +37,13 @@ export async function itsYou(reason: string) {
   await BiometricAuth.authenticate({ reason, allowDeviceCredential: true, androidTitle: 'Milo', androidSubtitle: reason });
 }
 
+/** The user wants to be asked for their fingerprint, face or PIN. */
+export const LOCK = 'milo.lock';
+/** Before an approval, when the user wants that. */
+export async function confirmOwner(reason: string) {
+  if (localStorage.getItem(LOCK) === 'on') await itsYou(reason);
+}
+
 /** Calls back when the app comes to the front, the network changes, a `milo://` link arrives, or the back button is pressed. */
 export function onPhoneEvents(events: { front(): void; link(url: string): void; back(): void }) {
   window.addEventListener('online', events.front);

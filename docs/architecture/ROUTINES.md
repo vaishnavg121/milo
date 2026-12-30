@@ -3,7 +3,7 @@
 Work that Milo repeats at the times the user chose: news in the morning, practice questions from notes, a report every Friday. The user says what
 they want, answers a few questions once, checks one page, tries it, and switches it on. This page says how it works and which rules hold.
 
-**Built so far: version 1.** Results stay in Milo and in a folder. The plan has four more versions: news on the phone and answering from there, posts
+**Built so far: version 1, and version 2 (the phone), which is not tested yet.** Results stay in Milo and in a folder. The plan has three more versions: posts
 on LinkedIn and X, videos, and publishing videos. Do not start a version before the owner has seen the one before.
 
 ## The parts
@@ -53,4 +53,16 @@ What waits for the user is one list for all routines (`routines.asks`). At night
   (`startup` in `index.ts`). The uninstaller removes that entry.
 - Milo closed in the middle of a run goes on with it at the next start, for a day.
 - Private free models alone are few and small, and make more mistakes. In a trial on 2026-12-30 one of three answers was wrong; Codex helped by free models had all right.
-- Questions and notifications are on the computer only (version 2 brings them to the phone).
+- A phone hears of news late: see below.
+
+## On the phone
+
+- **The page is the computer's own** (`RoutinesPage`, shown by `phone/src/Routines.tsx`). `routinesAway` in `phone/desk.ts` takes the folders out and leaves their names; `view.away` tells the page to hide
+  what needs the computer: choosing, opening and copying to folders, starting with Windows. Everything else works as there, also planning a new one. Removing one asks for the fingerprint if the user wants that for approvals.
+- **News:** what the service tells Windows it also keeps (`routines.news`, the last 30), and a phone asks for it with `phone.news`. The user's rules hold there as well: notifications off, only questions, quiet at night.
+  A result that came while Milo's window was in front is not told again. A question is told until it is answered, and its notification goes when that happened elsewhere.
+- **While the app is closed** Android starts `WidgetJob.java` about every half hour, later when the phone sleeps. It opens `widgetPage.ts` without a window, which connects like the app, asks once and only reads.
+  `tidings.ts` decides what is new, `MiloNews.java` shows it. Nothing passes through Google or anybody else. While Android still keeps the app running in the background, news come at once (`newsApp.ts`).
+- **Plain words by default:** “Milo needs you”, “Your routine is done”. The names and texts come only if the user switches that on, because they can stand on a locked phone.
+- **A silent computer:** `due` says when a result should be known. If the phone cannot reach the computer an hour after that, it says so once, until the computer answers again.
+- *Not built:* news at once through Google's notification service. It needs a new part in the app and Google in between, who sees that something came and when. The owner has not decided about it.

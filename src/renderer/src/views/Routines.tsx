@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, FolderOpen, Moon, Play, Repeat, Square, Trash2, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { AutoTeam } from '../../../shared/auto';
 import { RULES, RULE_KEYS, dayName, ruleText, timeText, type RoutineAsk, type RoutineModels, type RoutineRun, type RoutineShown, type RoutineTime, type RoutinesView, type RuleKey } from '../../../shared/routines';
 import { Markdown } from '../components/Markdown';
@@ -20,11 +20,15 @@ const span = (p: { from: string; to: string }) => [p.from, p.to].map((d) => new 
 const minutes = (ms: number) => (ms < 90_000 ? 'about a minute' : `${Math.round(ms / 60_000)} minutes`);
 const atWork = (r: RoutineShown) => r.runs.find((x) => ['running', 'waiting', 'asks'].includes(x.status));
 
-/** Work that repeats: wish, a short talk, one page to check, a trial, and then Milo does it at its times. */
-export function RoutinesPage() {
+/** On a phone: folders are chosen and opened on the computer. */
+const OnPhone = createContext(false);
+
+/** Work that repeats: wish, a short talk, one page to check, a trial, and then Milo does it at its times. `at` and `to`: whoever shows it keeps the open one. */
+export function RoutinesPage({ at, to }: { at?: string; to?: (id: string | null) => void }) {
   const [view, setView] = useState<RoutinesView | null>(null);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [own, setOwn] = useState<string | null>(null);
+  const [open, setOpen] = to ? [at || null, to] : [own, setOwn];
   const act: Act = useCallback(async (work) => {
     setError('');
     try {
@@ -51,6 +55,7 @@ export function RoutinesPage() {
     return true;
   };
   return (
+    <OnPhone.Provider value={Boolean(view?.away)}>
     <div className="plugins-view routines-page">
       <header className="plugins-head">
         {chosen ? (
@@ -80,6 +85,7 @@ export function RoutinesPage() {
         {view && chosen && <One key={chosen.id} r={chosen} asks={view.asks.filter((a) => a.routineId === chosen.id)} act={act} gone={() => setOpen(null)} />}
       </div>
     </div>
+    </OnPhone.Provider>
   );
 }
 
@@ -171,7 +177,7 @@ function Ask({ ask, act }: { ask: RoutineAsk; act: Act }) {
 function Computer({ view, act }: { view: RoutinesView; act: Act }) {
   return (
     <section className="routine-computer" aria-label="So that they run">
-      <p className="muted">Routines run while this computer is on and Milo is open. Its window may be closed.</p>
+      <p className="muted">Routines run while {view.away ? 'your' : 'this'} computer is on and Milo is open{view.away ? ' there' : ''}. Its window may be closed.</p>
       {view.startsWithWindows !== null && <label className="routine-check"><Switch on={view.startsWithWindows} set={(on) => act(request('routines.windows', { on }))} /><span>Start Milo together with Windows<small>Without a window. You find it by the clock.</small></span></label>}
     </section>
   );
@@ -190,7 +196,7 @@ function One({ r, asks, act, gone }: { r: RoutineShown; asks: RoutineAsk[]; act:
           {r.about && <p>{r.about}</p>}
           {r.time && r.approved && <p className="muted">{timeText(r.time)}.{r.next ? ` Next: ${when(r.next)}.` : ' It is off.'}{r.begins ? ` The work begins around ${new Date(r.begins).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}.` : ''}{r.waits ? ` ${r.waits}` : ''}</p>}
         </div>
-        {r.approved && <label className="routine-check"><input type="checkbox" role="switch" aria-label="This routine is on" checked={r.state === 'on'} onChange={(e) => void act(request('routines.switch', { id: r.id, on: e.target.checked }))} /><span>{r.state === 'on' ? 'On' : 'Off'}</span></label>}
+        {r.approved && <label className="routine-check"><Switch label="This routine is on" on={r.state === 'on'} set={(on) => act(request('routines.switch', { id: r.id, on }))} /><span>{r.state === 'on' ? 'On' : 'Off'}</span></label>}
       </header>
       <Asks asks={asks} act={act} />
       {(!r.approved || r.thinking || r.change || r.problem) && <Talk r={r} act={act} />}
@@ -283,13 +289,14 @@ function Talk({ r, act }: { r: RoutineShown; act: Act }) {
 }
 /** A folder of the user's that the work cannot do without: asked for in the talk, not only in the plan. */
 function Needs({ r, act }: { r: RoutineShown; act: Act }) {
+  const onPhone = useContext(OnPhone);
   return (
     <section className="routine-needs" aria-label="Your files">
       <div>
         <strong>{r.sources.length ? `Your files: ${r.sources.map((s) => s.split(/[\\/]/).at(-1)).join(', ')}` : `It needs ${r.needs!.replace(/[.!]+$/, '')}`}</strong>
-        <small>{r.sources.length ? 'Each run gets a fresh copy of them.' : 'Choose the folder they are in. Each run gets a fresh copy, and your own files are never changed.'}</small>
+        <small>{r.sources.length ? 'Each run gets a fresh copy of them.' : onPhone ? 'Choose the folder they are in on your computer. Each run gets a fresh copy, and your own files are never changed.' : 'Choose the folder they are in. Each run gets a fresh copy, and your own files are never changed.'}</small>
       </div>
-      <Button variant={r.sources.length ? 'ghost' : 'secondary'} onClick={() => void act(request('routines.source', { id: r.id }))}><FolderOpen size={14} aria-hidden="true" /> {r.sources.length ? 'Add another folder' : 'Choose the folder'}</Button>
+      {!onPhone && <Button variant={r.sources.length ? 'ghost' : 'secondary'} onClick={() => void act(request('routines.source', { id: r.id }))}><FolderOpen size={14} aria-hidden="true" /> {r.sources.length ? 'Add another folder' : 'Choose the folder'}</Button>}
     </section>
   );
 }
@@ -333,6 +340,7 @@ function Say({ r, act }: { r: RoutineShown; act: Act }) {
 
 /** The plan on one page. Everything in it can be changed here. */
 function Plan({ r, act }: { r: RoutineShown; act: Act }) {
+  const onPhone = useContext(OnPhone);
   const [open, setOpen] = useState(!r.approved);
   const set = (change: Omit<Parameters<typeof request<'routines.set'>>[1], 'id'>) => void act(request('routines.set', { id: r.id, ...change }));
   const row = (name: string, body: ReactNode) => <div className="routine-row"><dt>{name}</dt><dd>{body}</dd></div>;
@@ -345,13 +353,13 @@ function Plan({ r, act }: { r: RoutineShown; act: Act }) {
         {row('Style', <Style r={r} save={(style) => set({ style })} />)}
         {r.plugins.length > 0 && row('Tools', <ul className="routine-tools">{r.plugins.map((p) => <li key={p.id}><label className="routine-check"><input type="checkbox" role="switch" checked={p.on} onChange={(e) => set({ plugin: { id: p.id, on: e.target.checked } })} /><span>{p.name}</span></label></li>)}</ul>)}
         {row('It may read', <div className="routine-folders">
-          {r.sources.map((s) => <span key={s}><code>{s}</code><Button variant="ghost" aria-label={`Do not read ${s}`} onClick={() => void act(request('routines.source', { id: r.id, remove: s }))}>Remove</Button></span>)}
-          <Button onClick={() => void act(request('routines.source', { id: r.id }))}>Add a folder</Button>
-          <small>Each run gets a fresh copy. Your own files are never changed.</small>
+          {r.sources.map((s) => <span key={s}><code>{s}</code>{!onPhone && <Button variant="ghost" aria-label={`Do not read ${s}`} onClick={() => void act(request('routines.source', { id: r.id, remove: s }))}>Remove</Button>}</span>)}
+          {!onPhone && <Button onClick={() => void act(request('routines.source', { id: r.id }))}>Add a folder</Button>}
+          <small>{onPhone ? `${r.sources.length ? '' : 'No folder. '}Folders are chosen on your computer. ` : ''}Each run gets a fresh copy. Your own files are never changed.</small>
         </div>)}
         {row('Results', <div className="routine-folders">
           <span>{r.deliver ? <>Here in Milo, and copied to <code>{r.deliver}</code></> : 'Here in Milo, and in the routine’s own folder'}</span>
-          <Button onClick={() => void act(request('routines.deliver', { id: r.id, on: !r.deliver }))}>{r.deliver ? 'Do not copy them' : 'Copy them to a folder too'}</Button>
+          {!onPhone && <Button onClick={() => void act(request('routines.deliver', { id: r.id, on: !r.deliver }))}>{r.deliver ? 'Do not copy them' : 'Copy them to a folder too'}</Button>}
         </div>)}
         {row('Models', <Models models={r.models} set={(models) => set({ models })} />)}
         {row('Rules', <div className="routine-rules">{RULE_KEYS.filter((k) => k !== 'silent' || r.rules.input === 'before').map((k) => (
@@ -406,6 +414,7 @@ function Time({ time: t, set }: { time: RoutineTime; set: (t: RoutineTime) => vo
 }
 
 function Runs({ r }: { r: RoutineShown }) {
+  const onPhone = useContext(OnPhone);
   const [most, setMost] = useState(8);
   const [reading, setReading] = useState<{ run: RoutineRun; file: string } | null>(null);
   return (
@@ -422,7 +431,7 @@ function Runs({ r }: { r: RoutineShown }) {
             </div>
             <div className="routine-choices">
               {x.files.filter((f) => /\.(md|txt|csv|json|html?)$/i.test(f)).slice(-3).reverse().map((f, i) => <Button key={f} variant={i ? 'ghost' : 'secondary'} aria-label={`Read ${f} of ${when(x.slot)}`} onClick={() => setReading({ run: x, file: f })}>{i ? f : 'Read'}</Button>)}
-              {x.files.length > 0 && <Button variant="ghost" onClick={() => void request('routines.open', { id: r.id, run: x.id, file: x.files.at(-1) }).catch(() => {})}>Show in folder</Button>}
+              {x.files.length > 0 && !onPhone && <Button variant="ghost" onClick={() => void request('routines.open', { id: r.id, run: x.id, file: x.files.at(-1) }).catch(() => {})}>Show in folder</Button>}
               {x.chatId && <Button variant="ghost" onClick={() => go(x.chatId!)}>How it was made</Button>}
             </div>
           </li>

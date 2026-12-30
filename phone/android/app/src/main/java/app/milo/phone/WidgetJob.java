@@ -21,7 +21,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Asks the computer now and then for what the widgets show, without opening Milo. Android decides when, about every half
+ * Asks the computer now and then for what the widgets show and what routines have to tell, without opening Milo. Android decides when, about every half
  * hour and only with a network, and it takes a few seconds. The connection is the app's own code (phone/src/widgetPage.ts)
  * in a page without a window. That page comes from this app, can load nothing else, and only reads.
  */
@@ -36,8 +36,10 @@ public class WidgetJob extends JobService {
 
     static void plan(Context context) {
         JobScheduler jobs = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        if (jobs.getPendingJob(NOW_AND_THEN) != null) return;
-        jobs.schedule(about(context, NOW_AND_THEN).setPeriodic(EVERY_MS).build());
+        JobInfo planned = jobs.getPendingJob(NOW_AND_THEN);
+        if (planned != null && planned.isPersisted()) return;
+        // Also after the phone was started again, when nobody has opened Milo yet.
+        jobs.schedule(about(context, NOW_AND_THEN).setPeriodic(EVERY_MS).setPersisted(true).build());
     }
 
     static void soon(Context context) {
@@ -58,9 +60,10 @@ public class WidgetJob extends JobService {
     @Override
     @SuppressLint({ "SetJavaScriptEnabled", "AddJavascriptInterface" })
     public boolean onStartJob(JobParameters params) {
-        // While Milo is open it keeps the widgets fresh itself.
-        String link = MiloWidgets.inFront ? null : new WidgetStore(this).link();
-        if (link == null || page != null || HomeWidget.placed(this).length() == 0) {
+        // While Milo is open it does all of this itself.
+        WidgetStore store = new WidgetStore(this);
+        String link = MiloWidgets.inFront ? null : store.link();
+        if (link == null || page != null || (HomeWidget.placed(this).length() == 0 && !store.newsOn())) {
             HomeWidget.draw(this, false);
             return false;
         }
@@ -111,7 +114,10 @@ public class WidgetJob extends JobService {
         @JavascriptInterface
         public String start() {
             try {
-                return new JSONObject().put("link", link).put("kinds", HomeWidget.placed(WidgetJob.this)).put("name", Build.MODEL).toString();
+                WidgetStore store = new WidgetStore(WidgetJob.this);
+                JSONObject start = new JSONObject().put("link", link).put("kinds", HomeWidget.placed(WidgetJob.this)).put("name", Build.MODEL);
+                if (store.newsOn() && MiloNews.allowed(WidgetJob.this)) start.put("news", new JSONObject().put("words", store.newsWords()).put("kept", store.newsKept()));
+                return start.toString();
             } catch (JSONException e) {
                 return "{}";
             }
@@ -129,6 +135,23 @@ public class WidgetJob extends JobService {
                     // What was there stays.
                 }
                 end();
+            });
+        }
+
+        @JavascriptInterface
+        public void news(String told) {
+            main.post(() -> {
+                if (page == null) return;
+                WidgetStore store = new WidgetStore(WidgetJob.this);
+                // Switched off, disconnected or opened in the meantime: Milo itself goes on from what was kept before.
+                if (!store.newsOn() || !link.equals(store.link()) || MiloWidgets.inFront) return;
+                try {
+                    JSONObject all = new JSONObject(told);
+                    store.keepNews(all.getString("kept"));
+                    MiloNews.show(WidgetJob.this, all.getJSONArray("show"), all.getJSONArray("gone"));
+                } catch (JSONException e) {
+                    // Nothing to say.
+                }
             });
         }
 

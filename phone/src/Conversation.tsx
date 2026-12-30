@@ -32,7 +32,7 @@ import { AgentSheet } from './AgentSheet';
 import { MenuButton, useWriting } from './Bar';
 import { ask, tell, usePlace, useWatch } from './bridge';
 import { NEW_CHAT, type Page } from './pages';
-import { confirmOwner } from './Settings';
+import { confirmOwner } from './native';
 import { draftOf, Host, LAST_AGENT } from './Start';
 
 const Markdown = lazy(() => import('../../src/renderer/src/components/Markdown').then((m) => ({ default: m.Markdown })));

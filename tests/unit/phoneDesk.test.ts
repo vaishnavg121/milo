@@ -249,3 +249,22 @@ test('a phone reads and switches the skills on the computer, and decides nothing
   for (const [op, input] of [['skills.find', { words: 'design' }], ['skills.keep', { id: 'layout', hash: 'a'.repeat(64) }], ['skills.update', { id: 'layout', hash: 'a'.repeat(64) }], ['skills.remove', { id: 'layout' }], ['skills.quick', { on: true }], ['skills.use', { chatId: CHAT, id: 'layout', hash: null, scripts: true }]] as const)
     await assert.rejects(phone.answer(op, input), /only be done on your computer/);
 });
+test('routines on the phone: names instead of folders, and folders and Windows stay with the computer', async () => {
+  const run = { id: 'x', chatId: CHAT, slot: '', status: 'done', startedAt: '', note: '', files: ['news.md'], text: 'a'.repeat(1500) };
+  const view = {
+    routines: [{ id: CHAT, name: 'News', folder: 'C:\\Users\\someone\\Routines\\News', sources: ['C:\\Users\\someone\\My notes', '/home/someone/more/'], deliver: 'D:\\Results', runs: Array(30).fill(run) }],
+    asks: [], startsWithWindows: true,
+  };
+  const { phone, calls, told } = desk({ 'routines.view': view, 'routines.decide': view, 'routines.read': 'The news.' });
+  const seen = (await phone.answer('routines.view', undefined)) as any;
+  assert.doesNotMatch(JSON.stringify(seen), /someone|Results\\/);
+  assert.deepEqual([seen.away, seen.startsWithWindows, seen.routines[0].folder, seen.routines[0].sources, seen.routines[0].deliver], [true, null, null, ['My notes', 'more'], 'Results']);
+  assert.deepEqual([seen.routines[0].runs.length, seen.routines[0].runs[0].text.length], [20, 300]);
+  assert.equal(await phone.answer('routines.read', { id: CHAT, run: CHAT, file: 'news.md' }), 'The news.');
+  assert.equal(told.times, 0, 'reading changes nothing');
+  assert.equal(((await phone.answer('routines.decide', { ask: CHAT, value: 'again' })) as any).away, true);
+  assert.equal(told.times, 1);
+  for (const op of ['routines.source', 'routines.deliver', 'routines.open', 'routines.windows']) await assert.rejects(phone.answer(op, { id: CHAT, on: true }), /only be done on your computer/, op);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(await phone.answer('phone.news', undefined), { news: [], asks: [], due: [] });
+});
