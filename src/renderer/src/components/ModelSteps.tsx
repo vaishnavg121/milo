@@ -221,6 +221,7 @@ export function ModelSteps({ anchor, close: shut, chatId, control, runtime, inUs
           <HandoffPanel
             chatId={chatId}
             target={handoff.runtime}
+            model={handoff.runtime === 'opencode' && handoff.choice?.providerId ? `${handoff.choice.providerId}/${handoff.choice.id}` : undefined}
             onCancel={() => {
               pickedModels.delete(chatId);
               setHandoff(null);

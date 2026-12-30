@@ -255,6 +255,7 @@ export const schemas = {
         messageIds: z.array(id).max(5000).optional(),
         record: z.boolean().optional(),
         note: z.string().max(2000).optional(),
+        model: z.string().min(1).max(300).optional(),
       })
       .optional(),
   }),

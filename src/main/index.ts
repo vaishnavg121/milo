@@ -2557,12 +2557,12 @@ if (ownInstance)
           return root ? projectIntel.userOf(root).notes.map((n) => n.text) : null;
         },
         metrics: (m) => telemetry.handoffApproved(m),
-        destination: async (runtime, chatId) => {
+        destination: async (runtime, chatId, model) => {
           if (runtime === 'antigravity')
             return { blocked: 'Coding with Antigravity is not available yet in Milo (its tool restrictions are not verified, and Google does not allow personal sign-in for third-party apps).', contextWindow: null, mode: null };
           if (runtime === 'opencode') {
-            const window = agents?.contextWindowFor(chatId);
-            return { blocked: null, contextWindow: window?.tokens ?? null, windowSource: window?.source, mode: null };
+            const window = agents?.contextWindowFor(chatId, model);
+            return { ...(model && window ? { model: window.name } : {}), blocked: null, contextWindow: window?.tokens ?? null, windowSource: window?.source, mode: null };
           }
           const status = await cliRuntimes.status(runtime, false);
           if (!status.detection.installed) return { blocked: `${runtimeLabel[runtime]} is not installed. Choose it in the model picker to install and connect it first.`, contextWindow: null, mode: null };

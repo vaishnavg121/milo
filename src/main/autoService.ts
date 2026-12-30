@@ -141,6 +141,8 @@ type Working = Omit<AutoLive, 'role'> & {
   read: number;
 };
 
+/** A project that waits longer than this for a limit lets others work. */
+const SOON_MS = 10 * 60_000;
 /** Longer than this no model needs for one part of a skill. */
 const READ_MS = 4 * 60_000;
 /** What reading a skill is, for the choice of a model. */
@@ -758,7 +760,7 @@ export class AutoService {
   private startable(chatId: string, idea: string) {
     const before = this.read(chatId);
     if (before && ['working', 'waiting', 'needs-you', 'paused'].includes(before.status)) throw Error('Milo already has a project in this conversation. Stop it first, or start a new conversation.');
-    if (this.others(chatId).some((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''))) throw Error('Milo is already working in another conversation. One project at a time.');
+    if (this.busy(chatId).length) throw Error('Milo is already working in another conversation. One project at a time.');
     // Last, because it makes a folder when the user chose none.
     const project = this.deps.projects.place(chatId, 'work', idea);
     if (project.kind !== 'folder') throw Error('Choose a project folder first. Milo works only inside that folder.');
@@ -948,9 +950,12 @@ export class AutoService {
     return Boolean(run.options.discuss && !run.approved);
   }
 
-  /** Other projects that are at work now, or wait for a limit. */
+  /** Other projects that are at work now, or go on in a moment. One that waits hours for a limit holds up nobody. */
   busy(chatId = '') {
-    return this.others(chatId).filter((id) => ['working', 'waiting'].includes(this.read(id)?.status || ''));
+    return this.others(chatId).filter((id) => {
+      const run = this.read(id);
+      return run?.status === 'working' || (run?.status === 'waiting' && !(Date.parse(run.until || '') - Date.now() > SOON_MS));
+    });
   }
   /** Goes on without the parts that did not work. False when nothing would be left of it. */
   without(chatId: string) {
@@ -1304,13 +1309,15 @@ export class AutoService {
     this.set(run, 'working', note);
     void this.drive(run.chatId);
   }
-  private arm(run: AutoRun) {
+  private arm(run: AutoRun, least = 1000) {
     this.disarm(run.chatId);
-    const wait = Math.min(Math.max(Date.parse(run.until || '') - Date.now() || 0, 1000), 2 ** 31 - 1);
+    const wait = Math.min(Math.max(Date.parse(run.until || '') - Date.now() || 0, least), 2 ** 31 - 1);
     this.timers.set(run.chatId, setTimeout(() => {
       const now = this.read(run.chatId);
       if (now?.status !== 'waiting') return;
       if (now.until && Date.parse(now.until) > Date.now()) this.arm(now);
+      // Another one began meanwhile: one after the other.
+      else if (this.others(run.chatId).some((id) => this.read(id)?.status === 'working')) this.arm(now, 30_000);
       else this.go(now, 'Waited long enough: trying again.');
     }, wait));
   }

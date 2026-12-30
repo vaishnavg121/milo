@@ -66,10 +66,10 @@ const ORDER: Record<WorkKind, Listed[]> = {
   text: ['gptOss', 'glmFlash', 'hy4'],
 };
 const nameOf = (model: string) => (Object.keys(MODELS) as Listed[]).find((k) => (typeof MODELS[k] === 'string' ? MODELS[k] === model : MODELS[k].test(model)));
-/** What a free model does best, in one line for the user. */
+/** What a free model does best, in one line for the user; nothing for a model that Milo does not know. */
 export function goodAt(model: string): string {
   const works = WORK_KINDS.map((k) => ({ k, rank: rankOf(model, k) })).filter((w): w is { k: WorkKind; rank: number } => w.rank !== null).sort((a, b) => a.rank - b.rank).slice(0, 2);
-  return works.length ? `Good at: ${works.map((w) => WORK[w.k].name.toLowerCase()).join('; ')}.` : 'Not on Milo’s list of the best yet.';
+  return works.length ? `Good at: ${works.map((w) => WORK[w.k].name.toLowerCase()).join('; ')}.` : '';
 }
 /** The models of one online service on Milo's list, by the names that the service itself uses. */
 export const listedOf = (service: string) => Object.values(MODELS).flatMap((m) => (typeof m === 'string' && m.startsWith(`${service}/`) ? [m.slice(service.length + 1)] : []));

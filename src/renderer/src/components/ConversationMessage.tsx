@@ -11,6 +11,7 @@ import type { Attachment } from '../../../shared/attachments';
 import type { Message } from '../../../shared/contracts';
 import type { AgentTool } from '../../../shared/agent';
 import { fullDate, request, useMilo } from '../state';
+import { limitOf } from '../../../shared/limitWords';
 import { splitNotice } from '../../../shared/notices';
 import { besideAgent, modelTitle } from '../../../shared/modelNames';
 import { answersOf, isPart, type Part } from '../../../shared/oneReply';
@@ -149,6 +150,8 @@ export function ConversationMessage({ message, reply, part, open = false }: { me
   const { first, last } = part || { first: true, last: true };
   const all = part?.said ?? message.content;
   const name = !agent ? 'You' : ownName && model ? modelTitle(model) : runtimeName || 'OpenCode';
+  // The service's own words are long and full of codes, so they stand behind a click.
+  const atLimit = notice?.tone === 'error' && Boolean(limitOf(`${notice.title}: ${notice.text}`));
   // An answer without a word looks like a fault of Milo, so it is said.
   const silent = agent && last && !open && !notice && message.state === 'complete' && !all.trim() && !message.agentId?.startsWith('milo:');
   const did = (reply?.steps || (message.toolEvents as AgentTool[])).length;
@@ -228,8 +231,8 @@ export function ConversationMessage({ message, reply, part, open = false }: { me
           </Suspense>
         )}
         {notice && (
-          <ChatNotice tone={notice.tone} title={notice.title}>
-            {notice.text}
+          <ChatNotice tone={notice.tone} title={atLimit ? `${name} reached its limit here.` : notice.title}>
+            {atLimit ? <details><summary>What the service said</summary><p>{notice.text}</p></details> : notice.text}
           </ChatNotice>
         )}
         {silent && (

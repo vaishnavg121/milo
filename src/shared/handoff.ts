@@ -46,6 +46,8 @@ export type HandoffOptions = {
   record?: boolean;
   /** Custom: extra continuation instructions from the user, sent verbatim with their instructions. */
   note?: string;
+  /** The model that goes on there, when the user picked one: “service/model” for OpenCode. */
+  model?: string;
 };
 export type HandoffBudget = {
   /** Tokens the package may use. */

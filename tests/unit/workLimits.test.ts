@@ -52,7 +52,7 @@ async function limits(more: { mode?: 'chat' | 'work'; runtime?: CodingRuntime; m
   };
   const accounts = more.accounts || {};
   const open = () => ({ workspaceId: 'ws', snapshot: { phase: 'ready', reconciled: true, selected: session, catalogue: { models, agents: [{ id: 'build', mode: 'primary' }] } } as never });
-  const service = new WorkLimits(repo, {
+  const reopened = () => new WorkLimits(repo, {
     desktop: desktop as never,
     applies: () => (more.mode || 'work') === 'work',
     runtime: () => now.runtime,
@@ -83,9 +83,10 @@ async function limits(more: { mode?: 'chat' | 'work'; runtime?: CodingRuntime; m
     changed: () => {},
     told: (_chat, title, text) => void told.push(`${title}: ${text}`),
   });
+  const service = reopened();
   const set = (choice: LimitSetting['choice'], helpers: LimitSetting['helpers'] = ['free']) => service.set(chatId, { choice, helpers });
   const limit = (issue = quota()) => void (now.issue = issue);
-  return { repo, chatId, service, now, did, told, routes, set, limit, close: async () => (repo.close(), rm(root, { recursive: true, force: true, maxRetries: 5 })) };
+  return { repo, chatId, service, reopened, now, did, told, routes, set, limit, close: async () => (repo.close(), rm(root, { recursive: true, force: true, maxRetries: 5 })) };
 }
 const events = (repo: Repository, chatId: string) => repo.chat(chatId).messages.filter((m) => m.agentId === 'milo:handoff').map((m) => m.content);
 
@@ -107,6 +108,30 @@ test('it starts by asking, so nothing goes on by itself, and Chat never does', a
   assert.deepEqual(chat.did, []);
   assert.equal(chat.service.view(chat.chatId).limited?.who, 'Claude Code');
   await chat.close();
+});
+
+test('after a restart the conversation still says that its agent is at its limit, until it is over or something new was sent', async () => {
+  const reset = new Date(Date.now() + 3_600_000).toISOString();
+  const a = await limits();
+  a.limit(quota(reset));
+  assert.equal(a.service.view(a.chatId).limited?.until, reset);
+  // In the same run the agent's own word counts: it says that nothing is wrong any more.
+  a.now.issue = null;
+  assert.equal(a.service.view(a.chatId).limited, null);
+  assert.deepEqual(a.reopened().view(a.chatId).limited, { who: 'Claude Code', until: reset });
+  a.now.runtime = 'codex';
+  assert.equal(a.reopened().view(a.chatId).limited, null);
+  a.now.runtime = 'claude-code';
+  a.limit(quota(reset));
+  a.reopened().view(a.chatId);
+  a.now.issue = null;
+  a.repo.addRuntimeMessage(a.chatId, 'user', 'And now?', { runtime: 'claude-code' });
+  assert.equal(a.reopened().view(a.chatId).limited, null);
+  a.limit(quota(new Date(Date.now() - 1000).toISOString()));
+  a.reopened().view(a.chatId);
+  a.now.issue = null;
+  assert.equal(a.reopened().view(a.chatId).limited, null);
+  await a.close();
 });
 
 test('only a limit hands over: any other failure stays with the user', async () => {
@@ -269,7 +294,7 @@ test('OpenCode hears of FreeAI only while it is on, and it counts only with its 
 
 test('a free model says what it is good at', () => {
   assert.match(goodAt(PRIVATE), /^Good at: .*\.$/);
-  assert.match(goodAt('nvidia/unknown'), /Not on Milo’s list/);
+  assert.equal(goodAt('nvidia/unknown'), '');
 });
 
 test('the daily look tells once which free models are gone or cost money', async () => {

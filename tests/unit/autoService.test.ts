@@ -1,10 +1,11 @@
 // Auto Mode's engine: the real service, database and checks; the agents are scripted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { handoff } from '../../src/main/autoPrompts';
 import { autoFixture, json, step, type Turn } from '../support/autoFixture';
+import type { AutoRun } from '../../src/shared/auto';
 import type { ConnectionIssue } from '../../src/shared/connections';
 
 const good = (t: Turn, name = 'a') => writeFile(path.join(t.folder, `${name}.test.js`), `require('node:test')('${name}', () => {});`).then(() => 'Built and tested.');
@@ -253,6 +254,45 @@ test('with every plan used up it waits for the reset; the user may choose anothe
     await f.until('finished');
     assert.ok(f.turns.every((t) => t.runtime === 'codex' && t.route === 'account-0000000a'));
   } finally {
+    await f.close();
+  }
+});
+
+test('a project that waits hours for a limit holds up nobody, and goes on only when the other one is done', async () => {
+  let release = () => {}, first = '';
+  const held = new Promise<void>((r) => (release = r));
+  const f = await autoFixture(async (t) => {
+    if (t.role === 'tester') return works;
+    if (t.role === 'worker') return t.text.includes('SECOND') ? (await held, good(t)) : good(t);
+    return isPlan(t) ? plan('one') : json({ verdict: 'accept', reason: 'ok' });
+  });
+  try {
+    const limits = (at: number) => ({ 'codex:subscription': [{ label: '5h', usedPercent: 100, resetsAt: new Date(at).toISOString() }], 'claude-code:subscription': [{ label: '5h', usedPercent: 100, resetsAt: new Date(at).toISOString() }] });
+    f.state.limits = limits(Date.now() + 3_600_000);
+    f.auto.start(f.chatId, 'x', { installs: false });
+    await f.until('waiting');
+    first = f.run().until!;
+    assert.deepEqual(f.auto.busy(), []);
+    const other = f.repo.createChat('Other').id;
+    const folder = path.join(f.root, 'other');
+    await mkdir(folder);
+    f.projects.set(other, { kind: 'path', path: folder });
+    f.state.limits = {};
+    f.auto.start(other, 'SECOND', { installs: false });
+    assert.deepEqual(f.auto.busy(), [other]);
+    // The first one's time comes while the second is at work.
+    const waiting = f.auto.run(f.chatId)!;
+    waiting.until = new Date(Date.now() - 1).toISOString();
+    (f.auto as unknown as { arm: (r: AutoRun, least?: number) => void }).arm(waiting, 1);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(f.run().status, 'waiting');
+    release();
+    for (let i = 0; i < 3000 && f.auto.run(other)!.status !== 'finished'; i++) await new Promise((r) => setTimeout(r, 10));
+    (f.auto as unknown as { arm: (r: AutoRun, least?: number) => void }).arm(waiting, 1);
+    await f.until('finished');
+    assert.ok(first);
+  } finally {
+    release();
     await f.close();
   }
 });

@@ -153,7 +153,7 @@ function Models({ runtime, models, empty, current, disabled, pick }: { runtime: 
         {shown.map((m) => (
           <button type="button" role="option" key={m.id} aria-selected={m.id === current} disabled={disabled} onClick={() => pick(m)}>
             <AgentLogo runtime={runtime} model={m.id} size={26} />
-            <span>{m.name}{m.free ? <small>{m.free.good} {m.free.privacy}.</small> : m.isDefault && <small>default</small>}</span>
+            <span>{m.name}{m.free ? <small>{`${m.free.good} ${m.free.privacy}.`.trim()}</small> : m.isDefault && <small>default</small>}</span>
             {m.id === current ? <Check size={18} /> : m.efforts.length > 0 && <ChevronRight size={18} />}
           </button>
         ))}
