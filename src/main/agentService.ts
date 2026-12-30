@@ -294,13 +294,13 @@ export class AgentService {
   }
   /** True while this conversation's OpenCode session is working (no runtime switch meanwhile). */
   /** The context window OpenCode reports for the model this conversation's session uses, or null. */
-  contextWindowFor(chatId: string): { tokens: number; model: string; source: string } | null {
+  contextWindowFor(chatId: string, /** “service/model”, when the user picked another one. */ picked?: string): { tokens: number; model: string; name: string; source: string } | null {
     const session = this.selected?.chatId === chatId ? this.selected : this.store.byChat(chatId);
     // Before its first session here: the model OpenCode was last used with, which a new session offers.
     const last = session || this.selected || (this.workspaceId ? this.store.list(this.workspaceId)[0] : null);
-    if (!last) return null;
-    const model = this.catalogue.models.find((m) => m.providerId === last.providerId && m.id === last.modelId);
-    return model?.contextLimit ? { tokens: model.contextLimit, model: model.id, source: `reported by OpenCode for ${model.id}` } : null;
+    if (!last && !picked) return null;
+    const model = this.catalogue.models.find((m) => (picked ? `${m.providerId}/${m.id}` === picked : m.providerId === last!.providerId && m.id === last!.modelId));
+    return model?.contextLimit ? { tokens: model.contextLimit, model: model.id, name: model.name, source: `reported by OpenCode for ${model.id}` } : null;
   }
 
   /** The OpenCode turn that is running or waiting, for the Workspace Hub. */

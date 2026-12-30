@@ -34,13 +34,15 @@ export const placeOf = {
   chat: (id: string) => `${LINK}chat?id=${encodeURIComponent(id)}`,
   files: (path: string, name: string) => `${LINK}files?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`,
   page: (page: 'home' | 'start') => LINK + page,
+  routine: (id?: string) => `${LINK}routines${id ? `?id=${encodeURIComponent(id)}` : ''}`,
 };
-/** The place that a tap on a widget means. Null: not such a link. It only ever opens a page. */
-export function readPlace(url: string): { page: 'home' | 'start' } | { page: 'chat'; id: string } | { page: 'files'; project: { path: string; name: string }; path: '' } | null {
+/** The place that a tap on a widget or a notification means. Null: not such a link. It only ever opens a page. */
+export function readPlace(url: string): { page: 'home' | 'start' } | { page: 'chat'; id: string } | { page: 'routines'; id?: string } | { page: 'files'; project: { path: string; name: string }; path: '' } | null {
   if (!url.startsWith(LINK)) return null;
   const [page, asked = ''] = url.slice(LINK.length).split('?');
   const q = new URLSearchParams(asked);
   if (page === 'home' || page === 'start') return { page };
+  if (page === 'routines') return { page, ...(q.get('id') ? { id: q.get('id')! } : {}) };
   if (page === 'chat' && q.get('id')) return { page, id: q.get('id')! };
   if (page === 'files' && q.get('path')) return { page, project: { path: q.get('path')!, name: q.get('name') || 'Project' }, path: '' };
   return null;

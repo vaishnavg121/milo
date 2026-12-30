@@ -4,6 +4,7 @@ import type { AutoRun } from './auto';
 import type { ChatDetail, ChatKind, Message } from './contracts';
 import type { Patch } from './phonePatch';
 import type { AgentQuestion, QuestionAnswers } from './questions';
+import type { RoutinesForPhone } from './routines';
 import type { CliActivity, CliApproval, CliRoute } from './runtimes';
 import type { VoiceText } from './voice';
 
@@ -177,6 +178,8 @@ export interface PhoneOperations {
   'phone.listen': { input: undefined; output: string };
   /** 16-bit samples as base64, a few times a second. */
   'phone.hear': { input: { id: string; base64: string; cut: number }; output: VoiceText };
+  /** What the routines have to say, for the phone's own notifications. */
+  'phone.news': { input: undefined; output: RoutinesForPhone };
   /** The file that a message names. */
   'phone.find': { input: { chatId: string | null; name: string }; output: PhoneFile };
 }

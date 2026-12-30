@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PhoneDesk } from '../../src/main/phone/desk';
+import { older } from '../../phone/src/older';
 
 const CHAT = '11111111-1111-4111-8111-111111111111';
 function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknown> = {}) {
@@ -44,6 +45,13 @@ test('the phone speaks and the computer writes: sound arrives as it was, and set
   await assert.rejects(phone.answer('phone.hear', { id: CHAT, base64: 'not sound!', cut: 1 }), /Invalid input/);
   for (const op of ['voice.start', 'voice.audio', 'voice.online', 'voice.groq', 'voice.download', 'voice.remove']) await assert.rejects(phone.answer(op, undefined), /only be done on your computer/, op);
   assert.equal(told.times, 0);
+});
+test('a computer that is too old for something is named as the reason, and other faults keep their words', async () => {
+  const { phone } = desk();
+  const refused = await phone.answer('something.newer', undefined).then(() => null, (e: Error) => e);
+  assert.match(older(refused!).message, /needs a newer Milo on your computer/);
+  assert.match(older(refused!, true).message, /writes down what you say, and its Milo is too old/);
+  assert.equal(older(new Error('The microphone was disconnected.'), true).message, 'The microphone was disconnected.');
 });
 test('what comes with an allowed operation is checked', async () => {
   const { phone, calls } = desk();
@@ -248,4 +256,23 @@ test('a phone reads and switches the skills on the computer, and decides nothing
   await phone.answer('skills.set', { id: 'odd', on: false });
   for (const [op, input] of [['skills.find', { words: 'design' }], ['skills.keep', { id: 'layout', hash: 'a'.repeat(64) }], ['skills.update', { id: 'layout', hash: 'a'.repeat(64) }], ['skills.remove', { id: 'layout' }], ['skills.quick', { on: true }], ['skills.use', { chatId: CHAT, id: 'layout', hash: null, scripts: true }]] as const)
     await assert.rejects(phone.answer(op, input), /only be done on your computer/);
+});
+test('routines on the phone: names instead of folders, and folders and Windows stay with the computer', async () => {
+  const run = { id: 'x', chatId: CHAT, slot: '', status: 'done', startedAt: '', note: '', files: ['news.md'], text: 'a'.repeat(1500) };
+  const view = {
+    routines: [{ id: CHAT, name: 'News', folder: 'C:\\Users\\someone\\Routines\\News', sources: ['C:\\Users\\someone\\My notes', '/home/someone/more/'], deliver: 'D:\\Results', runs: Array(30).fill(run) }],
+    asks: [], startsWithWindows: true,
+  };
+  const { phone, calls, told } = desk({ 'routines.view': view, 'routines.decide': view, 'routines.read': 'The news.' });
+  const seen = (await phone.answer('routines.view', undefined)) as any;
+  assert.doesNotMatch(JSON.stringify(seen), /someone|Results\\/);
+  assert.deepEqual([seen.away, seen.startsWithWindows, seen.routines[0].folder, seen.routines[0].sources, seen.routines[0].deliver], [true, null, null, ['My notes', 'more'], 'Results']);
+  assert.deepEqual([seen.routines[0].runs.length, seen.routines[0].runs[0].text.length], [20, 300]);
+  assert.equal(await phone.answer('routines.read', { id: CHAT, run: CHAT, file: 'news.md' }), 'The news.');
+  assert.equal(told.times, 0, 'reading changes nothing');
+  assert.equal(((await phone.answer('routines.decide', { ask: CHAT, value: 'again' })) as any).away, true);
+  assert.equal(told.times, 1);
+  for (const op of ['routines.source', 'routines.deliver', 'routines.open', 'routines.windows']) await assert.rejects(phone.answer(op, { id: CHAT, on: true }), /only be done on your computer/, op);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(await phone.answer('phone.news', undefined), { news: [], asks: [], due: [] });
 });

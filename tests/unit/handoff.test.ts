@@ -167,6 +167,26 @@ test('checkpoint: recorded facts, the user’s instructions verbatim, secrets re
   }
 });
 
+test('handoff to a picked model: its own window counts, and its name stands in the conversation', async () => {
+  const asked: (string | undefined)[] = [];
+  const { f, handoffs } = await setup({ destination: async (_runtime, _chat, model) => {
+    asked.push(model);
+    return { blocked: null, contextWindow: model ? 128_000 : null, mode: null, ...(model ? { model: 'Free One' } : {}) };
+  } });
+  try {
+    const id = f.chat();
+    f.repo.saveSetting(`chat.runtime/${id}`, 'codex');
+    await codexTurn(f, id, 'Build a calculator.', 'Done.');
+    const p = await handoffs.prepare(id, undefined, 'opencode', { model: 'free/one' });
+    assert.equal(p.budget.contextWindow, 128_000);
+    await handoffs.approve(p.id);
+    assert.deepEqual(asked, ['free/one', 'free/one']);
+    assert.equal(f.repo.chat(id).messages.at(-1)!.content, 'Switched from Codex to Free One in OpenCode');
+  } finally {
+    await f.close();
+  }
+});
+
 test('handoff: same conversation, destination’s own session, context goes with the next message only', async () => {
   const { f, handoffs } = await setup();
   try {

@@ -76,6 +76,10 @@ Inventory before the a.28 project pass. Both clients render `AutoPanel`, `MiloSe
 
 Home can show the GitHub calendar (only days and the annual count through `phone.contributions`), recent project folders, plan usage and agents at work (`home.agents`). Widgets are opt-in. Their order is saved only on the phone.
 
+## Routines and notifications
+
+The page for routines, what a phone may do there, and how it hears of news while the app is closed: [ROUTINES.md](ROUTINES.md), "On the phone". Android asks for the permission to notify when the user switches it on in Settings.
+
 ## Without the computer
 
 The app always opens into its normal screens. `Connect.tsx` comes only when the user taps "Connect your computer". While the computer is away, `Away.tsx` shows one line, and its "Why?" the reasons.

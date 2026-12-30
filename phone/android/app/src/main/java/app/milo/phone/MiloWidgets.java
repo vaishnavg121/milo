@@ -47,6 +47,7 @@ public class MiloWidgets extends Plugin {
     @PluginMethod
     public void clear(PluginCall call) {
         new WidgetStore(getContext()).clear();
+        MiloNews.clear(getContext());
         HomeWidget.draw(getContext(), false);
         call.resolve();
     }

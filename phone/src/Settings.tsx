@@ -10,13 +10,8 @@ import { ask, leave, reconnect, usePlace } from './bridge';
 import { usingMobileData } from './network';
 import { RELEASES } from './release';
 import { install, look, update, useUpdate, type PhoneUpdate } from './update';
-import { canLock, itsYou } from './native';
-
-const LOCK = 'milo.lock';
-/** Before an approval, when the user wants that. */
-export async function confirmOwner(reason: string) {
-  if (localStorage.getItem(LOCK) === 'on') await itsYou(reason);
-}
+import { canLock, itsYou, LOCK } from './native';
+import { News } from './News';
 
 /** The app itself, the computer it belongs to, and how both are used. */
 export function Settings({ back, connect }: { back: () => void; connect: () => void }) {
@@ -46,6 +41,7 @@ export function Settings({ back, connect }: { back: () => void; connect: () => v
             <Internet key={host.key} />
           </div>}
         </section>
+        {ready && <News />}
         {can && (
           <section className="control-group">
             <h2>Safety</h2>

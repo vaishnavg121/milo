@@ -1054,6 +1054,64 @@ test('Skills on the phone: read and switched there, and one with a doubt is swit
   }
 });
 
+test('Routines on the phone: planned, tried and read there, with folders only on the computer', async () => {
+  test.setTimeout(170_000);
+  const s = await setup('milo-phone-routines-');
+  const { page, phone, web, faults } = s;
+  const shot = async (p: Page, name: string) => void (shots && (await p.waitForTimeout(500), await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  const fits = () => phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  try {
+    await pairUp(page, phone, web.url, shot);
+    await phone.getByRole('button', { name: /^Open menu/ }).click();
+    await phone.getByRole('button', { name: /^Routines/ }).click();
+    const main = phone.locator('.phone-routines');
+    await main.getByLabel('What should Milo do again and again?').fill('Three practice questions from my notes every weekday, ready by 18:00');
+    await main.getByRole('combobox', { name: 'Models' }).selectOption('paid');
+    await shot(phone, 'phone-routines');
+    await main.getByRole('button', { name: 'Plan it with me' }).click();
+    const talk = main.getByRole('region', { name: 'Planning' });
+    await expect(talk.locator('fieldset').first()).toBeVisible({ timeout: 40_000 });
+    // Its files are on the computer, so the folder is chosen there.
+    await expect(main.getByRole('region', { name: 'Your files' })).toContainText('on your computer');
+    await expect(main.getByRole('button', { name: /folder/i })).toHaveCount(0);
+    expect(await fits()).toBe(true);
+    await shot(phone, 'phone-routine-questions');
+    await talk.getByRole('button', { name: 'Use your suggestions for the rest' }).click();
+    await main.getByRole('button', { name: 'This is right, without a folder' }).click({ timeout: 40_000 });
+    await main.getByRole('button', { name: 'Trial run' }).click();
+    const did = main.getByRole('region', { name: 'What it did' });
+    await expect(did.getByRole('listitem').first()).toContainText('Done', { timeout: 70_000 });
+    await expect(did.getByRole('button', { name: 'Show in folder' })).toHaveCount(0);
+    expect(await fits()).toBe(true);
+    await shot(phone, 'phone-routine');
+    await did.getByRole('button', { name: /^Read questions\.md/ }).click();
+    await expect(phone.getByRole('dialog')).toContainText('What does a scheduler decide?');
+    await phone.getByRole('button', { name: 'Close dialog' }).click();
+    // Android's back leads to all of them, and from there to where the user was.
+    await phone.goBack();
+    await expect(main.getByRole('list', { name: 'Your routines' })).toContainText('Practice questions');
+    const on = main.getByRole('switch', { name: 'Practice questions is on' });
+    await on.click();
+    await expect(on).toBeChecked();
+    expect(await page.evaluate(async () => (await (window as any).milo.invoke('routines.view', undefined)).value.routines[0].state)).toBe('on');
+
+    // Notifications: off until the user wants them, and plain unless they want more.
+    await phone.getByRole('button', { name: 'Back' }).click();
+    await phone.getByRole('button', { name: /^Open menu/ }).click();
+    await phone.getByRole('button', { name: /^Settings/ }).click();
+    const tell = phone.getByRole('switch', { name: 'Tell me about my routines' });
+    await expect(tell).not.toBeChecked();
+    await expect(phone.getByRole('switch', { name: 'Say what it is about' })).toHaveCount(0);
+    await tell.click();
+    await expect(phone.getByRole('switch', { name: 'Say what it is about' })).not.toBeChecked();
+    await expect.poll(() => phone.evaluate(() => JSON.parse(JSON.parse(localStorage.getItem('milo.news')!).kept || '{}').told?.length ?? -1)).toBeGreaterThan(-1);
+    await shot(phone, 'phone-news');
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
 test('Speaking a message on the phone: the computer writes it down, and nothing is lost when it goes out of reach', async () => {
   test.setTimeout(120_000);
   const names = ['tokens.txt', 'joiner.int8.onnx', 'decoder.int8.onnx', 'encoder.int8.onnx'];

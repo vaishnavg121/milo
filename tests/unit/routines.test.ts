@@ -182,7 +182,13 @@ test('a missed time, a word before the run, quiet at night', async () => {
     f.clock(8, 7, 1);
     await f.s.tick();
     assert.ok(f.told.length > before);
+    // A phone that asks hears of it too, until it is answered.
+    const told = f.s.forPhone();
+    assert.ok(told.asks.includes(missed.id));
+    assert.ok(told.news.some((n) => n.kind === 'asks'), JSON.stringify(told.news));
     await f.s.decide(missed.id, 'skip');
+    assert.ok(!f.s.forPhone().asks.includes(missed.id));
+    assert.ok(!f.s.forPhone().news.some((n) => n.ask === missed.id));
     await assert.rejects(f.s.decide(missed.id, 'skip'), /answered already/);
   } finally {
     await f.end();
@@ -344,6 +350,26 @@ test('planning waits for models that are at their limit, and goes on by itself o
     await f.till(() => f.one().steps.length, 'the plan');
     assert.equal(f.one().problem, '');
     assert.equal(f.one().needs, 'your notes');
+  } finally {
+    await f.end();
+  }
+});
+
+test('a phone hears of results, and knows when the next one is due', async () => {
+  const f = await fixture(() => plan());
+  try {
+    const id = await f.ready();
+    assert.deepEqual(f.s.forPhone(), { news: [], asks: [], due: [] });
+    f.s.switch(id, true);
+    // It starts at seven and takes 45 minutes, as long as nothing better is known.
+    assert.deepEqual(f.s.forPhone().due.map((d) => new Date(d.at).toString()), [new Date(2027, 0, 4, 7, 45).toString()]);
+    f.clock(4, 7, 1);
+    await f.till(() => f.one().runs[0]?.status === 'done');
+    const [one] = f.s.forPhone().news;
+    assert.deepEqual([one.kind, one.routineId, one.title], ['ready', id, 'Morning news is ready']);
+    // Nothing of it stays when the routine goes.
+    await f.s.remove(id);
+    assert.deepEqual(f.s.forPhone(), { news: [], asks: [], due: [] });
   } finally {
     await f.end();
   }

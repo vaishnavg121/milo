@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { ChatKindIcon } from '../../src/renderer/src/components/ChatKind';
 import { IconButton } from '../../src/renderer/src/components/ui';
 import { usePlace, useWatch } from './bridge';
+import { useNewsNow } from './newsApp';
 import type { Page } from './pages';
 
 /** The sections of the app, in reach of the thumb. */
@@ -29,10 +30,12 @@ export function Bar({ at, go }: { at: Page['page']; go: (page: Page) => void }) 
 export function MenuButton({ open }: { open: () => void }) {
   const { value: working } = useWatch('phone.working', undefined);
   const { link } = usePlace();
-  const asks = link.at === 'ready' && (working || []).some((w) => w.state === 'asks');
+  const routines = useNewsNow()?.asks.length;
+  const agents = (working || []).some((w) => w.state === 'asks');
+  const asks = link.at === 'ready' && (agents || Boolean(routines));
   return (
     <span className={`phone-menu${asks ? ' is-asking' : ''}`}>
-      <IconButton label={asks ? 'Open menu, an agent needs you' : 'Open menu'} onClick={open}><Menu size={21} aria-hidden="true" /></IconButton>
+      <IconButton label={asks ? agents ? 'Open menu, an agent needs you' : 'Open menu, a routine needs you' : 'Open menu'} onClick={open}><Menu size={21} aria-hidden="true" /></IconButton>
     </span>
   );
 }

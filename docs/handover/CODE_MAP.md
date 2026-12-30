@@ -71,7 +71,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `autoService.ts` the state machine · `autoPrompts.ts` what agents are told · `autoRouter.ts` choosing models · `autoScores.ts` tests and points
 - `autoBudget.ts` plan usage · `autoChecks.ts` checks · `autoPlaces.ts` worktrees for steps · `autoGit.ts` saving steps · `autoMap.ts` project map
 - `autoPlugins.ts` plugins of a project: plan, yes, clicks, results · `pluginGate.ts` the gate between agent and plugin
-- `autoOpenCode.ts` free models · `localCard.ts` loads models of this computer and takes them out again · `freeRests.ts` which free service has used up its limit, and until when · `freeWatch.ts` daily look at which free models still exist · `workLimits.ts` who goes on in Work at a limit · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page · `freeConnect.ts` tries a free service's key and gives it to OpenCode, OpenRouter's sign-in · `keyDates.ts` when keys run out, and the reminders · `termsWatch.ts` daily look at the services' terms and privacy pages
+- `autoOpenCode.ts` free models · `localCard.ts` loads models of this computer and takes them out again · `freeRests.ts` which free service has used up its limit, and until when (the words of the services: `src/shared/limitWords.ts`) · `freeWatch.ts` daily look at which free models still exist · `workLimits.ts` who goes on in Work at a limit · `autoSources.ts` documents against product · `autoSettings.ts` values for `.env` · `autoPreview.ts` server for the page · `freeConnect.ts` tries a free service's key and gives it to OpenCode, OpenRouter's sign-in · `keyDates.ts` when keys run out, and the reminders · `termsWatch.ts` daily look at the services' terms and privacy pages
 - `pageLook.ts`, `pageCss.ts`, `pageTry.ts` looking at a page and using it
 
 **The rest**
@@ -145,15 +145,16 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 - `phone/src`: `main.tsx`, `App.tsx`, `pages.ts` where the user is, `Connect.tsx` adding the phone, `Start.tsx`, `Widgets.tsx` home cards, `Sidebar.tsx`, `Bar.tsx`,
   `Projects.tsx` Milo's section, `Files.tsx`, `saveFiles.ts`, `filesStandIn.ts`, `Settings.tsx`, `Conversation.tsx`, `AgentSheet.tsx`, `Trouble.tsx`, `Away.tsx` the line while the computer is away,
-  `seen.ts` what was seen last, `bridge.ts`
+  `seen.ts` what was seen last, `older.ts` what is said when Milo on the computer is too old, `bridge.ts`
   (`window.milo` answered by the computer), `native.ts`, `network.ts`, `networkStandIn.ts`, `release.ts`, `update.ts`, `updateStandIn.ts`, `phone.css`, `vite.d.ts`
   · for Android's home screen: `homeScreen.ts` what the widgets show, `homeScreenApp.ts` the app's side, `widgetPage.ts` (with `phone/widgets.html`) asks the computer while the app is closed
+  · for routines: `Routines.tsx` the page, `newsApp.ts` what waits for the user and the app's side of notifications, `tidings.ts` what is new and how much is said, `News.tsx` their settings, `newsStandIn.ts`
 - `phone/android/app/src/main/java/app/milo/phone`: `MainActivity.java`, `MiloNetwork.java`, `MiloUpdate.java`, `MiloFiles.java`, and for the home screen `HomeWidget.java` draws the widgets, `WidgetStore.java` keeps them,
-  `WidgetJob.java` looks for news now and then, `MiloWidgets.java` the plugin
+  `WidgetJob.java` looks for news now and then, `MiloWidgets.java` the plugin, `MiloNews.java` the notifications about routines
 - `relay/src`: `worker.ts`, `protocol.ts`
 
 ## scripts and settings of the project
 
-- `scripts/`: `brand.ts` the icon and pictures of the logo, `bundle-fonts.mjs`, `verify-native.cjs` terminal module, `installer-smoke.ps1`
+- `scripts/`: `brand.ts` the icon and pictures of the logo, `bundle-fonts.mjs`, `verify-native.cjs` terminal module, `hidden-desktop.ps1` runs window tests where nobody sees them, `installer-smoke.ps1`
 - `electron-builder.yml` package and installer, `resources/installer.nsh` installer pages, `electron.vite.config.ts`, `playwright*.config.ts`,
   `.github/workflows/phone-app.yml`

@@ -1,4 +1,4 @@
-import { GraduationCap, Search, Settings as Gear, SquarePen } from 'lucide-react';
+import { GraduationCap, Repeat, Search, Settings as Gear, SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListedChat } from '../../src/shared/contracts';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from '../../src/renderer/src/components/ChatKind';
@@ -6,6 +6,7 @@ import { Button } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { useMilo } from '../../src/renderer/src/state';
 import { usePlace, useWatch } from './bridge';
+import { useNews } from './newsApp';
 import type { Page } from './pages';
 import { useUpdate } from './update';
 
@@ -91,6 +92,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
   const { host, link } = usePlace();
   const newer = useUpdate();
   const { value: working } = useWatch('phone.working', undefined);
+  const news = useNews();
   const [filter, setFilter] = useState<ChatFilter>('all');
   const [query, setQuery] = useState('');
   const [all, setAll] = useState(false);
@@ -148,6 +150,14 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
           <button type="button" className="phone-me" onClick={() => to({ page: 'skills' })}>
             <GraduationCap size={20} aria-hidden="true" />
             <span><strong>Skills</strong><small>Guides for your agents</small></span>
+          </button>
+        )}
+        {/* An older Milo on the computer has none. */}
+        {ready && news && (
+          <button type="button" className="phone-me" onClick={() => to({ page: 'routines' })}>
+            <Repeat size={20} aria-hidden="true" />
+            <span><strong>Routines</strong><small>{news.asks.length ? (news.asks.length === 1 ? 'One waits for you' : `${news.asks.length} things wait for you`) : 'Work that Milo repeats'}</small></span>
+            {news.asks.length > 0 && <b className="phone-dot is-asks" aria-hidden="true" />}
           </button>
         )}
         <button type="button" className="phone-me" onClick={() => to({ page: 'settings' })}>

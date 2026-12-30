@@ -84,7 +84,8 @@ export type HandoffDeps = {
   destination: (
     runtime: CodingRuntime,
     chatId: string,
-  ) => Promise<{ blocked: string | null; contextWindow: number | null; windowSource?: string; mode: 'chat' | 'work' | null }>;
+    model?: string,
+  ) => Promise<{ blocked: string | null; contextWindow: number | null; windowSource?: string; /** The model's own name, when its program is only the way to it. */ model?: string; mode: 'chat' | 'work' | null }>;
   /** Extra redaction for credentials Milo itself holds. */
   redact?: (s: string) => string;
   /** The OpenCode session already bound to this conversation, if any. */
@@ -771,7 +772,7 @@ export class HandoffService {
   async prepare(chatId: string, workspaceId: string | undefined, destination: CodingRuntime, options: HandoffOptions = {}): Promise<HandoffPreview> {
     this.repo.chat(chatId); // Throws for an unknown conversation.
     const source = this.deps.runtimeOf(chatId);
-    const info = await this.deps.destination(destination, chatId);
+    const info = await this.deps.destination(destination, chatId, options.model);
     const strategy = options.strategy || this.suggestedStrategy(chatId, destination);
     const layers = strategy === 'custom' ? HANDOFF_LAYERS.filter((l) => (options.layers || HANDOFF_LAYERS).includes(l)) : STRATEGY_LAYERS[strategy];
     const budget = handoffBudget(strategy, info.contextWindow, info.windowSource || `reported by ${LABEL[destination]}`, {
@@ -835,7 +836,7 @@ export class HandoffService {
     const to = p.checkpoint.destination.runtime;
     const busy = this.deps.busy(p.chatId);
     if (busy) throw Error(busy);
-    const destination = await this.deps.destination(to, p.chatId);
+    const destination = await this.deps.destination(to, p.chatId, p.options?.model);
     if (destination.blocked) throw Error(destination.blocked);
     const fresh = await this.capture(p.chatId, p.workspaceId, to, p.strategy, p.checkpoint.layers, p.estimate.budgetTokens, p.options);
     if (this.pending.get(id) !== p) throw Error('This handoff was cancelled or expired. Nothing was switched.');
@@ -894,7 +895,7 @@ export class HandoffService {
       });
       const history = this.repo.setting<HandoffRecord[]>(`handoff.history/${p.chatId}`, []);
       this.repo.saveSetting(`handoff.history/${p.chatId}`, [...history, record].slice(-50));
-      this.repo.addHandoffEvent(p.chatId, why || `Switched from ${LABEL[from]} to ${LABEL[to]}`, details);
+      this.repo.addHandoffEvent(p.chatId, why || `Switched from ${LABEL[from]} to ${destination.model ? `${destination.model} in ` : ''}${LABEL[to]}`, details);
     });
     try {
       this.deps.metrics?.({ id, chatId: p.chatId, at: record.at, from, to, strategy: p.strategy, estimateTokens: record.estimateTokens, budgetTokens: p.budget.tokens, budgetSource: p.budget.source, omitted: p.omitted.length, edited: editedText !== p.text });
