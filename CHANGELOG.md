@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0-stage-a.54 (being built)
+## 0.11.0-stage-a.54
 
 - **Milo offers skills by itself in Work.** When your message is about a kind of work that has good guides, such as slides, a résumé or a chart, and none of yours fits, the button in the message box says so. Nothing is sent before you click it, and then only those general words.
 - **“Find me a skill for charts”** as a message in Work opens the skills with the search done.
