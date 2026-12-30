@@ -142,6 +142,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 
 - **The message box and the sections are one block** (2026-12-29): one line at rest, everything else once it is tapped, like the owner's examples from other apps but in Milo's own look. A draft stays visible.
 - Home shows only the mascot and the widgets. The sidebar stays as it is: its dots say enough about what runs. The same widgets are wanted on Android's home screen (2026-12-29).
+- On Android's home screen the GitHub widget gives its height to the graph: large square days, somewhat more weeks than GitHub's own widget, the rest in one small line below. The one inside the app stays as it is (2026-12-30).
 - The phone should keep new chats clear, show distinct project names and put Milo projects in one place. The proposed four sections are in a.28 for the owner to try. The user wants a staged model choice, home widgets, full project controls within the phone limits, and guided reconnection.
 
 - The phone works only through the computer. Same look as the desktop app. It must also connect on different networks.
