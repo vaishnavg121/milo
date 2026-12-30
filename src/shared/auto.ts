@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PlanPlugin, PluginClick } from './miloPlugins';
+import type { PlanPlugin, PluginClick, PlanConnect, DroppedPlugin } from './miloPlugins';
 import type { Picker } from './jev';
 import type { CliRoute } from './runtimes';
 import { SKILL_LIMITS, type DroppedSkill, type PlanSkill } from './skills';
@@ -97,7 +97,7 @@ export const ASK_REASONS = ['secret', 'payment', 'account', 'publish', 'delete',
 const ask = z.object({ reason: z.enum(ASK_REASONS), question: line(2000) });
 
 /** Search words for skills. Never a reason to refuse an answer. */
-const words = z.array(line(80)).nullish().catch(null).transform((w) => w?.slice(0, SKILL_LIMITS.words) || []);
+export const words = z.array(line(80)).nullish().catch(null).transform((w) => w?.slice(0, SKILL_LIMITS.words) || []);
 
 /** The lead's turn in the discussion with the user. */
 export const autoTalkSchema = z.object({
@@ -148,6 +148,8 @@ export const autoPlanSchema = tidy(z.object({
   findSkills: words,
   /** Why each skill that a step names is worth it. */
   skills: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default('') })).nullish().catch(null),
+  /** Tools that no plugin in the list gives. Milo looks for one first; the plan comes after that. */
+  findPlugins: words,
   /** Why each plugin that a step names is needed, and which of its tools. */
   plugins: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default(''), tools: z.array(line(120)).max(60).nullish().catch(null) })).nullish().catch(null),
   /** What the user said about themselves or wants in every project. They are asked before Milo keeps it. */
@@ -174,6 +176,8 @@ export const autoReviewSchema = tidy(z.object({
   learned: z.array(line(400)).max(20).nullish().catch(null),
   /** Whether the result shows what each skill of the step teaches. */
   skills: z.array(z.object({ name: line(100), helped: z.boolean() })).nullish().catch(null),
+  /** Whether its plugins were of use for the step. */
+  plugins: z.array(z.object({ name: line(100), helped: z.boolean() })).nullish().catch(null),
   howToRun: z.string().trim().max(2000).nullish(),
 }));
 /** The lead's look at the whole prototype before the final test. */
@@ -373,9 +377,10 @@ export type AutoOptions = {
 };
 export type AutoRoutine = {
   name: string;
-  steps: { title: string; goal: string; prompt: string; file: string; difficulty: 'easy' | 'normal' | 'hard'; work?: WorkKind | null; plugins?: string[] | null }[];
+  steps: { title: string; goal: string; prompt: string; file: string; difficulty: 'easy' | 'normal' | 'hard'; work?: WorkKind | null; plugins?: string[] | null; skills?: string[] | null }[];
   /** Approved with the routine. */
   plugins: PlanPlugin[];
+  skills?: PlanSkill[];
   /** A second model judges each result. Otherwise it only has to be there and complete. */
   judge: boolean;
 };
@@ -450,6 +455,9 @@ export type AutoRun = {
   droppedSkills?: DroppedSkill[];
   /** Plugins of the plan. Approving it approves those that are on, for the steps that name them. */
   plugins?: PlanPlugin[];
+  /** What Milo looked for among plugins on the internet, and those it did not take. */
+  pluginWords?: string[];
+  droppedPlugins?: DroppedPlugin[];
   /** Changes outside the project that agents asked for. Each waits for the user's click. */
   clicks?: PluginClick[];
   /** What Milo looked for among skills on the internet. */
@@ -610,7 +618,7 @@ export interface AutoOperations {
   /** Use a skill of the plan or not, and whether agents get its scripts. Only before the plan is approved. */
   'auto.skill': { input: { chatId: string; id: string; on?: boolean; scripts?: boolean }; output: AutoView };
   /** Use a plugin of the plan or not, tick its tools, or add one that is not there yet. */
-  'auto.plugin': { input: { chatId: string; id: string; on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean } }; output: AutoView };
+  'auto.plugin': { input: { chatId: string; id: string; on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean }; connect?: PlanConnect }; output: AutoView };
   /** Allow or refuse one change outside the project. */
   'auto.click': { input: { chatId: string; id: string; allow: boolean }; output: AutoView };
   /** Show the project's page in Milo's browser. */

@@ -388,6 +388,33 @@ test('rounds of a plan, and files that another step is still to write are no fau
   }
 });
 
+test('a file that another step finished meanwhile is no fault of a page whose copy is older', async () => {
+  let looking = false;
+  const { f, close } = await team([part('base', { files: ['base.js', 'base.test.js', 'index.html'] }), part('week', { after: [] })], async (t, name) => {
+    if (name === 'base') await writeFile(path.join(t.where, 'index.html'), '<script src="week.js"></script>');
+    // The other step is accepted between the checks of this one and Milo's look at its page.
+    else for (let i = 0; i < 400 && !looking; i++) await wait(25);
+    await build(t.where, name || 'week');
+    return 'Built.';
+  }, { look: async (root: string) => {
+    if (!looking) {
+      looking = true;
+      for (let i = 0; i < 400 && f.run().steps[1].status !== 'done'; i++) await wait(25);
+    }
+    const faults = existsSync(path.join(root, 'week.js')) ? [] : ['Not loaded: week.js'];
+    return { text: faults.map((x) => `- ${x}`).join('\n') || 'none', pictures: [], faults };
+  } });
+  try {
+    f.auto.start(f.chatId, 'x', { installs: false, git: true });
+    const run = await f.until('finished', 'needs-you', 'paused');
+    assert.equal(run.status, 'finished', run.note);
+    assert.equal(run.steps.find((s) => s.title === 'base')!.attempts.length, 1);
+    assert.match(f.turns.find((t) => t.role === 'lead' && /judge the step “base”/.test(t.text))!.text, /week\.js \(another step writes it, so this is no fault yet\)/);
+  } finally {
+    await close();
+  }
+});
+
 test('the page that the user looks at loads again once its files are quiet, also in the middle of a step', async () => {
   const quiet: number[] = [];
   let changed = 0;

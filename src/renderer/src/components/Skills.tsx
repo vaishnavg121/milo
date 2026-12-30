@@ -3,8 +3,10 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ExternalLink, FolderPlus, GraduationCap, Search, ShieldCheck, TriangleAlert } from 'lucide-react';
 import type { AutoRun, AutoView } from '../../../shared/auto';
-import type { ChatSkillsView, DroppedSkill, Skill, SkillsView, SkillText } from '../../../shared/skills';
+import { askedFor, type ChatSkillsView, type DroppedSkill, type FetchedSkill, type PlanSkill, type Skill, type SkillsView, type SkillText } from '../../../shared/skills';
 import { request } from '../state';
+import type { CatalogEntry } from '../../../shared/pluginCatalog';
+import { AddPlugin, PluginRows } from './PluginOffers';
 import { SettingsGroup } from './SettingsControls';
 import { Button, Dialog } from './ui';
 
@@ -34,26 +36,46 @@ export function Checks({ skill }: { skill: Skill }) {
   );
 }
 /** Those that Milo looked at and did not take, with the reason. */
-export function Dropped({ skills }: { skills: DroppedSkill[] | undefined }) {
+export function Dropped({ skills, what = 'skill' }: { skills: DroppedSkill[] | undefined; what?: 'skill' | 'plugin' }) {
   if (!skills?.length) return null;
   return (
     <details className="skill-dropped">
-      <summary>{skills.length === 1 ? 'One other skill was left out' : `${skills.length} other skills were left out`}</summary>
+      <summary>{skills.length === 1 ? `One other ${what} was left out` : `${skills.length} other ${what}s were left out`}</summary>
       <ul>{skills.map((s) => <li key={`${s.source}/${s.name}`}><strong>{s.name}</strong> <small>{s.source}</small><span>{s.why}</span></li>)}</ul>
     </details>
   );
 }
 export const helped = (s: Skill) => (s.used?.helped ? `It helped in ${s.used.helped} of ${s.used.times} ${s.used.times === 1 ? 'step' : 'steps'} before.` : '');
 
+/** One from the internet, read before it is kept for every project. */
+export function KeepSkill({ reading, close, kept }: { reading: FetchedSkill; close: () => void; kept: (view: SkillsView) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const keep = () => {
+    setBusy(true);
+    void request('skills.keep', { id: reading.skill.id, hash: reading.hash }).then(kept).catch((e: Error) => (setError(e.message), setBusy(false)));
+  };
+  return (
+    <Dialog title={reading.skill.name} close={close} wide>
+      <SkillText skill={reading.skill} read={reading.text} error={error} />
+      {reading.skill.code > 0 && <p className="muted">Its {reading.skill.code === 1 ? 'script stays' : `${reading.skill.code} scripts stay`} away from agents, unless you allow {reading.skill.code === 1 ? 'it' : 'them'} in a plan or a conversation.</p>}
+      <div className="skill-answer">
+        <Button onClick={close}>Do not keep it</Button>
+        <Button variant="primary" disabled={busy} onClick={keep}>Keep this skill</Button>
+      </div>
+    </Dialog>
+  );
+}
+
 /** The whole skill as an agent reads it. Plain text on purpose: a rendered page would hide comments. */
-export function SkillReader({ skill, chatId, close }: { skill: Skill; chatId: string | null; close: () => void }) {
+export function SkillReader({ skill, chatId = null, routine, close }: { skill: Skill; chatId?: string | null; /** One in the plan of this routine. */ routine?: string; close: () => void }) {
   const [read, setRead] = useState<SkillText | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
-    void request('skills.text', { id: skill.id, chatId }).then((r) => live && setRead(r)).catch((e: Error) => live && setError(e.message));
+    void (routine ? request('routines.skill', { id: routine, skill: skill.id }) : request('skills.text', { id: skill.id, chatId })).then((r) => live && setRead(r)).catch((e: Error) => live && setError(e.message));
     return () => void (live = false);
-  }, [skill.id, chatId]);
+  }, [skill.id, chatId, routine]);
   return <Dialog title={skill.name} close={close} wide><SkillText skill={skill} read={read} error={error} /></Dialog>;
 }
 export function SkillText({ skill, read, error: failed }: { skill: Skill; read: SkillText | null; error: string }) {
@@ -110,11 +132,19 @@ export function PlanSkills({ run, chatId, busy, act }: { run: AutoRun; chatId: s
   const skills = (run.skills || []).filter((k) => steps.some((s) => s.skills?.includes(k.id)));
   if (!skills.length) return run.droppedSkills?.length ? <div className="plan-skills" role="group" aria-label="Skills"><h4>Skills</h4><p>None for this plan.</p><Dropped skills={run.droppedSkills} /></div> : null;
   const open = skills.find((s) => s.id === reading);
-  const change = (id: string, to: { on?: boolean; scripts?: boolean }) => void act(() => request('auto.skill', { chatId, id, ...to }));
   return (
     <div className="plan-skills" role="group" aria-label="Skills">
       <h4>Skills</h4>
       <p>Guides that show agents how to do a kind of work well. Approving the plan approves the ones that are on.</p>
+      <SkillChoices skills={skills} parts={(id) => steps.filter((s) => s.skills?.includes(id)).map((s) => s.title)} busy={busy} change={(id, to) => void act(() => request('auto.skill', { chatId, id, ...to }))} read={setReading} />
+      <Dropped skills={run.droppedSkills} />
+      {open && <SkillReader skill={open} chatId={chatId} close={() => setReading(null)} />}
+    </div>
+  );
+}
+/** Each skill of a plan with its switch, what it is for and where it comes from. */
+export function SkillChoices({ skills, parts, busy, change, read }: { skills: PlanSkill[]; /** The parts of the work that get it. */ parts: (id: string) => string[]; busy: boolean; change: (id: string, to: { on?: boolean; scripts?: boolean }) => void; read: (id: string) => void }) {
+  return (
       <ul className="plan-skill-list">
         {skills.map((k) => (
           <li key={k.id} className={k.on ? '' : 'is-off'}>
@@ -122,20 +152,49 @@ export function PlanSkills({ run, chatId, busy, act }: { run: AutoRun; chatId: s
             <div>
               <strong>{k.name}</strong>
               <span>{k.why || first(k.about)}</span>
-              <small>For {steps.filter((s) => s.skills?.includes(k.id)).map((s) => `“${s.title}”`).join(' and ')}</small>
+              <small>For {parts(k.id).map((t) => `“${t}”`).join(' and ')}</small>
               <small>{from(k)}{helped(k) && `. ${helped(k)}`}</small>
               <Grade skill={k} />
               <Checks skill={k} />
               {k.notes.length > 0 && <Notes skill={k} />}
               {k.on && k.code > 0 && k.origin !== 'own' && (onPhone ? <small>Choose whether to allow scripts on your computer.</small> : <Scripts count={k.code} checked={k.scripts} disabled={busy} change={(on) => change(k.id, { scripts: on })} />)}
             </div>
-            <Button type="button" aria-label={`Read ${k.name}`} onClick={() => setReading(k.id)}>Read</Button>
+            <Button type="button" aria-label={`Read ${k.name}`} onClick={() => read(k.id)}>Read</Button>
           </li>
         ))}
       </ul>
-      <Dropped skills={run.droppedSkills} />
+  );
+}
+
+/** Found for something the user asked for after their yes. The work does not wait for the answer. */
+export function FreshSkills({ run, chatId, busy, act }: { run: AutoRun; chatId: string; busy: boolean; act: (work: () => Promise<AutoView>) => Promise<boolean> }) {
+  const [reading, setReading] = useState<string | null>(null);
+  const waits = run.steps.filter((s) => s.status === 'waiting');
+  const skills = run.awaiting === 'approval' || ['finished', 'stopped'].includes(run.status) ? [] : (run.skills || []).filter((k) => k.fresh && waits.some((s) => s.skills?.includes(k.id)));
+  if (!skills.length) return null;
+  const open = skills.find((s) => s.id === reading);
+  const say = (id: string, on: boolean) => void act(() => request('auto.skill', { chatId, id, on }));
+  return (
+    <section className="auto-logins skill-asks" aria-label="Skills that wait for your yes">
+      {skills.map((k) => (
+        <article key={k.id}>
+          <div>
+            <strong>A skill for “{waits.find((s) => s.skills?.includes(k.id))!.title}”: {k.name}</strong>
+            <p>{k.why || first(k.about)} The work goes on without it until you say yes.</p>
+            <small>{from(k)}</small>
+            <Grade skill={k} />
+            <Checks skill={k} />
+            {k.notes.length > 0 && <Notes skill={k} />}
+          </div>
+          <footer>
+            <Button type="button" variant="primary" disabled={busy} onClick={() => say(k.id, true)}>Use it</Button>
+            <Button type="button" disabled={busy} onClick={() => say(k.id, false)}>Leave it out</Button>
+            <Button type="button" variant="ghost" aria-label={`Read ${k.name}`} onClick={() => setReading(k.id)}>Read</Button>
+          </footer>
+        </article>
+      ))}
       {open && <SkillReader skill={open} chatId={chatId} close={() => setReading(null)} />}
-    </div>
+    </section>
   );
 }
 
@@ -170,9 +229,27 @@ export function StepSkills({ run, ids }: { run: AutoRun; ids: string[] | undefin
 }
 
 /** In the message box: the skills of this conversation, and in Work mode those that could help. In Chat one can be added to read. */
-export function SkillControl({ chatId, draft, work, disabled }: { chatId: string; draft: string; work: boolean; disabled?: boolean }) {
+export function SkillControl({ chatId, draft, work, disabled, clear }: { chatId: string; draft: string; work: boolean; disabled?: boolean; /** The message was a wish for a skill, and is answered here. */ clear?: () => void }) {
   const [view, setView] = useState<ChatSkillsView | null>(null);
-  const [open, setOpen] = useState(false);
+  /** The window is open; with words when the user asked for a skill or a plugin in the message. */
+  const [open, setOpen] = useState<{ words?: string; plugin?: boolean } | null>(null);
+  /** Offered once: who has looked at it does not need to be told again. */
+  const [seen, setSeen] = useState<string[]>([]);
+  const button = useRef<HTMLButtonElement>(null);
+  const asked = work && !view?.blocked ? askedFor(draft) : null;
+  // “Find me a skill for …” opens the window instead of going to the agent. On `document`, so that it comes before the box's own.
+  useEffect(() => {
+    if (!asked) return;
+    const catches = (e: Event) => {
+      if (disabled || e.target !== button.current?.form) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setOpen({ words: asked.words, plugin: asked.what === 'plugin' });
+      clear?.();
+    };
+    document.addEventListener('submit', catches, true);
+    return () => document.removeEventListener('submit', catches, true);
+  });
   useEffect(() => {
     let live = true;
     const timer = setTimeout(() => void request('skills.chat', { chatId, draft: draft.slice(-4000) }).then((v) => live && setView(v)).catch(() => {}), view ? 700 : 0);
@@ -183,32 +260,36 @@ export function SkillControl({ chatId, draft, work, disabled }: { chatId: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId, draft, work, open]);
   const fit = view?.known.find((s) => s.id === view.fit);
+  const offer = !fit && view?.offer && !seen.includes(view.offer) ? view.offer : '';
   const on = view?.on.length || 0;
   return (
     <>
       <button
         type="button"
-        className={`composer-plugin-button composer-skills${fit ? ' has-fit' : ''}`}
-        aria-label={`Skills for this conversation: ${on} on${fit ? `. ${fit.name} fits your message` : ''}`}
+        ref={button}
+        className={`composer-plugin-button composer-skills${fit || offer ? ' has-fit' : ''}`}
+        aria-label={`Skills for this conversation: ${on} on${fit ? `. ${fit.name} fits your message` : offer ? `. Look for skills: ${offer}` : ''}`}
         aria-haspopup="dialog"
         disabled={disabled}
-        title={fit ? `The skill “${fit.name}” fits what you are writing` : work ? 'Skills: guides that show the agent how to do this kind of work well' : 'Add one skill for the agent to read'}
-        onClick={() => setOpen(true)}
+        title={fit ? `The skill “${fit.name}” fits what you are writing` : offer ? `Milo can look for skills for this kind of work: ${offer}. Nothing is sent before you click` : work ? 'Skills: guides that show the agent how to do this kind of work well' : 'Add one skill for the agent to read'}
+        onClick={() => (view?.offer && setSeen((s) => [...s, view.offer]), setOpen({}))}
       >
         <GraduationCap size={14} aria-hidden="true" />
-        {fit ? <span>{fit.name}?</span> : on || ''}
+        {fit ? <span>{fit.name}?</span> : offer ? <span>Skills for {offer}?</span> : on || ''}
       </button>
       {/* Outside of the message box's own form. */}
-      {open && createPortal(<ChatSkillsDialog chatId={chatId} first={view} change={setView} close={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<ChatSkillsDialog chatId={chatId} first={view} asked={open.words} plugin={open.plugin} change={setView} close={() => setOpen(null)} />, document.body)}
     </>
   );
 }
 
 type Reading = { skill: Skill; hash: string | null; text: SkillText | null };
-function ChatSkillsDialog({ chatId, first: start, change, close }: { chatId: string; first: ChatSkillsView | null; change: (v: ChatSkillsView) => void; close: () => void }) {
+function ChatSkillsDialog({ chatId, first: start, asked, plugin, change, close }: { chatId: string; first: ChatSkillsView | null; asked?: string; /** They asked for a plugin: those come first. */ plugin?: boolean; change: (v: ChatSkillsView) => void; close: () => void }) {
   const [view, setView] = useState(start);
-  const [words, setWords] = useState(start?.words || '');
+  const [words, setWords] = useState(asked || start?.words || '');
   const [found, setFound] = useState<{ skills: Skill[]; dropped: DroppedSkill[]; problem: string } | null>(null);
+  const [others, setOthers] = useState<{ plugins: CatalogEntry[]; dropped: DroppedSkill[]; problem: string } | null>(null);
+  const [adding, setAdding] = useState<CatalogEntry | null>(null);
   const [looking, setLooking] = useState(false);
   const [reading, setReading] = useState<Reading | null>(null);
   const [scripts, setScripts] = useState(false);
@@ -230,18 +311,24 @@ function ChatSkillsDialog({ chatId, first: start, change, close }: { chatId: str
       if (live.current) setBusy('');
     }
   };
-  const search = async (text: string) => {
+  const search = async (text: string, online: boolean) => {
     if (text.trim().length < 2) return;
     setLooking(true);
     setFound(null);
-    const result = await request('skills.search', { chatId, words: text.trim() }).catch((e: Error) => ({ skills: [], dropped: [], problem: e.message }));
+    setOthers(null);
+    // The user need not know whether a guide or a connection helps: both come in one list.
+    const [result, plugins] = await Promise.all([
+      request('skills.search', { chatId, words: text.trim() }).catch((e: Error) => ({ skills: [], dropped: [], problem: e.message })),
+      onPhone ? null : request('plugins.find', { words: text.trim(), online }).catch((e: Error) => ({ plugins: [], dropped: [], problem: e.message })),
+    ]);
     if (!live.current) return;
     setFound(result);
+    setOthers(plugins);
     setLooking(false);
   };
-  // Milo looks by itself, with general words that it suggested, never with the user's own.
+  // Milo looks by itself with general words that it suggested, and with the user's own only when they asked for a skill.
   useEffect(() => {
-    if (start?.words && !start.blocked) void search(start.words);
+    if (words && !start?.blocked) void search(words, Boolean(asked));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const set = (v: ChatSkillsView) => {
@@ -272,7 +359,9 @@ function ChatSkillsDialog({ chatId, first: start, change, close }: { chatId: str
     </li>
   );
   const readButton = (s: Skill) => <Button type="button" variant="ghost" aria-label={`Read ${s.name}`} disabled={Boolean(busy)} onClick={() => read(s)}>{busy === s.id ? 'Opening…' : 'Read'}</Button>;
+  const connections = others && <PluginRows plugins={others.plugins} add={setAdding} busy={Boolean(busy)} />;
   const known = (list: Skill[]) => <ul className="skill-list">{list.map((s) => row(s, <>{readButton(s)}<Button type="button" aria-label={`Use ${s.name}`} disabled={Boolean(busy)} onClick={() => use(s, null, s.origin === 'own')}>Use</Button></>, s.id === view?.fit))}</ul>;
+  if (adding) return <AddPlugin entry={adding} close={(added) => (setAdding(null), added && setOthers((o) => o && { ...o, plugins: o.plugins.filter((c) => c.id !== adding.id) }))} />;
   if (reading)
     return (
       <Dialog title={reading.skill.name} close={close} wide>
@@ -285,7 +374,7 @@ function ChatSkillsDialog({ chatId, first: start, change, close }: { chatId: str
       </Dialog>
     );
   return (
-    <Dialog title="Skills for this conversation" close={close} wide>
+    <Dialog title={plugin ? 'Skills and plugins for this conversation' : 'Skills for this conversation'} close={close} wide>
       <div className="chat-skills">
         <p>{view?.reading ? 'A guide for one kind of work that the agent reads with your next message, like an attached text. In Chat it runs and changes nothing. One at a time.' : 'Guides that show the agent how to do a kind of work well. It gets them once, with your next message. Each one uses a little of your plan, so choose only what fits.'}</p>
         {view?.blocked && <p role="status">{view.blocked}</p>}
@@ -306,15 +395,16 @@ function ChatSkillsDialog({ chatId, first: start, change, close }: { chatId: str
             </section>
             {!view.reading && <section aria-label="From the internet">
               <h3>From the internet</h3>
-              <form className="skill-search" onSubmit={(e) => (e.preventDefault(), e.stopPropagation(), void search(words))}>
+              <form className="skill-search" onSubmit={(e) => (e.preventDefault(), e.stopPropagation(), void search(words, true))}>
                 <input type="search" aria-label="Kind of work" placeholder="Kind of work, such as dashboard design" maxLength={60} value={words} onChange={(e) => setWords(e.target.value)} />
                 <Button type="submit" disabled={looking || words.trim().length < 2}><Search size={14} aria-hidden="true" /> Search</Button>
               </form>
-              <p className="muted">Only these words are sent, to skills.sh and Skills Directory. Milo checks who made a skill, what security scanners say and every file. Then you read it before the agent gets it: no model has done that for you here, unless it says so.</p>
-              {looking && <p role="status">Looking for skills…</p>}
-              {found && !found.skills.length && <p role="status">{found.problem ? `Milo could not look for skills: ${found.problem}.` : found.dropped.length ? 'Nothing that Milo would use.' : 'Nothing found that enough people use. Try other words.'}</p>}
-              {found && <ul className="skill-list">{found.skills.map((s) => row(s, <Button type="button" aria-label={`Read ${s.name} before you use it`} disabled={Boolean(busy)} onClick={() => read(s)}>{busy === s.id ? 'Opening…' : 'Read first'}</Button>))}</ul>}
+              <p className="muted">Only these words are sent, to skills.sh, Skills Directory and the open list of plugins. Milo checks who made a skill, what security scanners say and every file. Then you read it before the agent gets it: no model has done that for you here, unless it says so.</p>
+              {looking && <p role="status">Looking for skills and plugins…</p>}
+              {found && !found.skills.length && !others?.plugins.length && <p role="status">{found.problem ? `Milo could not look for skills: ${found.problem}.` : found.dropped.length ? 'Nothing that Milo would use.' : 'Nothing found that enough people use. Try other words.'}</p>}
+              {found && <ul className="skill-list" aria-label="Found">{plugin && connections}{found.skills.map((s) => row(s, <Button type="button" aria-label={`Read ${s.name} before you use it`} disabled={Boolean(busy)} onClick={() => read(s)}>{busy === s.id ? 'Opening…' : 'Read first'}</Button>))}{!plugin && connections}</ul>}
               <Dropped skills={found?.dropped} />
+              <Dropped skills={others?.dropped} what="plugin" />
             </section>}
           </>
         )}

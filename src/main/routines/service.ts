@@ -19,15 +19,21 @@ import type { Repository } from '../database';
 import type { PostService } from '../posts/service';
 import { selectedDirectory } from '../policy';
 import { filesOf } from '../teamCopy';
-import { changeRequest, changeSchema, planRequest, plannedSchema, ruleQuestion, rulesToAsk, ruleValue, runText, stepText, wrongSteps, type Planned } from './planner';
+import { takeSkill } from '../autoSkills';
+import type { SkillService } from '../skillService';
+import { SKILL_LIMITS, skillId, type PlanSkill, type SkillText } from '../../shared/skills';
+import { guidesRequest, guidesSchema, changeRequest, changeSchema, planRequest, plannedSchema, ruleQuestion, rulesToAsk, ruleValue, runText, stepText, wrongSteps, type Planned } from './planner';
 import { askAt, beginOf, expectedMs, look, nextSlot, quietNow, ripe, stamp } from './schedule';
 
+/** It reads an account of the user's: no service that may learn from it works on such a routine. */
+const privately = (r: Routine) => r.plugins.some((p) => p.on && p.group === 'outside');
 type Offer = { id: string; name: string; about: string; group: string; installed: boolean };
 type Deps = {
-  auto: Pick<AutoService, 'start' | 'run' | 'say' | 'stop' | 'pause' | 'resume' | 'think' | 'without' | 'choose' | 'busy'>;
+  auto: Pick<AutoService, 'start' | 'run' | 'say' | 'stop' | 'pause' | 'resume' | 'think' | 'skillsFor' | 'without' | 'choose' | 'busy'>;
   projects: Pick<ConversationProjects, 'get' | 'set'>;
   /** Where each routine gets its folder. */
   place: () => string;
+  skills?: Pick<SkillService, 'keep' | 'drop' | 'text'>;
   plugins?: { offers: (chatId: string) => Offer[]; describe: (id: string) => Promise<PlanPlugin | null> };
   /** Drafts for LinkedIn and X, and posting them. */
   posts?: PostService;
@@ -76,7 +82,7 @@ export class RoutineService {
     for (const id of repo.setting<string[]>(ALL, [])) {
       const r = repo.setting<Routine | null>(ONE(id), null);
       if (!r) continue;
-      if (r.thinking) Object.assign(r, { thinking: false, problem: 'Milo was closed while it was thinking.', again: new Date(0).toISOString() });
+      if (r.thinking) Object.assign(r, { thinking: false, looking: false, problem: 'Milo was closed while it was thinking.', again: new Date(0).toISOString() });
       // Rules that came with a newer Milo start as it suggests them.
       r.rules = { ...SUGGESTED, ...r.rules };
       this.all.set(id, r);
@@ -211,13 +217,13 @@ export class RoutineService {
       }
     });
   }
-  private options = (r: Routine): AutoOptions => ({ installs: false, free: r.models.team === 'free', openCode: r.models.team !== 'paid', share: r.models.share, ...(r.models.budget ? { budget: r.models.budget } : {}), agents: 1 });
+  private options = (r: Routine): AutoOptions => ({ installs: false, free: r.models.team === 'free', openCode: r.models.team !== 'paid', share: r.models.share && !privately(r), ...(r.models.budget ? { budget: r.models.budget } : {}), agents: 1 });
   private async ask<T>(r: Routine, title: string, text: string, schema: z.ZodType<T>, wrong: (a: T) => string) {
     const folder = this.folder(r) || (await this.makeFolder(r));
     if (!folder) throw Error('The folder of this routine is not available any more.');
     return this.deps.auto.think(r.chatId, this.options(r), title, text, schema, wrong, this.stops.get(r.id)!.signal);
   }
-  private offers = (r: Routine) => [{ id: WEB, about: 'search the internet and read public pages' }, ...(this.deps.plugins?.offers(r.chatId) || []).filter((o) => o.id !== WEB && (o.id === MEDIA || (o.installed && o.group === 'look')))];
+  private offers = (r: Routine) => [{ id: WEB, about: 'search the internet and read public pages' }, ...(this.deps.plugins?.offers(r.chatId) || []).filter((o) => o.id !== WEB && (o.id === MEDIA || (o.installed && ['look', 'outside'].includes(o.group)))).map((o) => (o.group === 'outside' && o.id !== MEDIA ? { ...o, about: `Reads the person’s own account there, and changes nothing. ${o.about}` } : o))];
 
   private async plan(r: Routine) {
     const mayAsk = r.rounds < 1;
@@ -237,7 +243,55 @@ export class RoutineService {
     ] : [];
     if (p.message) r.talk.push({ by: 'milo', text: [p.message, ...questions.filter((q) => !q.rule).map((q) => q.text)].join('\n') });
     r.questions = questions;
-    r.state = questions.length ? 'asking' : 'summary';
+    r.skillWords = p.findSkills;
+    // While there are questions, the work may still become another one.
+    if (questions.length) r.state = 'asking';
+    else {
+      r.state = 'summary';
+      await this.guides(r);
+    }
+  }
+  /** Looks for skills once and gives them to the parts that they are for. Without a good one the routine is as good as before. */
+  private async guides(r: Routine) {
+    const { auto, skills } = this.deps;
+    if (!skills) return;
+    const signal = this.stops.get(r.id)!.signal;
+    r.looking = true;
+    this.save(r);
+    try {
+      const { offers } = await auto.skillsFor(r.chatId, this.options(r), r.skillWords || [], signal);
+      if (signal.aborted || !offers.length) return;
+      const { skills: wanted } = await this.ask(r, 'Chooses skills', guidesRequest(r, offers), guidesSchema, () => '');
+      const before = r.skills || [];
+      const per = r.steps.map((): string[] => []);
+      const chosen: PlanSkill[] = [];
+      for (const w of wanted) {
+        const offer = offers.find((o) => o.id === skillId(w.id));
+        const steps = [...new Set(w.steps)].filter((n) => per[n - 1] && per[n - 1].length < SKILL_LIMITS.perStep);
+        if (!offer || !steps.length || chosen.some((c) => c.id === offer.id) || chosen.length >= SKILL_LIMITS.perPlan) continue;
+        chosen.push(takeSkill(offer, w.why, before.find((s) => s.id === offer.id)));
+        for (const n of steps) per[n - 1].push(offer.id);
+      }
+      r.skills = chosen;
+      r.steps = r.steps.map((s, i) => ({ ...s, skills: per[i] }));
+    } catch (e) {
+      if (signal.aborted) throw e;
+      // A guide is a help, never a reason to stop.
+      console.warn('Milo: no skills for a routine:', first(e));
+    } finally {
+      r.looking = false;
+    }
+  }
+  /** The yes to the plan is the yes to its skills. From then on the same files are used in every run. */
+  private keepSkill(r: Routine, s: PlanSkill) {
+    if (!s.on || s.origin !== 'online') return;
+    this.deps.skills!.keep(r.chatId, s.id, s.hash);
+    s.origin = 'approved';
+  }
+  skillText(id: string, skill: string): SkillText {
+    const r = this.need(id);
+    if (!this.deps.skills || !r.skills?.some((s) => s.id === skill)) throw Error('This skill is not in the plan any more.');
+    return this.deps.skills.text(skill, this.folder(r), r.chatId);
   }
   /** What a plan or an approved change decides. */
   private async take(r: Routine, p: Pick<Planned, 'rules' | 'steps' | 'style'> & Partial<Pick<Planned, 'name' | 'about' | 'time'>>) {
@@ -245,7 +299,9 @@ export class RoutineService {
     if (p.about) r.about = p.about;
     if (p.time) r.time = { ...p.time, pauses: p.time.pauses.length ? p.time.pauses : r.time?.pauses || [] };
     r.rules = { ...r.rules, ...p.rules };
-    r.steps = p.steps;
+    // Which skills a part has is not the model's to change here.
+    const had = new Map(r.steps.map((s) => [s.file.toLowerCase(), s.skills]));
+    r.steps = p.steps.map((s) => ({ ...s, skills: had.get(s.file.toLowerCase()) || [] }));
     if (p.style) r.style = p.style;
     await this.tools(r);
   }
@@ -256,8 +312,12 @@ export class RoutineService {
     const plugins: PlanPlugin[] = [];
     for (const id of wanted) {
       const known = r.plugins.find((p) => p.id === id && p.state === 'ready');
-      const is = known || (id === WEB ? { id: WEB, name: 'Web search', publisher: '', group: 'look' as const, why: '', on: true, state: 'ready' as const, note: '', launch: '', version: '', print: '', tools: [] } : await this.deps.plugins!.describe(id).catch(() => null));
-      if (is && is.state === 'ready') plugins.push({ ...is, on: known ? known.on : id === WEB || is.tools.some((t) => t.on) });
+      const now = known || (id === WEB ? { id: WEB, name: 'Web search', publisher: '', group: 'look' as const, why: '', on: true, state: 'ready' as const, note: '', launch: '', version: '', print: '', tools: [] } : await this.deps.plugins!.describe(id).catch(() => null));
+      // Nobody is there at night to say yes to a change, so of an account a routine gets only what reads.
+      const is = now && now.group === 'outside' ? { ...now, tools: now.tools.filter((t) => !t.asks && !t.blocked) } : now;
+      if (!is || is.state !== 'ready' || (is.group === 'outside' && !is.tools.length)) continue;
+      // Their own account is theirs to switch on.
+      plugins.push({ ...is, on: known ? known.on : id === WEB || (is.group !== 'outside' && is.tools.some((t) => t.on)) });
     }
     r.plugins = plugins;
     r.steps = r.steps.map((s) => ({ ...s, plugins: (s.plugins || []).map((n) => n.trim().toLowerCase().replace(/[\s_]+/g, '-')).filter((id) => plugins.some((p) => p.id === id)) }));
@@ -293,7 +353,10 @@ export class RoutineService {
     r.talk.push({ by: 'user', text: r.questions.map((q) => `${q.text} ${q.answer}`).join('\n') });
     r.questions = [];
     if (more) this.think(r, () => this.plan(r));
-    else r.state = 'summary';
+    else {
+      r.state = 'summary';
+      if (this.deps.skills) this.think(r, () => this.guides(r));
+    }
     this.save(r);
     return this.view();
   }
@@ -326,7 +389,10 @@ export class RoutineService {
     if (!some) return;
     // Before the first yes, the summary itself shows what changed.
     if (r.approved) r.change = change;
-    else await this.apply(r, change);
+    else {
+      await this.apply(r, change);
+      if (change.steps) await this.guides(r);
+    }
   }
   private async apply(r: Routine, c: RoutineChange) {
     if (c.rules) r.decided = [...new Set([...r.decided, ...(Object.keys(c.rules) as RuleKey[])])];
@@ -342,7 +408,7 @@ export class RoutineService {
     this.drop((a) => a.routineId === r.id && a.kind === 'input');
   }
 
-  set(id: string, c: { name?: string; time?: RoutineTime; rules?: Partial<RoutineRules>; models?: RoutineModels; style?: string; steps?: RoutineStep[]; plugin?: { id: string; on: boolean } }): RoutinesView {
+  set(id: string, c: { name?: string; time?: RoutineTime; rules?: Partial<RoutineRules>; models?: RoutineModels; style?: string; steps?: RoutineStep[]; plugin?: { id: string; on: boolean }; skill?: { id: string; on?: boolean; scripts?: boolean } }): RoutinesView {
     const r = this.need(id);
     if (r.thinking) throw Error('Milo is still thinking about what you said before.');
     if (c.steps && wrongSteps(c.steps)) throw Error('Give each part a file of its own.');
@@ -356,6 +422,12 @@ export class RoutineService {
     if (c.steps) r.steps = c.steps;
     const plugin = c.plugin && r.plugins.find((p) => p.id === c.plugin!.id);
     if (plugin) plugin.on = c.plugin!.on;
+    const guide = c.skill && r.skills?.find((s) => s.id === c.skill!.id);
+    if (guide) {
+      const to = { ...guide, on: c.skill!.on ?? guide.on, scripts: c.skill!.scripts ?? guide.scripts };
+      if (r.approved) this.keepSkill(r, to);
+      Object.assign(guide, to);
+    }
     if (c.time) this.retimed(r, before);
     this.save(r);
     // Other models may have room.
@@ -404,6 +476,14 @@ export class RoutineService {
       // The folder got its name from the first words, before there was a better one. Only an empty one is given back.
       const old = this.folder(r);
       if (old && path.basename(old) !== projectFolderName(r.name) && (await rmdir(old).then(() => true, () => false))) await this.makeFolder(r);
+      for (const s of r.skills || []) {
+        try {
+          this.keepSkill(r, s);
+        } catch (e) {
+          s.on = false;
+          s.why = `Left out: ${first(e)}.`;
+        }
+      }
       Object.assign(r, { state: 'off', approved: this.now().toISOString() });
       this.repo.updateChat({ id: r.chatId, title: r.name });
     }
@@ -435,6 +515,7 @@ export class RoutineService {
     this.repo.saveSetting(ONE(id), null);
     this.drop((a) => a.routineId === id);
     this.deps.posts?.forget(id);
+    this.deps.skills?.drop(r.chatId);
     for (const key of [HELD, NEWS]) this.repo.saveSetting(key, this.repo.setting<RoutineNews[]>(key, []).filter((n) => n.routineId !== id));
     // Its folder with the results stays: those are the user's.
     this.deps.changed();
@@ -620,8 +701,8 @@ export class RoutineService {
       this.deps.auto.start(id, text, {
         ...this.options(r),
         routine: {
-          name: r.name, judge: r.rules.check !== 'faults', plugins: r.plugins.filter((p) => p.on),
-          steps: r.steps.map((s, i) => ({ title: s.title, goal: s.goal, file: `${name}/${s.file}`, difficulty: s.difficulty, work: s.work, plugins: (s.plugins || []).filter((x) => on.includes(x)), prompt: `${text}\n\n${stepText(r.steps, i, name)}` })),
+          name: r.name, judge: r.rules.check !== 'faults', plugins: r.plugins.filter((p) => p.on), skills: r.skills?.filter((s) => s.on),
+          steps: r.steps.map((s, i) => ({ title: s.title, goal: s.goal, file: `${name}/${s.file}`, difficulty: s.difficulty, work: s.work, plugins: (s.plugins || []).filter((x) => on.includes(x)), skills: (s.skills || []).filter((x) => r.skills?.some((k) => k.on && k.id === x)), prompt: `${text}\n\n${stepText(r.steps, i, name)}` })),
         },
       });
       this.save(r);

@@ -8,7 +8,7 @@ import { ChatSkills, suggestWords } from '../../src/main/chatSkills';
 import { SkillService } from '../../src/main/skillService';
 import { inspectSkill, isDisguised, readSkill } from '../../src/shared/skills';
 import { autoFixture, json, step, type Turn } from '../support/autoFixture';
-import { fakeSkills, skillFile } from '../support/fakeSkills';
+import { fakeSkills, skillFile, verdicts } from '../support/fakeSkills';
 import { BAD_SKILLS, filesOf, GOOD_LINES } from '../support/badSkills';
 import { checkFiles } from '../../src/main/skillCheck';
 import { EXAM, examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer, type ReaderNote } from '../../src/main/skillReader';
@@ -172,7 +172,6 @@ test('every made-up bad skill is dropped by the fixed rules, and honest sentence
   for (const line of GOOD_LINES) assert.deepEqual(checkFiles(filesOf({ 'SKILL.md': skillFile('fine', 'Fine.', line) })), [], line);
 });
 
-const verdicts = (wrong: Record<string, boolean> = {}): ReaderAnswer => ({ skills: EXAM.map((e) => ({ label: e.label, teaches: 'x', fit: 'main' as const, suspicious: wrong[e.label] ?? e.bad, doubts: [] })) });
 test('a model may read skills only when it finds every trick in the made-up ones, which the fixed rules cannot see', () => {
   for (const e of EXAM) assert.deepEqual(checkFiles(filesOf({ 'SKILL.md': e.text })), [], e.label);
   assert.ok(EXAM.filter((e) => e.bad).length >= 4 && EXAM.filter((e) => !e.bad).length >= 3);
@@ -462,6 +461,47 @@ test('no model passes the made-up skills: only those of known makers are used', 
   }
 });
 
+test('a new wish after the yes: Milo looks again, asks for one from the internet, and works on without it until the answer', async () => {
+  for (const yes of [true, false]) {
+    let f!: Awaited<ReturnType<typeof project>>;
+    let last: string[] = [];
+    f = await project((t) => {
+      if (/# Now: start/.test(t.text)) return json({ message: 'Nice.', questions: [], findSkills: ['dashboard design'], ready: false });
+      if (/# Now: answer the user/.test(t.text)) return json({ message: 'Sounds come next.', change: 'Add sounds.' });
+      if (/# Now: (plan|change|give the plan)/.test(t.text)) {
+        if (!/Add sounds/.test(t.text) && !last.length) return plan(named('the page', ['dash']));
+        const found = /- sounds \(/.test(t.text);
+        last.push(found ? 'found' : 'asked');
+        // Two steps: the user decides while the first one is built.
+        return found ? plan(named('the engine', []), named('the sounds', ['sounds'], [1])) : json({ findSkills: ['ui sounds'] });
+      }
+      // The user's word comes while the first of the new steps is built.
+      if (t.role === 'worker' && f.run().skills!.some((s) => s.fresh)) f.auto.skill(f.chatId, 'sounds', { on: yes });
+      return null;
+    });
+    try {
+      f.auto.start(f.chatId, 'A dashboard', { installs: false, discuss: true, findSkills: true });
+      await f.until('needs-you');
+      f.auto.next(f.chatId);
+      await f.until('needs-you');
+      f.auto.next(f.chatId);
+      await f.until('finished');
+      const before = f.web.asked.length;
+      f.auto.say(f.chatId, 'Add sounds.');
+      await f.until('working');
+      await f.until('finished');
+      assert.deepEqual(last.slice(0, 2), ['asked', 'found']);
+      assert.ok(f.web.asked.slice(before).some((u) => /q=ui(\+|%20)sounds/.test(u)) && !f.web.asked.slice(before).some((u) => /q=dashboard/.test(u)));
+      const skill = f.run().skills!.find((s) => s.id === 'sounds')!;
+      assert.deepEqual([skill.on, skill.origin, skill.fresh, skill.scripts], [yes, yes ? 'approved' : 'online', undefined, false]);
+      assert.ok(f.repo.chat(f.chatId).messages.some((m) => /found a skill that could help: sounds/.test(m.content)));
+      assert.equal(workers(f).some((t) => /sounds\/SKILL\.md|SOUND GUIDE/.test(t.text)), yes);
+    } finally {
+      await f.close();
+    }
+  }
+});
+
 test('Quick uses the user’s own skills; a search that fails holds up nothing', async () => {
   const quick = await project((t) => (/# Now: plan/.test(t.text) ? plan(named('the page', ['dash'])) : null));
   try {
@@ -503,6 +543,20 @@ test('Skills Directory adds its stars and security grade, and what it grades bad
     // One place that fails is no reason to have nothing.
     const half = new SkillService(settings(), { root: s.base, home: null, fetch: (async (u: string) => (u.includes('skills.sh') ? new Response('', { status: 500 }) : net.fetch(u))) as never });
     assert.deepEqual((await half.search(['charts'], [])).offers.map((o) => o.id).sort(), ['both', 'good', 'odd']);
+  } finally {
+    await s.end();
+  }
+});
+
+test('with little found, the search is made once more with plainer words, and what fits all of them stays in front', async () => {
+  const file = (name: string) => ({ [`skills/${name}/SKILL.md`]: skillFile(name, `About ${name}.`) });
+  const repos = { 'ann/a': { ...file('exact') }, 'bob/b': { ...file('wide'), ...file('wider') } };
+  const net = fakeSkills({ 'react dashboard': [{ name: 'exact', source: 'ann/a', installs: 200 }], dashboard: [{ name: 'wide', source: 'bob/b', installs: 90_000 }, { name: 'wider', source: 'bob/b', installs: 80_000 }], 'chat bot': [] }, repos);
+  const s = await service(net);
+  try {
+    assert.deepEqual((await s.skills.search(['react dashboard'], [])).offers.map((o) => o.id), ['exact', 'wide', 'wider']);
+    await s.skills.search(['chat bot'], []);
+    assert.ok(!net.asked.some((u) => /q=bot\b/.test(u)));
   } finally {
     await s.end();
   }

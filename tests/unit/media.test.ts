@@ -334,7 +334,7 @@ test('a plan shows what is missing, and what the user sets up meanwhile comes on
   try {
     await plugins.addOwn();
     assert.match(plugins.offers(s.repo.createChat('x').id).find((o) => o.id === MEDIA)!.about, /asks the user to download or connect what these need: make_picture, speak, speak_language, edit_media, make_video, make_music, make_effect/);
-    const auto = new AutoPlugins(() => plugins, { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => s.root, talking: () => true });
+    const auto = new AutoPlugins(() => plugins, { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => s.root, talking: () => true, read: async () => null });
     const run = { chatId: s.repo.createChat('y').id, awaiting: 'approval', options: { share: false }, plugins: [], steps: [] } as unknown as AutoRun;
     await auto.plan(run, AbortSignal.timeout(20_000), { steps: [{ title: 'a', plugins: ['media'] }], plugins: [{ name: 'media', why: 'pictures', tools: ['make_picture', 'make_sound'] }] } as never, true);
     const tool = (name: string) => run.plugins![0].tools.find((t) => t.name === name)!;
@@ -564,7 +564,7 @@ test('a project asks for the download in its plan, its step waits for it, and a 
     await plugins.addOwn();
     const woken: string[] = [];
     let talking = true;
-    const auto = new AutoPlugins(() => plugins, { save: () => {}, log: () => {}, news: () => {}, wake: (_r, note) => void woken.push(note), folder: () => s.root, talking: () => talking });
+    const auto = new AutoPlugins(() => plugins, { save: () => {}, log: () => {}, news: () => {}, wake: (_r, note) => void woken.push(note), folder: () => s.root, talking: () => talking, read: async () => null });
     const step = { id: 's', title: 'a', plugins: ['media'] } as never;
     const run = { chatId: s.repo.createChat('y').id, awaiting: 'approval', options: { share: false }, plugins: [], steps: [step] } as unknown as AutoRun;
     const wants = (tools: string[]) => auto.plan(run, AbortSignal.timeout(20_000), { steps: [{ title: 'a', plugins: ['media'] }], plugins: [{ name: 'media', why: 'music', tools }] } as never, true);

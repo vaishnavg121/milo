@@ -27,13 +27,32 @@ const MADE_WITH: [string, RegExp][] = [
   ['django', /^\s*"?django\b/im], ['fastapi', /^\s*"?fastapi\b/im], ['flask', /^\s*"?flask\b/im], ['pytorch', /^\s*"?torch\b/im], ['pandas', /^\s*"?pandas\b/im],
 ];
 const MADE_OF: [string, string][] = [['Cargo.toml', 'rust'], ['go.mod', 'golang'], ['pubspec.yaml', 'flutter'], ['pyproject.toml', 'python'], ['requirements.txt', 'python']];
+/** The first that fits counts: what is to come out of the work stands before what it is about. */
 const KINDS: [string, RegExp][] = [
-  ['landing page', /\blanding ?pages?\b/i], ['dashboard', /\bdashboards?\b/i], ['data visualization', /\b(charts?|graphs?|plots?|visuali[sz]\w*)\b/i], ['animation', /\b(animat\w+|motion|transitions?)\b/i],
-  ['accessibility', /\b(accessib\w+|a11y|screen readers?)\b/i], ['authentication', /\b(auth\w*|log ?in|sign ?in|sign ?up)\b/i], ['security review', /\b(secur\w+|vulnerab\w+)\b/i], ['performance', /\b(performance|faster|slow|speed)\b/i],
-  ['testing', /\b(tests?|testing|playwright|vitest|pytest)\b/i], ['debugging', /\b(bugs?|debug\w*|crash\w*|broken)\b/i], ['database', /\b(database|sql\w*|postgres\w*|schema)\b/i], ['api design', /\b(apis?|endpoints?|rest|graphql)\b/i],
-  ['pdf', /\bpdfs?\b/i], ['excel', /\b(excel|spreadsheets?|xlsx)\b/i], ['seo', /\bseo\b/i], ['refactoring', /\b(refactor\w*|clean ?up)\b/i], ['documentation', /\b(docs|documentation|readme)\b/i], ['game', /\bgames?\b/i],
-  ['deployment', /\b(deploy\w*|docker\w*|ci)\b/i], ['ui design', /\b(ui|ux|design\w*|layout|style|look|padding|spacing|colou?rs?|fonts?|page|screen|button)s?\b/i],
+  ['linkedin post', /\blinked ?in\b/i], ['social media', /\b(tweets?|twitter|instagram|social media|threads? posts?|(posts?|thread) (for|on) x)\b/i], ['resume', /\b(resumes?|résumés?|cvs?|cover letters?)\b/i],
+  ['email writing', /\b(e-?mails?|newsletters?|cold outreach)\b/i], ['slides', /\b(slides?|slide ?decks?|pitch decks?|pptx?|power ?point|presentations?)\b/i], ['docx', /\b(docx?|word (documents?|files?)|google docs?)\b/i],
+  ['pdf', /\bpdfs?\b/i], ['excel', /\b(excel|spreadsheets?|xlsx|csv)\b/i], ['localization', /\b(translat\w+|locali[sz]\w+|i18n|languages? (switch\w*|support))\b/i], ['blog post', /\b(blogs?|articles?)\b/i],
+  ['copywriting', /\b(copywriting|slogans?|taglines?|(sales|marketing|ad) (texts?|copy)|ads?)\b/i], ['seo', /\b(seo|search engines?)\b/i],
+  ['browser extension', /\b((browser|chrome|firefox|edge) (extensions?|add-?ons?|plugins?))\b/i], ['discord bot', /\bdiscord\b/i], ['telegram bot', /\btelegram\b/i], ['web scraping', /\b(scrap(e|es|er|ers|ing)|crawl\w*)\b/i],
+  ['android app', /\b(android|kotlin|jetpack compose)\b/i], ['ios app', /\b(ios|iphones?|ipads?|swift(ui)?)\b/i], ['video', /\b(videos?|clips?|captions?|subtitles?|remotion)\b/i], ['game', /\bgames?\b/i],
+  ['diagrams', /\b(diagrams?|flow ?charts?|mermaid|mind ?maps?)\b/i], ['invoice', /\binvoices?\b/i], ['financial model', /\b(financial (models?|plans?)|cash ?flow|business plans?)\b/i],
+  ['landing page', /\blanding ?pages?\b/i], ['dashboard', /\bdashboards?\b/i], ['data visualization', /\b(charts?|graphs?|plots?|visuali[sz]\w*)\b/i], ['machine learning', /\b(machine learning|neural net\w*|train\w* (a |the )?models?|classifiers?)\b/i],
+  ['data analysis', /\b(analy[sz]\w+ (the |my |this |our )?(data|numbers|results|sales|survey)|data ?sets?|statistics?)\b/i], ['accessibility', /\b(accessib\w+|a11y|screen readers?)\b/i],
+  ['animation', /\b(animat\w+|motion|transitions?)\b/i], ['ui design', /\b((look|looks|looking) (\w+ )?(nicer|better|good|modern|cleaner|clean|pretty|prettier|beautiful|plain|boring|ugly|professional)|nicer|prettier|re-?design\w*|re-?styl\w*|design|layouts?|ui|ux|typography|padding|spacing)\b/i],
+  ['security review', /\b(secur\w+|vulnerab\w+)\b/i], ['authentication', /\b(auth|authenti\w+|authori[sz]\w+|oauth|log ?in|sign ?in|sign ?up|passwords?)\b/i],
+  ['performance', /\b(performance|faster|slow|speed)\b/i], ['code review', /\b(code review|review (the |my |this )?(code|changes?|diff|pull request|pr))\b/i], ['testing', /\b(tests?|testing|playwright|vitest|pytest)\b/i],
+  ['debugging', /\b(bugs?|debug\w*|crash\w*|broken)\b/i], ['database', /\b(database|sql\w*|postgres\w*|schema)\b/i], ['api design', /\b(apis?|endpoints?|rest|graphql)\b/i], ['refactoring', /\b(refactor\w*|clean ?up)\b/i],
+  ['documentation', /\b(docs|documentation|readme|changelogs?)\b/i], ['deployment', /\b(deploy\w*|docker\w*|ci)\b/i],
+  // Said in many messages that are about something else, so last.
+  ['ui design', /\b(design\w*|style|look|colou?rs?|fonts?|page|screen|button)s?\b/i],
 ];
+/** Words that stand in every second message are no reason to offer a skill unasked. */
+const PLAIN = new Set(['testing', 'debugging', 'performance', 'refactoring', 'documentation', 'api design', 'database', 'deployment', 'code review', 'authentication']);
+/** What to offer by itself: a kind of work that has guides worth looking for, named clearly enough. */
+export function offerKind(draft: string) {
+  const at = KINDS.findIndex(([, sign]) => sign.test(draft));
+  return at < 0 || at === KINDS.length - 1 || PLAIN.has(KINDS[at][0]) ? '' : KINDS[at][0];
+}
 /** One general search, such as "react dashboard". */
 export function suggestWords(root: string | null, draft: string) {
   const read = (name: string) => {
@@ -82,7 +101,7 @@ export class ChatSkills {
 
   view(chatId: string, draft = '', fresh = false): ChatSkillsView {
     const place = this.deps.place(chatId);
-    if ('blocked' in place) return { blocked: place.blocked, reading: false, on: [], known: [], fit: null, words: '' };
+    if ('blocked' in place) return { blocked: place.blocked, reading: false, on: [], known: [], fit: null, words: '', offer: '' };
     const reading = 'reading' in place;
     const all = this.list(reading ? null : place.root, fresh).map(({ parts: _parts, ...s }): Skill => s);
     const chosen = this.chosen(chatId);
@@ -96,7 +115,7 @@ export class ChatSkills {
     const asked = wordsOf(draft);
     // Offered by itself only when the message names what the skill is called after, and one more thing about it.
     const fit = !reading && on.length < SKILL_LIMITS.perChat ? order.find((x) => !x.s.risky && x.shared >= 2 && [...wordsOf(x.s.name)].some((w) => asked.has(w))) : undefined;
-    return { blocked: '', reading, on, known: order.map((x) => x.s), fit: fit?.s.id ?? null, words: reading ? '' : suggestWords(place.root, draft) };
+    return { blocked: '', reading, on, known: order.map((x) => x.s), fit: fit?.s.id ?? null, words: reading ? '' : suggestWords(place.root, draft), offer: reading || fit || on.length ? '' : offerKind(draft) };
   }
 
   async search(chatId: string, words: string): Promise<{ skills: Skill[]; dropped: DroppedSkill[]; problem: string }> {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AutoTeam } from './auto';
 import type { PlanPlugin } from './miloPlugins';
 import { PLACES, POST_PLACES, type PostAccount, type PostMoney, type PostPlace, type RoutinePost } from './posts';
+import type { PlanSkill, SkillText } from './skills';
 import { WORK_KINDS } from './workModels';
 
 /**
@@ -61,6 +62,8 @@ export const routineStepSchema = z.object({
   work: z.enum(WORK_KINDS).nullish().catch(null),
   difficulty: z.enum(['easy', 'normal', 'hard']).catch('normal').default('normal'),
   plugins: z.array(line(100)).max(3).nullish().catch(null),
+  /** Guides that its agent gets, by their ids. */
+  skills: z.array(line(100)).max(4).nullish().catch(null),
 });
 export type RoutineStep = z.infer<typeof routineStepSchema>;
 
@@ -138,6 +141,12 @@ export type Routine = {
   /** Tone, length, look, words to avoid, examples: agents fill it in and do not invent it again. */
   style: string;
   plugins: PlanPlugin[];
+  /** Chosen once, while it was planned, and the same in every run. */
+  skills?: PlanSkill[];
+  /** What Milo looked for on the internet. */
+  skillWords?: string[];
+  /** Milo looks for skills and reads them right now. */
+  looking?: boolean;
   models: RoutineModels;
   /** Folders of the user that each run gets a fresh copy of. The originals are never touched. */
   sources: string[];
@@ -173,7 +182,7 @@ export interface RoutineOperations {
   /** Words of the user: in the planning, or a change later on. */
   'routines.say': { input: { id: string; text: string }; output: RoutinesView };
   'routines.answer': { input: { id: string; answers: { id: string; text: string }[]; /** Milo's suggestions for everything that is still open. */ rest?: boolean }; output: RoutinesView };
-  'routines.set': { input: { id: string; name?: string; time?: RoutineTime; rules?: Partial<RoutineRules>; models?: RoutineModels; style?: string; steps?: RoutineStep[]; plugin?: { id: string; on: boolean } }; output: RoutinesView };
+  'routines.set': { input: { id: string; name?: string; time?: RoutineTime; rules?: Partial<RoutineRules>; models?: RoutineModels; style?: string; steps?: RoutineStep[]; plugin?: { id: string; on: boolean }; skill?: { id: string; on?: boolean; scripts?: boolean } }; output: RoutinesView };
   /** Shows Windows' own window for choosing a folder. */
   'routines.source': { input: { id: string; remove?: string }; output: RoutinesView };
   'routines.deliver': { input: { id: string; on: boolean }; output: RoutinesView };
@@ -189,6 +198,8 @@ export interface RoutineOperations {
   'routines.open': { input: { id: string; run?: string; file?: string }; output: boolean };
   /** The whole text of a result. */
   'routines.read': { input: { id: string; run: string; file: string }; output: string };
+  /** The whole text of a skill in its plan. */
+  'routines.skill': { input: { id: string; skill: string }; output: SkillText };
   'routines.remove': { input: { id: string }; output: RoutinesView };
   'routines.windows': { input: { on: boolean }; output: RoutinesView };
   'posts.save': { input: { id: string; text: string }; output: RoutinesView };

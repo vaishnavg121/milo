@@ -83,7 +83,35 @@ Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<t
 | Source | File | Trust | How entries get there |
 | --- | --- | --- | --- |
 | Reviewed catalog | `src/shared/pluginCatalog.ts` | official, MCP reference, third party | Checked by hand before listing; each entry carries the date and how. Added on 2026-11-29: Hugging Face, Astro Docs (live initialize); Cloudflare Workers, Netlify, Stripe, Todoist, Canva (OAuth challenge); arXiv, Paper Search, Zotero, AWS Documentation, Fetch, Git, Time (PyPI); Tavily, Firecrawl, MongoDB, Azure (beta), Kubernetes, Memory, Sequential Thinking (npm) |
-| Official MCP Registry | `src/main/pluginRegistry.ts` | community (“not reviewed by Milo”) | Searched live (`/v0/servers?version=latest&search=…`, 40 per page, cursor paging); inactive listings skipped |
+| Official MCP Registry | `src/main/pluginRegistry.ts` | community (“not reviewed by Milo”) | Searched live (`/v0.1/servers?version=latest&search=…`, 40 per page, cursor paging); inactive listings skipped. Before one is added, `pluginCheck.ts` looks at its maker, its address, its package (install scripts, age, withdrawn) and its words; what is bad is refused |
+
+### Packages for coding agents
+
+`src/main/pluginPackage.ts` reads a package made for Claude Code, Codex or Cursor from GitHub, or an entry of Anthropic's official list
+(`anthropics/claude-plugins-official`), and takes it apart. Nothing is installed by looking, and the package is never handed to an agent's own installer.
+
+- **Guides** (`skills/`, `commands/`, `agents/`) go the way of every skill: Milo's fixed rules, the security scanners, the user reads it, then it is kept with the hash of its files.
+  A command or a helper agent is one text and becomes a skill of its own.
+- **Connections** (`.mcp.json`, `mcpServers`): the reviewed plugin when it is one, in the reviewed version; otherwise an entry `package:…` that goes through `pluginCheck.ts`.
+  Without an exact version, without https, or with a blank in its address it stays out.
+- **Left out, with the reason:** programs that start by themselves (hooks, monitors), the package's own commands and servers, language servers, workflows, ways of writing, and
+  other packages that it asks for. Milo loads none of these programs, only the small lists that name them.
+- When a package lives from its programs, the page says so before anything is added.
+
+### Offered in Work
+
+`suggestPlugins` names a reviewed plugin that fits the message (`PluginHint`), and its button opens the setup right there. “Find me a plugin for X” as a whole message opens the
+window of the skills with plugins first; a search there brings guides and connections in one list (`plugins.find`). Only a search that the user started goes to the registry.
+
+### Looking after them
+
+- **Newer versions** (`PluginCheck.newer`, `PluginService.look`): once a day while the Plugins page is open, Milo asks npm or PyPI about each local plugin with a fixed version.
+  One that is withdrawn, runs a new program while installing, or names another project as its home is refused; one under seven days old waits. The rest waits for the user's yes.
+  `renew` takes only a version that was offered, starts it, and goes back to the one before when it does not answer or its tools give orders. The rules do not read the program itself.
+- **Did it help?** In the review of a step the primary agent says for each of its plugins whether it was of use (`AutoPlugins.judged`). Those that helped stand first in the next plan.
+- **Not used for 60 days:** its card offers to switch it off. The count starts when this version first ran (`plugins.used`).
+- **Routines** may read an account that the user connected: only tools that never ask, off until the user switches it on, and then no service that may learn from the data
+  (`privately` in `routines/service.ts`).
 
 ### Registry safety
 

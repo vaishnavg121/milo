@@ -8,14 +8,16 @@ import type { Repository } from './database';
 import type { PluginSecrets } from './pluginSecrets';
 import { externalServers } from './pluginImport';
 import { MiloOAuthProvider, loopback } from './pluginOAuth';
-import { PLUGIN_CATALOG, pinnedVersion } from '../shared/pluginCatalog';
+import { PLUGIN_CATALOG, pinnedVersion, suggestPlugins, type CatalogEntry } from '../shared/pluginCatalog';
 import type { MediaPlace, MediaService } from './media/service';
 import { MEDIA, WAIT_TOOL } from '../shared/media';
 import type { PluginRegistry } from './pluginRegistry';
 import type { PluginDependency } from '../shared/plugins';
 import { execFile } from 'node:child_process';
 import { PluginGate, toolPrint } from './pluginGate';
-import { asksEachTime, catalogOf, ordersIn, pluginGroup, tickedFirst, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
+import { asksEachTime, catalogOf, ordersIn, pluginGroup, tickedFirst, type DroppedPlugin, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
+import type { PluginCare, PluginFindings, PluginNews } from '../shared/plugins';
+import type { PluginCheck } from './pluginCheck';
 import {
   PLUGIN_ID,
   PLUGIN_RUNTIMES,
@@ -55,7 +57,9 @@ type Deps = {
   /** Opens an OAuth sign-in page in the system browser. */
   openUrl?: (url: string) => Promise<void>;
   /** v0.10.6: the official MCP Registry (community listings). */
-  registry?: Pick<PluginRegistry, 'search' | 'entry'>;
+  registry?: Pick<PluginRegistry, 'search' | 'entry' | 'find'>;
+  /** The fixed rules for what Milo has not reviewed. */
+  check?: Pick<PluginCheck, 'look' | 'newer'>;
   /** Milo's own tools for pictures, speech and sounds. */
   media?: Pick<MediaService, 'connection' | 'missing' | 'gets' | 'isLoading' | 'fetch'>;
   /** Test seam: a program's version line. */
@@ -80,6 +84,13 @@ const KEY = 'plugins.registry';
 const ADDED = 'plugins.ownAdded';
 const OWN = 'Part of Milo. It starts no other program until a tool needs one.';
 const CALLS = 'plugins.calls';
+/** When each plugin was last used, and since when Milo keeps that. */
+const USED = 'plugins.used';
+const HELPED = 'plugins.helped';
+const NEWS = 'plugins.news';
+const DAY = 24 * 3600_000;
+/** On for so many days without any use: worth a question. */
+const UNUSED_DAYS = 60;
 /** Name reserved for Milo's own approval server. */
 const RESERVED = new Set(['milo', 'milo-approval', 'web']);
 const TRANSIENT = /fetch failed|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|socket hang up|timed out|network/i;
@@ -144,6 +155,23 @@ const CMD_UNSAFE = /[&|<>^%"\r\n]/;
 export type OpenCodeServer =
   | { type: 'local'; command: string[]; cwd?: string; environment: Record<string, string>; codemode: false; timeout: { startup: number; execution: number } }
   | { type: 'remote'; url: string; headers: Record<string, string>; oauth: false; codemode: false; timeout: { startup: number; execution: number } };
+
+/** Words that nearly every listing has. */
+const PLAIN_WORDS = new Set('the and for with from get find search look current live data api mcp server service tool tools plugin access online information info public free'.split(' '));
+export type FoundPlugin = { id: string; name: string; about: string; group: PlanPlugin['group']; installed: false; quick: false; tools: string[]; account?: boolean; url: string; publisher: string; found: NonNullable<PlanPlugin['found']> };
+/** The one setting that a reviewed plugin needs from the user, when a key is all it takes. */
+function keyOf(c: CatalogEntry) {
+  const all = [...(c.install.env || []).map((s) => ({ ...s, at: 'env' })), ...(c.install.headers || []).map((s) => ({ ...s, at: 'header' }))].filter((s) => s.secret && s.required);
+  return all.length === 1 ? all[0] : null;
+}
+const accountOf = (c: CatalogEntry | null): Pick<PlanPlugin, 'account'> => {
+  if (c?.auth === 'oauth') return { account: { by: 'sign-in' } };
+  const key = c && ['api-key', 'token'].includes(c.auth) && keyOf(c);
+  return key ? { account: { by: 'key', what: c.authNote, url: c.keyUrl || c.homepage } } : {};
+};
+
+const wordsOf = (need: string) => [...new Set(need.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !PLAIN_WORDS.has(w)))].slice(0, 4);
+const stemsOf = (need: string) => wordsOf(need).map((w) => (w.length > 4 ? w.replace(/(ies|es|s)$/, '') : w));
 
 /**
  * The plugin registry and Milo's own MCP client (testing, discovery and direct calls), plus the
@@ -214,12 +242,25 @@ export class PluginService {
   /** A catalog entry by id: Milo's reviewed catalog, or a registry listing shown in this session. */
   catalogEntry(id: string | null | undefined) {
     if (!id) return null;
-    return PLUGIN_CATALOG.find((c) => c.id === id) || (id.startsWith('registry:') ? this.deps.registry?.entry(id) || null : null);
+    return PLUGIN_CATALOG.find((c) => c.id === id) || this.packaged.get(id) || (id.startsWith('registry:') ? this.deps.registry?.entry(id) || null : null);
+  }
+
+  /** The connections of a package that the user looks at now. */
+  private packaged = new Map<string, CatalogEntry>();
+  remember(entries: CatalogEntry[]) {
+    for (const e of entries) this.packaged.set(e.id, e);
   }
 
   registrySearch(query: string, cursor?: string | null) {
     if (!this.deps.registry) return Promise.resolve({ entries: [], next: null, at: '', stale: true, error: 'The MCP Registry is not available here.', skipped: 0 });
     return this.deps.registry.search(query, cursor);
+  }
+
+  /** What Milo's rules say about a listing of the registry. Null for a reviewed one. */
+  async check(id: string): Promise<PluginFindings | null> {
+    const c = this.catalogEntry(id);
+    if (!c || c.trust !== 'community') return null;
+    return this.deps.check?.look(c) ?? { bad: [], unsure: ['Milo cannot check it here.'], good: [] };
   }
 
   /** Which launchers are on this computer, with their versions (for guided setup). */
@@ -275,7 +316,9 @@ export class PluginService {
     const catalog = this.catalogEntry(draft.catalogId);
     if ((draft.transport === 'milo') !== (catalog?.install.transport === 'milo')) throw new Error('This is not a tool of Milo.');
     if (catalog?.availability === 'unavailable') throw new Error(catalog.note || 'This catalog entry is not available.');
-    const id = pluginIdFrom(draft.catalogId || draft.name, taken);
+    const bad = catalog && (await this.check(catalog.id))?.bad;
+    if (bad?.length) throw new Error(`Milo does not add it: ${bad.join(' ')}`);
+    const id = pluginIdFrom(catalog && !catalog.id.includes(':') ? catalog.id : draft.name, taken);
     const scope = draft.scope?.kind === 'project' ? draft.scope : { kind: 'global' as const };
     const record: PluginRecord = {
       id,
@@ -632,6 +675,79 @@ export class PluginService {
     const list = this.repo.setting<PluginToolCall[]>(CALLS, []).filter((c) => c.id !== call.id);
     list.push(call);
     this.repo.saveSetting(CALLS, list.slice(-500));
+    const used = this.used();
+    this.repo.saveSetting(USED, { ...used, at: { ...used.at, [call.pluginId]: call.at } });
+  }
+
+  // ----------------------------------------------------------- looking after them
+
+  private used() {
+    const kept = this.repo.setting<{ since: string; at: Record<string, string> } | null>(USED, null);
+    if (kept) return kept;
+    // Nothing is known about the time before: it does not count as unused.
+    const first: { since: string; at: Record<string, string> } = { since: this.iso(), at: {} };
+    this.repo.saveSetting(USED, first);
+    return first;
+  }
+  care(): PluginCare {
+    const { since, at } = this.used();
+    const all = this.all();
+    const last = this.repo.setting<{ at: string; problem: string; list: PluginNews[] } | null>(NEWS, null);
+    const days = (p: PluginRecord) => Math.floor((this.now() - Math.max(...[since, p.createdAt, at[p.id]].map((d) => Date.parse(d || '') || 0))) / DAY);
+    return {
+      looked: last && { at: last.at, problem: last.problem },
+      news: (last?.list || []).filter((n) => all.some((p) => p.id === n.id && p.args.some((a) => a.endsWith(`@${n.from}`)))),
+      unused: all.filter((p) => p.enabled && p.transport !== 'milo' && days(p) >= UNUSED_DAYS).map((p) => ({ id: p.id, days: days(p) })),
+      helped: this.repo.setting(HELPED, {}),
+    };
+  }
+  /** Newer versions, looked for once a day while somebody has the page open. Nothing changes by itself. */
+  async look(now: boolean): Promise<PluginCare> {
+    const last = this.repo.setting<{ at: string; problem: string; list: PluginNews[] } | null>(NEWS, null);
+    const local = this.all().filter((p) => p.transport === 'stdio');
+    if (this.deps.check && local.length && (now || !last || this.now() - Date.parse(last.at) > (last.problem ? DAY / 24 : DAY))) {
+      this.looking ??= (async () => {
+        const list: PluginNews[] = [];
+        let problem = '';
+        for (const p of local) {
+          const news = await this.deps.check!.newer(p.command, p.args).catch((e: Error) => {
+            problem = e.message;
+            return last?.list.find((n) => n.id === p.id) || null;
+          });
+          if (news) list.push({ ...news, id: p.id });
+        }
+        this.repo.saveSetting(NEWS, { at: this.iso(), problem, list });
+      })().finally(() => (this.looking = null));
+      await this.looking;
+    }
+    return this.care();
+  }
+  private looking: Promise<void> | null = null;
+  /** The user said yes to exactly this version. One that does not start, or whose tools give orders, is taken back. */
+  async renew(id: string, to: string) {
+    const p = this.get(id);
+    const news = this.care().news.find((n) => n.id === id && n.to === to && n.state === 'waiting');
+    if (!news) throw Error('Look for newer versions again first.');
+    const had = p.discovery?.tools || [];
+    await this.update(id, { args: p.args.map((a) => (a.endsWith(`@${news.from}`) ? `${a.slice(0, -news.from.length)}${to}` : a)) });
+    const now = await this.test(id);
+    const orders = now.discovery?.tools.find((t) => t.orders);
+    const why = !['ready', 'auth-required'].includes(now.health.state) ? now.health.error || 'it does not start' : orders ? `its tool “${orders.name}” says something that is not safe: ${orders.orders}` : '';
+    if (why) {
+      await this.update(id, { args: p.args });
+      await this.test(id);
+      throw Error(`Version ${to} does not work here: ${why.replace(/\.$/, '')}. You have ${news.from} again.`);
+    }
+    const tools = now.discovery?.tools || [];
+    const changed = [...tools.flatMap((t) => { const was = had.find((o) => o.name === t.name); return !was ? [`${t.name} is new.`] : was.print !== t.print ? [`${t.name} describes itself in other words.`] : []; }), ...had.filter((o) => !tools.some((t) => t.name === o.name)).map((o) => `${o.name} is gone.`)];
+    this.log(id, 'info', `Now version ${to} instead of ${news.from}, as you approved.`);
+    return { plugin: now, changed: had.length ? changed : [], care: this.care() };
+  }
+  /** The primary agent judged a step whose agent had this plugin. */
+  helped(id: string, yes: boolean) {
+    const all = this.repo.setting<PluginCare['helped']>(HELPED, {});
+    const was = all[id] || { times: 0, helped: 0 };
+    this.repo.saveSetting(HELPED, { ...all, [id]: { times: was.times + 1, helped: was.helped + Number(yes) } });
   }
 
   // ----------------------------------------------------------- import
@@ -883,24 +999,123 @@ export class PluginService {
     this.repo.saveSetting(ADDED, true);
   }
   /** What a plan may choose from: installed plugins, and reviewed ones without an account that the user can add with a click. */
-  offers(chatId: string): { id: string; name: string; about: string; group: PlanPlugin['group']; installed: boolean; quick: boolean; tools: string[] }[] {
+  offers(chatId: string, about = ''): { id: string; name: string; about: string; group: PlanPlugin['group']; installed: boolean; quick: boolean; tools: string[]; /** The user has to sign in to it first. */ account?: boolean; /** What the primary agent said about it in earlier steps. */ used?: { times: number; helped: number } }[] {
     const scope = this.conversationScope(chatId);
+    // One with an account is worth a word only when the project itself names its subject.
+    const named = suggestPlugins(about, new Set(), 3).filter((c) => c.auth !== 'none' && c.auth !== 'cli-login');
+    const account = named.flatMap((c) => {
+      const mine = this.all().find((p) => p.catalogId === c.id);
+      if (mine && (mine.health.state !== 'auth-required' || !mine.enabled || !this.inScope(mine, scope))) return [];
+      const group = pluginGroup({ catalogId: c.id, transport: c.install.transport, command: c.install.command || null, args: c.install.args || [], url: c.install.url || null, capabilities: c.capabilities });
+      if (group === 'work' || (c.install.transport === 'stdio' && !resolveProgram(c.install.command || ''))) return [];
+      return [{ id: mine?.id || c.id, name: c.name, about: c.description, group, installed: false, quick: false, tools: [], account: true }];
+    });
     const mine = this.all().filter((p) => p.enabled && this.inScope(p, scope) && !['auth-required', 'dependency-missing', 'invalid'].includes(p.health.state) && pluginGroup(p) !== 'work');
     const more = PLUGIN_CATALOG.filter((c) => c.auth === 'none' && c.availability === 'available' && c.id !== 'fetch' && c.id !== 'time' && !this.all().some((p) => p.catalogId === c.id)).flatMap((c) => {
       const group = pluginGroup({ catalogId: c.id, transport: c.install.transport, command: c.install.command || null, args: c.install.args || [], url: c.install.url || null, capabilities: c.capabilities });
       return ['look', 'inside'].includes(group) && (c.install.transport !== 'stdio' || resolveProgram(c.install.command || '')) ? [{ id: c.id, name: c.name, about: c.description, group, installed: false, quick: false, tools: [] }] : [];
     });
+    // Those that helped before come first.
+    const helped = this.repo.setting<PluginCare['helped']>(HELPED, {});
     const later = (p: PluginRecord) => (p.transport === 'milo' ? Object.keys(this.deps.media?.missing() || {}) : []);
-    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name) })), ...more];
+    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name), ...(helped[p.id] ? { used: helped[p.id] } : {}) })).sort((a, b) => (b.used?.helped || 0) - (a.used?.helped || 0)), ...more, ...account];
   }
 
   /** Everything the user has to see before they approve it. It asks the plugin itself what it is now. */
   async describe(id: string): Promise<PlanPlugin | null> {
-    if (this.all().some((p) => p.id === id)) return this.planned(await this.test(id));
+    if (this.all().some((p) => p.id === id)) {
+      const now = await this.test(id);
+      return { ...this.planned(now), ...(now.health.state === 'auth-required' ? accountOf(this.catalogEntry(now.catalogId)) : {}) };
+    }
     const c = PLUGIN_CATALOG.find((x) => x.id === id);
     if (!c) return null;
     const { transport, command = null, args = [], url = null } = c.install;
-    return { id, name: c.name, publisher: c.publisher, group: pluginGroup({ catalogId: id, transport, command, args, url, capabilities: c.capabilities }), why: '', on: false, state: 'missing', note: '', launch: url || [command, ...args].join(' '), version: '', print: '', tools: [] };
+    return { id, name: c.name, publisher: c.publisher, group: pluginGroup({ catalogId: id, transport, command, args, url, capabilities: c.capabilities }), why: '', on: false, state: 'missing', note: '', launch: url || [command, ...args].join(' '), version: '', print: '', tools: [], ...accountOf(c) };
+  }
+  /**
+   * The user's own account for a reviewed plugin in a plan: a key, or the service's page in their browser. Milo keeps both
+   * with Windows' encryption, and no agent sees them.
+   */
+  async connect(id: string, key = ''): Promise<PlanPlugin> {
+    const mine = this.all().find((p) => p.id === id || p.catalogId === id);
+    const c = PLUGIN_CATALOG.find((x) => x.id === (mine ? catalogOf(mine)?.id : id) && x.availability === 'available');
+    const by = accountOf(c || null).account;
+    if (!c || !by) throw Error('Connect this plugin on the Plugins page.');
+    const { transport, command, args, url, env, headers } = c.install;
+    if (by.by === 'key' && !key) throw Error(`Paste ${by.what} first.`);
+    const setting = keyOf(c);
+    const secrets: Record<string, string> = setting && key ? { [`${setting.at}:${setting.name}`]: /^bearer\b/i.test(setting.description || '') && !/^bearer\s/i.test(key) ? `Bearer ${key}` : key } : {};
+    const p = mine || (await this.install({ name: c.name, catalogId: c.id, transport, command, args, url, env, headers }, secrets));
+    if (mine && by.by === 'key') await this.update(mine.id, {}, secrets);
+    if (by.by === 'sign-in') await this.signIn(p.id);
+    return (await this.describe(p.id))!;
+  }
+  /** The user does not want to sign in now. */
+  stopConnect(id: string) {
+    const mine = this.all().find((p) => p.id === id || p.catalogId === id);
+    if (mine) this.signIns.get(mine.id)?.cancel();
+  }
+  /**
+   * Plugins that Milo has not reviewed, for a project that needs a tool nobody here gives. Only a few general words go to
+   * the registry. Only those at a web address and without an account: a program on this computer runs without protection.
+   * What the rules are not sure of is not offered.
+   */
+  async lookFor(needs: string[], signal: AbortSignal): Promise<{ offers: FoundPlugin[]; dropped: DroppedPlugin[]; problem: string }> {
+    const offers: FoundPlugin[] = [];
+    const dropped: DroppedPlugin[] = [];
+    let problem = '';
+    for (const need of needs) {
+      const words = wordsOf(need);
+      if (!words.length) continue;
+      const stems = stemsOf(need);
+      const lists = await Promise.all([...new Set([words.join('-'), ...stems])].map((q) => this.registrySearch(q)));
+      if (signal.aborted) return { offers: [], dropped: [], problem: '' };
+      if (lists.every((l) => l.error)) problem = lists[0].error;
+      const fits = (c: CatalogEntry) => stems.filter((w) => `${c.name} ${c.id} ${c.description}`.toLowerCase().includes(w)).length;
+      const all = [...new Map(lists.flatMap((l) => (l.stale ? [] : l.entries)).map((c) => [c.id, c])).values()]
+        .filter((c) => c.install.transport === 'http' && c.auth === 'none' && c.availability === 'available' && fits(c) >= Math.min(2, stems.length))
+        .filter((c) => !offers.some((o) => o.found.name === c.id) && !dropped.some((d) => d.source === c.id) && !this.all().some((p) => p.catalogId === c.id || p.url === c.install.url))
+        .sort((a, b) => fits(b) - fits(a)).slice(0, 6);
+      const looked = await Promise.all(all.map(async (c) => ({ c, says: (await this.check(c.id))! })));
+      if (signal.aborted) return { offers: [], dropped: [], problem: '' };
+      let taken = 0;
+      for (const { c, says } of looked) {
+        const why = says.bad[0] || says.unsure[0];
+        if (why) dropped.push({ name: c.name, source: c.id, why });
+        else if (taken++ < 2) offers.push({ id: pluginIdFrom(`new-${c.name}`, new Set([...offers.map((o) => o.id), ...this.all().map((p) => p.id)])), name: c.name, about: c.description, group: 'outside', installed: false, quick: false, tools: [], url: c.install.url!, publisher: c.publisher, found: { name: c.id, good: says.good } });
+      }
+    }
+    return { offers, dropped, problem };
+  }
+  /** For a kind of work that the user named: reviewed ones first, and online only when they asked for that. */
+  async findFor(words: string, online: boolean) {
+    const mine = new Set(this.all().map((p) => p.catalogId));
+    const stems = stemsOf(words);
+    const fits = (c: CatalogEntry) => stems.filter((w) => new RegExp(`(^|[^\\p{L}\\p{N}])${w}`, 'iu').test(`${c.name} ${c.description} ${c.category}`)).length;
+    const known = PLUGIN_CATALOG.filter((c) => c.availability === 'available' && c.install.transport !== 'milo' && c.id !== 'everything' && !mine.has(c.id) && stems.length && (fits(c) >= Math.min(2, stems.length) || stems.some((w) => c.category.startsWith(w)))).sort((a, b) => fits(b) - fits(a));
+    const reviewed = [...new Set([...suggestPlugins(words, mine, 3), ...known])].slice(0, 5);
+    const { offers, dropped, problem } = online ? await this.lookFor([words], AbortSignal.timeout(30_000)) : { offers: [], dropped: [], problem: '' };
+    return { plugins: [...reviewed, ...offers.flatMap((o) => this.catalogEntry(o.found.name) || [])], dropped, problem };
+  }
+  /**
+   * The user added one of those from the plan. Milo connects to it without any key or word about the project, and reads
+   * what its tools say. The caller lets a model read them too, before anything of it is used.
+   */
+  async addFound(name: string, url: string): Promise<{ plan: PlanPlugin; says: string }> {
+    const c = this.catalogEntry(name) || (await this.deps.registry?.find(name)) || null;
+    if (!c || c.trust !== 'community' || c.install.transport !== 'http') throw Error('It is not in the registry any more.');
+    if (c.install.url !== url) throw Error('It has another address than the one you saw.');
+    const { bad, unsure } = (await this.check(c.id))!;
+    if (bad.length || unsure.length) throw Error([...bad, ...unsure][0]);
+    const mine = this.all().find((p) => p.catalogId === c.id) || (await this.install({ name: c.name, catalogId: c.id, transport: 'http', url }));
+    const now = await this.test(mine.id);
+    const tools = now.discovery?.tools || [];
+    const why = now.health.state === 'auth-required' ? 'It wants an account of yours. You can add it on the Plugins page.' : now.health.state !== 'ready' ? now.health.error || 'It does not answer.' : tools.some((t) => t.orders) ? `What it says about its tools is not safe: ${tools.find((t) => t.orders)!.orders}.` : tools.length ? '' : 'It has no tools.';
+    if (why) {
+      await this.remove(mine.id);
+      throw Error(why);
+    }
+    return { plan: this.planned(now), says: tools.map((t) => `## ${t.name}${t.title ? ` (${t.title})` : ''}\n${t.description}\nInputs: ${t.inputs.join(', ') || 'none'}`).join('\n\n') };
   }
   /** The user added a reviewed plugin from the plan. It stays off for every agent outside Milo mode. */
   async addFromCatalog(id: string): Promise<PlanPlugin> {

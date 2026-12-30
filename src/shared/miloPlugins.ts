@@ -12,7 +12,7 @@ import { isDisguised } from './skills';
  * account or service. work: runs code without protection, so it is only for Work mode, with a click each time.
  */
 export type PluginGroup = 'look' | 'inside' | 'outside' | 'work';
-export const PLUGIN_LIMITS = { perStep: 3, perPlan: 6, /** Changes one step may ask for before the user answers. */ clicks: 6, /** Characters of a look-up from a private project. */ words: 160 } as const;
+export const PLUGIN_LIMITS = { perStep: 3, perPlan: 6, /** Unreviewed ones that a plan may propose, and how many kinds of tool Milo looks for. */ found: 2, needs: 3, /** Changes one step may ask for before the user answers. */ clicks: 6, /** Characters of a look-up from a private project. */ words: 160 } as const;
 /** The agents' own web search, which is not a plugin but is approved like one. */
 export const WEB = 'web';
 
@@ -21,6 +21,12 @@ const INSIDE = new Set(['playwright', 'chrome-devtools', MEDIA]);
 /** What reaches further than the page of the project. The user can still tick it. */
 const FAR = /run_?code|unsafe|evaluate|upload|install|extension/i;
 
+/** Whether one version comes after another, by their numbers. */
+export function isNewer(a: string, b: string) {
+  const [x, y] = [a, b].map((v) => v.split(/[-+]/)[0].split('.').map(Number));
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
 /** A package name without its version. */
 const pack = (args: string[] = []) => args.filter((a) => !a.startsWith('-')).map((a) => a.replace(/(.)@[^@/]*$/, '$1'))[0] || '';
 /** The reviewed entry that this plugin still is: another address or program is another plugin. */
@@ -80,7 +86,19 @@ export type PlanPlugin = {
   /** Its program or address with its version, as the user saw it. */
   print: string;
   tools: PlanPluginTool[];
+  /** It works with an account of the user's: they sign in at the service, or give Milo a key from its page. */
+  account?: { by: 'sign-in' } | { by: 'key'; what: string; url: string };
+  /** From the official MCP Registry, not reviewed by Milo: its name there, and what Milo's rules saw. */
+  found?: { name: string; good: string[] };
+  /** The service's page is open in the user's browser. */
+  connecting?: boolean;
+  /** Milo connects to it for the first time, and a model reads what its tools say. */
+  reading?: boolean;
 };
+/** The user's own account for a plugin in the plan: a key, or without one the service's own page. `stop`: not now. */
+export type PlanConnect = { key?: string; stop?: boolean };
+/** One that Milo looked at for this project and did not take. */
+export type DroppedPlugin = { name: string; source: string; why: string };
 /** Allowed for projects without a plan, on the Plugins page. */
 export type QuickPlugin = { at: string; print: string; tools: { name: string; print: string }[] };
 /** A change outside the project that waits for the user. */

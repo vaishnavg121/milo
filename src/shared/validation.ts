@@ -31,6 +31,8 @@ const pluginSetting = z.strictObject({ name: settingName, secret: z.boolean(), v
 const pluginCapability = z.enum(['read-files', 'modify-files', 'execute-commands', 'network', 'read-repositories', 'modify-repositories', 'read-databases', 'modify-databases', 'send-messages', 'browser', 'deploy', 'documentation', 'design']);
 const pluginScope = z.union([z.strictObject({ kind: z.literal('global') }), z.strictObject({ kind: z.literal('project'), workspaceId: id, name: z.string().max(200) })]);
 const pluginRuntimes = z.strictObject({ 'claude-code': z.boolean().optional(), codex: z.boolean().optional(), cursor: z.boolean().optional(), opencode: z.boolean().optional(), antigravity: z.boolean().optional() });
+/** A reviewed plugin, or one of the open list (registry:…) or of a package (package:…). */
+const catalogId = z.string().regex(/^(?:[a-z0-9-]{1,40}|(?:registry|package):[\w.@/-]{1,240})$/i);
 const pluginDraft = z.strictObject({
   name: z.string().min(1).max(60),
   transport: z.enum(['stdio', 'http', 'milo']),
@@ -43,7 +45,7 @@ const pluginDraft = z.strictObject({
   scope: pluginScope.optional(),
   runtimes: pluginRuntimes.optional(),
   capabilities: z.array(pluginCapability).max(20).optional(),
-  catalogId: z.string().regex(/^[a-z0-9-]{1,40}$/).nullable().optional(),
+  catalogId: catalogId.nullable().optional(),
   description: z.string().max(400).optional(),
 });
 const pluginSecretsInput = z.record(z.string().regex(/^(env|header):[A-Za-z_][A-Za-z0-9_-]{0,63}$/), z.string().max(8192));
@@ -671,7 +673,7 @@ export const schemas = {
   'auto.open': z.strictObject({ chatId: id, open: z.boolean() }),
   'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional(), discuss: z.boolean().optional(), free: z.boolean().optional(), git: z.boolean().optional(), github: z.enum(['private', 'public']).optional(), budget: z.number().int().min(0).max(100).optional(), agents: z.number().int().min(1).max(4).optional(), findSkills: z.boolean().optional(), share: z.boolean().optional(), picker: z.enum(['jev', 'milo']).optional() }), attachments: z.array(id).max(50).optional() }),
   'auto.next': z.strictObject({ chatId: id }),
-  'auto.plugin': z.strictObject({ chatId: id, id: pluginId, on: z.boolean().optional(), tool: z.strictObject({ name: z.string().min(1).max(120), on: z.boolean() }).optional(), add: z.boolean().optional(), get: z.strictObject({ tool: z.string().min(1).max(120), yes: z.boolean() }).optional() }),
+  'auto.plugin': z.strictObject({ chatId: id, id: pluginId, on: z.boolean().optional(), tool: z.strictObject({ name: z.string().min(1).max(120), on: z.boolean() }).optional(), add: z.boolean().optional(), get: z.strictObject({ tool: z.string().min(1).max(120), yes: z.boolean() }).optional(), connect: z.strictObject({ key: z.string().trim().min(4).max(2000).optional(), stop: z.boolean().optional() }).optional() }),
   'auto.click': z.strictObject({ chatId: id, id, allow: z.boolean() }),
   'auto.skill': z.strictObject({ chatId: id, id: skill, on: z.boolean().optional(), scripts: z.boolean().optional() }),
   'update.view': empty,
@@ -741,7 +743,7 @@ export const schemas = {
   'routines.create': z.strictObject({ wish: z.string().trim().min(3).max(8000), models: routineModels.optional() }),
   'routines.say': z.strictObject({ id, text: z.string().trim().min(1).max(8000) }),
   'routines.answer': z.strictObject({ id, answers: z.array(z.strictObject({ id: z.string().min(1).max(60), text: z.string().max(2000) })).max(20), rest: z.boolean().optional() }),
-  'routines.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), time: routineTimeSchema.optional(), rules: routineRulesSchema.optional(), models: routineModels.optional(), style: z.string().max(6000).optional(), steps: z.array(routineStepSchema).min(1).max(ROUTINE_LIMITS.steps).optional(), plugin: z.strictObject({ id: pluginId, on: z.boolean() }).optional() }),
+  'routines.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), time: routineTimeSchema.optional(), rules: routineRulesSchema.optional(), models: routineModels.optional(), style: z.string().max(6000).optional(), steps: z.array(routineStepSchema).min(1).max(ROUTINE_LIMITS.steps).optional(), plugin: z.strictObject({ id: pluginId, on: z.boolean() }).optional(), skill: z.strictObject({ id: skill, on: z.boolean().optional(), scripts: z.boolean().optional() }).optional() }),
   'routines.source': z.strictObject({ id, remove: z.string().min(1).max(1000).optional() }),
   'routines.deliver': z.strictObject({ id, on: z.boolean() }),
   'routines.approve': z.strictObject({ id, change: z.enum(['yes', 'no']).optional() }),
@@ -751,6 +753,7 @@ export const schemas = {
   'routines.stop': z.strictObject({ id }),
   'routines.decide': z.strictObject({ ask: id, value: z.string().min(1).max(20), text: z.string().max(4000).optional() }),
   'routines.open': z.strictObject({ id, run: id.optional(), file: z.string().min(1).max(400).optional() }),
+  'routines.skill': z.strictObject({ id, skill }),
   'routines.read': z.strictObject({ id, run: id, file: z.string().min(1).max(400) }),
   'routines.remove': z.strictObject({ id }),
   'routines.windows': z.strictObject({ on: z.boolean() }),
@@ -910,6 +913,12 @@ export const schemas = {
   'hub.openWorktree': z.strictObject({ chatId: id.optional(), path: z.string().min(1).max(1024) }),
   'hub.diff': z.strictObject({ chatId: id, path: z.string().min(1).max(1024) }),
   'plugins.registry': z.strictObject({ query: z.string().max(100), cursor: z.string().max(300).nullable().optional() }),
+  'plugins.packages': z.strictObject({}),
+  'plugins.package': z.strictObject({ link: z.string().trim().min(3).max(500) }),
+  'plugins.look': z.strictObject({ now: z.boolean() }),
+  'plugins.renew': z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/), to: z.string().regex(/^\d[\w.+-]{0,60}$/) }),
+  'plugins.find': z.strictObject({ words: z.string().trim().min(2).max(160), online: z.boolean() }),
+  'plugins.check': z.strictObject({ id: catalogId }),
   'plugins.dependencies': empty,
   'plugins.installDependency': z.strictObject({ id: z.enum(['node', 'uv', 'ffmpeg']) }),
   'phone.view': empty,

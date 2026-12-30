@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.0-stage-a.54
+
+- **Milo offers skills by itself in Work.** When your message is about a kind of work that has good guides, such as slides, a résumé or a chart, and none of yours fits, the button in the message box says so. Nothing is sent before you click it, and then only those general words.
+- **“Find me a skill for charts”** as a message in Work opens the skills with the search done.
+- **Routines work with skills.** Milo looks for them once, when the plan is there, and shows them with it. You can read each one and switch it off. After your yes, every run gets the same ones.
+- **A new wish can bring a new skill.** When you ask for something new after the plan was agreed, Milo looks again and asks you about each one. The work goes on meanwhile.
+- When a search finds little, Milo tries once more with simpler words.
+- **Milo looks for a plugin when your project needs one it does not have,** such as live train times. It searches the official list with a few general words, and proposes only what passes its rules: a known or long-standing maker, an address that is really theirs, no borrowed name. You add it, a model reads what its tools say, and each use still waits for your click.
+- **Plugins from the open list are checked before you add them:** who made them, whether they start a program while installing, how old the version is. What is bad is not added.
+- **Plugins of the open list can be added again on the Plugins page.** Milo refused each of them because of its own check of their name.
+- **Packages like Superpowers, taken apart.** Plugins > Packages reads any package for Claude Code or other agents from GitHub, and Anthropic's official list of over 300. Milo shows its guides, its connections and what it leaves out and why. You take what you want, and every agent can use it. Programs that start by themselves never come along.
+- **A plugin that fits is one click away in Work,** also with OpenCode: the hint under the message box opens it right there. “Find me a plugin for live train times” opens the search, with guides and plugins in one list.
+- **Newer versions of plugins** wait for you under Updates, once Milo has looked at them. One that does not work is taken back by itself.
+- **Milo remembers which plugins helped,** and offers to switch off one that no agent has used for 60 days.
+- **Routines can read an account you connected,** such as your tasks. It is off until you switch it on, it changes nothing there, and only models that do not learn from your data work on it.
+- **Less going back in Milo mode:** a page is no longer sent back for a file that another agent finished a moment before.
+- **Connect an account right in the plan.** When your project is about something in Notion, GitHub, Figma or another service that Milo has reviewed, the plan offers it with a Connect button. You sign in at the service, or paste a key, and choose the tools. Without it the project goes on.
+
 ## 0.11.0-stage-a.53
 
 - **Routines write posts for LinkedIn and X.** You see each one before it goes out, change its words, and say yes, on the computer or on the phone. If you do not answer, Milo keeps it and reminds you once, or does what you chose. Milo remembers old posts, and learns from what you change if you allow it.

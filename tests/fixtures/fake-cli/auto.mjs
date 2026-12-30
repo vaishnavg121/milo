@@ -37,6 +37,11 @@ function teamAnswer(text, cwd) {
 }
 /** Routines: the planning, a change by words, and each part of a run. */
 function routineAnswer(text, cwd) {
+  if (/Choose the guides, called skills/.test(text)) return { files: [], text: json({ skills: [{ id: 'receipt-look', steps: [1], why: 'The prices line up, so the list reads at a glance.' }] }) };
+  if (/# What the person wants\nA price list with skills/.test(text)) return { files: [], text: json({
+    message: 'I write the price list every Friday.', name: 'Price list', about: 'The prices of the week on one page.', time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [5] }, timeSaid: true, rules: {}, ask: [], files: null, questions: [], style: '- Short', findSkills: ['receipt design'],
+    steps: [{ title: 'Write the list', goal: 'All prices, one line for each.', file: 'prices.md', work: 'writing', difficulty: 'easy' }],
+  }) };
   if (/You plan a routine in Milo with one person/.test(text)) {
     const asked = /# The talk so far/.test(text);
     if (/# What the person wants\nMy daily posts for LinkedIn and X/.test(text)) return { files: [], text: json({

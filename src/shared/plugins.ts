@@ -92,6 +92,35 @@ export type DiscoveredTool = {
   /** Its own words try to steer agents. */
   orders?: string;
 };
+/** One package of a list, such as Anthropic's official one. */
+export type PackageChoice = { name: string; about: string; kind: string; maker: string; link: string };
+/** What is in a package for coding agents, taken apart. Nothing of it is installed. */
+export type PackageView = {
+  name: string; about: string; version: string; source: string; link: string;
+  /** Each one passes all checks for skills before the user reads and keeps it. */
+  guides: import('./skills').Skill[];
+  connections: { id: string; name: string; launch: string; /** It is a plugin that Milo has reviewed. */ reviewed: boolean; entry: import('./pluginCatalog').CatalogEntry }[];
+  left: { what: string; why: string }[];
+  note: string;
+};
+/** A newer version of a plugin that runs on this computer. The one the user has stays until they say yes. */
+export type PluginNews = {
+  id: string; from: string; to: string;
+  /** Waiting for the user's yes; too new to be trusted yet; or not one that Milo would take. */
+  state: 'waiting' | 'young' | 'refused';
+  why: string;
+};
+/** Looking after the plugins that are here. */
+export type PluginCare = {
+  looked: { at: string; problem: string } | null;
+  news: PluginNews[];
+  /** On, and not used by any agent for a long time. */
+  unused: { id: string; days: number }[];
+  /** Steps in Milo mode that had it, and those of them in which the primary agent saw that it helped. */
+  helped: Record<string, { times: number; helped: number }>;
+};
+/** What Milo's fixed rules found about a plugin that it has not reviewed. `bad` is never added; `unsure` is for the user to weigh. */
+export type PluginFindings = { bad: string[]; unsure: string[]; good: string[] };
 export type PluginDiscovery = {
   at: string;
   serverName: string;
@@ -399,6 +428,17 @@ export interface PluginOperations {
     input: { query: string; cursor?: string | null };
     output: { entries: import('./pluginCatalog').CatalogEntry[]; next: string | null; at: string; stale: boolean; error: string; skipped: number };
   };
+  /** Packages for coding agents: Anthropic's official list, and what is in one of them. */
+  'plugins.packages': { input: Record<string, never>; output: PackageChoice[] };
+  'plugins.package': { input: { link: string }; output: { choices: PackageChoice[]; found: PackageView | null } };
+  /** What is new with the plugins here. Milo looks once a day, or now. */
+  'plugins.look': { input: { now: boolean }; output: PluginCare };
+  /** The user's yes to a newer version. When it does not work, the one before comes back. */
+  'plugins.renew': { input: { id: string; to: string }; output: { plugin: PluginRecord; changed: string[]; care: PluginCare } };
+  /** Plugins for a kind of work that are not here yet: those that Milo reviewed, and with `online` also those of the registry that pass its rules. */
+  'plugins.find': { input: { words: string; online: boolean }; output: { plugins: import('./pluginCatalog').CatalogEntry[]; dropped: { name: string; source: string; why: string }[]; problem: string } };
+  /** What Milo's rules say about a listing of the registry; null for one that Milo has reviewed. */
+  'plugins.check': { input: { id: string }; output: PluginFindings | null };
   /** Programs local servers need (Node.js, uv, Python, Docker): found or not, and how to get them. */
   'plugins.dependencies': { input: undefined; output: PluginDependency[] };
   /** Install Node.js, uv or FFmpeg with winget, in a terminal tab you can watch (after you confirm). */

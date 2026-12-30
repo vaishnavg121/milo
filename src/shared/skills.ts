@@ -40,6 +40,8 @@ export type Skill = {
   grade?: string | null;
   /** Files that can be run. */
   code: number;
+  /** Milo made it from a command or a helper agent of a package. */
+  made?: boolean;
   /** What the user should know before they say yes. */
   notes: string[];
   /** Its text asks for something an agent must not do on its own. */
@@ -83,6 +85,8 @@ export type PlanSkill = Skill & {
   scripts: boolean;
   /** What the user saw is what gets used. */
   hash: string;
+  /** Found for something that the user asked for after their yes to the plan. The work goes on without it until they decide. */
+  fresh?: boolean;
 };
 export type SkillText = {
   name: string;
@@ -114,7 +118,15 @@ export type ChatSkillsView = {
   fit: string | null;
   /** General words for the project and the task, to look online with. */
   words: string;
+  /** The kind of work that is worth a look online, when none of the user's own skills fits. */
+  offer: string;
 };
+/** “Find me a skill for charts”, or a plugin: the words after “for”, when that is all the message says. Otherwise null. */
+export function askedFor(message: string): { what: 'skill' | 'plugin'; words: string } | null {
+  const m = /^\s*(?:(?:hey|hi|please|milo|can you|could you|would you)[\s,]+)*(?:(?:find|search|look|get|show|suggest|recommend)(?:\s+(?:me|us|up|for|online))*|i (?:need|want)|is there|are there)\s+(?:(?:a|an|any|some|the|good|better|best|new|right|online|other)\s+)*(skill|plug-?in|connector|mcp server)s?\s+(?:for|to|about|that (?:helps?|can help)(?: me)?(?: with| to)?)\s+([^\n]{2,160}?)\s*(?:please)?[\s.?!]*$/i.exec(message);
+  const words = (m?.[2] || '').replace(/^(?:(?:help|me|us|my|our|a|an|the|this|make|making|build|building|create|creating|write|writing|do|doing)\s+)+(?=\S)/i, '');
+  return !m || !words ? null : { what: m[1].toLowerCase() === 'skill' ? 'skill' : 'plugin', words: words.length > 60 ? words.slice(0, 60).replace(/\s+\S*$/, '') : words };
+}
 /** A skill from the internet, downloaded to be read. No agent has it yet. */
 export type FetchedSkill = { skill: Skill; hash: string; text: SkillText };
 export type SkillOperations = {

@@ -78,7 +78,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 **The rest**
 - `skillService.ts` finds, checks, keeps and hands out skills · `skillCheck.ts` the fixed rules and the known makers · `skillReader.ts` what a model without tools is asked about a skill, and its test · `skillForm.ts` shorter guides for small models and notes on words of other agents · `views/Skills.tsx` (window) the Skills page, also shown by `phone/src/Skills.tsx` · `autoSkills.ts` skills of a project in Milo mode · `chatSkills.ts` skills of a conversation · `localModels.ts`, `localSetup.ts` local models · `jevService.ts` Jev
 - `githubService.ts`, `githubGit.ts` GitHub · `homeService.ts` widgets · `hubService.ts` Workspace Hub · `telemetryService.ts` local numbers
-- `pluginService.ts`, `pluginRegistry.ts`, `pluginOAuth.ts`, `pluginSecrets.ts`, `pluginImport.ts` plugins
+- `pluginService.ts`, `pluginRegistry.ts`, `pluginCheck.ts` (the fixed rules for plugins that nobody reviewed), `pluginPackage.ts` (takes packages for coding agents apart), `pluginOAuth.ts`, `pluginSecrets.ts`, `pluginImport.ts` plugins
 - `workspace.ts` files · `terminal.ts` terminals · `browserPreview.ts` browser tabs · `attachments.ts` attached files
 - `background.ts` icon by the clock · `appIcon.ts` the icon in the theme's colours · `logo.ts` draws it · `agentNews.ts` notifications · `updater.ts` Milo's updates
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `programs.ts` (looks at programs from the outside), `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
@@ -112,7 +112,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `modelChoice.ts` saving the choice of a model for any agent, `workspaceState.ts` open files, `atWork.ts` which conversations have an agent at work (the sidebar's dot), `theme.ts`, `fontFaces.ts`,
   `settingsRegistry.ts`, `device.ts` (`onPhone`), `work.ts` who works now, `chatScope.ts`, `openFile.ts`, `openRepo.ts`, `openCodeDraft.ts`,
   `composerGlide.ts`, `glide.ts` a part that goes smoothly to its new size, `highlightGlide.ts` the highlight on its way, `desk.ts` places of agent cards, `voiceCapture.ts`
-- `views/`: `Chat.tsx`, `Home.tsx`, `Library.tsx` (conversations and projects), `Project.tsx`, `Plugins.tsx`, `Settings.tsx`, `WorkingMode.tsx` (the tools)
+- `views/`: `Chat.tsx`, `Home.tsx`, `Library.tsx` (conversations and projects), `Project.tsx`, `Plugins.tsx`, `PluginPackages.tsx` (its tab for packages), `Settings.tsx`, `WorkingMode.tsx` (the tools)
 - `mascot/`: `Milo.tsx`, `sprite.ts`, `reactions.ts`, `Sitter.tsx` on the message box, `Landscape.tsx`, `Robot.tsx`, `PixelIcon.tsx`, `story.ts` scenes from the log
 
 **components/**
@@ -128,6 +128,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `AutoModeLab.tsx`, `AutoModePreview.tsx`
 - Tools: `DockWorkspace.tsx`, `WorkToolMenu.tsx`, `FileExplorer.tsx`, `CodeEditor.tsx`, `WorkspaceTerminal.tsx`, `BrowserPreview.tsx`, `WorkspaceHub.tsx`,
   `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`
+- `PluginOffers.tsx`: a plugin that fits, offered under the message box and in the list of skills
 - Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx`
 - The user's vault: `VaultSettings.tsx`, `VaultCard.tsx` (the question and the notes used, in the conversation)
 - Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window, `KeyEnds.tsx` when a key runs out, `FreeNotices.tsx` the reminders in the sidebar.

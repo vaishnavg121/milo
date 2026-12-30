@@ -1,6 +1,7 @@
 // Plugins in Milo mode: the plan names them, the user approves them with it, and Milo's gate stands between each agent
 // and each plugin. A plugin that tries more than was approved, changes, or gives orders is refused each time.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -180,6 +181,64 @@ test('the plan shows its plugins, the user ticks their tools, and only the step 
   }
 });
 
+test('a project that names a service with an account: the user connects it in the plan, by a page or by a key, or goes on without', async () => {
+  const notion = PLUGIN_CATALOG.find((c) => c.id === 'notion')!;
+  const github = PLUGIN_CATALOG.find((c) => c.id === 'github')!;
+  const was = [notion.install, github.install];
+  const serve = async (env: object) => {
+    const server = spawn(process.execPath, [path.resolve('tests/fixtures/mcp/fixture-server.mjs'), 'http', '0'], { env: { ...process.env, ...env } });
+    const port = await new Promise<number>((resolve) => server.stdout.on('data', (d) => { const m = /listening (\d+)/.exec(String(d)); if (m) resolve(Number(m[1])); }));
+    return { server, url: `http://127.0.0.1:${port}/mcp` };
+  };
+  const [byPage, byKey] = await Promise.all([serve({ FIXTURE_OAUTH: '1' }), serve({ FIXTURE_TOKEN: 'secret-key' })]);
+  notion.install = { ...notion.install, url: byPage.url };
+  github.install = { ...github.install, url: byKey.url };
+  const plan = json({ summary: 'A page.', acceptance: [], plugins: [{ name: 'notion', why: 'Your notes are there.' }, { name: 'github', why: 'The issues are there.' }], steps: [named('the page', ['notion', 'github'])], prompt: 'build it' });
+  let given = '';
+  const f = await project(talk(plan), async (t) => ((given = t.text), 'Built.'));
+  let page = (_url: string) => {};
+  Object.assign((f.plugins as any).deps, { openUrl: async (url: string) => page(url) });
+  const at = (id: string) => f.run().plugins!.find((p) => p.id === id)!;
+  const till = async (is: () => unknown) => { for (const end = Date.now() + 20_000; !is(); await new Promise((r) => setTimeout(r, 20))) if (Date.now() > end) throw Error(`never: ${JSON.stringify(f.run().plugins)}`); };
+  try {
+    assert.ok(!f.plugins.offers(f.chatId, 'A page about flowers').some((o) => o.account));
+    f.auto.start(f.chatId, 'A page for the tasks in my Notion and the GitHub issues of my repository', { installs: false, discuss: true });
+    await f.until('needs-you');
+    f.auto.next(f.chatId);
+    await f.until('needs-you');
+    const asked = f.turns.at(-1)!.text;
+    assert.match(asked, /- notion \([^)]*it works with an account of the user’s/);
+    assert.ok(!/- (stripe|todoist|slack) \(/.test(asked), 'only what the project names');
+    assert.deepEqual([at('notion').state, at('notion').on, at('notion').account, at('github').account?.by], ['missing', false, { by: 'sign-in' }, 'key']);
+    // The page is open; the user changes their mind.
+    await f.auto.plugin(f.chatId, 'notion', { connect: {} });
+    assert.equal(at('notion').connecting, true);
+    await till(() => (f.plugins as any).signIns.size);
+    await f.auto.plugin(f.chatId, 'notion', { connect: { stop: true } });
+    await till(() => !(f.plugins as any).signIns.size && at('notion').note);
+    assert.deepEqual([at('notion').connecting, at('notion').on, at('notion').account], [undefined, false, { by: 'sign-in' }]);
+    page = (url) => void fetch(url, { redirect: 'follow' });
+    await f.auto.plugin(f.chatId, 'notion', { connect: {} });
+    await till(() => at('notion').state === 'ready');
+    assert.deepEqual([at('notion').on, at('notion').account, at('notion').why, at('notion').tools.length > 0], [true, undefined, 'Your notes are there.', true]);
+    await assert.rejects(f.auto.plugin(f.chatId, 'github', { connect: { key: 'wrong-key' } }));
+    assert.deepEqual([at('github').state !== 'ready', at('github').on, at('github').account?.by], [true, false, 'key']);
+    await f.auto.plugin(f.chatId, 'github', { connect: { key: 'secret-key' } });
+    assert.deepEqual([at('github').state, at('github').on], ['ready', true]);
+    assert.ok(!JSON.stringify(f.run()).includes('secret-key') && !JSON.stringify(f.repo.setting('plugins', null)).includes('secret-key'));
+    f.auto.next(f.chatId);
+    await f.until('finished');
+    assert.match(given, /# Plugins for this step[\s\S]*- GitHub \(/);
+    assert.match(given, /- Notion \(/);
+    await assert.rejects(f.auto.plugin(f.chatId, 'notion', { connect: {} }), /while the plan waits/);
+  } finally {
+    [notion.install, github.install] = was;
+    byPage.server.kill();
+    byKey.server.kill();
+    await f.close();
+  }
+});
+
 test('a plugin that changes during a turn is refused at once, asks again before the next one, and holds nobody else up', async () => {
   let first = true;
   const heard: Say[] = [];
@@ -353,7 +412,7 @@ test('an agent outside a step gets no plugin, and the gate answers nobody who do
 test('a change that Milo was doing when it was closed is never done twice, and a step that is over cannot ask any more', () => {
   const click = (state: string) => ({ id: state, at: '', stepId: 's', plugin: 'sly', name: 'Sly', tool: 'change', args: { text: state }, print: '', toolPrint: '', state });
   const run = { steps: [{ id: 's', status: 'working', attempts: [] }], clicks: [click('running'), click('open')], plugins: [], options: {} } as unknown as AutoRun;
-  const hooks = { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => os.tmpdir(), talking: () => false };
+  const hooks = { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => os.tmpdir(), talking: () => false, read: async () => null };
   const plugins = new AutoPlugins(() => undefined, hooks);
   assert.ok(plugins.waits(run, run.steps[0]));
   assert.deepEqual([run.clicks![0].state, /not known whether it worked/.test(run.clicks![0].result!)], ['done', true]);

@@ -25,7 +25,7 @@ import { ConversationMessages } from './ConversationMessage';
 import { PROJECT_CHANGED, ProjectChip } from './ProjectPicker';
 import { ChooseWay, PickerChoice, SetupDialog, SHARE, SetupMilo, keepAnswers, keptAnswers, useSetUp, wayName, type Answers } from './MiloSetup';
 import { Button, Dialog, IconButton } from './ui';
-import { PlanSkills, RunSkills, StepSkills } from './Skills';
+import { FreshSkills, PlanSkills, RunSkills, StepSkills } from './Skills';
 import { Milo } from '../mascot/Milo';
 import { readTyping, type Short } from '../mascot/reactions';
 import { MiloStage, type Job } from './MiloStage';
@@ -415,6 +415,7 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
       {error && <p className="inline-error" role="alert">{error}</p>}
       <Logins chatId={chatId} run={run} act={act} />
       <PluginAsks chatId={chatId} run={run} busy={busy} act={act} />
+      <FreshSkills chatId={chatId} run={run} busy={busy} act={act} />
       {!onPhone && !early && !(wide && room) && <LiveBoard chatId={chatId} view={view} run={run} act={act} openChat={openChat} />}
       <div className={`auto-body${side ? ' shows-progress' : ''}`}>
         <div inert={onPhone && Boolean(side)} className={`milo-main${wide && room ? ' is-wide' : ''}`}>

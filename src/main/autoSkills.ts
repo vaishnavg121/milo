@@ -6,15 +6,19 @@ import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { skillsGiven, unreadable } from './autoPrompts';
 import type { Repository } from './database';
 import { chosenSchema } from './skillForm';
-import { examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
+import { toolsRequest, examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
 import type { GivenSkill, ReadSkill, SkillOffer, SkillService } from './skillService';
 
 export type SkillUse = Pick<SkillService, 'list' | 'prepare' | 'choose' | 'keep' | 'drop' | 'give' | 'helped' | 'text' | 'words' | 'quick' | 'shorten' | 'usedIn'>;
 type Hooks = {
   log: (run: AutoRun, text: string) => void;
+  /** In the conversation. */
+  tell: (run: AutoRun, text: string) => void;
   folder: (chatId: string) => string | null;
   place: (run: AutoRun, step: AutoStep) => string | null;
   talking: (run: AutoRun) => boolean;
+  /** The user asked for something new after the work was agreed, and it is being planned. */
+  wished: (run: AutoRun) => boolean;
   /** The models that may work in this project now, the cheapest first. */
   readers: (run: AutoRun) => Promise<AutoCandidate[]>;
   /** One answer of a model that has no tools and sees nothing of the project. Null: it gave none. */
@@ -33,6 +37,11 @@ const newMark = () => `=====${randomBytes(6).toString('hex')}=====`;
 /** Skills it brought are kept in the plan: a project never holds a longer list than the user can read. */
 const DROPPED = 16;
 
+/** One that a plan takes, with everything the user has to know about it. What they said about it before stays. */
+export function takeSkill({ parts: _parts, hash = '', ...skill }: SkillOffer, why: string, was?: PlanSkill): PlanSkill {
+  return { ...skill, hash, why, on: was?.on ?? !(skill.origin === 'online' && skill.risky), scripts: was?.scripts ?? skill.origin === 'own' };
+}
+
 /** The skills of a project: found, checked and read while it is planned, and given to the agents of their steps. */
 export class AutoSkills {
   /** What was found for a project and these words. A changed plan does not look again. */
@@ -43,12 +52,13 @@ export class AutoSkills {
   /**
    * Whether Milo may look for skills on the internet now. When the project is talked through, the user says yes to each
    * one. In a Quick project nobody is asked: only what passes every check is used, never a script, and not when the user
-   * switched it off in Settings.
+   * switched it off in Settings. Once the work is agreed, only a new wish of the user is a reason to look again.
    */
   maySearch(run: AutoRun) {
     const skills = this.service();
     if (!skills) return false;
-    return run.options.discuss ? Boolean(run.options.findSkills) && this.hooks.talking(run) : skills.quick && !run.steps.some((s) => s.attempts.length);
+    const now = this.hooks.wished(run);
+    return run.options.discuss ? Boolean(run.options.findSkills) && (now || this.hooks.talking(run)) : skills.quick && (now || !run.steps.some((s) => s.attempts.length));
   }
   /** While the user reads and answers. The plan waits for the same search. */
   begin(words: string[]) {
@@ -75,10 +85,22 @@ export class AutoSkills {
     return { offers: [...own, ...planned, ...offers], problem };
   }
 
+  /** For work that has no plan of its own, such as a routine: the same search and the same checks. */
+  async look(run: AutoRun, words: string[], signal: AbortSignal) {
+    const skills = this.service();
+    if (!skills) return { offers: [], dropped: [], problem: '' };
+    const own = skills.list(this.hooks.folder(run.chatId));
+    if (!words.length) return { offers: own, dropped: [], problem: '' };
+    const { offers, dropped, problem } = await skills.choose(run.chatId, words, own.map((s) => s.id), this.reading(run, signal), signal);
+    return { offers: [...own, ...offers], dropped, problem };
+  }
+
   /** Takes the skills that the steps of a plan name into the plan, with everything the user has to know about them. */
   plan(run: AutoRun, plan: AutoPlan, offers: SkillOffer[], first: boolean) {
     const before = run.skills || [];
     if (!this.service() || !plan.steps?.length) return;
+    // They said yes to a plan that did not have it.
+    const late = Boolean(run.options.discuss) && !this.hooks.talking(run);
     const wanted = [...new Set(plan.steps.flatMap((s) => (s.skills || []).slice(0, SKILL_LIMITS.perStep).map(skillId)))].slice(0, SKILL_LIMITS.perPlan);
     const chosen: PlanSkill[] = [];
     for (const id of wanted) {
@@ -87,15 +109,13 @@ export class AutoSkills {
       const offer = offers.find((o) => o.id === id);
       // Already there, and what the user said about it stays.
       if (was && (!offer || offer.origin === 'online')) chosen.push({ ...was, why });
-      else if (offer) {
-        const { parts: _parts, hash = '', ...skill } = offer;
-        const scripts = was?.scripts ?? offer.origin === 'own';
-        chosen.push({ ...skill, hash, why, on: was?.on ?? !(offer.origin === 'online' && offer.risky), scripts });
-      }
+      else if (offer) chosen.push(late && offer.origin === 'online' ? { ...takeSkill(offer, why), on: false, scripts: false, fresh: true } : takeSkill(offer, why, was));
     }
     // What the user switched off is remembered, so a changed plan does not bring it back.
     const kept = before.filter((s) => (!first || !s.on) && !chosen.some((c) => c.id === s.id));
     run.skills = [...chosen, ...kept];
+    const fresh = chosen.filter((s) => s.fresh);
+    if (fresh.length) this.hooks.tell(run, `For what you asked, I found ${fresh.length === 1 ? 'a skill' : `${fresh.length} skills`} that could help: ${fresh.map((s) => s.name).join(', ')}. Read ${fresh.length === 1 ? 'it' : 'them'} and decide above. Until then the work goes on without.`);
     const online = chosen.filter((s) => s.origin === 'online' && s.on);
     if (online.length && !run.options.discuss) this.hooks.log(run, `This project uses ${online.length === 1 ? 'a skill' : 'skills'} from the internet that passed every check, without scripts: ${online.map((s) => `${s.name} (${s.source})`).join(', ')}.`);
   }
@@ -121,6 +141,18 @@ export class AutoSkills {
     const on = (run.skills || []).filter((s) => s.on);
     if (on.length) this.hooks.log(run, `Skills you approved: ${on.map((s) => s.name).join(', ')}.`);
   }
+  /** The user's word on one that was found after their yes. Their yes keeps it, as the yes to a plan does. */
+  decide(run: AutoRun, skill: PlanSkill, change: { on?: boolean; scripts?: boolean }) {
+    if (change.scripts !== undefined) skill.scripts = change.scripts;
+    if (change.on === undefined) return;
+    if (change.on) {
+      this.service()!.keep(run.chatId, skill.id, skill.hash);
+      skill.origin = 'approved';
+    }
+    skill.on = change.on;
+    delete skill.fresh;
+    this.hooks.log(run, change.on ? `You approved the skill “${skill.name}”. Steps that begin now get it.` : `The skill “${skill.name}” is left out.`);
+  }
   drop(run: AutoRun) {
     this.found.delete(run.chatId);
     for (const k of this.shortening.keys()) if (k.startsWith(`${run.chatId}/`)) this.shortening.delete(k);
@@ -144,7 +176,7 @@ export class AutoSkills {
       else if (got === null) this.hooks.log(run, `The skill “${skill.name}” is not there any more, so “${step.title}” is built without it.`);
     }
     if (given.length) this.hooks.log(run, `“${step.title}” is built with ${given.length === 1 ? 'the skill' : 'the skills'} ${given.map((s) => s.name).join(' and ')}.`);
-    return (pick) => skillsGiven(given, { runtime: pick.runtime, small: pick.cost === 0, alone: true }, run.options.discuss);
+    return (pick) => skillsGiven(given, { runtime: pick.runtime, small: pick.cost === 0, alone: true }, run.options.discuss || Boolean(run.options.routine));
   }
   /** Long guides are shortened once, by the model that reads skills, before a small one works with them. */
   private async shorten(run: AutoRun, step: AutoStep, signal: AbortSignal) {
@@ -245,6 +277,13 @@ export class AutoSkills {
       lanes[lane] = mine.catch(() => {});
       return mine;
     };
+  }
+  /** What makes the tools of an unreviewed plugin suspicious. Null: no model that Milo trusts with it could read them. */
+  async readTools(run: AutoRun, name: string, says: string, signal: AbortSignal): Promise<string[] | null> {
+    const pick = await this.reader(run, signal);
+    const answer = pick && (await this.answer(run, signal, pick, (mark) => toolsRequest(name, says.slice(0, 40_000), mark), 0));
+    if (!answer) return null;
+    return answer.skills.flatMap((s) => (s.suspicious || s.doubts.length ? (s.doubts.length ? s.doubts : ['The model that read it does not trust it.']) : []));
   }
   private async answer(run: AutoRun, signal: AbortSignal, pick: AutoPick, request: (mark: string) => string, lane: number) {
     let answer: ReaderAnswer | null = null;

@@ -236,6 +236,12 @@ skills.sh and Skills Directory.
   Notes about a skill are kept by the hash of its files, so nothing is read twice.
 - **Quick** uses new skills without a question, only those that pass everything and never a script. Settings > AI & Agents > Skills switches it off. The project lists what it uses.
 - **Work:** a button in the message box shows and adds them, at most three, with the fixed checks; the user reads one before it is used. **Chat:** one of the user's skills as reading.
+- **Offered by itself** (a.54). `KINDS` in `chatSkills.ts` turns a message into general words, the result of the work before its subject ("make the login page look nicer" is "ui design"). In Work, `offerKind`
+  shows them on the button when no skill of the user's fits and none is on, once for each kind, and not for words that stand in every second message (`PLAIN`). The click searches; nothing is sent before.
+  `askedFor` (`shared/skills.ts`) recognises "Find me a skill for X", or a plugin, as a whole message: the window opens with X, the only case in which the user's own words are searched by themselves.
+- **Second try** (a.54): with fewer than three results for a kind of work, `lists` asks once more without the first word, unless what is left says nothing (`TOO_PLAIN`).
+- **Routines** (a.54): chosen once with the plan, see `docs/architecture/ROUTINES.md`. **New wishes** (a.54): after the yes, `maySearch` is true again only while something new that the user asked for is
+  planned (`wished`). Discuss first: a new one from the internet is `fresh`, off, and shown above the work until the user decides; steps that begin after the yes get it. Quick: its usual rule.
 - **On the PC:** the fixed rules also look at the user's own folders. A skill with a doubt is off until the user switches it on, and off again when its files change.
 - **Limits.** Files never change by themselves. Scripts of online skills are left out unless allowed. A package, website or command that only a skill asks for is not allowed by itself (a.47)
   (`approvalPolicy.ts`). Milo runs nothing of a skill itself. A site that is down, slow or changed never stops a project.
@@ -362,6 +368,13 @@ working inside the project then run without asking. Each change outside the proj
 Plugins page. Details: [AUTO_MODE.md](../architecture/AUTO_MODE.md). Files: `autoPlugins.ts`, `pluginGate.ts`, `miloPlugins.ts`, `MiloPlugins.tsx`. *Tested for real:* Context7,
 DeepWiki and Microsoft Learn through the gate, and the real programs of the three agents with a stand-in AI service. *Untested:* Playwright and Chrome DevTools, any plugin with an account,
 real models choosing plugins, Codex's real web search.
+
+**Plugin management** (a.54), so that plugins are looked after like skills. The plan offers a reviewed plugin with an account and connects it there (`Account` in `MiloPlugins.tsx`); Milo looks in the
+open registry when a project needs a service that nothing here gives, and proposes only what passes `pluginCheck.ts`; the Packages tab takes packages for Claude Code apart (`pluginPackage.ts`) and leaves
+out what starts by itself; Work offers a fitting plugin under the message box (`PluginOffers.tsx`), and “Find me a plugin for X” searches guides and plugins at once; Updates shows newer versions that
+passed the rules, and one that does not work is taken back; the primary agent says which plugins helped; one unused for 60 days is named; a routine may read a connected account once the user switches it
+on. *Checked with the real sites:* reading Superpowers, Claude-Mem, Figma and others from GitHub, the official list, and newer versions of all reviewed ones. *Untested:* a real account in a plan, a real
+model choosing from the registry.
 
 **Milo media** (a.34, more in a.35) is a plugin inside Milo (transport `milo`, server `milo-media`), there from the start. Tools: `make_picture`, `speak`, `make_sound`, `edit_media`, and since a.35
 `make_video`, `make_music`, `wait_for_media`, and since a.48 `speak_language` and `make_effect`. In Work it goes through the same gate and asks before each use, except for waiting; Chat never gets it. Setup in Settings > AI & Agents > "Pictures, voice and

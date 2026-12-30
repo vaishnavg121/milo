@@ -1,7 +1,9 @@
+import { useState } from 'react';
+import { Dropped } from './Skills';
 import { Globe, Puzzle } from 'lucide-react';
 import type { AutoRun } from '../../../shared/auto';
 import { LICENCE_NOTE, MEDIA, MEDIA_WORDS, MODEL_OF, inBytes } from '../../../shared/media';
-import { WEB, type PlanPlugin, type PluginClick } from '../../../shared/miloPlugins';
+import { WEB, type PlanConnect, type PlanPlugin, type PluginClick } from '../../../shared/miloPlugins';
 import { onPhone } from '../device';
 import { request } from '../state';
 import type { Act } from './AutoLive';
@@ -70,12 +72,31 @@ function Wanted({ plugin, busy, get, deciding }: { plugin: PlanPlugin; busy: boo
 }
 const setUp = () => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'models', target: '#media' } }));
 
+/** It works with the user's own account at a service. They sign in there, right from the plan, or go on without it. */
+function Account({ plugin: p, busy, connect }: { plugin: PlanPlugin; busy: boolean; connect: (c: PlanConnect) => void }) {
+  const [key, setKey] = useState('');
+  if (onPhone) return <small>Connect it on your computer. Without it the project goes on.</small>;
+  if (p.connecting) return <div className="plan-account" role="status"><small>Sign in on the page that opened in your browser. Then you see its tools here.</small><Button type="button" variant="ghost" onClick={() => connect({ stop: true })}>Not now</Button></div>;
+  if (p.account!.by === 'sign-in') return <div className="plan-account"><small>This project would use your own account there. Without it the project goes on.</small><Button type="button" variant="primary" disabled={busy} aria-label={`Connect ${p.name}`} onClick={() => connect({})}>Connect</Button></div>;
+  const { what, url } = p.account as { what: string; url: string };
+  // Not a form: the plan may stand in one.
+  return (
+    <div className="plan-account">
+      <small>{what} It stays on this computer, encrypted by Windows, and no agent sees it.</small>
+      <input type="password" autoComplete="off" aria-label={`Key for ${p.name}`} value={key} onChange={(e) => setKey(e.target.value)} />
+      <Button type="button" variant="primary" disabled={busy || key.trim().length < 4} aria-label={`Connect ${p.name}`} onClick={() => (connect({ key: key.trim() }), setKey(''))}>Connect</Button>
+      <Button type="button" variant="ghost" onClick={() => void request('link.open', { url, external: true })}>Get one</Button>
+    </div>
+  );
+}
+
 /** The plugins of a plan. Approving it approves the ones that are on, with the tools that are ticked. */
 export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: string; busy: boolean; act: Act }) {
   const steps = run.steps.filter((s) => s.status === 'waiting');
   const plugins = (run.plugins || []).filter((p) => steps.some((s) => s.plugins?.includes(p.id)));
-  if (!plugins.length) return null;
-  const change = (id: string, to: { on?: boolean; add?: boolean; tool?: { name: string; on: boolean }; get?: { tool: string; yes: boolean } }) => void act(() => request('auto.plugin', { chatId, id, ...to }));
+  const dropped = run.droppedPlugins?.map((d) => ({ ...d, source: d.source.replace(/^registry:/, '') }));
+  if (!plugins.length) return dropped?.length ? <div className="plan-skills plan-plugins" role="group" aria-label="Plugins"><h4>Plugins</h4><p>None for this plan.</p><Dropped skills={dropped} what="plugin" /></div> : null;
+  const change = (id: string, to: { on?: boolean; add?: boolean; tool?: { name: string; on: boolean }; get?: { tool: string; yes: boolean }; connect?: PlanConnect }) => void act(() => request('auto.plugin', { chatId, id, ...to }));
   return (
     <div className="plan-skills plan-plugins" role="group" aria-label="Plugins">
       <h4>Plugins</h4>
@@ -91,13 +112,17 @@ export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: 
               <small>{p.id === WEB ? 'Agents search the web and read public pages. Runs without asking once you approve the plan.' : GROUP[p.group]}</small>
               {p.launch && <small className="plan-plugin-launch">{p.publisher === 'You' ? 'Added by you: ' : p.publisher && `By ${p.publisher}: `}<code>{p.launch}</code></small>}
               {p.state === 'ready' && <Wanted plugin={p} busy={busy} deciding get={(tool, yes) => change(p.id, { get: { tool, yes } })} />}
+              {p.found && <small>Milo has not reviewed it. {p.found.good.join(' ')} Each use waits for your click.</small>}
+              {p.reading && <small role="status">Milo connects to it without telling it anything, and a model reads what its tools say…</small>}
               {p.note && <small className="plan-plugin-note">{p.note}</small>}
+              {p.account && p.state !== 'ready' && <Account plugin={p} busy={busy} connect={(c) => change(p.id, { connect: c })} />}
               {p.state === 'ready' && <Tools plugin={p} disabled={busy || !p.on} change={(name, on) => change(p.id, { tool: { name, on } })} />}
             </div>
-            {p.state === 'missing' && (onPhone ? <small>Add it on your computer.</small> : <Button type="button" disabled={busy} aria-label={`Add ${p.name}`} onClick={() => change(p.id, { add: true })}>Add</Button>)}
+            {p.state === 'missing' && !p.account && !p.reading && (onPhone ? <small>Add it on your computer.</small> : <Button type="button" disabled={busy} aria-label={`Add ${p.name}`} onClick={() => change(p.id, { add: true })}>Add</Button>)}
           </li>
         ))}
       </ul>
+      <Dropped skills={dropped} what="plugin" />
     </div>
   );
 }
