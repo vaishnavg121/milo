@@ -22,8 +22,11 @@ like `voice` also matches folder names and starts everything.
 
 - Never close, replace or change the installed or running Milo. Never run an installer there without a yes.
 - Stop only programs that you started. Do not touch their agents, Ollama, network or firewall settings.
-- Desktop tests open windows and need the mouse and keyboard focus. Run them while the PC is not being used. Clipboard tests need
-  it unlocked.
+- Desktop tests open windows and need the keyboard focus. **Run them on a hidden desktop**, so the owner can go on working: put the test
+  command into a `.cmd` file and start it with `scripts/hidden-desktop.ps1`. Nothing appears on the screen. The clipboard is still shared
+  with the owner, and at most two runs at once fit into the memory. Clipboard tests need the PC unlocked.
+- A listener that Milo adds by hand for `input` belongs on `document`, never on an element inside React's root. It would run before React has read
+  the box, and a change of state there can put the old text back (2026-12-30, `Sitter.tsx`: about 2 of 100 first words were lost).
 - Tests leave folders named `milo-…` in the temp folder. A full run needs a few GB. Delete only what your run made.
 - OpenCode finds Ollama and LM Studio by itself. A test that starts the real OpenCode must import `tests/support/localPrograms.ts`, or it can load a real model onto the owner's graphics card (that happened on 2026-12-29).
 - Use stand-in agents. Real accounts, plans and Jev need a yes for that run.

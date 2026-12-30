@@ -3,7 +3,6 @@ import { useState, type ReactNode } from 'react';
 import { leftTone, whole } from '../../../shared/contextView';
 import { ComposerPopover } from './ComposerPopover';
 
-const AROUND = 2 * Math.PI * 12;
 /** When a limit starts anew: the time, and the day where it is not today. */
 export const again = (iso: string) => {
   const at = new Date(iso);
@@ -29,8 +28,8 @@ export function Meter({ name, left, text }: { name: string; left: number | null;
 }
 
 /**
- * A ring beside the model's name: full while everything is left, and shorter as it is used up. Green, then yellow, then
- * red with its number. The bolt is the account's plan, the lines are the conversation's context. A tap says more.
+ * A ring beside the model's name: full while everything is left, and shorter as it is used up.
+ * Green, then yellow, then red with its number. The bolt is the account's plan, the lines are the conversation's context. A tap says more.
  */
 export function LeftRing({ of, left, children }: { of: 'plan' | 'context'; /** In percent; null: not known yet. */ left: number | null; children: ReactNode }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -54,7 +53,7 @@ export function LeftRing({ of, left, children }: { of: 'plan' | 'context'; /** I
         <span className="left-ring-face">
           <svg viewBox="0 0 28 28" aria-hidden="true">
             <circle cx="14" cy="14" r="12" className="left-track" />
-            {left !== null && whole(left) > 0 && <circle cx="14" cy="14" r="12" className="left-arc" strokeDasharray={`${(whole(left) / 100) * AROUND} ${AROUND}`} transform="rotate(-90 14 14)" />}
+            {left !== null && whole(left) > 0 && <circle cx="14" cy="14" r="12" pathLength={100} className="left-arc" strokeDasharray={`${whole(left)} 100`} transform="rotate(-90 14 14)" />}
           </svg>
           <Icon size={11} strokeWidth={2.4} aria-hidden="true" />
         </span>

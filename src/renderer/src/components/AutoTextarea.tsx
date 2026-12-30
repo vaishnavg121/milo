@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type TextareaHTMLAttributes } from 'react';
+import { onPhone } from '../device';
 import { useMilo } from '../state';
 /** A message box: it grows with its text, Enter sends (unless switched off in Settings), Shift+Enter makes a new line. */
 export function AutoTextarea({ onKeyDown, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -8,7 +9,8 @@ export function AutoTextarea({ onKeyDown, ...props }: TextareaHTMLAttributes<HTM
     const node = ref.current;
     if (!node) return;
     node.style.height = 'auto';
-    node.style.height = `${Math.min(160, Math.max(42, node.scrollHeight))}px`;
+    // A phone is high, and its style says how much of that a message may have.
+    node.style.height = `${Math.min(onPhone ? 320 : 160, Math.max(42, node.scrollHeight))}px`;
   };
   useLayoutEffect(fit, [props.value]);
   // The same text takes more or fewer lines when the box gets another width.

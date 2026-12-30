@@ -126,6 +126,27 @@ test('layout: the start pages, lists and plugins', async () => {
     await expect(button(page, 'This is right')).toBeVisible();
     await look('a routine: the plan with a folder');
     await showLayout(app, page, wide);
+    // Posts: the user's own app, and two that wait for a yes.
+    await button(page, 'All routines').click();
+    await page.getByLabel('What should Milo do again and again?').fill('My daily posts for LinkedIn and X about what I learn');
+    await page.getByRole('combobox', { name: 'Models' }).selectOption('paid');
+    await button(page, 'Plan it with me').click();
+    await button(page, 'Use your suggestions for the rest').click({ timeout: 30_000 });
+    await button(page, 'This is right').click({ timeout: 30_000 });
+    await button(page, 'Run now').click();
+    await expect(page.getByRole('region', { name: 'What it did' }).getByRole('listitem').first()).toContainText('Done', { timeout: 60_000 });
+    await look('a routine that wrote posts');
+    await showLayout(app, page, wide);
+    if (await button(page, 'All routines').count()) await button(page, 'All routines').click();
+    await expect(page.locator('.post-card')).toHaveCount(2);
+    await look('posts that wait');
+    await showLayout(app, page, wide);
+    const places = page.getByRole('region', { name: 'Where Milo may post' });
+    await places.getByRole('button', { name: 'Connect' }).first().click();
+    await expect(page.getByRole('dialog', { name: 'Connect LinkedIn' })).toBeVisible();
+    await look('connecting LinkedIn');
+    await page.getByRole('dialog', { name: 'Connect LinkedIn' }).getByRole('button', { name: 'Cancel' }).click();
+    await showLayout(app, page, wide);
     await button(page, 'Search').click();
     await look('search');
   });

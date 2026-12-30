@@ -327,6 +327,25 @@ html,
 .phone-host.is-on i {
   background: var(--success);
 }
+.phone-connected {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--secondary-container);
+  color: var(--on-secondary-container);
+  font-size: 14px;
+  font-weight: 600;
+}
+.phone-connected i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+}
 .phone-hello {
   display: grid;
   justify-items: center;
@@ -511,9 +530,14 @@ html,
   max-width: 100%;
   min-height: 28px;
 }
+/* Held sideways a phone is as wide as a small window, and its message box still goes from edge to edge. */
+#root .phone-chat .conversation-agent {
+  --chat-gap: 16px;
+}
 /* The message box and the sections are one block. At rest it is one line over the sections; a tap on it opens it. */
 #root .phone-chat .conversation-agent.has-history-frame > .agent-configuration {
   width: auto;
+  max-width: none;
   /* Its panel keeps 16px at the sides and below. */
   margin: 0 -6px -6px;
   padding: 8px;
@@ -670,11 +694,62 @@ html,
 }
 .phone-chat .model-chip .model-choice-label {
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   white-space: normal;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
+  overflow-wrap: break-word;
+  text-overflow: ellipsis;
   line-height: 1.25;
   text-align: left;
+}
+/* On a small phone the name needs the room of the number: the ring is red anyway, and a tap says it. */
+@media (max-width: 385px) {
+  .phone-chat .left-ring b {
+    display: none;
+  }
+  /* Two keys while an agent works: its logo says who it is. */
+  .phone-chat .composer-bottom:has(.composer-next) .model-choice-label {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  .phone-chat .composer-bottom .model-choice-label {
+    display: none;
+  }
+  .phone-chat .composer-bottom:has(.composer-next) .left-rings {
+    display: none;
+  }
+}
+/* The key that lets a message wait is one of the round ones. */
+#root .phone-chat .composer-bottom .composer-next {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 22px;
+}
+/* Everything stays in one row, at every width. */
+#root .phone-chat .conversation-agent .composer-bottom {
+  flex-wrap: nowrap;
+}
+#root .phone-chat .conversation-agent .composer-bottom > .session-toolbar {
+  flex: 0 1 auto;
+}
+/* A long message gets the room that is there, and some of the conversation stays in sight. */
+#root .phone-chat .agent-configuration:not(.is-line) textarea {
+  max-height: clamp(46px, 100dvh - 300px, 30dvh);
+}
+/* The files are one row to swipe through, so that none hides below another. */
+.phone-chat .attachment-slot .attachment-chips:not(:empty) {
+  flex-wrap: nowrap;
+  overflow: auto hidden;
+  max-height: none;
+  scrollbar-width: none;
+}
+.phone-chat .attachment-slot .attachment-chip {
+  flex: none;
+  max-width: min(240px, 78%);
 }
 .phone-chat .model-chip :is(small, .agent-logo) {
   flex: none;
@@ -1245,6 +1320,8 @@ html,
 @media (max-height: 540px) {
   /* With the keyboard up Milo stays in the project header. */
   #root .phone-chat .milo-walker { visibility: hidden; }
+  /* What waits and why it waits take the room over the box. */
+  .phone-chat .agent-configuration:has(> .next-messages):has(> .composer-status) .milo-sitter { visibility: hidden; }
   #root .auto-talk .message-scroll { padding-bottom: 18px; scroll-padding-bottom: 18px; }
   #root .milo-mode > .auto-body { flex: 1; min-height: 0; }
   #root .phone-chat .auto-status { max-height: 40%; }
@@ -1270,7 +1347,7 @@ html,
 }
 .phone-internet > :is(p, h3, ol) { margin: 0; font-size: 14px; }
 .phone-internet > :is(p, ol) { color: var(--secondary); }
-.phone-internet ol { padding-inline-start: 20px; }
+.phone-internet ol { padding-inline-start: 20px; list-style: decimal; }
 .phone-internet strong { color: var(--text); font-size: 13px; }
 .phone-internet p:empty { display: none; }
 .phone-internet .button { min-height: 46px; }
@@ -1317,24 +1394,51 @@ html,
   box-shadow: none;
   opacity: 1;
 }
-/* Speaking: the wave says enough, and the words have the line. */
+/* Speaking: the words stand above, and the voice has the row between the file and Send. */
 .phone-chat .voice-button {
   min-width: 44px;
   height: 44px;
   border-radius: 22px;
 }
-.phone-chat .voice-button:is(.is-on, .is-ending) {
-  padding: 0 12px;
+.phone-chat .voice-button.is-open {
+  flex: 1;
+  padding-left: 16px;
 }
-.phone-chat .voice-words {
+.phone-chat .voice-button .voice-mark {
+  width: 36px;
+  height: 36px;
+}
+.phone-chat .voice-words > span {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
-.phone-chat .voice-wave i:nth-child(n + 9) {
+.phone-chat .voice-wave {
+  height: 26px;
+}
+#root .phone-chat form[data-voice] :is(.session-toolbar, .composer-limits) {
   display: none;
+}
+/* Afterwards the keys of the row come back softly beside the closing wave. */
+.phone-chat form :is(.session-toolbar, .composer-limits) {
+  animation: row-back 0.32s ease-out;
+}
+@keyframes row-back {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone-chat form :is(.session-toolbar, .composer-limits) {
+    animation: none;
+  }
+}
+#root .phone-chat form[data-voice] .composer-end {
+  flex: 1;
+  min-width: 0;
+  margin-left: 0;
 }
 /* The sections close the block: the glow stays open there. */
 #root .phone-shell:has(> .phone-bar) .agent-configuration[data-voice='on']:not(.is-writing)::after {

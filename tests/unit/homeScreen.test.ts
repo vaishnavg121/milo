@@ -39,6 +39,12 @@ test('home screen: GitHub’s days keep their place in the week', () => {
   const graph = gitHubWidget({ total: 1234, weeks: [[day(1), day(2)], Array(7).fill(day(0)), [day(4), day(3), day(2)]] });
   assert.equal(graph.days, '.....12' + '0000000' + '432....');
   assert.equal(graph.small, '3 days in a row');
+  assert.equal(graph.today, undefined);
+  const dated = (date: string, count: number) => ({ date, count, level: 1 });
+  const weeks = [[dated('2026-12-29', 1200), dated('2026-12-30', 5)]];
+  assert.deepEqual(gitHubWidget({ total: 1205, weeks }, new Date(2026, 11, 30, 0, 5)).today, { date: '2026-12-30', text: '5 today' });
+  // Just past midnight here, and GitHub has no such day yet.
+  assert.equal(gitHubWidget({ total: 1205, weeks }, new Date(2026, 11, 31, 0, 5)).today, undefined);
 });
 
 test('home screen: only what is placed is asked for, and what fails stays away', async () => {

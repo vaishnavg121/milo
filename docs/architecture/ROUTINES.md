@@ -3,8 +3,8 @@
 Work that Milo repeats at the times the user chose: news in the morning, practice questions from notes, a report every Friday. The user says what
 they want, answers a few questions once, checks one page, tries it, and switches it on. This page says how it works and which rules hold.
 
-**Built so far: version 1; version 2 (the phone) and version 3 (posts on LinkedIn and X), which nobody has tried in the real window or on a phone yet.** The plan has two more versions:
-videos, and publishing videos.
+**Built so far: version 1, version 2 (the phone, a.51), and version 3 (posts on LinkedIn and X, for a.53), which was tried with stand-ins only.** The plan has two more versions:
+videos, and publishing videos. Do not start a version before the owner has seen the one before.
 
 ## The parts
 
