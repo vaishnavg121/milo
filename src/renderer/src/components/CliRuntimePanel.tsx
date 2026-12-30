@@ -479,7 +479,7 @@ export function CliRuntimePanel({
           />
           <PluginControl chatId={control.chatId} runtime={runtime} disabled={busy} />
           <LimitControl chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
-          <SkillControl chatId={control.chatId} draft={text} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
+          <SkillControl chatId={control.chatId} draft={text} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} clear={() => setText('')} />
           <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy} />
           <ComposerAction
             live={live}

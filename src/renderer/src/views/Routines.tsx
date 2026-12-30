@@ -5,6 +5,7 @@ import type { RoutinePost } from '../../../shared/posts';
 import { RULES, dayName, placesOf, rulesFor, ruleText, timeText, type RoutineAsk, type RoutineModels, type RoutineRun, type RoutineShown, type RoutineTime, type RoutinesView, type RuleKey } from '../../../shared/routines';
 import { Markdown } from '../components/Markdown';
 import { PostAccounts, PostCard, PostRulesNote, PostsOf } from '../components/Posts';
+import { SkillChoices, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
 import { request } from '../state';
 
@@ -273,7 +274,7 @@ function Talk({ r, act }: { r: RoutineShown; act: Act }) {
   return (
     <section className="routine-talk" aria-label="Planning">
       <ul>{shown.map((t, i) => <li key={i} ref={i === shown.length - 1 ? last : undefined} className={`is-${t.by}`}>{open(t.text)}</li>)}</ul>
-      {r.thinking && <p role="status" className="routine-thinking">Milo is thinking…{' '}<Button variant="ghost" onClick={() => void act(request('routines.stop', { id: r.id }))}>Stop</Button></p>}
+      {r.thinking && <p role="status" className="routine-thinking">{r.looking ? 'The plan is there. Milo looks for skills that make the results better, and checks each one…' : 'Milo is thinking…'}{' '}<Button variant="ghost" onClick={() => void act(request('routines.stop', { id: r.id }))}>{r.looking ? 'Go on without' : 'Stop'}</Button></p>}
       {r.problem && !r.thinking && (
         <div className="routine-change" role="alert">
           <p>{r.problem}{r.again && r.again > new Date().toISOString() ? ` Milo asks again by itself ${when(r.again)}. Other models may have room now.` : ''}</p>
@@ -356,6 +357,9 @@ function Say({ r, act }: { r: RoutineShown; act: Act }) {
 function Plan({ r, act }: { r: RoutineShown; act: Act }) {
   const onPhone = useContext(OnPhone);
   const [open, setOpen] = useState(!r.approved);
+  const [reading, setReading] = useState<string | null>(null);
+  const skills = (r.skills || []).filter((k) => r.steps.some((s) => s.skills?.includes(k.id)));
+  const read = skills.find((k) => k.id === reading);
   const set = (change: Omit<Parameters<typeof request<'routines.set'>>[1], 'id'>) => void act(request('routines.set', { id: r.id, ...change }));
   const row = (name: string, body: ReactNode) => <div className="routine-row"><dt>{name}</dt><dd>{body}</dd></div>;
   return (
@@ -366,6 +370,8 @@ function Plan({ r, act }: { r: RoutineShown; act: Act }) {
         {row('What it does', <ol className="routine-steps">{r.steps.map((s) => <li key={s.file}><strong>{s.title}</strong><span>{s.goal}</span><small>Writes {s.file}{s.plugins?.length ? `, with ${s.plugins.map((p) => r.plugins.find((x) => x.id === p)?.name || p).join(' and ')}` : ''}</small></li>)}</ol>)}
         {row('Style', <Style r={r} save={(style) => set({ style })} />)}
         {r.plugins.length > 0 && row('Tools', <ul className="routine-tools">{r.plugins.map((p) => <li key={p.id}><label className="routine-check"><input type="checkbox" role="switch" checked={p.on} onChange={(e) => set({ plugin: { id: p.id, on: e.target.checked } })} /><span>{p.name}</span></label></li>)}</ul>)}
+        {skills.length > 0 && row('Skills', <div className="plan-skills"><p>Guides that show the agents how to do this kind of work well. {r.approved ? 'Every run gets the ones that are on.' : 'Your yes to the plan is also your yes to the ones that are on. Every run gets them.'}</p>
+          <SkillChoices skills={skills} parts={(id) => r.steps.filter((s) => s.skills?.includes(id)).map((s) => s.title)} busy={Boolean(r.thinking)} change={(id, to) => set({ skill: { id, ...to } })} read={setReading} /></div>)}
         {row('It may read', <div className="routine-folders">
           {r.sources.map((s) => <span key={s}><code>{s}</code>{!onPhone && <Button variant="ghost" aria-label={`Do not read ${s}`} onClick={() => void act(request('routines.source', { id: r.id, remove: s }))}>Remove</Button>}</span>)}
           {!onPhone && <Button onClick={() => void act(request('routines.source', { id: r.id }))}>Add a folder</Button>}
@@ -382,6 +388,7 @@ function Plan({ r, act }: { r: RoutineShown; act: Act }) {
           </label>
         ))}<small>Milo keeps these rules itself, whichever model does the work.</small>{r.approved && <PostRulesNote places={placesOf(r.steps)} rules={r.rules} />}</div>)}
       </dl>
+      {read && <SkillReader skill={read} routine={r.id} close={() => setReading(null)} />}
     </details>
   );
 }

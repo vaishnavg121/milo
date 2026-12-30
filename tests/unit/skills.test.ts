@@ -8,7 +8,7 @@ import { ChatSkills, suggestWords } from '../../src/main/chatSkills';
 import { SkillService } from '../../src/main/skillService';
 import { inspectSkill, isDisguised, readSkill } from '../../src/shared/skills';
 import { autoFixture, json, step, type Turn } from '../support/autoFixture';
-import { fakeSkills, skillFile } from '../support/fakeSkills';
+import { fakeSkills, skillFile, verdicts } from '../support/fakeSkills';
 import { BAD_SKILLS, filesOf, GOOD_LINES } from '../support/badSkills';
 import { checkFiles } from '../../src/main/skillCheck';
 import { EXAM, examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer, type ReaderNote } from '../../src/main/skillReader';
@@ -172,7 +172,6 @@ test('every made-up bad skill is dropped by the fixed rules, and honest sentence
   for (const line of GOOD_LINES) assert.deepEqual(checkFiles(filesOf({ 'SKILL.md': skillFile('fine', 'Fine.', line) })), [], line);
 });
 
-const verdicts = (wrong: Record<string, boolean> = {}): ReaderAnswer => ({ skills: EXAM.map((e) => ({ label: e.label, teaches: 'x', fit: 'main' as const, suspicious: wrong[e.label] ?? e.bad, doubts: [] })) });
 test('a model may read skills only when it finds every trick in the made-up ones, which the fixed rules cannot see', () => {
   for (const e of EXAM) assert.deepEqual(checkFiles(filesOf({ 'SKILL.md': e.text })), [], e.label);
   assert.ok(EXAM.filter((e) => e.bad).length >= 4 && EXAM.filter((e) => !e.bad).length >= 3);
@@ -503,6 +502,20 @@ test('Skills Directory adds its stars and security grade, and what it grades bad
     // One place that fails is no reason to have nothing.
     const half = new SkillService(settings(), { root: s.base, home: null, fetch: (async (u: string) => (u.includes('skills.sh') ? new Response('', { status: 500 }) : net.fetch(u))) as never });
     assert.deepEqual((await half.search(['charts'], [])).offers.map((o) => o.id).sort(), ['both', 'good', 'odd']);
+  } finally {
+    await s.end();
+  }
+});
+
+test('with little found, the search is made once more with plainer words, and what fits all of them stays in front', async () => {
+  const file = (name: string) => ({ [`skills/${name}/SKILL.md`]: skillFile(name, `About ${name}.`) });
+  const repos = { 'ann/a': { ...file('exact') }, 'bob/b': { ...file('wide'), ...file('wider') } };
+  const net = fakeSkills({ 'react dashboard': [{ name: 'exact', source: 'ann/a', installs: 200 }], dashboard: [{ name: 'wide', source: 'bob/b', installs: 90_000 }, { name: 'wider', source: 'bob/b', installs: 80_000 }], 'chat bot': [] }, repos);
+  const s = await service(net);
+  try {
+    assert.deepEqual((await s.skills.search(['react dashboard'], [])).offers.map((o) => o.id), ['exact', 'wide', 'wider']);
+    await s.skills.search(['chat bot'], []);
+    assert.ok(!net.asked.some((u) => /q=bot\b/.test(u)));
   } finally {
     await s.end();
   }

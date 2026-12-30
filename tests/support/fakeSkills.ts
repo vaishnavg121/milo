@@ -1,3 +1,4 @@
+import { EXAM, type ReaderAnswer } from '../../src/main/skillReader';
 import { createHash } from 'node:crypto';
 
 const sha = (text: string) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
@@ -37,3 +38,6 @@ export function fakeSkills(found: Record<string, { name: string; source: string;
   };
   return { asked, changed, answer, fetch };
 }
+
+/** What a careful model says about the made-up skills. */
+export const verdicts = (wrong: Record<string, boolean> = {}): ReaderAnswer => ({ skills: EXAM.map((e) => ({ label: e.label, teaches: 'x', fit: 'main' as const, suspicious: wrong[e.label] ?? e.bad, doubts: [] })) });

@@ -973,11 +973,7 @@ export class AutoService {
    * nothing and changes nothing. Another model gets the same question when one gives no usable answer.
    */
   async think<T>(chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal): Promise<T> {
-    const at = new Date().toISOString();
-    const run: AutoRun = {
-      version: 1, chatId, statement: text, options: { ...options }, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: 'discuss', startedAt: at, updatedAt: at,
-      lead: null, summary: '', assumptions: [], howToRun: '', steps: [], current: null, prompt: '', feedback: [], instructions: [], notices: [], finalRounds: 0, turns: 0, issues: [], log: [],
-    };
+    const run = this.aside(chatId, options, text);
     let why = 'no agent is free.';
     try {
       for (let tries = 0; tries < 4; tries++) {
@@ -1006,13 +1002,30 @@ export class AutoService {
       }
       throw Error(`No model could answer: ${why}`);
     } finally {
-      // It was no project: nothing of it is kept, and its programs may rest.
-      this.runs.delete(chatId);
-      if (!this.closed) {
-        this.repo.saveSetting(RUN(chatId), null);
-        if (!this.anyActive()) this.deps.active?.(false);
-      }
+      this.forgetAside(chatId);
     }
+  }
+  /** Skills for a routine that is being planned. Only the words go out. */
+  async skillsFor(chatId: string, options: AutoOptions, words: string[], signal: AbortSignal) {
+    try {
+      return await this.skills.look(this.aside(chatId, options, words.join(', ')), words, signal);
+    } finally {
+      this.forgetAside(chatId);
+    }
+  }
+  private aside(chatId: string, options: AutoOptions, statement: string): AutoRun {
+    const at = new Date().toISOString();
+    return {
+      version: 1, chatId, statement, options: { ...options }, accounts: {}, excluded: [], status: 'working', note: '', until: null, phase: 'discuss', startedAt: at, updatedAt: at,
+      lead: null, summary: '', assumptions: [], howToRun: '', steps: [], current: null, prompt: '', feedback: [], instructions: [], notices: [], finalRounds: 0, turns: 0, issues: [], log: [],
+    };
+  }
+  /** It was no project: nothing of it is kept, and its programs may rest. */
+  private forgetAside(chatId: string) {
+    this.runs.delete(chatId);
+    if (this.closed) return;
+    this.repo.saveSetting(RUN(chatId), null);
+    if (!this.anyActive()) this.deps.active?.(false);
   }
 
   /** The user's yes: from the talk to the plan, or from the plan to the work. */
@@ -1534,10 +1547,11 @@ export class AutoService {
   }
 
   /** The steps of a routine were agreed long ago: every run does the same ones. */
-  private planned(run: AutoRun, signal: AbortSignal, { name, steps, plugins }: AutoRoutine) {
+  private planned(run: AutoRun, signal: AbortSignal, { name, steps, plugins, skills }: AutoRoutine) {
     run.plugins = structuredClone(plugins);
+    if (skills?.length) run.skills = structuredClone(skills);
     run.summary = name;
-    const added = this.addSteps(run, steps.map((s) => ({ title: s.title, goal: s.goal, difficulty: s.difficulty, work: s.work, plugins: s.plugins, files: [s.file], checks: [{ type: 'file' as const, path: s.file }] })), AUTO_LIMITS.replans, 'routine');
+    const added = this.addSteps(run, steps.map((s) => ({ title: s.title, goal: s.goal, difficulty: s.difficulty, work: s.work, plugins: s.plugins, skills: s.skills, files: [s.file], checks: [{ type: 'file' as const, path: s.file }] })), AUTO_LIMITS.replans, 'routine');
     added.forEach((s, i) => (s.prompt = steps[i].prompt));
     this.commit(run, signal, { phase: 'work', current: added[0].id, approved: true });
   }

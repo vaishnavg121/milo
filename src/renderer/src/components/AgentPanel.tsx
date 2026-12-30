@@ -529,7 +529,7 @@ function OpenCodePanel({
     />
     {(chatId || session?.chatId) && <PluginControl chatId={(chatId || session?.chatId)!} runtime="opencode" disabled={busy || Boolean(running)} />}
     {chatId && <LimitControl chatId={chatId} work={interfaceMode === 'work'} disabled={busy || Boolean(running)} />}
-    {chatId && <SkillControl chatId={chatId} draft={prompt} work={interfaceMode === 'work'} disabled={busy || Boolean(running)} />}
+    {chatId && <SkillControl chatId={chatId} draft={prompt} work={interfaceMode === 'work'} disabled={busy || Boolean(running)} clear={() => setPrompt('')} />}
     </>
   );
   return (

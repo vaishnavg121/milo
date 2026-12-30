@@ -97,7 +97,7 @@ export const ASK_REASONS = ['secret', 'payment', 'account', 'publish', 'delete',
 const ask = z.object({ reason: z.enum(ASK_REASONS), question: line(2000) });
 
 /** Search words for skills. Never a reason to refuse an answer. */
-const words = z.array(line(80)).nullish().catch(null).transform((w) => w?.slice(0, SKILL_LIMITS.words) || []);
+export const words = z.array(line(80)).nullish().catch(null).transform((w) => w?.slice(0, SKILL_LIMITS.words) || []);
 
 /** The lead's turn in the discussion with the user. */
 export const autoTalkSchema = z.object({
@@ -373,9 +373,10 @@ export type AutoOptions = {
 };
 export type AutoRoutine = {
   name: string;
-  steps: { title: string; goal: string; prompt: string; file: string; difficulty: 'easy' | 'normal' | 'hard'; work?: WorkKind | null; plugins?: string[] | null }[];
+  steps: { title: string; goal: string; prompt: string; file: string; difficulty: 'easy' | 'normal' | 'hard'; work?: WorkKind | null; plugins?: string[] | null; skills?: string[] | null }[];
   /** Approved with the routine. */
   plugins: PlanPlugin[];
+  skills?: PlanSkill[];
   /** A second model judges each result. Otherwise it only has to be there and complete. */
   judge: boolean;
 };

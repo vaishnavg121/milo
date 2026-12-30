@@ -1937,6 +1937,7 @@ async function dispatch(operation: Operation, input: any) {
       else if (await shell.openPath(target)) throw Error('The folder could not be opened.');
       return true;
     }
+    case 'routines.skill': return routines!.skillText(input.id, input.skill);
     case 'routines.read': return routines!.read(input.id, input.run, input.file);
     case 'routines.remove': return routines!.remove(input.id);
     case 'routines.windows': return routines!.windows(input.on);
@@ -2888,7 +2889,7 @@ if (ownInstance)
       });
       routines = new RoutineService(repository, {
         posts,
-        auto, projects: conversationProjects, plugins,
+        auto, projects: conversationProjects, plugins, skills,
         place: () => join(ownFolders(), '..', 'Milo Routines'),
         keptOut: () => [vault.place()].flatMap((f) => f || []),
         plans: () => (['codex', 'claude-code'] as const).some((r) => cliRuntimes.namedAccounts(r).length > 0),

@@ -38,6 +38,10 @@ const FOLDERS = 'skills.folders';
 const OFF = 'skills.off';
 /** Skills with doubts that the user switched on all the same, with the files as they were then. */
 const TRUSTED = 'skills.trusted';
+/** With fewer results than this, the search is made again with plainer words. */
+const ENOUGH = 3;
+/** Alone these say nothing about the work. */
+const TOO_PLAIN = /^(apps?|bots?|posts?|pages?|writing|extensions?|models?|review|design|analysis|work|tools?|projects?|media)$/i;
 const QUICK = 'skills.quick';
 /** The files of each approved skill, as they were when the user said yes. */
 const HASHES = 'skills.hashes';
@@ -774,7 +778,14 @@ export class SkillService {
   private async lists<T extends Listed>(words: string[], look: (need: string) => Promise<T[]>) {
     const wanted = [...new Set(words.map((w) => w.trim().replace(/\s+/g, ' ')).filter((w) => w.length > 1))].slice(0, SKILL_LIMITS.words);
     let problem = '';
-    const lists = await Promise.all(wanted.map(async (need) => ({ need, skills: [...(await look(need).catch((e: Error) => ((problem = why(e)), [])))].sort((a, b) => worth(b) - worth(a)) })));
+    const best = async (need: string) => [...(await look(need).catch((e: Error) => ((problem = why(e)), [])))].sort((a, b) => worth(b) - worth(a));
+    const lists = await Promise.all(wanted.map(async (need) => {
+      const skills = await best(need);
+      // Little for “react dashboard”: “dashboard” alone finds more. What fits all the words stays in front.
+      const plainer = need.split(' ').slice(1).join(' ');
+      if (skills.length < ENOUGH && plainer.length > 2 && !TOO_PLAIN.test(plainer) && !problem) skills.push(...(await best(plainer)).filter((s) => !skills.some((x) => x.id === s.id)));
+      return { need, skills };
+    }));
     return { lists: lists.filter((l) => l.skills.length), problem };
   }
   /** Skills for these words that Milo does not have yet. A search that fails is no reason to stop: the plan goes on. */

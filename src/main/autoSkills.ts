@@ -33,6 +33,11 @@ const newMark = () => `=====${randomBytes(6).toString('hex')}=====`;
 /** Skills it brought are kept in the plan: a project never holds a longer list than the user can read. */
 const DROPPED = 16;
 
+/** One that a plan takes, with everything the user has to know about it. What they said about it before stays. */
+export function takeSkill({ parts: _parts, hash = '', ...skill }: SkillOffer, why: string, was?: PlanSkill): PlanSkill {
+  return { ...skill, hash, why, on: was?.on ?? !(skill.origin === 'online' && skill.risky), scripts: was?.scripts ?? skill.origin === 'own' };
+}
+
 /** The skills of a project: found, checked and read while it is planned, and given to the agents of their steps. */
 export class AutoSkills {
   /** What was found for a project and these words. A changed plan does not look again. */
@@ -75,6 +80,16 @@ export class AutoSkills {
     return { offers: [...own, ...planned, ...offers], problem };
   }
 
+  /** For work that has no plan of its own, such as a routine: the same search and the same checks. */
+  async look(run: AutoRun, words: string[], signal: AbortSignal) {
+    const skills = this.service();
+    if (!skills) return { offers: [], dropped: [], problem: '' };
+    const own = skills.list(this.hooks.folder(run.chatId));
+    if (!words.length) return { offers: own, dropped: [], problem: '' };
+    const { offers, dropped, problem } = await skills.choose(run.chatId, words, own.map((s) => s.id), this.reading(run, signal), signal);
+    return { offers: [...own, ...offers], dropped, problem };
+  }
+
   /** Takes the skills that the steps of a plan name into the plan, with everything the user has to know about them. */
   plan(run: AutoRun, plan: AutoPlan, offers: SkillOffer[], first: boolean) {
     const before = run.skills || [];
@@ -87,11 +102,7 @@ export class AutoSkills {
       const offer = offers.find((o) => o.id === id);
       // Already there, and what the user said about it stays.
       if (was && (!offer || offer.origin === 'online')) chosen.push({ ...was, why });
-      else if (offer) {
-        const { parts: _parts, hash = '', ...skill } = offer;
-        const scripts = was?.scripts ?? offer.origin === 'own';
-        chosen.push({ ...skill, hash, why, on: was?.on ?? !(offer.origin === 'online' && offer.risky), scripts });
-      }
+      else if (offer) chosen.push(takeSkill(offer, why, was));
     }
     // What the user switched off is remembered, so a changed plan does not bring it back.
     const kept = before.filter((s) => (!first || !s.on) && !chosen.some((c) => c.id === s.id));
@@ -144,7 +155,7 @@ export class AutoSkills {
       else if (got === null) this.hooks.log(run, `The skill “${skill.name}” is not there any more, so “${step.title}” is built without it.`);
     }
     if (given.length) this.hooks.log(run, `“${step.title}” is built with ${given.length === 1 ? 'the skill' : 'the skills'} ${given.map((s) => s.name).join(' and ')}.`);
-    return (pick) => skillsGiven(given, { runtime: pick.runtime, small: pick.cost === 0, alone: true }, run.options.discuss);
+    return (pick) => skillsGiven(given, { runtime: pick.runtime, small: pick.cost === 0, alone: true }, run.options.discuss || Boolean(run.options.routine));
   }
   /** Long guides are shortened once, by the model that reads skills, before a small one works with them. */
   private async shorten(run: AutoRun, step: AutoStep, signal: AbortSignal) {
