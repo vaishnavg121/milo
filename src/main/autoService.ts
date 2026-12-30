@@ -18,7 +18,7 @@ import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
 import { changesSince, openGit, saveStep } from './autoGit';
-import { canCopy, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from './autoPlaces';
+import { canCopy, catchUp, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from './autoPlaces';
 import { addSettings } from './autoSettings';
 import { AutoSkills, type SkillUse } from './autoSkills';
 import { AutoPlugins } from './autoPlugins';
@@ -184,6 +184,7 @@ const key = (p: { runtime: AutoRuntime; model: string }) => `${p.runtime}/${p.mo
 const FINDINGS_FILE = 'findings.md';
 /** Whether an attempt touched the product itself. A step about tests or documents may change only those. */
 const didWork = (step: AutoStep, attempt: AutoAttempt) => attempt.files.some((f) => !/^\.milo[\\/]/.test(f) && (step.part === 'routine' || !ASIDE.test(f) || /\b(tests?|docs?|documentation|readme)\b/i.test(step.title)));
+const CLASH = (files: string[]) => `another step changed the same places meanwhile. The project now holds both, with conflict marks (<<<<<<<, =======, >>>>>>>) in: ${files.join(', ')}. The upper part of each mark is the project as it is now, the lower part is your change. Bring both together so that everything of both works, remove every mark, and change nothing else.`;
 const WISH = 'You asked for changes';
 const RUN = (chatId: string) => `auto.run/${chatId}`;
 const KEPT_LOG = 300;
@@ -1837,13 +1838,7 @@ export class AutoService {
     if (!place) return true;
     if (!root) throw new Halt('The project folder is not available any more.', 'paused');
     const files = [...new Set(step.attempts.flatMap((a) => a.files))];
-    const back = (prompt: string, why: string) => {
-      step.joins = (step.joins || 0) + 1;
-      step.wanted ||= step.attempts.at(-1)!.pick;
-      this.move(run, signal, step, 'work', prompt);
-      this.log(run, `“${step.title}” is fitted to the other steps: ${why}`);
-      return false;
-    };
+    const back = (prompt: string, why: string) => this.fit(run, signal, step, prompt, why);
     for (let round = 0; round < 3; round++) {
       const state = await refreshPlace(root, place, files, step.title);
       if (signal.aborted) throw new Ended();
@@ -1856,7 +1851,7 @@ export class AutoService {
       }
       step.holds = run.steps.filter((s) => s.status === 'done').map((s) => s.id);
       if (state.why === 'conflict')
-        return back(`This step was accepted, but another step changed the same places meanwhile. The project now holds both, with conflict marks (<<<<<<<, =======, >>>>>>>) in: ${state.files.join(', ')}. The upper part of each mark is the project as it is now, the lower part is your change. Bring both together so that everything of both works, remove every mark, and change nothing else.`, `both changed ${state.files.join(', ')}.`);
+        return back(`This step was accepted, but ${CLASH(state.files)}`, `both changed ${state.files.join(', ')}.`);
       const checks = await this.runChecks(run, signal, allChecks(run, step), step);
       const bad = checks.filter((c) => c.status !== 'passed');
       if (bad.length) {
@@ -1865,6 +1860,29 @@ export class AutoService {
       }
     }
     throw new Halt(`“${step.title}” could not be joined, because the project kept changing.`, 'paused');
+  }
+  /** Its agent brings the step together with what others did meanwhile. That is no fix of its own work. */
+  private fit(run: AutoRun, signal: AbortSignal, step: AutoStep, prompt: string, why: string) {
+    step.joins = (step.joins || 0) + 1;
+    step.wanted ||= step.attempts.at(-1)!.pick;
+    this.move(run, signal, step, 'work', prompt);
+    this.log(run, `“${step.title}” is fitted to the other steps: ${why}`);
+    return false;
+  }
+  /**
+   * What other steps finished meanwhile comes into this step's copy before it is checked and looked at: a page would
+   * else be judged without their files. False: both changed the same lines, and its agent goes on.
+   */
+  private async catchUp(run: AutoRun, signal: AbortSignal, step: AutoStep): Promise<boolean> {
+    const root = this.folder(run.chatId);
+    const { place } = step;
+    if (!place || !root) return true;
+    const files = [...new Set(step.attempts.flatMap((a) => a.files))];
+    const state = await this.inTurn(`join/${run.chatId}`, () => catchUp(root, place, files, step.title));
+    if (signal.aborted) throw new Ended();
+    if (!state) return true;
+    step.holds = run.steps.filter((s) => s.status === 'done').map((s) => s.id);
+    return state.ok || state.why !== 'conflict' ? true : this.fit(run, signal, step, `Meanwhile ${CLASH(state.files)}`, `both changed ${state.files.join(', ')}.`);
   }
   private async checkpoint(run: AutoRun, step: AutoStep) {
     const root = this.folder(run.chatId);
@@ -2125,9 +2143,13 @@ export class AutoService {
 
   private async check(run: AutoRun, signal: AbortSignal, step: AutoStep) {
     const attempt = step.attempts.at(-1)!;
+    if (!(await this.catchUp(run, signal, step))) return;
     this.log(run, `Milo runs the checks of “${step.title}”.`);
     attempt.checks = await this.runChecks(run, signal, allChecks(run, step), step);
-    const worked = step.attempts.some((a) => didWork(step, a));
+    // A new plan sometimes names a step again whose work is in the project already. Then nothing has to change.
+    const made = new Set(run.steps.filter((s) => s.status === 'done').flatMap((s) => s.attempts.flatMap((a) => a.files)).map((f) => f.replaceAll('\\', '/')));
+    const there = Boolean(step.files?.length) && step.files!.every((f) => made.has(f));
+    const worked = there || step.attempts.some((a) => didWork(step, a));
     if (!worked) attempt.checks.unshift({ check: WORK_CHECK, status: 'failed', detail: 'No file of the product was changed by this step. Tests and notes alone do not count.' });
     const root = this.place(run, step);
     const empty = root ? await emptyTests(root, [...(step.files || []), ...attempt.files]) : [];

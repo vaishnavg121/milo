@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { canCopy, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from '../../src/main/autoPlaces';
+import { canCopy, catchUp, closePlace, dropReports, joinPlace, openPlace, refreshPlace } from '../../src/main/autoPlaces';
 
 test('two copies are joined one after the other; the same lines changed twice go back with marks', async () => {
   const outer = await mkdtemp(path.join(os.tmpdir(), 'milo-places-'));
@@ -57,8 +57,9 @@ test('two copies are joined one after the other; the same lines changed twice go
     await joinPlace(root, state, first.commit);
     assert.equal(read(root, 'a.js'), 'A');
     assert.deepEqual([existsSync(path.join(root, 'probe.mjs')), existsSync(path.join(root, 'styles.css'))], [false, true]);
-    // The project went on: B has to be checked again before it is joined.
-    assert.deepEqual(await refreshPlace(root, b, ['b.js', 'app.js'], 'Step B'), { ok: false, why: 'moved' });
+    // The project went on: B gets what is new, with its own work on top, as often as it is asked.
+    assert.deepEqual(await catchUp(root, b, ['b.js', 'app.js'], 'Step B'), { ok: false, why: 'moved' });
+    assert.equal(await catchUp(root, b, ['b.js', 'app.js'], 'Step B'), null);
     assert.deepEqual([read(b, 'a.js'), read(b, 'b.js'), read(b, 'app.js')], ['A', 'B', 'one\ntwo b\nthree\n']);
     const second = await refreshPlace(root, b, ['b.js', 'app.js'], 'Step B');
     assert.ok(second.ok && second.commit);

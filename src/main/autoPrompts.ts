@@ -306,7 +306,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     fixesLeft > 0
       ? `- "fix": only for something that the goal asks for, or that a user would soon notice, such as a crash on something they can type or an error that does not say what is wrong. When every check passed and only small polish or rare cases are left, accept, and mention them in "reason": there is a round for polish later. Give the prompt for the fix: what is wrong and what to change. Another agent may get it; Milo adds the step’s goal, the last report and the failed output. ${fixesLeft} fix${fixesLeft === 1 ? '' : 'es'} left.`
       : '- "fix" is not possible any more for this step.',
-    run.options.routine ? '' : '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one.',
+    run.options.routine ? '' : '- "replan": this way does not work. Give new "steps" that replace this step and everything after it, and the complete prompt for the first one. Steps that are done stay done and are in the project already: never list them again.',
     'If a check itself is wrong (not the work), or one from an earlier step no longer fits on purpose, give the right "checks" for this step along with "accept"; Milo runs them and accepts only if they pass.',
     next || fixesLeft <= 0 ? CHECKS : '',
     `${ANSWER}
