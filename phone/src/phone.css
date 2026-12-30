@@ -537,6 +537,7 @@ html,
 }
 #root .phone-chat .is-line textarea {
   height: 46px !important;
+  padding-block: 11px;
   padding-left: 48px;
   overflow: hidden;
   white-space: nowrap;
@@ -570,8 +571,11 @@ html,
 }
 #root .phone-chat .agent-configuration > .composer-status {
   position: static;
-  margin: 6px 10px 2px;
+  height: auto;
+  margin: 6px 12px 4px;
   padding: 0;
+  line-height: 1.4;
+  overflow: visible;
 }
 .phone-chat .composer-status .composer-status-text {
   white-space: normal;
@@ -600,7 +604,7 @@ html,
   clip-path: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .phone-chat .is-writing :is(.session-toolbar, .composer-limits, .phone-remaining) {
+  .phone-chat .is-writing :is(.session-toolbar, .composer-limits) {
     animation: phone-box-opens 180ms ease-out;
   }
   @keyframes phone-box-opens {
@@ -688,25 +692,6 @@ html,
 #root .phone-chat .composer-action[type='submit'] svg {
   width: 19px;
   height: 19px;
-}
-.phone-remaining span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.phone-remaining .context-ring {
-  flex: none;
-  width: 14px;
-  height: 14px;
-}
-.phone-remaining {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 14px;
-  padding: 8px 10px 2px;
-  color: var(--secondary);
-  font-size: 12px;
-  overflow-wrap: anywhere;
 }
 .phone-picker, .phone-options {
   display: grid;

@@ -124,7 +124,7 @@
   }
   .has-history-frame .composer-bottom > .session-toolbar {
     flex: 1 1 96px;
-    min-width: 96px;
+    min-width: 0;
     max-width: max-content;
   }
   :is(.composer-toolbar, .composer-bottom) > .project-chip {
@@ -177,56 +177,39 @@
   }
   .composer-plugin-button {
     justify-content: center;
-    min-width: 32px;
-    min-height: 32px;
-  }
-
-  /* ---------- What is used, at the message box ---------- */
-  .usage-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    padding: 4px 8px;
-    border: 0;
+    min-width: 36px;
+    min-height: 36px;
     border-radius: 12px;
-    background: none;
+  }
+  /* The small tools of the message box are one family: one size, one colour. */
+  .composer-plugin-button:not(.is-on, .has-fit, :hover, [aria-expanded='true']) {
     color: var(--secondary);
-    font: inherit;
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    cursor: pointer;
   }
-  .usage-chip:is(:hover, [aria-expanded='true']) {
-    background: var(--highest);
-    color: var(--text);
-  }
-  /* With little room the model's name comes first: the ring and its number stay. */
-  @container message-box (max-width: 860px) {
-    .cli-usage .usage-name {
-      display: none;
-    }
-    /* One button more while an agent works: everything stays in its one row. */
-    .composer-bottom:has(.composer-next) :is(.plan-usage .usage-name, .free-chip) {
-      display: none;
-    }
-  }
-  .usage-chip .context-ring {
-    flex: none;
+  :is(.composer-plugin-button, .free-chip) > svg {
     width: 17px;
     height: 17px;
+  }
+
+  /* ---------- What is left, at the message box ---------- */
+  /* The model's name keeps its room beside the rings. */
+  .has-history-frame .composer-bottom > .session-toolbar:has(> .left-rings) {
+    flex-basis: 170px;
+  }
+  /* One button more while an agent works: everything stays in its one row. */
+  @container message-box (max-width: 860px) {
+    .composer-bottom:has(.composer-next) .free-chip {
+      display: none;
+    }
   }
   /* The side chat is narrow, and the same account stands at the main message box. */
   .right-dock .plan-usage {
     display: none;
   }
-  /* Everything stays in one row there: the ring says enough, and the model's name goes before its thinking level. */
-  .right-dock .cli-usage .usage-name {
-    display: none;
+  .right-dock .has-history-frame .composer-bottom > .session-toolbar:has(> .left-rings) {
+    flex-basis: 130px;
   }
   @container side-chat (max-width: 459px) {
-    .right-dock .composer-bottom :is(.cli-usage > span, .model-chip > small) {
+    .right-dock .composer-bottom .model-chip > small {
       display: none;
     }
   }

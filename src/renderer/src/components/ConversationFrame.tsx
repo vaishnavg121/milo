@@ -143,7 +143,7 @@ export function useNow(active: boolean) {
   return now;
 }
 
-/** Send and Stop share one fixed footprint, so swapping them never moves anything. */
+/** Send and Stop are one round button with a picture, of one size, so swapping them never moves anything. */
 export function ComposerAction({
   live,
   stopping,
@@ -151,7 +151,6 @@ export function ComposerAction({
   stopDisabled,
   onStop,
   label = 'Send',
-  compact = false,
   next,
 }: {
   live: boolean;
@@ -160,7 +159,6 @@ export function ComposerAction({
   stopDisabled?: boolean;
   onStop: () => void;
   label?: string;
-  compact?: boolean;
   /** While the agent works: whether what is written can wait for it. */
   next?: boolean;
 }) {
@@ -170,14 +168,14 @@ export function ComposerAction({
       <ListPlus size={18} aria-hidden="true" />
     </Button>
   )}{live ? (
-    <Button type="button" className="composer-action" disabled={stopDisabled || stopping} aria-busy={stopping || undefined} onClick={onStop}>
-      <Square size={12} aria-hidden="true" />
+    <Button type="button" className="composer-action" title={stopping ? 'Stopping…' : 'Stop'} disabled={stopDisabled || stopping} aria-busy={stopping || undefined} onClick={onStop}>
+      <Square size={13} fill="currentColor" aria-hidden="true" />
       <span>{stopping ? 'Stopping…' : 'Stop'}</span>
     </Button>
   ) : (
-    <Button variant="primary" type="submit" className="composer-action" aria-label={compact ? label : undefined} disabled={disabled}>
-      <ArrowUp size={compact ? 19 : 12} aria-hidden="true" />
-      {!compact && <span>{label}</span>}
+    <Button variant="primary" type="submit" className="composer-action" title={label} disabled={disabled}>
+      <ArrowUp size={19} strokeWidth={2.4} aria-hidden="true" />
+      <span>{label}</span>
     </Button>
   )}</div>;
 }

@@ -172,6 +172,11 @@ Live tests with the real OpenCode (`autoOpenCode`, `autoTryout`, `localModels`, 
 **The phone's message box** (the owner's request of 2026-12-29) is one block with the sections: FEATURES.md 20. Tested in a
 phone-sized window, not on a phone.
 
+**The message box with two rings** (the owner's request of 2026-12-30), branch `claude/message-box`, planned for a.52 after a.51: `LeftRing.tsx`, FEATURES.md "What is left, at the message box".
+Built for the computer and the phone, unit tests pass, looked at with stand-in agents in the main window, a narrow one, the side chat, dark and light, and in a phone-sized window (412 and 360 wide).
+The owner has the pictures: **publish it only after the owner's word.** Still to run: the window tests, above all `chat-layout`, `composer-stability`, `sidechat-0105`, `mentions`, `phone`; the emulator.
+Found and repaired on the way: a conversation open on the computer did not notice that the phone had given it to another agent (`moved` in `desk.ts` sends the window the push it already knew).
+
 **The same project both ways** (2026-12-30, a packing list as one page, Quick, nobody stepped in, both pages checked in a browser). Codex helped by free models: 11 min 50 s, plan 2 min 49 s,
 one step and one improvement. Free models alone, with services that may learn: 39 min 33 s, plan 7 min 24 s with three steps, step 1 10 min, two repairs because two helpers had declared the
 same name, and the lead dropped out half way and was replaced by itself. The page works, but looks less polished. Free models alone in a private project did not get past step 1 in 15 minutes: only one service was

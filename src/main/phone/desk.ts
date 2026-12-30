@@ -40,6 +40,8 @@ type Deps = {
   forget(chatId: string): Promise<boolean>;
   /** The phone changed something the computer's window shows. */
   changed(): void;
+  /** The phone gave this conversation to another agent. */
+  moved?(chatId: string): void;
 };
 
 const CLI = ['codex', 'claude-code', 'cursor'] as const;
@@ -430,6 +432,7 @@ export class PhoneDesk implements Desk {
     const detail = this.deps.chat(chat);
     if (!detail.messages.length && !detail.chat.agentSessionId) {
       await this.deps.desktop('runtime.select', { chatId: chat, runtime });
+      this.deps.moved?.(chat);
       return { tokens: null };
     }
     const preview = await this.deps.desktop('handoff.prepare', { chatId: chat, runtime });
@@ -438,6 +441,7 @@ export class PhoneDesk implements Desk {
       throw new Error((preview.busy || preview.blocked)!);
     }
     await this.deps.desktop('handoff.approve', { id: preview.id });
+    this.deps.moved?.(chat);
     return { tokens: preview.estimate.tokens };
   }
 
@@ -499,7 +503,7 @@ function cliAgent(s: CliRuntimeState): PhoneAgent {
     contextPercent: context != null && s.usage?.contextWindow ? Math.min(100, Math.max(0, Math.round((context / s.usage.contextWindow) * 100))) : null,
     limits: s.route === 'api-key' ? [] : s.rateLimits.flatMap((l) => {
       if (!l.reached && (l.usedPercent == null || !Number.isFinite(l.usedPercent))) return [];
-      return [{ label: l.label, left: l.reached ? 0 : Math.max(0, Math.min(100, 100 - Math.round(l.usedPercent!))) }];
+      return [{ label: l.label, left: l.reached ? 0 : Math.max(0, Math.min(100, 100 - Math.round(l.usedPercent!))), resetsAt: l.resetsAt }];
     }),
     error: live ? '' : s.issue?.message || s.error,
   };

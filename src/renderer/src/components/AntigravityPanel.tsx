@@ -178,8 +178,8 @@ export function AntigravityPanel({
             value={{ providerId: '', modelId: '', agentId: '', variantId: null }}
             change={() => {}}
             runtimeControl={{ ...control, state }}
+            rings={<ContextIndicator session={null} connected={false} />}
           />
-          <ContextIndicator session={null} connected={false} />
           <ComposerAction live={false} onStop={() => {}} disabled={!state?.executionSupported || !text.trim()} />
         </div>
         <ComposerStatus text={error || 'Agent execution isn’t available yet. Use OpenCode for coding.'} tone={error ? 'error' : 'muted'} />

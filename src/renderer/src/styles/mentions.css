@@ -393,36 +393,19 @@
   }
   /* The model's name keeps the room it has without this button. */
   .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
-    flex-basis: 236px;
-    min-width: 236px;
+    flex-basis: 304px;
   }
   @container message-box (max-width: 860px) {
     .session-toolbar > .free-chip span {
       display: none;
     }
     .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
-      flex-basis: 142px;
-      min-width: 142px;
+      flex-basis: 210px;
     }
   }
   @container message-box (max-width: 680px) {
     .has-history-frame .composer-bottom > .session-toolbar:has(> .free-chip) {
-      flex-basis: 96px;
-      min-width: 96px;
-    }
-    /* Send and Stop are their picture there, so that everything stays in one row. */
-    .composer-bottom .composer-end > .button.button.composer-action {
-      width: 44px;
-      min-width: 44px;
-      padding: 0;
-    }
-    .composer-bottom .composer-end > .composer-action > span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+      flex-basis: 164px;
     }
     .composer-bottom .session-toolbar > .free-chip,
     .session-toolbar > .free-chip {

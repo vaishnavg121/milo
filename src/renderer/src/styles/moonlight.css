@@ -121,14 +121,14 @@
     background: var(--accent);
     box-shadow: var(--raised-part);
   }
+  /* The message box is one surface: the words stand on it, without a field inside the box. */
   :is(.agent-configuration, .agent-composer, .chat-composer) textarea:is(*, :focus, :focus-visible) {
-    padding: 10px 14px;
-    border-radius: 18px;
-    background: var(--hollow);
-    box-shadow: var(--hollow-part);
+    padding: 8px 12px;
+    background: none;
+    box-shadow: none;
   }
   .composer-bottom {
-    padding-top: 10px;
+    padding-top: 4px;
   }
   input:is([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], :not([type])):not(:focus-visible),
   input[role='switch'] {

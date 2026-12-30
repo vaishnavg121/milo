@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.52 (being built, not tested yet)
+
+- **See what is left while you write.** Two small rings stand beside the model's name, on the computer and the phone: one for your plan, one for the conversation's context. They are full while everything is left and turn from green to yellow to red. Click one to see each limit and when it starts anew.
+- **A calmer message box:** one surface instead of a field inside a box, a round Send button, and small buttons of one size.
+- **The computer follows the phone:** a conversation that is open on both now changes on the computer at once when you choose another agent on the phone. Before, the answer was missing there until you opened the conversation again.
+- On the phone, a longer hint under the message box is no longer cut off.
+
 ## 0.11.0-stage-a.51 (being built, not tested yet)
 
 - **Routines on the phone.** Plan one, answer what waits for you, start a trial and read the results from the phone. Folders are still chosen on the computer. The menu says when something waits.

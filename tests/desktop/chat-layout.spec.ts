@@ -86,7 +86,7 @@ test('attached files keep every control inside the message box, at any width', a
       await page.waitForTimeout(300);
       await page.screenshot({ path: `${out}/attachments-${width}-${files}.png` });
       const box = (await page.locator('.cli-runtime-panel .agent-configuration').boundingBox())!;
-      for (const part of ['.model-chip', '.attachment-menu-container', '.cli-usage', '.composer-action', ...(files ? ['.attachment-chips'] : [])]) {
+      for (const part of ['.model-chip', '.attachment-menu-container', '.plan-usage', '.cli-usage', '.composer-action', ...(files ? ['.attachment-chips'] : [])]) {
         const b = (await page.locator(`.cli-runtime-panel .agent-configuration ${part}`).first().boundingBox())!;
         expect(b.width, `${part} is visible at ${width}`).toBeGreaterThan(10);
         expect(b.x, `${part} left at ${width}`).toBeGreaterThanOrEqual(box.x);

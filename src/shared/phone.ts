@@ -108,7 +108,7 @@ export type PhoneAgent = {
   questions: AgentQuestion[];
   contextPercent: number | null;
   /** Only the active plan's reported windows. Absent on older computers. */
-  limits?: { label: string; left: number }[];
+  limits?: { label: string; left: number; /** When it starts anew. Absent on older computers. */ resetsAt?: string | null }[];
   error: string;
 };
 export type PhoneChat = {

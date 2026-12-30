@@ -707,9 +707,16 @@ test('The message line and the sections are one block, which opens to write and 
     await expect(form).toHaveClass(/is-writing/);
     await expect(bar).toBeHidden();
     await expect(phone.getByRole('button', { name: 'Choose agent and model' })).toBeVisible();
-    await expect(form.getByLabel('Available for this chat')).toContainText('Chat mode reads only');
-    await expect(form.getByLabel('Available for this chat')).toContainText('88% left', { timeout: 15_000 });
+    // Two rings beside the model say what is left, and a tap on one says more.
+    const plan = form.getByRole('button', { name: 'Plan usage' });
+    await expect(plan).toHaveAttribute('aria-description', '88% left', { timeout: 15_000 });
+    await expect(form.getByRole('button', { name: 'Context usage' })).toHaveAttribute('data-tone', 'good');
     await shot(phone, 'phone-open');
+    await plan.click();
+    await expect(phone.getByRole('dialog', { name: 'Plan usage' })).toContainText('88% left');
+    await shot(phone, 'phone-plan');
+    await phone.getByRole('button', { name: 'Close Plan usage' }).click();
+    await expect(form).toHaveClass(/is-open/);
     // A window that opens from it does not close it.
     await phone.getByRole('button', { name: 'Choose agent and model' }).click();
     await expect(phone.getByRole('dialog')).toBeVisible();
