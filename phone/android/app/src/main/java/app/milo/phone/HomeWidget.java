@@ -40,6 +40,10 @@ public abstract class HomeWidget extends AppWidgetProvider {
     private static final String LOOK_AGAIN = "app.milo.phone.LOOK_AGAIN";
     /** What the head of a widget and one row in it take, in dp. */
     private static final int HEAD = 54, ROW = 46;
+    /** After this long, a time says its day too. */
+    private static final long OLD = 20 * 3600_000L;
+    /** At least so many weeks of GitHub's days, where the widget is wide enough for days of a size that can be seen. */
+    private static final int WEEKS = 19;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -88,7 +92,7 @@ public abstract class HomeWidget extends AppWidgetProvider {
                 int wide = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
                 int high = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110);
                 try {
-                    manager.updateAppWidget(id, i == 0 ? milo(context, store, looking) : list(context, store, i, wide, high, looking));
+                    manager.updateAppWidget(id, i == 0 ? milo(context, store, looking) : days(store, KINDS[i]) ? gitHub(context, store, wide, high, looking) : list(context, store, i, wide, high, looking));
                 } catch (Exception e) {
                     // One that cannot be drawn keeps what it showed.
                 }
@@ -115,6 +119,34 @@ public abstract class HomeWidget extends AppWidgetProvider {
         return view;
     }
 
+    private static boolean days(WidgetStore store, String kind) {
+        JSONObject data = store.widget(kind);
+        return data != null && data.has("days");
+    }
+
+    /** The days fill the widget. Everything else is one quiet line below them. */
+    private static RemoteViews gitHub(Context context, WidgetStore store, int wide, int high, boolean looking) {
+        JSONObject data = store.widget("github"), look = store.look();
+        int quiet = colour(look, "quiet", "#98a49b");
+        RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_graph);
+        view.setInt(R.id.ground, "setColorFilter", colour(look, "ground", "#1b211d"));
+        view.setInt(R.id.icon, "setColorFilter", quiet);
+        // The line grows with the user's text size: the days get what is left.
+        int line = Math.round(18 + 13 * context.getResources().getConfiguration().fontScale);
+        view.setImageViewBitmap(R.id.graph, graph(context, data.optString("days"), look, wide - 28, high - 14 - line));
+        String total = data.optString("text");
+        // A narrow one has room for the number only.
+        view.setTextViewText(R.id.title, wide < 250 ? total.split(" ")[0] : total);
+        view.setTextColor(R.id.title, quiet);
+        // The time stands here only while Milo looks, or when what it shows is old. A tap looks again.
+        boolean old = System.currentTimeMillis() - data.optLong("at") >= OLD;
+        view.setTextViewText(R.id.time, looking || old ? time(context, store, data, looking) : data.optString("small"));
+        view.setTextColor(R.id.time, quiet);
+        view.setOnClickPendingIntent(R.id.time, again(context));
+        view.setOnClickPendingIntent(android.R.id.background, open(context, data.optString("go", "milo://open/home")));
+        return view;
+    }
+
     private static RemoteViews list(Context context, WidgetStore store, int kind, int wide, int high, boolean looking) throws Exception {
         JSONObject data = store.widget(KINDS[kind]), look = store.look();
         int text = colour(look, "text", "#e9efe9"), quiet = colour(look, "quiet", "#98a49b"), low = colour(look, "low", "#e0635c");
@@ -122,21 +154,13 @@ public abstract class HomeWidget extends AppWidgetProvider {
         view.setInt(R.id.ground, "setColorFilter", colour(look, "ground", "#1b211d"));
         view.setImageViewResource(R.id.icon, ICONS[kind]);
         view.setInt(R.id.icon, "setColorFilter", quiet);
-        view.setTextViewText(R.id.title, data != null && data.has("days") ? data.optString("text") : context.getString(NAMES[kind]));
+        view.setTextViewText(R.id.title, context.getString(NAMES[kind]));
         view.setTextColor(R.id.title, text);
         view.setTextViewText(R.id.time, time(context, store, data, looking));
         view.setTextColor(R.id.time, quiet);
         view.setOnClickPendingIntent(R.id.time, again(context));
         view.setOnClickPendingIntent(android.R.id.background, open(context, data == null ? "" : data.optString("go", "milo://open/home")));
         view.removeAllViews(R.id.body);
-        if (data != null && data.has("days")) {
-            RemoteViews graph = new RemoteViews(context.getPackageName(), R.layout.widget_graph);
-            graph.setImageViewBitmap(R.id.graph, graph(context, data.optString("days"), look, wide - 28, high - HEAD - 34));
-            graph.setTextViewText(R.id.small, data.optString("small"));
-            graph.setTextColor(R.id.small, quiet);
-            view.addView(R.id.body, graph);
-            return view;
-        }
         JSONArray rows = data == null ? null : data.optJSONArray("rows");
         if (rows == null || rows.length() == 0) {
             RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.widget_row);
@@ -180,7 +204,7 @@ public abstract class HomeWidget extends AppWidgetProvider {
         if (at == 0) return "";
         Date then = new Date(at);
         String clock = DateFormat.getTimeFormat(context).format(then);
-        return System.currentTimeMillis() - at < 20 * 3600_000L ? clock : DateFormat.format("d MMM", then) + ", " + clock;
+        return System.currentTimeMillis() - at < OLD ? clock : DateFormat.format("d MMM", then) + ", " + clock;
     }
 
     private static PendingIntent open(Context context, String place) {
@@ -228,24 +252,28 @@ public abstract class HomeWidget extends AppWidgetProvider {
         return map;
     }
 
-    /** As many weeks as fit, up to today. */
+    /** Square days that fill the height, and as many weeks up to today as the width then holds. */
     private static Bitmap graph(Context context, String days, JSONObject look, int wide, int high) {
         float dp = context.getResources().getDisplayMetrics().density;
         int none = colour(look, "none", "#2a312c"), full = colour(look, "accent", "#6ebe8a");
         int all = Math.max(1, days.length() / 7);
-        float step = Math.min(18, Math.max(8, Math.max(56, high) / 7f));
-        int weeks = Math.max(1, Math.min(all, (int) (Math.max(80, wide) / step)));
-        // The year is shorter than the widget is wide: larger days.
-        step = Math.min(Math.max(step, (float) Math.max(80, wide) / weeks), Math.max(56, high) / 7f + 0.5f);
-        Bitmap map = Bitmap.createBitmap(Math.max(1, Math.round(weeks * step * dp)), Math.max(1, Math.round(7 * step * dp)), Bitmap.Config.ARGB_8888);
+        float w = Math.max(80, wide), h = Math.max(56, high);
+        // From one day to the next: a fifth of it is the gap.
+        float step = Math.max(8, Math.min(h / 6.8f, w / (WEEKS - 0.2f))), size = step * 0.8f;
+        int weeks = Math.max(1, Math.min(all, (int) (w / step + 0.25f)));
+        // What is left at the side goes between the weeks, so that they end where the line below ends.
+        float across = weeks < 2 ? step : Math.min(step * 1.1f, (w - size) / (weeks - 1));
+        // A widget higher than its weeks are wide: the same between the days.
+        float down = Math.min(step * 1.1f, (h - size) / 6);
+        Bitmap map = Bitmap.createBitmap(Math.max(1, Math.round((across * (weeks - 1) + size) * dp)), Math.max(1, Math.round((down * 6 + size) * dp)), Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(map);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float size = (step - 2.5f) * dp;
+        float round = size * 0.18f * dp;
         for (int x = 0; x < weeks; x++) for (int y = 0; y < 7; y++) {
             char level = days.charAt((all - weeks + x) * 7 + y);
             if (level < '0' || level > '4') continue;
             paint.setColor(level == '0' ? none : mix(none, full, new float[] { 0.34f, 0.56f, 0.78f, 1 }[level - '1']));
-            canvas.drawRoundRect(x * step * dp, y * step * dp, x * step * dp + size, y * step * dp + size, 2.5f * dp, 2.5f * dp, paint);
+            canvas.drawRoundRect(x * across * dp, y * down * dp, (x * across + size) * dp, (y * down + size) * dp, round, round, paint);
         }
         return map;
     }
