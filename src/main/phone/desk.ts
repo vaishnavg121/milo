@@ -163,7 +163,7 @@ export class PhoneDesk implements Desk {
       if (!skill || skill.doubts?.length) throw new Error('This one can be switched on at your computer, where you see what Milo found in it.');
     }
     if ((op === 'auto.skill' && input.scripts) || (op === 'routines.set' && input.skill?.scripts)) throw new Error('Allow scripts on your computer.');
-    if (op === 'auto.plugin' && input.add) throw new Error('Add plugins on your computer.');
+    if (op === 'auto.plugin' && (input.add || input.connect)) throw new Error('Add and connect plugins on your computer.');
     if (op === 'auto.account' && input.route) {
       const { agents } = await this.deps.desktop('auto.state', { chatId: input.chatId });
       if (!agents.some((a) => a.runtime === input.runtime && a.accounts.some((x) => x.signedIn && x.route === input.route)))

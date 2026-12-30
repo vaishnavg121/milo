@@ -23,7 +23,7 @@ import { addSettings } from './autoSettings';
 import { AutoSkills, type SkillUse } from './autoSkills';
 import { AutoPlugins } from './autoPlugins';
 import type { PluginService } from './pluginService';
-import type { Asked, PluginGrant } from '../shared/miloPlugins';
+import type { Asked, PluginGrant, PlanConnect } from '../shared/miloPlugins';
 import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { projectFacts, projectNews } from '../shared/autoFacts';
 import { allChecks, answerBrief, answerRequest, foundRequest, handoff, goOn, leadBrief, namedFiles, planRequest, polishRequest, reviewRequest, skillsGiven, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
@@ -115,7 +115,7 @@ type Deps = {
   /** Guides that make agents better at one kind of work. */
   skills?: SkillUse;
   /** Tools beyond an agent's own, approved with the plan. */
-  plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
+  plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'connect' | 'stopConnect' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
   learned?: (run: AutoRun) => void;
   /** Something the user said about themselves: Milo asks them before it is kept. */
@@ -1066,7 +1066,7 @@ export class AutoService {
     return this.view(chatId);
   }
   /** The user's word on one plugin of the plan. */
-  async plugin(chatId: string, id: string, change: { on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean } }): Promise<AutoView> {
+  async plugin(chatId: string, id: string, change: { on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean }; connect?: PlanConnect }): Promise<AutoView> {
     const run = this.need(chatId);
     await this.plugins.set(run, id, change);
     // The part that wanted it is built already: it is added now.

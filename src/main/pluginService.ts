@@ -8,7 +8,7 @@ import type { Repository } from './database';
 import type { PluginSecrets } from './pluginSecrets';
 import { externalServers } from './pluginImport';
 import { MiloOAuthProvider, loopback } from './pluginOAuth';
-import { PLUGIN_CATALOG, pinnedVersion } from '../shared/pluginCatalog';
+import { PLUGIN_CATALOG, pinnedVersion, suggestPlugins, type CatalogEntry } from '../shared/pluginCatalog';
 import type { MediaPlace, MediaService } from './media/service';
 import { MEDIA, WAIT_TOOL } from '../shared/media';
 import type { PluginRegistry } from './pluginRegistry';
@@ -150,6 +150,17 @@ export type OpenCodeServer =
  * per-runtime server lists handed to agents. One connection per plugin at a time; failures retry at
  * most once, never in a loop; everything Milo started is closed on exit.
  */
+/** The one setting that a reviewed plugin needs from the user, when a key is all it takes. */
+function keyOf(c: CatalogEntry) {
+  const all = [...(c.install.env || []).map((s) => ({ ...s, at: 'env' })), ...(c.install.headers || []).map((s) => ({ ...s, at: 'header' }))].filter((s) => s.secret && s.required);
+  return all.length === 1 ? all[0] : null;
+}
+const accountOf = (c: CatalogEntry | null): Pick<PlanPlugin, 'account'> => {
+  if (c?.auth === 'oauth') return { account: { by: 'sign-in' } };
+  const key = c && ['api-key', 'token'].includes(c.auth) && keyOf(c);
+  return key ? { account: { by: 'key', what: c.authNote, url: c.keyUrl || c.homepage } } : {};
+};
+
 export class PluginService {
   private active = new Map<string, { client: Client; abort: AbortController; started: number }>();
   private signIns = new Map<string, { cancel: () => void }>();
@@ -883,24 +894,59 @@ export class PluginService {
     this.repo.saveSetting(ADDED, true);
   }
   /** What a plan may choose from: installed plugins, and reviewed ones without an account that the user can add with a click. */
-  offers(chatId: string): { id: string; name: string; about: string; group: PlanPlugin['group']; installed: boolean; quick: boolean; tools: string[] }[] {
+  offers(chatId: string, about = ''): { id: string; name: string; about: string; group: PlanPlugin['group']; installed: boolean; quick: boolean; tools: string[]; /** The user has to sign in to it first. */ account?: boolean }[] {
     const scope = this.conversationScope(chatId);
+    // One with an account is worth a word only when the project itself names its subject.
+    const named = suggestPlugins(about, new Set(), 3).filter((c) => c.auth !== 'none' && c.auth !== 'cli-login');
+    const account = named.flatMap((c) => {
+      const mine = this.all().find((p) => p.catalogId === c.id);
+      if (mine && (mine.health.state !== 'auth-required' || !mine.enabled || !this.inScope(mine, scope))) return [];
+      const group = pluginGroup({ catalogId: c.id, transport: c.install.transport, command: c.install.command || null, args: c.install.args || [], url: c.install.url || null, capabilities: c.capabilities });
+      if (group === 'work' || (c.install.transport === 'stdio' && !resolveProgram(c.install.command || ''))) return [];
+      return [{ id: mine?.id || c.id, name: c.name, about: c.description, group, installed: false, quick: false, tools: [], account: true }];
+    });
     const mine = this.all().filter((p) => p.enabled && this.inScope(p, scope) && !['auth-required', 'dependency-missing', 'invalid'].includes(p.health.state) && pluginGroup(p) !== 'work');
     const more = PLUGIN_CATALOG.filter((c) => c.auth === 'none' && c.availability === 'available' && c.id !== 'fetch' && c.id !== 'time' && !this.all().some((p) => p.catalogId === c.id)).flatMap((c) => {
       const group = pluginGroup({ catalogId: c.id, transport: c.install.transport, command: c.install.command || null, args: c.install.args || [], url: c.install.url || null, capabilities: c.capabilities });
       return ['look', 'inside'].includes(group) && (c.install.transport !== 'stdio' || resolveProgram(c.install.command || '')) ? [{ id: c.id, name: c.name, about: c.description, group, installed: false, quick: false, tools: [] }] : [];
     });
     const later = (p: PluginRecord) => (p.transport === 'milo' ? Object.keys(this.deps.media?.missing() || {}) : []);
-    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name) })), ...more];
+    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name) })), ...more, ...account];
   }
 
   /** Everything the user has to see before they approve it. It asks the plugin itself what it is now. */
   async describe(id: string): Promise<PlanPlugin | null> {
-    if (this.all().some((p) => p.id === id)) return this.planned(await this.test(id));
+    if (this.all().some((p) => p.id === id)) {
+      const now = await this.test(id);
+      return { ...this.planned(now), ...(now.health.state === 'auth-required' ? accountOf(this.catalogEntry(now.catalogId)) : {}) };
+    }
     const c = PLUGIN_CATALOG.find((x) => x.id === id);
     if (!c) return null;
     const { transport, command = null, args = [], url = null } = c.install;
-    return { id, name: c.name, publisher: c.publisher, group: pluginGroup({ catalogId: id, transport, command, args, url, capabilities: c.capabilities }), why: '', on: false, state: 'missing', note: '', launch: url || [command, ...args].join(' '), version: '', print: '', tools: [] };
+    return { id, name: c.name, publisher: c.publisher, group: pluginGroup({ catalogId: id, transport, command, args, url, capabilities: c.capabilities }), why: '', on: false, state: 'missing', note: '', launch: url || [command, ...args].join(' '), version: '', print: '', tools: [], ...accountOf(c) };
+  }
+  /**
+   * The user's own account for a reviewed plugin in a plan: a key, or the service's page in their browser. Milo keeps both
+   * with Windows' encryption, and no agent sees them.
+   */
+  async connect(id: string, key = ''): Promise<PlanPlugin> {
+    const mine = this.all().find((p) => p.id === id || p.catalogId === id);
+    const c = PLUGIN_CATALOG.find((x) => x.id === (mine ? catalogOf(mine)?.id : id) && x.availability === 'available');
+    const by = accountOf(c || null).account;
+    if (!c || !by) throw Error('Connect this plugin on the Plugins page.');
+    const { transport, command, args, url, env, headers } = c.install;
+    if (by.by === 'key' && !key) throw Error(`Paste ${by.what} first.`);
+    const setting = keyOf(c);
+    const secrets: Record<string, string> = setting && key ? { [`${setting.at}:${setting.name}`]: /^bearer\b/i.test(setting.description || '') && !/^bearer\s/i.test(key) ? `Bearer ${key}` : key } : {};
+    const p = mine || (await this.install({ name: c.name, catalogId: c.id, transport, command, args, url, env, headers }, secrets));
+    if (mine && by.by === 'key') await this.update(mine.id, {}, secrets);
+    if (by.by === 'sign-in') await this.signIn(p.id);
+    return (await this.describe(p.id))!;
+  }
+  /** The user does not want to sign in now. */
+  stopConnect(id: string) {
+    const mine = this.all().find((p) => p.id === id || p.catalogId === id);
+    if (mine) this.signIns.get(mine.id)?.cancel();
   }
   /** The user added a reviewed plugin from the plan. It stays off for every agent outside Milo mode. */
   async addFromCatalog(id: string): Promise<PlanPlugin> {

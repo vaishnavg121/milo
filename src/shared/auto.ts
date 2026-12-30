@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PlanPlugin, PluginClick } from './miloPlugins';
+import type { PlanPlugin, PluginClick, PlanConnect } from './miloPlugins';
 import type { Picker } from './jev';
 import type { CliRoute } from './runtimes';
 import { SKILL_LIMITS, type DroppedSkill, type PlanSkill } from './skills';
@@ -611,7 +611,7 @@ export interface AutoOperations {
   /** Use a skill of the plan or not, and whether agents get its scripts. Only before the plan is approved. */
   'auto.skill': { input: { chatId: string; id: string; on?: boolean; scripts?: boolean }; output: AutoView };
   /** Use a plugin of the plan or not, tick its tools, or add one that is not there yet. */
-  'auto.plugin': { input: { chatId: string; id: string; on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean } }; output: AutoView };
+  'auto.plugin': { input: { chatId: string; id: string; on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean }; connect?: PlanConnect }; output: AutoView };
   /** Allow or refuse one change outside the project. */
   'auto.click': { input: { chatId: string; id: string; allow: boolean }; output: AutoView };
   /** Show the project's page in Milo's browser. */

@@ -1725,7 +1725,7 @@ async function dispatch(operation: Operation, input: any) {
       return auto.start(input.chatId, input.statement, input.options, await auto.attach(input.chatId, input.attachments || [], input.statement));
     case 'auto.say': return auto.say(input.chatId, input.text, await auto.attach(input.chatId, input.attachments || []));
     case 'auto.next': return auto.next(input.chatId);
-    case 'auto.plugin': return auto.plugin(input.chatId, input.id, { on: input.on, tool: input.tool, add: input.add, get: input.get });
+    case 'auto.plugin': return auto.plugin(input.chatId, input.id, { on: input.on, tool: input.tool, add: input.add, get: input.get, connect: input.connect });
     case 'auto.click': return auto.click(input.chatId, input.id, input.allow);
     case 'auto.skill': return auto.skill(input.chatId, input.id, { on: input.on, scripts: input.scripts });
     case 'auto.preview': return auto.preview(input.chatId);

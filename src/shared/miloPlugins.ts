@@ -80,7 +80,13 @@ export type PlanPlugin = {
   /** Its program or address with its version, as the user saw it. */
   print: string;
   tools: PlanPluginTool[];
+  /** It works with an account of the user's: they sign in at the service, or give Milo a key from its page. */
+  account?: { by: 'sign-in' } | { by: 'key'; what: string; url: string };
+  /** The service's page is open in the user's browser. */
+  connecting?: boolean;
 };
+/** The user's own account for a plugin in the plan: a key, or without one the service's own page. `stop`: not now. */
+export type PlanConnect = { key?: string; stop?: boolean };
 /** Allowed for projects without a plan, on the Plugins page. */
 export type QuickPlugin = { at: string; print: string; tools: { name: string; print: string }[] };
 /** A change outside the project that waits for the user. */

@@ -671,7 +671,7 @@ export const schemas = {
   'auto.open': z.strictObject({ chatId: id, open: z.boolean() }),
   'auto.start': z.strictObject({ chatId: id, statement: z.string().trim().min(1).max(100_000), options: z.strictObject({ installs: z.boolean(), openCode: z.boolean().optional(), discuss: z.boolean().optional(), free: z.boolean().optional(), git: z.boolean().optional(), github: z.enum(['private', 'public']).optional(), budget: z.number().int().min(0).max(100).optional(), agents: z.number().int().min(1).max(4).optional(), findSkills: z.boolean().optional(), share: z.boolean().optional(), picker: z.enum(['jev', 'milo']).optional() }), attachments: z.array(id).max(50).optional() }),
   'auto.next': z.strictObject({ chatId: id }),
-  'auto.plugin': z.strictObject({ chatId: id, id: pluginId, on: z.boolean().optional(), tool: z.strictObject({ name: z.string().min(1).max(120), on: z.boolean() }).optional(), add: z.boolean().optional(), get: z.strictObject({ tool: z.string().min(1).max(120), yes: z.boolean() }).optional() }),
+  'auto.plugin': z.strictObject({ chatId: id, id: pluginId, on: z.boolean().optional(), tool: z.strictObject({ name: z.string().min(1).max(120), on: z.boolean() }).optional(), add: z.boolean().optional(), get: z.strictObject({ tool: z.string().min(1).max(120), yes: z.boolean() }).optional(), connect: z.strictObject({ key: z.string().trim().min(4).max(2000).optional(), stop: z.boolean().optional() }).optional() }),
   'auto.click': z.strictObject({ chatId: id, id, allow: z.boolean() }),
   'auto.skill': z.strictObject({ chatId: id, id: skill, on: z.boolean().optional(), scripts: z.boolean().optional() }),
   'update.view': empty,

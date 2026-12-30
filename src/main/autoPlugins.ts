@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { AutoNews, AutoPlan, AutoRun, AutoStep } from '../shared/auto';
-import { PLUGIN_LIMITS, WEB, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
+import { PLUGIN_LIMITS, WEB, type PlanConnect, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
 import { MEDIA, SLOW_TOOLS, WAIT_TOOL } from '../shared/media';
 import { redactArgs, type PluginService } from './pluginService';
 
 export type PluginOffer = ReturnType<PluginService['offers']>[number];
-type Service = Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
+type Service = Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
 type Hooks = {
   save: (run: AutoRun) => void;
   log: (run: AutoRun, text: string) => void;
@@ -36,7 +36,7 @@ export class AutoPlugins {
     const service = this.service();
     if (!service) return [];
     const off = (run.plugins || []).filter((p) => !p.on && p.state === 'ready');
-    const all = [WEB_OFFER, ...service.offers(run.chatId).filter((o) => o.id !== WEB)].filter((o) => !off.some((p) => p.id === o.id));
+    const all = [WEB_OFFER, ...service.offers(run.chatId, [run.statement, ...(run.discussion || []).filter((t) => t.by === 'user').map((t) => t.text), ...run.instructions].join('\n')).filter((o) => o.id !== WEB)].filter((o) => !off.some((p) => p.id === o.id));
     if (this.hooks.talking(run)) return all;
     return all.filter((o) => run.plugins?.some((p) => p.id === o.id && p.on) || (o.id === WEB ? service.quickWeb() : o.quick));
   }
@@ -83,7 +83,7 @@ export class AutoPlugins {
   }
 
   /** The user's word on one plugin: before the yes to the plan, or later when it changed. */
-  async set(run: AutoRun, id: string, change: { on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean } }) {
+  async set(run: AutoRun, id: string, change: { on?: boolean; tool?: { name: string; on: boolean }; add?: boolean; get?: { tool: string; yes: boolean }; connect?: PlanConnect }) {
     const at = () => run.plugins?.find((p) => p.id === id);
     const plugin = at();
     if (!plugin) throw Error('This plugin is not in the plan any more.');
@@ -102,6 +102,28 @@ export class AutoPlugins {
       delete tool.wanted;
       if (deciding) return this.hooks.save(run);
       return this.hooks.wake(run, yes ? `You allowed ${name}.` : `Going on without ${name}.`);
+    }
+    if (change.connect?.stop) {
+      this.service()!.stopConnect(id);
+      delete plugin.connecting;
+      return this.hooks.save(run);
+    }
+    if (change.connect) {
+      if (!deciding || !plugin.account || plugin.state === 'ready') throw Error('Plugins can be connected while the plan waits for your yes.');
+      if (plugin.account.by === 'key') {
+        const now = await this.service()!.connect(id, change.connect.key);
+        this.connected(run, id, now);
+        if (now.state !== 'ready') throw Error(now.note || `${now.name} did not take this key.`);
+        return;
+      }
+      // Signing in takes the user a while. They can read on and decide the rest meanwhile.
+      Object.assign(plugin, { connecting: true, note: '' });
+      this.hooks.save(run);
+      void this.service()!.connect(id).then(
+        (now) => this.connected(run, id, now),
+        (e) => this.connected(run, id, { ...plugin, note: `The sign-in did not work: ${first(e)}` }),
+      );
+      return;
     }
     if (change.add) {
       if (!deciding || plugin.state !== 'missing') throw Error('Plugins can be added while the plan waits for your yes.');
@@ -127,6 +149,21 @@ export class AutoPlugins {
         return this.hooks.wake(run, change.on ? `You approved the changed ${plugin.name}.` : `Going on without ${plugin.name}.`);
       }
     }
+    this.hooks.save(run);
+  }
+  private connected(run: AutoRun, id: string, now: PlanPlugin) {
+    const still = run.plugins?.find((p) => p.id === id);
+    if (!still) return;
+    // After the yes to the plan nothing new comes in, however long the sign-in took.
+    const on = now.state === 'ready' && run.awaiting === 'approval' && now.tools.some((t) => t.on);
+    const { account } = still;
+    delete still.connecting;
+    Object.assign(still, now, { id: now.id, why: still.why, on });
+    delete still.connecting;
+    if (now.state === 'ready') delete still.account;
+    else Object.assign(still, { account, on: false, note: now.note.startsWith('Sign in to it') ? 'You are not signed in yet.' : now.note });
+    // Installed now, it has a name of its own, and the steps go by that.
+    if (now.id !== id) for (const s of run.steps) if (s.plugins?.includes(id)) s.plugins = s.plugins.map((x) => (x === id ? now.id : x));
     this.hooks.save(run);
   }
   /** The user connected or downloaded something, so tools may work now that did not when the plan was made. */
