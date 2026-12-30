@@ -25,6 +25,8 @@ import { SKILL_LIMITS, skillId, type PlanSkill, type SkillText } from '../../sha
 import { guidesRequest, guidesSchema, changeRequest, changeSchema, planRequest, plannedSchema, ruleQuestion, rulesToAsk, ruleValue, runText, stepText, wrongSteps, type Planned } from './planner';
 import { askAt, beginOf, expectedMs, look, nextSlot, quietNow, ripe, stamp } from './schedule';
 
+/** It reads an account of the user's: no service that may learn from it works on such a routine. */
+const privately = (r: Routine) => r.plugins.some((p) => p.on && p.group === 'outside');
 type Offer = { id: string; name: string; about: string; group: string; installed: boolean };
 type Deps = {
   auto: Pick<AutoService, 'start' | 'run' | 'say' | 'stop' | 'pause' | 'resume' | 'think' | 'skillsFor' | 'without' | 'choose' | 'busy'>;
@@ -215,13 +217,13 @@ export class RoutineService {
       }
     });
   }
-  private options = (r: Routine): AutoOptions => ({ installs: false, free: r.models.team === 'free', openCode: r.models.team !== 'paid', share: r.models.share, ...(r.models.budget ? { budget: r.models.budget } : {}), agents: 1 });
+  private options = (r: Routine): AutoOptions => ({ installs: false, free: r.models.team === 'free', openCode: r.models.team !== 'paid', share: r.models.share && !privately(r), ...(r.models.budget ? { budget: r.models.budget } : {}), agents: 1 });
   private async ask<T>(r: Routine, title: string, text: string, schema: z.ZodType<T>, wrong: (a: T) => string) {
     const folder = this.folder(r) || (await this.makeFolder(r));
     if (!folder) throw Error('The folder of this routine is not available any more.');
     return this.deps.auto.think(r.chatId, this.options(r), title, text, schema, wrong, this.stops.get(r.id)!.signal);
   }
-  private offers = (r: Routine) => [{ id: WEB, about: 'search the internet and read public pages' }, ...(this.deps.plugins?.offers(r.chatId) || []).filter((o) => o.id !== WEB && (o.id === MEDIA || (o.installed && o.group === 'look')))];
+  private offers = (r: Routine) => [{ id: WEB, about: 'search the internet and read public pages' }, ...(this.deps.plugins?.offers(r.chatId) || []).filter((o) => o.id !== WEB && (o.id === MEDIA || (o.installed && ['look', 'outside'].includes(o.group)))).map((o) => (o.group === 'outside' && o.id !== MEDIA ? { ...o, about: `Reads the person’s own account there, and changes nothing. ${o.about}` } : o))];
 
   private async plan(r: Routine) {
     const mayAsk = r.rounds < 1;
@@ -310,8 +312,12 @@ export class RoutineService {
     const plugins: PlanPlugin[] = [];
     for (const id of wanted) {
       const known = r.plugins.find((p) => p.id === id && p.state === 'ready');
-      const is = known || (id === WEB ? { id: WEB, name: 'Web search', publisher: '', group: 'look' as const, why: '', on: true, state: 'ready' as const, note: '', launch: '', version: '', print: '', tools: [] } : await this.deps.plugins!.describe(id).catch(() => null));
-      if (is && is.state === 'ready') plugins.push({ ...is, on: known ? known.on : id === WEB || is.tools.some((t) => t.on) });
+      const now = known || (id === WEB ? { id: WEB, name: 'Web search', publisher: '', group: 'look' as const, why: '', on: true, state: 'ready' as const, note: '', launch: '', version: '', print: '', tools: [] } : await this.deps.plugins!.describe(id).catch(() => null));
+      // Nobody is there at night to say yes to a change, so of an account a routine gets only what reads.
+      const is = now && now.group === 'outside' ? { ...now, tools: now.tools.filter((t) => !t.asks && !t.blocked) } : now;
+      if (!is || is.state !== 'ready' || (is.group === 'outside' && !is.tools.length)) continue;
+      // Their own account is theirs to switch on.
+      plugins.push({ ...is, on: known ? known.on : id === WEB || (is.group !== 'outside' && is.tools.some((t) => t.on)) });
     }
     r.plugins = plugins;
     r.steps = r.steps.map((s) => ({ ...s, plugins: (s.plugins || []).map((n) => n.trim().toLowerCase().replace(/[\s_]+/g, '-')).filter((id) => plugins.some((p) => p.id === id)) }));

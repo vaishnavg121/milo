@@ -115,7 +115,7 @@ type Deps = {
   /** Guides that make agents better at one kind of work. */
   skills?: SkillUse;
   /** Tools beyond an agent's own, approved with the plan. */
-  plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'lookFor' | 'addFound' | 'remove' | 'connect' | 'stopConnect' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
+  plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'lookFor' | 'addFound' | 'helped' | 'remove' | 'connect' | 'stopConnect' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
   learned?: (run: AutoRun) => void;
   /** Something the user said about themselves: Milo asks them before it is kept. */
@@ -2275,6 +2275,7 @@ export class AutoService {
         }
         step.verdict = answer.reason;
         this.skills.judged(run, step, answer.skills);
+        this.plugins.judged(run, step, answer.plugins);
         const only = answer.prompt && next.length === 1 ? next[0] : null;
         if (only) only.prompt = answer.prompt!;
         for (const s of next) s.prompt ||= answer.prompts?.[String(run.steps.filter((x) => x.kind === 'build' && x.status !== 'replaced').indexOf(s) + 1)] || '';

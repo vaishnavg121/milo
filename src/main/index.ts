@@ -1662,6 +1662,8 @@ async function dispatch(operation: Operation, input: any) {
     case 'plugins.capabilities': return plugins.capabilities();
     case 'plugins.registry': return plugins.registrySearch(input.query, input.cursor);
     case 'plugins.check': return plugins.check(input.id);
+    case 'plugins.look': return plugins.look(input.now);
+    case 'plugins.renew': return plugins.renew(input.id, input.to);
     case 'plugins.find': return plugins.findFor(input.words, input.online);
     case 'plugins.packages': return packages.list();
     case 'plugins.package': return packages.look(input.link);

@@ -369,6 +369,13 @@ Plugins page. Details: [AUTO_MODE.md](../architecture/AUTO_MODE.md). Files: `aut
 DeepWiki and Microsoft Learn through the gate, and the real programs of the three agents with a stand-in AI service. *Untested:* Playwright and Chrome DevTools, any plugin with an account,
 real models choosing plugins, Codex's real web search.
 
+**Plugin management** (a.54), so that plugins are looked after like skills. The plan offers a reviewed plugin with an account and connects it there (`Account` in `MiloPlugins.tsx`); Milo looks in the
+open registry when a project needs a service that nothing here gives, and proposes only what passes `pluginCheck.ts`; the Packages tab takes packages for Claude Code apart (`pluginPackage.ts`) and leaves
+out what starts by itself; Work offers a fitting plugin under the message box (`PluginOffers.tsx`), and “Find me a plugin for X” searches guides and plugins at once; Updates shows newer versions that
+passed the rules, and one that does not work is taken back; the primary agent says which plugins helped; one unused for 60 days is named; a routine may read a connected account once the user switches it
+on. *Checked with the real sites:* reading Superpowers, Claude-Mem, Figma and others from GitHub, the official list, and newer versions of all reviewed ones. *Untested:* a real account in a plan, a real
+model choosing from the registry.
+
 **Milo media** (a.34, more in a.35) is a plugin inside Milo (transport `milo`, server `milo-media`), there from the start. Tools: `make_picture`, `speak`, `make_sound`, `edit_media`, and since a.35
 `make_video`, `make_music`, `wait_for_media`, and since a.48 `speak_language` and `make_effect`. In Work it goes through the same gate and asks before each use, except for waiting; Chat never gets it. Setup in Settings > AI & Agents > "Pictures, voice and
 video" (computer only).

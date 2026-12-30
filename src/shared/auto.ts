@@ -176,6 +176,8 @@ export const autoReviewSchema = tidy(z.object({
   learned: z.array(line(400)).max(20).nullish().catch(null),
   /** Whether the result shows what each skill of the step teaches. */
   skills: z.array(z.object({ name: line(100), helped: z.boolean() })).nullish().catch(null),
+  /** Whether its plugins were of use for the step. */
+  plugins: z.array(z.object({ name: line(100), helped: z.boolean() })).nullish().catch(null),
   howToRun: z.string().trim().max(2000).nullish(),
 }));
 /** The lead's look at the whole prototype before the final test. */

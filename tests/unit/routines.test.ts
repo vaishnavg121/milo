@@ -498,3 +498,30 @@ test('skills: a search that fails, or a word from the user, never stops a routin
     await f.end();
   }
 });
+
+test('of a connected account a routine gets only what reads, off until the user switches it on, and then no service that may learn', async () => {
+  const f = await fixture(() => plan({ steps: [step('News', 'news.md', { plugins: ['todoist', 'far'] })] }));
+  try {
+    const tool = (name: string, asks: boolean) => ({ name, about: '', asks, on: !asks, print: 'x' });
+    const account = (id: string, tools: object[]) => ({ id, name: id, publisher: '', group: 'outside', why: '', on: true, state: 'ready', note: '', launch: '', version: '1', print: 'p', tools });
+    const there = [account('todoist', [tool('get_tasks', false), tool('delete_task', true)]), account('far', [tool('send', true)])];
+    (f.s as any).deps.plugins = {
+      offers: () => [...there.map((p) => ({ id: p.id, name: p.name, about: 'Tasks.', group: 'outside', installed: true })), { id: 'new', name: 'New', about: 'Not connected.', group: 'outside', installed: false }],
+      describe: async (id: string) => there.find((p) => p.id === id) || null,
+    };
+    f.s.create('My tasks every morning', { team: 'paid', share: true, budget: 100 });
+    await f.till(() => !f.one().thinking);
+    const said = f.turns.find((t) => /You plan a routine/.test(t.text))!.text;
+    assert.match(said, /"todoist": Reads the person’s own account there, and changes nothing/);
+    assert.ok(!said.includes('"new"'), 'one that is not connected is not offered');
+    const r = f.one();
+    assert.deepEqual(r.plugins.map((p) => [p.id, p.on, p.tools.map((t) => t.name)]), [['todoist', false, ['get_tasks']]], 'one that can only change things is left out');
+    assert.deepEqual(r.steps[0].plugins, ['todoist']);
+    const share = () => (f.s as any).options((f.s as any).all.get(r.id)).share;
+    assert.equal(share(), true);
+    f.s.set(r.id, { plugin: { id: 'todoist', on: true } });
+    assert.equal(share(), false);
+  } finally {
+    await f.end();
+  }
+});

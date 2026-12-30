@@ -913,6 +913,8 @@ export const schemas = {
   'plugins.registry': z.strictObject({ query: z.string().max(100), cursor: z.string().max(300).nullable().optional() }),
   'plugins.packages': empty,
   'plugins.package': z.strictObject({ link: z.string().trim().min(3).max(500) }),
+  'plugins.look': z.strictObject({ now: z.boolean() }),
+  'plugins.renew': z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/), to: z.string().regex(/^\d[\w.+-]{0,60}$/) }),
   'plugins.find': z.strictObject({ words: z.string().trim().min(2).max(160), online: z.boolean() }),
   'plugins.check': z.strictObject({ id: z.string().min(1).max(260) }),
   'plugins.dependencies': empty,

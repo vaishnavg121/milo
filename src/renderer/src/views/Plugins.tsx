@@ -13,6 +13,7 @@ import {
   sideChatTools,
   stateLabel,
   type ExternalServer,
+  type PluginCare,
   type PluginDraft,
   type PluginOperations,
   type PluginDependency,
@@ -25,7 +26,7 @@ import {
   reaches,
   type PluginFindings,
 } from '../../../shared/plugins';
-import { pluginGroup } from '../../../shared/miloPlugins';
+import { isNewer, pluginGroup } from '../../../shared/miloPlugins';
 import { Packages } from './PluginPackages';
 
 export type PluginsTab = 'discover' | 'packages' | 'github' | 'installed' | 'updates' | 'custom' | 'runtimes' | 'diagnostics';
@@ -55,6 +56,9 @@ export function PluginsView({ initialTab, focus }: { initialTab?: PluginsTab; fo
   const [plugins, setPlugins] = useState<PluginRecord[] | null>(null);
   const [support, setSupport] = useState<RuntimeSupport[]>([]);
   const [adding, setAdding] = useState<{ entry: CatalogEntry | null; draft: PluginDraft } | null>(null);
+  const [care, setCare] = useState<PluginCare | null>(null);
+  // Newer versions are looked for once a day, when somebody opens this page.
+  useEffect(() => void request('plugins.look', { now: false }).then(setCare).catch(() => {}), []);
   const load = async () => {
     const r = await request('plugins.list', undefined);
     setPlugins(r.plugins);
@@ -83,6 +87,7 @@ export function PluginsView({ initialTab, focus }: { initialTab?: PluginsTab; fo
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
             {label}
             {id === 'installed' && plugins?.length ? <span className="hub-count">{plugins.length}</span> : null}
+            {id === 'updates' && care?.news.some((n) => n.state === 'waiting') ? <span className="hub-attention" aria-label="Newer versions wait for your yes" /> : null}
             {id === 'diagnostics' && attention ? <span className="hub-attention" aria-label={`${attention} need attention`} /> : null}
           </button>
         ))}
@@ -92,8 +97,8 @@ export function PluginsView({ initialTab, focus }: { initialTab?: PluginsTab; fo
         {tab === 'packages' && <Packages installed={installedIds} add={(entry) => setAdding({ entry, draft: draftFrom(entry, workspace) })} />}
         {tab === 'github' && <GitHubView />}
         {tab === 'installed' && <QuickWeb />}
-        {tab === 'installed' && <Installed plugins={plugins} support={support} reload={load} focus={focus} />}
-        {tab === 'updates' && <Updates plugins={plugins} reload={load} />}
+        {tab === 'installed' && <Installed plugins={plugins} support={support} reload={load} focus={focus} care={care} />}
+        {tab === 'updates' && <Updates plugins={plugins} care={care} setCare={setCare} reload={load} />}
         {tab === 'custom' && <Custom open={(draft) => setAdding({ entry: null, draft })} />}
         {tab === 'runtimes' && <Runtimes support={support} reload={load} />}
         {tab === 'diagnostics' && <Diagnostics plugins={plugins} reload={load} />}
@@ -506,19 +511,21 @@ function QuickWeb() {
   );
 }
 
-function Installed({ plugins, support, reload, focus }: { plugins: PluginRecord[] | null; support: RuntimeSupport[]; reload: () => Promise<void>; focus?: string }) {
+function Installed({ plugins, support, reload, focus, care }: { plugins: PluginRecord[] | null; support: RuntimeSupport[]; reload: () => Promise<void>; focus?: string; care: PluginCare | null }) {
   if (!plugins) return <p className="muted">Loading…</p>;
   if (!plugins.length) return <p className="muted plugins-empty">No plugins yet. Add one from Discover, or any MCP server under Custom.</p>;
   return (
     <ul className="plugin-cards" aria-label="Installed plugins">
       {plugins.map((p) => (
-        <PluginCard key={p.id} p={p} support={support} reload={reload} open={focus === p.id || (p.transport !== 'milo' && plugins.filter((x) => x.transport !== 'milo').length === 1)} />
+        <PluginCard key={p.id} p={p} support={support} reload={reload} care={care} open={focus === p.id || (p.transport !== 'milo' && plugins.filter((x) => x.transport !== 'milo').length === 1)} />
       ))}
     </ul>
   );
 }
 
-function PluginCard({ p, support, reload, open }: { p: PluginRecord; support: RuntimeSupport[]; reload: () => Promise<void>; open: boolean }) {
+function PluginCard({ p, support, reload, open, care }: { p: PluginRecord; support: RuntimeSupport[]; reload: () => Promise<void>; open: boolean; care: PluginCare | null }) {
+  const helped = care?.helped[p.id];
+  const idle = p.enabled ? care?.unused.find((u) => u.id === p.id) : null;
   const { notify, attempt } = useMilo();
   const [busy, setBusy] = useState('');
   const [expanded, setExpanded] = useState(open);
@@ -624,6 +631,13 @@ function PluginCard({ p, support, reload, open }: { p: PluginRecord; support: Ru
         </span>
       </div>
       {p.health.error && <p className="plugin-warn">{p.health.error}</p>}
+      {helped && <p className="muted plugin-care">{helped.helped ? `It helped in ${helped.helped} of ${helped.times} ${helped.times === 1 ? 'step' : 'steps'} in Milo mode.` : `It was of no use in ${helped.times === 1 ? 'the one step' : `any of ${helped.times} steps`} that had it.`}</p>}
+      {idle && (
+        <p role="note" className="plugin-care">
+          No agent has used it for {idle.days} days, and its tools take a little of your plan in every message.{' '}
+          <button type="button" className="media-link" onClick={() => void change({ enabled: false })}>Switch it off</button>
+        </p>
+      )}
       {p.transport === 'http' && (p.auth === 'oauth' || (p.health.state === 'auth-required' && !p.headers.some((h) => h.secret && h.set))) && (
         <div className="plugin-oauth" role="group" aria-label={`${p.name} sign-in`}>
           <span>
@@ -845,51 +859,83 @@ export function ToolResult({ result }: { result: { content: unknown[]; isError: 
 
 // ---------------------------------------------------------------- Updates
 
-function Updates({ plugins, reload }: { plugins: PluginRecord[] | null; reload: () => Promise<void> }) {
+function Updates({ plugins, care, setCare, reload }: { plugins: PluginRecord[] | null; care: PluginCare | null; setCare: (care: PluginCare) => void; reload: () => Promise<void> }) {
   const { attempt, notify } = useMilo();
-  const rows = (plugins || [])
-    .filter((p) => p.catalogId)
-    .map((p) => {
-      const entry = PLUGIN_CATALOG.find((e) => e.id === p.catalogId)!;
-      const verified = pinnedVersion(entry);
-      return { p, entry, verified };
-    });
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const rows = (plugins || []).filter((p) => p.catalogId);
+  const look = async () => {
+    setBusy('look');
+    setError('');
+    await request('plugins.look', { now: true }).then(setCare).catch((e: Error) => setError(e.message));
+    setBusy('');
+  };
+  const renew = async (p: PluginRecord, to: string) => {
+    setBusy(p.id);
+    setError('');
+    await request('plugins.renew', { id: p.id, to })
+      .then(({ care: next, changed }) => (setCare(next), notify(`${p.name} now uses ${to}.${changed.length ? ` ${changed.slice(0, 4).join(' ')}${changed.length > 4 ? ` And ${changed.length - 4} more.` : ''}` : ' Its tools are the same.'}`)))
+      .catch((e: Error) => setError(e.message));
+    await reload();
+    setBusy('');
+  };
+  const local = rows.some((p) => p.transport === 'stdio');
   return (
     <section aria-label="Plugin updates" className="plugins-section">
-      <p className="muted plugins-note">Milo pins local servers to the version it verified. It offers only versions in its catalog, never installs an update by itself, and an update never adds access: agents keep the permissions you chose. Remote servers are updated by their publishers.</p>
+      <p className="muted plugins-note">A plugin on this computer stays at the version you have. Once a day, when this page is open, Milo asks npm and PyPI for newer ones and looks at each: what it runs while installing, whether it still comes from the same project, and that it is at least a week old. Nothing changes without your yes, and agents keep the permissions you chose.</p>
+      {local && (
+        <div className="plugins-toolbar">
+          <p role="status" className="muted">{busy === 'look' ? 'Looking for newer versions…' : care?.looked ? `Looked on ${new Date(care.looked.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.${care.looked.problem ? ` Not everything could be looked up: ${care.looked.problem}.` : ''}` : 'Not looked yet.'}</p>
+          <Button disabled={Boolean(busy)} onClick={() => void look()}><RefreshCw size={13} /> Look now</Button>
+        </div>
+      )}
+      {error && <p role="alert" className="inline-error">{error}</p>}
       {!rows.length ? (
         <p className="muted">No catalog plugins installed.</p>
       ) : (
         <ul className="plugin-list">
-          {rows.map(({ p, entry, verified }) => (
-            <li key={p.id} className="plugin-row" aria-label={`${p.name} version`}>
-              <div className="plugin-row-main">
-                <strong>{p.name}</strong>
-                <small className="muted">
-                  {p.transport === 'http' ? 'Remote: updated by its publisher' : p.transport === 'milo' ? 'Updated with Milo' : `Installed ${p.version || 'unpinned'} · verified ${verified || '—'}`} · checked {entry?.verified.at}
-                </small>
-              </div>
-              <div className="plugin-row-actions">
-                {p.transport === 'stdio' && verified && p.version !== verified ? (
-                  <Button
-                    onClick={() =>
-                      void attempt(async () => {
-                        await request('plugins.update', { id: p.id, change: { args: entry.install.args } });
-                        await reload();
-                        notify(`${p.name} now uses ${verified}. Test it before use.`);
-                      })
-                    }
-                  >
-                    Use {verified}
-                  </Button>
-                ) : (
-                  <Badge tone="good">
-                    <CheckCircle2 size={12} /> Current
-                  </Badge>
-                )}
-              </div>
-            </li>
-          ))}
+          {rows.map((p) => {
+            const entry = PLUGIN_CATALOG.find((e) => e.id === p.catalogId);
+            const verified = pinnedVersion(entry);
+            const news = care?.news.find((n) => n.id === p.id);
+            const mine = pinnedVersion({ install: { args: p.args } } as CatalogEntry);
+            // Milo's own list may know a newer one than the user has, never an older one.
+            const listed = p.transport === 'stdio' && verified && mine && verified !== mine && !news && isNewer(verified, mine);
+            return (
+              <li key={p.id} className="plugin-row" aria-label={`${p.name} version`}>
+                <div className="plugin-row-main">
+                  <strong>{p.name}</strong>
+                  <small className="muted">
+                    {p.transport === 'http' ? 'Remote: updated by its publisher' : p.transport === 'milo' ? 'Updated with Milo' : `You have ${mine || p.version || 'no fixed version'}${verified ? ` · Milo reviewed ${verified}` : ''}`}
+                  </small>
+                  {news && news.state !== 'waiting' && <small>{news.state === 'young' ? `Version ${news.to} is out. Milo waits with it: ${news.why}.` : `Version ${news.to} is out, and Milo does not take it: ${news.why}.`}</small>}
+                  {news?.state === 'waiting' && <small>Version {news.to} passed Milo’s checks. They do not read the program itself.</small>}
+                </div>
+                <div className="plugin-row-actions">
+                  {news?.state === 'waiting' ? (
+                    <Button disabled={Boolean(busy)} onClick={() => void renew(p, news.to)}>{busy === p.id ? 'Trying it…' : `Use ${news.to}`}</Button>
+                  ) : listed ? (
+                    <Button
+                      disabled={Boolean(busy)}
+                      onClick={() =>
+                        void attempt(async () => {
+                          await request('plugins.update', { id: p.id, change: { args: entry!.install.args } });
+                          await reload();
+                          notify(`${p.name} now uses ${verified}. Test it before use.`);
+                        })
+                      }
+                    >
+                      Use {verified}
+                    </Button>
+                  ) : news ? null : (
+                    <Badge tone="good">
+                      <CheckCircle2 size={12} /> Current
+                    </Badge>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

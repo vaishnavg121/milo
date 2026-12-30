@@ -103,6 +103,16 @@ Server names given to agents are `milo-<id>`, so tool calls (`mcp__milo-<id>__<t
 `suggestPlugins` names a reviewed plugin that fits the message (`PluginHint`), and its button opens the setup right there. “Find me a plugin for X” as a whole message opens the
 window of the skills with plugins first; a search there brings guides and connections in one list (`plugins.find`). Only a search that the user started goes to the registry.
 
+### Looking after them
+
+- **Newer versions** (`PluginCheck.newer`, `PluginService.look`): once a day while the Plugins page is open, Milo asks npm or PyPI about each local plugin with a fixed version.
+  One that is withdrawn, runs a new program while installing, or names another project as its home is refused; one under seven days old waits. The rest waits for the user's yes.
+  `renew` takes only a version that was offered, starts it, and goes back to the one before when it does not answer or its tools give orders. The rules do not read the program itself.
+- **Did it help?** In the review of a step the primary agent says for each of its plugins whether it was of use (`AutoPlugins.judged`). Those that helped stand first in the next plan.
+- **Not used for 60 days:** its card offers to switch it off. The count starts when this version first ran (`plugins.used`).
+- **Routines** may read an account that the user connected: only tools that never ask, off until the user switches it on, and then no service that may learn from the data
+  (`privately` in `routines/service.ts`).
+
 ### Registry safety
 
 - Milo never runs a command the registry supplies.

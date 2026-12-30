@@ -16,7 +16,7 @@ import type { PluginDependency } from '../shared/plugins';
 import { execFile } from 'node:child_process';
 import { PluginGate, toolPrint } from './pluginGate';
 import { asksEachTime, catalogOf, ordersIn, pluginGroup, tickedFirst, type DroppedPlugin, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
-import type { PluginFindings } from '../shared/plugins';
+import type { PluginCare, PluginFindings, PluginNews } from '../shared/plugins';
 import type { PluginCheck } from './pluginCheck';
 import {
   PLUGIN_ID,
@@ -59,7 +59,7 @@ type Deps = {
   /** v0.10.6: the official MCP Registry (community listings). */
   registry?: Pick<PluginRegistry, 'search' | 'entry' | 'find'>;
   /** The fixed rules for what Milo has not reviewed. */
-  check?: Pick<PluginCheck, 'look'>;
+  check?: Pick<PluginCheck, 'look' | 'newer'>;
   /** Milo's own tools for pictures, speech and sounds. */
   media?: Pick<MediaService, 'connection' | 'missing' | 'gets' | 'isLoading' | 'fetch'>;
   /** Test seam: a program's version line. */
@@ -84,6 +84,13 @@ const KEY = 'plugins.registry';
 const ADDED = 'plugins.ownAdded';
 const OWN = 'Part of Milo. It starts no other program until a tool needs one.';
 const CALLS = 'plugins.calls';
+/** When each plugin was last used, and since when Milo keeps that. */
+const USED = 'plugins.used';
+const HELPED = 'plugins.helped';
+const NEWS = 'plugins.news';
+const DAY = 24 * 3600_000;
+/** On for so many days without any use: worth a question. */
+const UNUSED_DAYS = 60;
 /** Name reserved for Milo's own approval server. */
 const RESERVED = new Set(['milo', 'milo-approval', 'web']);
 const TRANSIENT = /fetch failed|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|socket hang up|timed out|network/i;
@@ -668,6 +675,79 @@ export class PluginService {
     const list = this.repo.setting<PluginToolCall[]>(CALLS, []).filter((c) => c.id !== call.id);
     list.push(call);
     this.repo.saveSetting(CALLS, list.slice(-500));
+    const used = this.used();
+    this.repo.saveSetting(USED, { ...used, at: { ...used.at, [call.pluginId]: call.at } });
+  }
+
+  // ----------------------------------------------------------- looking after them
+
+  private used() {
+    const kept = this.repo.setting<{ since: string; at: Record<string, string> } | null>(USED, null);
+    if (kept) return kept;
+    // Nothing is known about the time before: it does not count as unused.
+    const first: { since: string; at: Record<string, string> } = { since: this.iso(), at: {} };
+    this.repo.saveSetting(USED, first);
+    return first;
+  }
+  care(): PluginCare {
+    const { since, at } = this.used();
+    const all = this.all();
+    const last = this.repo.setting<{ at: string; problem: string; list: PluginNews[] } | null>(NEWS, null);
+    const days = (p: PluginRecord) => Math.floor((this.now() - Math.max(...[since, p.createdAt, at[p.id]].map((d) => Date.parse(d || '') || 0))) / DAY);
+    return {
+      looked: last && { at: last.at, problem: last.problem },
+      news: (last?.list || []).filter((n) => all.some((p) => p.id === n.id && p.args.some((a) => a.endsWith(`@${n.from}`)))),
+      unused: all.filter((p) => p.enabled && p.transport !== 'milo' && days(p) >= UNUSED_DAYS).map((p) => ({ id: p.id, days: days(p) })),
+      helped: this.repo.setting(HELPED, {}),
+    };
+  }
+  /** Newer versions, looked for once a day while somebody has the page open. Nothing changes by itself. */
+  async look(now: boolean): Promise<PluginCare> {
+    const last = this.repo.setting<{ at: string; problem: string; list: PluginNews[] } | null>(NEWS, null);
+    const local = this.all().filter((p) => p.transport === 'stdio');
+    if (this.deps.check && local.length && (now || !last || this.now() - Date.parse(last.at) > (last.problem ? DAY / 24 : DAY))) {
+      this.looking ??= (async () => {
+        const list: PluginNews[] = [];
+        let problem = '';
+        for (const p of local) {
+          const news = await this.deps.check!.newer(p.command, p.args).catch((e: Error) => {
+            problem = e.message;
+            return last?.list.find((n) => n.id === p.id) || null;
+          });
+          if (news) list.push({ ...news, id: p.id });
+        }
+        this.repo.saveSetting(NEWS, { at: this.iso(), problem, list });
+      })().finally(() => (this.looking = null));
+      await this.looking;
+    }
+    return this.care();
+  }
+  private looking: Promise<void> | null = null;
+  /** The user said yes to exactly this version. One that does not start, or whose tools give orders, is taken back. */
+  async renew(id: string, to: string) {
+    const p = this.get(id);
+    const news = this.care().news.find((n) => n.id === id && n.to === to && n.state === 'waiting');
+    if (!news) throw Error('Look for newer versions again first.');
+    const had = p.discovery?.tools || [];
+    await this.update(id, { args: p.args.map((a) => (a.endsWith(`@${news.from}`) ? `${a.slice(0, -news.from.length)}${to}` : a)) });
+    const now = await this.test(id);
+    const orders = now.discovery?.tools.find((t) => t.orders);
+    const why = !['ready', 'auth-required'].includes(now.health.state) ? now.health.error || 'it does not start' : orders ? `its tool “${orders.name}” says something that is not safe: ${orders.orders}` : '';
+    if (why) {
+      await this.update(id, { args: p.args });
+      await this.test(id);
+      throw Error(`Version ${to} does not work here: ${why.replace(/\.$/, '')}. You have ${news.from} again.`);
+    }
+    const tools = now.discovery?.tools || [];
+    const changed = [...tools.flatMap((t) => { const was = had.find((o) => o.name === t.name); return !was ? [`${t.name} is new.`] : was.print !== t.print ? [`${t.name} describes itself in other words.`] : []; }), ...had.filter((o) => !tools.some((t) => t.name === o.name)).map((o) => `${o.name} is gone.`)];
+    this.log(id, 'info', `Now version ${to} instead of ${news.from}, as you approved.`);
+    return { plugin: now, changed: had.length ? changed : [], care: this.care() };
+  }
+  /** The primary agent judged a step whose agent had this plugin. */
+  helped(id: string, yes: boolean) {
+    const all = this.repo.setting<PluginCare['helped']>(HELPED, {});
+    const was = all[id] || { times: 0, helped: 0 };
+    this.repo.saveSetting(HELPED, { ...all, [id]: { times: was.times + 1, helped: was.helped + Number(yes) } });
   }
 
   // ----------------------------------------------------------- import
@@ -919,7 +999,7 @@ export class PluginService {
     this.repo.saveSetting(ADDED, true);
   }
   /** What a plan may choose from: installed plugins, and reviewed ones without an account that the user can add with a click. */
-  offers(chatId: string, about = ''): { id: string; name: string; about: string; group: PlanPlugin['group']; installed: boolean; quick: boolean; tools: string[]; /** The user has to sign in to it first. */ account?: boolean }[] {
+  offers(chatId: string, about = ''): { id: string; name: string; about: string; group: PlanPlugin['group']; installed: boolean; quick: boolean; tools: string[]; /** The user has to sign in to it first. */ account?: boolean; /** What the primary agent said about it in earlier steps. */ used?: { times: number; helped: number } }[] {
     const scope = this.conversationScope(chatId);
     // One with an account is worth a word only when the project itself names its subject.
     const named = suggestPlugins(about, new Set(), 3).filter((c) => c.auth !== 'none' && c.auth !== 'cli-login');
@@ -935,8 +1015,10 @@ export class PluginService {
       const group = pluginGroup({ catalogId: c.id, transport: c.install.transport, command: c.install.command || null, args: c.install.args || [], url: c.install.url || null, capabilities: c.capabilities });
       return ['look', 'inside'].includes(group) && (c.install.transport !== 'stdio' || resolveProgram(c.install.command || '')) ? [{ id: c.id, name: c.name, about: c.description, group, installed: false, quick: false, tools: [] }] : [];
     });
+    // Those that helped before come first.
+    const helped = this.repo.setting<PluginCare['helped']>(HELPED, {});
     const later = (p: PluginRecord) => (p.transport === 'milo' ? Object.keys(this.deps.media?.missing() || {}) : []);
-    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name) })), ...more, ...account];
+    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name), ...(helped[p.id] ? { used: helped[p.id] } : {}) })).sort((a, b) => (b.used?.helped || 0) - (a.used?.helped || 0)), ...more, ...account];
   }
 
   /** Everything the user has to see before they approve it. It asks the plugin itself what it is now. */

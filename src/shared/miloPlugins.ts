@@ -21,6 +21,12 @@ const INSIDE = new Set(['playwright', 'chrome-devtools', MEDIA]);
 /** What reaches further than the page of the project. The user can still tick it. */
 const FAR = /run_?code|unsafe|evaluate|upload|install|extension/i;
 
+/** Whether one version comes after another, by their numbers. */
+export function isNewer(a: string, b: string) {
+  const [x, y] = [a, b].map((v) => v.split(/[-+]/)[0].split('.').map(Number));
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
 /** A package name without its version. */
 const pack = (args: string[] = []) => args.filter((a) => !a.startsWith('-')).map((a) => a.replace(/(.)@[^@/]*$/, '$1'))[0] || '';
 /** The reviewed entry that this plugin still is: another address or program is another plugin. */

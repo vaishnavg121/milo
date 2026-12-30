@@ -1,6 +1,6 @@
-import { ordersIn, notPublic } from '../shared/miloPlugins';
+import { isNewer, ordersIn, notPublic } from '../shared/miloPlugins';
 import { PLUGIN_CATALOG, type CatalogEntry } from '../shared/pluginCatalog';
-import type { PluginFindings } from '../shared/plugins';
+import type { PluginFindings, PluginNews } from '../shared/plugins';
 import { knownMaker } from './skillCheck';
 
 /**
@@ -155,6 +155,28 @@ export class PluginCheck {
     const said = await this.read<{ servers?: { _meta?: Record<string, { publishedAt?: string }> }[] }>(`${this.deps.registry}/v0.1/servers/${encodeURIComponent(nameOf(c))}/versions`);
     const all = (Array.isArray(said?.servers) ? said.servers : []).map((s) => String(s._meta?.['io.modelcontextprotocol.registry/official']?.publishedAt || '')).filter((at) => Date.parse(at));
     return all.sort()[0] || null;
+  }
+  /**
+   * The newest version of a program that npx or uvx starts, looked at with the same rules as an unknown plugin. The user
+   * trusts the one they have, so what counts is what differs from it. Null: nothing newer.
+   */
+  async newer(command: string | null, args: string[]): Promise<Omit<PluginNews, 'id'> | null> {
+    const at = args.findIndex((a) => !a.startsWith('-'));
+    const [, name, from] = /^((?:@[\w.~-]+\/)?[\w.~-]+)@(\d[^@/#]*)$/.exec(args[at] || '') || [];
+    if (!name || !['npx', 'uvx'].includes(command || '')) return null;
+    const said = command === 'npx' ? await this.read<{ latest?: string }>(`https://registry.npmjs.org/-/package/${name.replace('/', '%2F')}/dist-tags`) : await this.read<{ info?: { version?: string } }>(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
+    if (!said) throw Error(command === 'npx' ? 'npm did not answer' : 'PyPI did not answer');
+    const to = String(('latest' in said ? said.latest : (said as { info?: { version?: string } }).info?.version) || '');
+    if (!/^\d+(\.\d+){0,3}$/.test(to) || !isNewer(to, from)) return null;
+    const of = (version: string) => this.pack({ install: { command, args: args.map((a, i) => (i === at ? `${name}@${version}` : a)) } } as CatalogEntry);
+    const [now, before] = await Promise.all([of(to), of(from)]);
+    if (!now) throw Error(`nothing was said about version ${to}`);
+    const project = (p: PluginFacts['pack']) => github(p?.source || '')?.slice(1, 3).join('/').toLowerCase() || '';
+    const added = now.scripts.filter((s) => !before?.scripts.includes(s));
+    const why = now.withdrawn ? 'its maker has withdrawn it' : added.length ? `it runs a program of its own while it is being installed (${added.join(', ')}), which yours does not` : before && project(now) !== project(before) ? 'it names another project as its home than yours does' : '';
+    if (why) return { from, to, state: 'refused', why };
+    const old = now.at ? Math.floor((this.now() - Date.parse(now.at)) / 86_400_000) : -1;
+    return old < SETTLED_DAYS ? { from, to, state: 'young', why: old < 0 ? 'nobody says how old it is' : `it is ${old ? `only ${old === 1 ? 'one day' : `${old} days`} old` : 'from today'}, and bad versions are mostly found within days` } : { from, to, state: 'waiting', why: '' };
   }
   private async pack(c: CatalogEntry): Promise<PluginFacts['pack']> {
     const [, name, version] = /^(@?[^@]+)@([^@]+)$/.exec((c.install.args || []).find((a) => !a.startsWith('-')) || '') || [];

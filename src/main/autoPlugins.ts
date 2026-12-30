@@ -5,7 +5,7 @@ import { MEDIA, SLOW_TOOLS, WAIT_TOOL } from '../shared/media';
 import { redactArgs, type FoundPlugin, type PluginService } from './pluginService';
 
 export type PluginOffer = ReturnType<PluginService['offers']>[number] & Partial<Pick<FoundPlugin, 'found' | 'url' | 'publisher'>>;
-type Service = Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'lookFor' | 'addFound' | 'remove' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
+type Service = Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'lookFor' | 'addFound' | 'helped' | 'remove' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
 type Hooks = {
   save: (run: AutoRun) => void;
   log: (run: AutoRun, text: string) => void;
@@ -43,6 +43,14 @@ export class AutoPlugins {
     const all = [WEB_OFFER, ...service.offers(run.chatId, [run.statement, ...(run.discussion || []).filter((t) => t.by === 'user').map((t) => t.text), ...(run.instructions || []), ...(run.pluginWords || [])].join('\n')).filter((o) => o.id !== WEB)].filter((o) => !off.some((p) => p.id === o.id));
     if (this.hooks.talking(run)) return [...all, ...(this.found.get(run.chatId) || []).filter((o) => !all.some((a) => a.id === o.id))];
     return all.filter((o) => run.plugins?.some((p) => p.id === o.id && p.on) || (o.id === WEB ? service.quickWeb() : o.quick));
+  }
+
+  /** What the primary agent saw of the plugins in the result. It says so once for each step. */
+  judged(run: AutoRun, step: AutoStep, said: { name: string; helped: boolean }[] | null | undefined) {
+    for (const s of said || []) {
+      const id = known(s.name);
+      if (id !== WEB && step.plugins?.includes(id) && run.plugins?.some((p) => p.id === id && p.on)) this.service()?.helped(id, s.helped);
+    }
   }
 
   /** Milo was closed while a sign-in or a first look was open. The user can begin it again. */

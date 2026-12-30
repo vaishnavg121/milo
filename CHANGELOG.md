@@ -11,6 +11,9 @@
 - **Plugins from the open list are checked before you add them:** who made them, whether they start a program while installing, how old the version is. What is bad is not added.
 - **Packages like Superpowers, taken apart.** Plugins > Packages reads any package for Claude Code or other agents from GitHub, and Anthropic's official list of over 300. Milo shows its guides, its connections and what it leaves out and why. You take what you want, and every agent can use it. Programs that start by themselves never come along.
 - **A plugin that fits is one click away in Work,** also with OpenCode: the hint under the message box opens it right there. “Find me a plugin for live train times” opens the search, with guides and plugins in one list.
+- **Newer versions of plugins** wait for you under Updates, once Milo has looked at them. One that does not work is taken back by itself.
+- **Milo remembers which plugins helped,** and offers to switch off one that no agent has used for 60 days.
+- **Routines can read an account you connected,** such as your tasks. It is off until you switch it on, it changes nothing there, and only models that do not learn from your data work on it.
 - **Connect an account right in the plan.** When your project is about something in Notion, GitHub, Figma or another service that Milo has reviewed, the plan offers it with a Connect button. You sign in at the service, or paste a key, and choose the tools. Without it the project goes on.
 
 ## 0.11.0-stage-a.53
