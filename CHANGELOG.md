@@ -1,5 +1,9 @@
 # Changelog
 
+## Phone app after 0.1.156
+
+- **The GitHub widget on Android's home screen is all graph.** The days are larger and fill the height. GitHub's symbol, your contributions and your days in a row share one small line below. The time shows only when it is more than 20 hours old. A tap on the right end of that line looks again.
+
 ## 0.11.0-stage-a.49
 
 - **Speak your messages on the phone.** The message line in Chat, Work and Milo has a microphone. Your computer writes down what you say, with the voice typing you set up there. The words land in the box, and nothing is sent until you send it. Android asks for the microphone at the first use. When the computer goes out of reach, your words so far stay.

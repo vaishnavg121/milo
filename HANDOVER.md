@@ -98,6 +98,12 @@ Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.49**. The 
 
 **0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **a.42**, the new model window on the phone, is on `main` (PR 54) and published. **a.43**, Version 2 of the skill section, is on `main` (PR 55) and published. **a.44**, Version 3, "Every model", is on `main` (PR 56) and published. **a.45**, Version 4, the Skills page, is on `main` (PR 58) and published: the skill section is complete. **Now:** a.46 (`claude/context-a46`), what the chat window shows and what context goes along: see the branches below. Do not run the installer on the owner's PC.
 
+### The GitHub widget on Android's home screen
+
+Changed on 2026-12-30 for the first phone app after `phone-v0.1.156` (`gh release list` has its number): the graph fills the height (FEATURES.md, the phone). Checked: type checks, all unit tests (907 passed, 1 skipped; two that search for
+the computer over Wi-Fi passed only at the second try), the app built by GitHub in an emulator (Android 17) with a made-up GitHub account: the message without data, 19 weeks at 373 x 210 dp, 21 weeks that fill the height at
+373 x 158 dp, “Looking…” after a tap on the days in a row, and Milo opens after a tap elsewhere. Open: a look at it on a real phone. Milo for Windows does not change.
+
 ### Voice typing on the phone (a.49)
 
 Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized window with a stand-in for the speech model. Also tested: the real speech model wrote two spoken sentences without a mistake, first words after 4 s; in an emulator (Android 17) the question for the microphone comes at the first tap, and yes and no both do what they should. Open: a real phone and a real voice.
