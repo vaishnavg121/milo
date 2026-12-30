@@ -1,6 +1,6 @@
 # Changelog
 
-## Phone app after 0.1.156
+## Phone app 0.1.172
 
 - **The GitHub widget on Android's home screen is all graph.** The days are larger and fill the height. GitHub's symbol, your contributions and your days in a row share one small line below. The time shows only when it is more than 20 hours old. A tap on the right end of that line looks again.
 
