@@ -76,7 +76,8 @@ export class FreeRests {
     // Several agents hear of the same limit at once: that is one refusal.
     const before = all[provider];
     const times = before && before.kind === kind && now - Date.parse(before.until) < 24 * HOUR ? before.times + (now - before.at > 30_000 ? 1 : 0) : 1;
-    const grown = kind === 'billing' ? 6 * HOUR : kind === 'quota' ? Math.min(6, 2 ** (times - 1)) * HOUR : Math.min(30, 2 ** times) * MINUTE;
+    // OpenCode's own service gave more after about twenty minutes, so the first rest is short.
+    const grown = kind === 'billing' ? 6 * HOUR : kind === 'quota' ? Math.min(6 * HOUR, 20 * MINUTE * 3 ** (times - 1)) : Math.min(30, 2 ** times) * MINUTE;
     // A plan that counts by the day is open again when the day changes, whatever the growing rest says.
     const until = issue.resetAt ? Math.max(Date.parse(issue.resetAt), now + 5000) : kind === 'quota' ? Math.min(now + grown, nextDay(now, provider)) : now + grown;
     all[provider] = { until: new Date(until).toISOString(), at: now, times, kind };
