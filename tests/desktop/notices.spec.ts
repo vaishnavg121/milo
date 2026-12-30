@@ -20,6 +20,8 @@ test('interruptions, failures, agent switches, project changes and a lost connec
   repo.addHandoffEvent(chat.id, 'Switched from Codex to Claude Code', { id: 'h1', status: 'delivered', estimateTokens: 1200, included: { messages: 2 } });
   say('user', 'Go on.', 'claude-code');
   say('assistant', 'The parser reads numbers now.\n\n_Usage limit reached: Claude Code can go on at 5 PM._', 'claude-code', { state: 'error' });
+  say('user', 'Go on again.', 'claude-code');
+  say('assistant', '_Rate limited: 429 {"error":{"code":"rate_limit_exceeded","message":"Too many requests"}}_', 'claude-code', { state: 'error' });
   repo.addHandoffEvent(chat.id, 'Project: beta. The agent works in D:\\work\\beta from the next message, in a new session there; earlier messages stay here.', { id: 'p1', status: 'project-changed', from: 'D:\\work\\alpha', to: 'D:\\work\\beta' });
   say('user', 'And now?', 'claude-code');
   say('assistant', '_Interrupted: Milo was closed while this turn was running. Check the project state before continuing._', 'claude-code', { state: 'error', toolEvents: [{ id: 'plugins', kind: 'notice', name: 'Plugins: none in this message.', status: '', target: '', detail: 'Claude Code got no plugin tools. It may still answer from what it knows or from the web.' }] });
@@ -50,8 +52,8 @@ test('interruptions, failures, agent switches, project changes and a lost connec
     const history = page.locator('.cli-runtime-panel .history-scroll');
     const notice = (tone: string) => history.locator(`.chat-notice.is-${tone}`);
     await expect(notice('stopped')).toHaveText('Stopped by you.', { timeout: 20000 });
-    await expect(notice('error')).toContainText('Usage limit reached');
-    await expect(notice('error')).toContainText('Claude Code can go on at 5 PM.');
+    await expect(notice('error').first()).toContainText('Usage limit reached');
+    await expect(notice('error').first()).toContainText('Claude Code can go on at 5 PM.');
     await expect(notice('interrupted')).toContainText('Milo was closed while this turn was running.');
     await expect(notice('project')).toContainText(/Project(:| changed to) beta/);
     await expect(notice('project').getByTitle('D:\\work\\beta')).toBeVisible();
@@ -74,6 +76,11 @@ test('interruptions, failures, agent switches, project changes and a lost connec
     await page.screenshot({ path: `${out}/offline.png` });
     await app.context().setOffline(false);
     await expect(notice('offline')).toHaveCount(0);
+    // The service's own codes stand behind a click.
+    await expect(notice('error').last()).toContainText('Claude Code reached its limit here.');
+    await expect(notice('error').last().getByText('rate_limit_exceeded')).toBeHidden();
+    await notice('error').last().getByText('What the service said').click();
+    await expect(notice('error').last().getByText('rate_limit_exceeded')).toBeVisible();
   } finally {
     await closeMilo(app);
     await rm(root, { recursive: true, force: true });

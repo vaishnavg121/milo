@@ -141,11 +141,11 @@ export class RoutineService {
     return p.kind === 'folder' && p.available ? p.path : null;
   }
   private running = (r: Routine) => r.runs.find((x) => ['running', 'waiting', 'asks'].includes(x.status) && x.chatId);
-  /** Any routine at work: they take turns. One that waits for the user's word, or was paused, holds up nobody else. */
-  private atWork = () => [...this.all.values()].find((r) => {
-    const run = this.running(r);
-    return run && ['working', 'waiting'].includes(this.deps.auto.run(run.chatId!)?.status || '');
-  });
+  /** Any routine at work: they take turns. One that waits for the user's word or hours for a limit, or was paused, holds up nobody else. */
+  private atWork = () => {
+    const busy = this.deps.auto.busy();
+    return [...this.all.values()].find((r) => busy.includes(this.running(r)?.chatId || ''));
+  };
 
   view(): RoutinesView {
     const now = this.now();

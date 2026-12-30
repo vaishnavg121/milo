@@ -11,6 +11,9 @@
 - **Routines on the phone.** Plan one, answer what waits for you, start a trial and read the results from the phone. Folders are still chosen on the computer. The menu says when something waits.
 - **The phone tells you about your routines while Milo is closed there**, if you switch it on in its Settings. It asks your own computer about every half hour, so a notification can come a little later, and nobody else is in between. It only says “Milo needs you” or “Your routine is done”, unless you want more. If your computer cannot be reached an hour after a result was due, it says that once.
 - The phone's widgets go on by themselves after the phone was restarted.
+- **A project or routine that waits hours for a limit holds up nobody else.** Others work meanwhile, and it goes on when its limit is over and the others are done.
+- **Changing to a free model** counts that model's own size, not the one used before, and the line in the conversation names the model. A model that Milo does not know no longer repeats the same sentence in every row.
+- **“Reached its limit” stays readable** further up in a conversation, with long or technical words of the service behind a click, and it is still there after Milo was restarted.
 
 ## 0.11.0-stage-a.50
 
@@ -32,6 +35,10 @@
 - Escape closes the panel beside the work in Milo mode.
 - The button to use a model is always in sight, and changing to a free model no longer shows a technical sentence.
 - **“Try again” after a step that failed** in Milo mode now really gives it new tries.
+
+## Phone app 0.1.172
+
+- **The GitHub widget on Android's home screen is all graph.** The days are larger and fill the height. GitHub's symbol, your contributions and your days in a row share one small line below. The time shows only when it is more than 20 hours old. A tap on the right end of that line looks again.
 
 ## 0.11.0-stage-a.49
 

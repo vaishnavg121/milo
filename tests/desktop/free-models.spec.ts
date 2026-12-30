@@ -151,7 +151,7 @@ test('Chat lists the free models by service, with what each is good at, who sees
     await expect(picker.getByRole('option')).toHaveCount(2);
     await expect(picker).toContainText('Its free limit is used up until');
     await expect(picker).toContainText('May learn');
-    await expect(picker).toContainText('Not on Milo’s list of the best yet.');
+    await expect(picker).not.toContainText('Not on Milo’s list');
     if (shots) await page.screenshot({ path: path.join(shots, 'free-list.png') });
   } finally {
     await closeMilo(app);

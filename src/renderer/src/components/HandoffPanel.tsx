@@ -17,11 +17,14 @@ const CLI = new Set<CodingRuntime>(['codex', 'claude-code', 'cursor']);
 export function HandoffPanel({
   chatId,
   target,
+  model,
   onDone,
   onCancel,
 }: {
   chatId: string;
   target: CodingRuntime;
+  /** The model picked for it, as “service/model”: its own window counts, and its name stands in the conversation. */
+  model?: string;
   /** The destination now handles the conversation; `continueTask` fills the composer to resume. */
   onDone: (runtime: CodingRuntime, continueTask: boolean) => void;
   onCancel: () => void;
@@ -38,8 +41,10 @@ export function HandoffPanel({
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
 
-  const prepare = (next: HandoffOptions = options) =>
-    request('handoff.prepare', { chatId, runtime: target, ...(workspace ? { workspaceId: workspace.id } : {}), ...(Object.keys(next).length ? { options: next } : {}) });
+  const prepare = (next: HandoffOptions = options) => {
+    const all = { ...next, ...(model ? { model } : {}) };
+    return request('handoff.prepare', { chatId, runtime: target, ...(workspace ? { workspaceId: workspace.id } : {}), ...(Object.keys(all).length ? { options: all } : {}) });
+  };
   const load = (next: HandoffOptions = options) => {
     setError('');
     void prepare(next)
@@ -50,7 +55,7 @@ export function HandoffPanel({
       })
       .catch((e) => setError((e as Error).message));
   };
-  useEffect(() => load({}), [chatId, target]);
+  useEffect(() => load({}), [chatId, target, model]);
   useEffect(() => {
     if (options.strategy !== 'custom' || messages.length) return;
     void request('chat.get', { id: chatId })
@@ -175,7 +180,7 @@ export function HandoffPanel({
           </div>
           <p className="muted">
             Includes {included.join(', ') || 'the conversation so far'}{preview.memory ? ', and notes from Milo’s memory' : ''}. About {compact(preview.estimate.tokens)} of {compact(preview.budget.tokens)} tokens
-            {preview.budget.contextWindow ? ` (${to}’s window ${compact(preview.budget.contextWindow)}, ${Math.round(preview.budget.headroom * 100)}% kept free)` : ' (window not reported yet; conservative budget)'}.{' '}
+            {preview.budget.contextWindow ? ` (a window of ${compact(preview.budget.contextWindow)}, ${Math.round(preview.budget.headroom * 100)}% kept free)` : ' (window not reported yet; conservative budget)'}.{' '}
             <Button variant="ghost" className="inline-toggle" disabled={busy} aria-expanded={review} onClick={() => setReview((v) => !v)}>
               {review ? 'Hide context' : 'Review context'}
             </Button>

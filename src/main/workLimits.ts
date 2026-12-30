@@ -46,6 +46,8 @@ type Back = { runtime: CodingRuntime; model: string; who: string; until: string 
 /** When the service does not say when it goes on, Milo offers to go back after this long. */
 const UNSAID_MS = 60 * 60_000;
 type Chain = { message: string; tried: string[] };
+/** The limit that ended the last turn, for after a restart. */
+type Last = { issue: ConnectionIssue; runtime: CodingRuntime; message: string; until: string };
 
 /** So many may take over for one message of the user. Then the user decides. */
 const MOST = 4;
@@ -61,6 +63,8 @@ export class WorkLimits {
   /** Conversations for which the next one is being looked for. */
   private looking = new Map<string, { text: string; stopped: boolean }>();
   private notes = new Map<string, string>();
+  /** Limits that were reached since Milo started: what the agents say about them counts. */
+  private seen = new Map<string, string>();
 
   constructor(private repo: Repository, private deps: Deps) {
     this.rests = new FreeRests(repo);
@@ -79,9 +83,24 @@ export class WorkLimits {
   }
 
   private limit(chatId: string) {
-    const issue = this.deps.busy(chatId) ? null : this.deps.issue(chatId);
-    return atLimit(issue) ? issue : null;
+    if (this.deps.busy(chatId)) return null;
+    const issue = this.deps.issue(chatId);
+    if (issue) {
+      if (!atLimit(issue)) return null;
+      if (this.seen.get(chatId) !== issue.message) {
+        this.seen.set(chatId, issue.message);
+        this.repo.saveSetting(`limits.last/${chatId}`, { issue, runtime: this.deps.runtime(chatId), message: this.asked(chatId), until: issue.resetAt || new Date(Date.now() + UNSAID_MS).toISOString() } satisfies Last);
+      }
+      return issue;
+    }
+    // Agents forget their last turn when Milo closes, and the limit is still used up.
+    const last = this.seen.has(chatId) ? null : this.repo.setting<Last | null>(`limits.last/${chatId}`, null);
+    if (!last) return null;
+    if (Date.parse(last.until) > Date.now() && last.runtime === this.deps.runtime(chatId) && last.message === this.asked(chatId)) return last.issue;
+    this.repo.saveSetting(`limits.last/${chatId}`, null);
+    return null;
   }
+  private asked = (chatId: string) => this.repo.chat(chatId).messages.filter((m) => m.role === 'user').at(-1)?.id || '';
   /** Who works in this conversation, in the user's words. */
   private who(chatId: string) {
     const runtime = this.deps.runtime(chatId);
@@ -293,7 +312,7 @@ export class WorkLimits {
     return this.view(chatId);
   }
   forget(chatId: string) {
-    for (const key of ['chat', 'back', 'chain']) this.repo.saveSetting(`limits.${key}/${chatId}`, null);
+    for (const key of ['chat', 'back', 'chain', 'last']) this.repo.saveSetting(`limits.${key}/${chatId}`, null);
     this.notes.delete(chatId);
   }
 }
