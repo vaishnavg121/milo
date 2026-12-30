@@ -15,6 +15,9 @@ export const SKILL_LIMITS = {
   young: 90,
   /** Everything a skill brings is read by an agent and costs usage, so a step gets few. */
   perStep: 2,
+  /** Guides about the look that the primary agent reads in full before it decides the design, and the room for each. */
+  looks: 3,
+  lookText: 14_000,
   perPlan: 8,
   /** In one conversation in Work mode. */
   perChat: 3,
@@ -73,6 +76,14 @@ export type SkillNews = {
 /** A newer version, to be read before the user says yes. Agents still work with the one before. */
 export type SkillUpdate = { skill: Skill; hash: string; text: SkillText; /** The guide with both versions in it. */ lines: DiffLine[]; /** The files beside the guide that differ. */ files: { path: string; what: 'new' | 'changed' | 'gone' }[] };
 export type DiffLine = { text: string; is: 'same' | 'new' | 'gone' };
+const LOOK = /\b(visual|typograph\w*|typefaces?|fonts?|palettes?|colou?rs?|layouts?|aesthetics?|spacing|hierarchy|styling|motion|animations?|(?:ui|ux|web|interface|frontend|front-end|landing page|dashboard|chart|visual)[ -]designs?|charts?|data visuali[sz]ations?)\b/gi;
+/** Searches for a look also ask for the general guides to it: they are filed under one name, and rarely found with another. */
+export const withLook = (words: string[]) =>
+  words.length < SKILL_LIMITS.words && words.some((w) => /\b(design|ui|ux|layout|styling)\b/i.test(w) && !/\b(database|api|system|schema|sounds?|game)\b/i.test(w)) && !words.some((w) => /front-?end design/i.test(w)) ? [...words, 'frontend design'] : words;
+/** Whether a guide is about how a result looks. The planner has to read such a one before it decides the look. */
+export function aboutLook(s: Pick<Skill, 'name' | 'about' | 'teaches'>) {
+  return new Set([...`${s.name.replace(/[-_]/g, ' ')} ${s.about} ${s.teaches || ''}`.matchAll(LOOK)].map((m) => m[1].toLowerCase().replace(/s$/, ''))).size >= 2;
+}
 export type SkillFit = 'main' | 'part' | 'little';
 /** One that Milo looked at and did not take. */
 export type DroppedSkill = { name: string; source: string; why: string };
@@ -85,6 +96,8 @@ export type PlanSkill = Skill & {
   scripts: boolean;
   /** What the user saw is what gets used. */
   hash: string;
+  /** The agreed design was written after this guide, so every step that makes a screen gets it. */
+  look?: boolean;
   /** Found for something that the user asked for after their yes to the plan. The work goes on without it until they decide. */
   fresh?: boolean;
 };

@@ -2,8 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { type z } from 'zod';
 import { readAnswer, type AutoCandidate, type AutoPick, type AutoPlan, type AutoRun, type AutoStep } from '../shared/auto';
 import type { Asked } from '../shared/miloPlugins';
-import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
-import { skillsGiven, unreadable } from './autoPrompts';
+import { aboutLook, SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
+import { skillsGiven, unreadable, type LookGuide } from './autoPrompts';
 import type { Repository } from './database';
 import { chosenSchema } from './skillForm';
 import { toolsRequest, examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
@@ -41,6 +41,9 @@ const DROPPED = 16;
 export function takeSkill({ parts: _parts, hash = '', ...skill }: SkillOffer, why: string, was?: PlanSkill): PlanSkill {
   return { ...skill, hash, why, on: was?.on ?? !(skill.origin === 'online' && skill.risky), scripts: was?.scripts ?? skill.origin === 'own' };
 }
+
+/** Files that decide how something looks. */
+const SCREEN = /\.(html?|css|s[ac]ss|less|jsx|tsx|vue|svelte|astro)$/i;
 
 /** The skills of a project: found, checked and read while it is planned, and given to the agents of their steps. */
 export class AutoSkills {
@@ -95,13 +98,32 @@ export class AutoSkills {
     return { offers: [...own, ...offers], dropped, problem };
   }
 
+  /** The guides about the look, in full: the primary agent decides the design while it plans, so it reads them before that. */
+  looks(run: AutoRun, offers: SkillOffer[]): LookGuide[] {
+    const skills = this.service();
+    if (!skills) return [];
+    const off = new Set((run.skills || []).filter((s) => !s.on).map((s) => s.id));
+    const good = (o: SkillOffer) => Number(Boolean(o.used?.helped)) * 2 + { main: 2, part: 1, little: 0 }[o.fit || 'part'];
+    return offers.filter((o) => !off.has(o.id) && o.fit !== 'little' && !o.risky && aboutLook(o)).sort((a, b) => good(b) - good(a)).slice(0, SKILL_LIMITS.looks).flatMap((o) => {
+      try {
+        const t = skills.text(o.id, this.hooks.folder(run.chatId), o.origin === 'online' ? run.chatId : null);
+        // A free model plans better with less, and a very long guide is read in its main parts.
+        const parts = t.short && (run.options.free || t.text.length > SKILL_LIMITS.lookText) ? t.short.parts.filter((p) => p.stays).map((p) => p.text).join('\n') : '';
+        return [{ id: o.id, text: (parts || t.text).slice(0, SKILL_LIMITS.lookText), whole: !parts && t.text.length <= SKILL_LIMITS.lookText }];
+      } catch {
+        return [];
+      }
+    });
+  }
+
   /** Takes the skills that the steps of a plan name into the plan, with everything the user has to know about them. */
   plan(run: AutoRun, plan: AutoPlan, offers: SkillOffer[], first: boolean) {
     const before = run.skills || [];
     if (!this.service() || !plan.steps?.length) return;
     // They said yes to a plan that did not have it.
     const late = Boolean(run.options.discuss) && !this.hooks.talking(run);
-    const wanted = [...new Set(plan.steps.flatMap((s) => (s.skills || []).slice(0, SKILL_LIMITS.perStep).map(skillId)))].slice(0, SKILL_LIMITS.perPlan);
+    const look = plan.designFrom ? skillId(plan.designFrom) : '';
+    const wanted = [...new Set([...(look ? [look] : []), ...plan.steps.flatMap((s) => (s.skills || []).slice(0, SKILL_LIMITS.perStep).map(skillId))])].slice(0, SKILL_LIMITS.perPlan);
     const chosen: PlanSkill[] = [];
     for (const id of wanted) {
       const was = before.find((s) => s.id === id);
@@ -114,14 +136,18 @@ export class AutoSkills {
     // What the user switched off is remembered, so a changed plan does not bring it back.
     const kept = before.filter((s) => (!first || !s.on) && !chosen.some((c) => c.id === s.id));
     run.skills = [...chosen, ...kept];
+    if (plan.design) for (const s of run.skills) (s.id === look ? (s.look = true) : delete s.look);
     const fresh = chosen.filter((s) => s.fresh);
     if (fresh.length) this.hooks.tell(run, `For what you asked, I found ${fresh.length === 1 ? 'a skill' : `${fresh.length} skills`} that could help: ${fresh.map((s) => s.name).join(', ')}. Read ${fresh.length === 1 ? 'it' : 'them'} and decide above. Until then the work goes on without.`);
     const online = chosen.filter((s) => s.origin === 'online' && s.on);
-    if (online.length && !run.options.discuss) this.hooks.log(run, `This project uses ${online.length === 1 ? 'a skill' : 'skills'} from the internet that passed every check, without scripts: ${online.map((s) => `${s.name} (${s.source})`).join(', ')}.`);
+    if (online.length && !run.options.discuss) this.hooks.log(run, `This project uses ${online.length === 1 ? 'a skill' : 'skills'} from the internet that passed every check, without scripts: ${online.map((s) => `${s.name} (${s.source})${s.why ? `: ${s.why.replace(/[.\s]+$/, '')}` : ''}`).join('; ')}.`);
   }
   /** Of the skills that a step names, those that the plan really has. */
-  of(run: AutoRun, names: string[] | null | undefined): { skills?: string[] } {
-    const ids = [...new Set((names || []).map(skillId))].filter((id) => run.skills?.some((s) => s.id === id)).slice(0, SKILL_LIMITS.perStep);
+  of(run: AutoRun, names: string[] | null | undefined, step: { work?: string | null; files?: string[] | null } = {}): { skills?: string[] } {
+    // Every step that makes a screen works with the guide that the design follows, also when the plan forgot to say so.
+    const screen = step.files?.length ? step.files.some((f) => SCREEN.test(f)) : step.work === 'web';
+    const look = screen ? (run.skills || []).filter((s) => s.look).map((s) => s.id) : [];
+    const ids = [...new Set([...look, ...(names || []).map(skillId)])].filter((id) => run.skills?.some((s) => s.id === id)).slice(0, SKILL_LIMITS.perStep);
     return ids.length ? { skills: ids } : {};
   }
 

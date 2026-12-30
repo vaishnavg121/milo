@@ -24,7 +24,7 @@ import { AutoSkills, type SkillUse } from './autoSkills';
 import { AutoPlugins } from './autoPlugins';
 import type { PluginService } from './pluginService';
 import type { Asked, PluginGrant, PlanConnect } from '../shared/miloPlugins';
-import { SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
+import { SKILL_LIMITS, skillId, withLook, type PlanSkill } from '../shared/skills';
 import { projectFacts, projectNews } from '../shared/autoFacts';
 import { allChecks, answerBrief, answerRequest, foundRequest, handoff, goOn, leadBrief, namedFiles, planRequest, polishRequest, reviewRequest, skillsGiven, stepPrompt, talkRequest, testAll, testRequest, unreadable, workerRules } from './autoPrompts';
 import {
@@ -1472,7 +1472,7 @@ export class AutoService {
     };
     const plain = this.plainNode(run);
     const added = steps.map(({ files, after, matters, login, skills, plugins, ...s }, i): AutoStep => ({
-      id: ids[i], ...s, work: s.work || guessWork({ ...s, files }), checks: withTests(s.checks, files || [], plain), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...this.skills.of(run, skills), ...this.plugins.of(run, plugins), ...(login ? { login: signIn(login) } : {}),
+      id: ids[i], ...s, work: s.work || guessWork({ ...s, files }), checks: withTests(s.checks, files || [], plain), ...(files?.length ? { files: files.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '')) } : {}), ...(matters ? { matters } : {}), ...this.skills.of(run, skills, { work: s.work, files }), ...this.plugins.of(run, plugins), ...(login ? { login: signIn(login) } : {}),
       // Only what stands before it can come before it. Without a word about it, that is everything.
       after: (after ? after.filter((n) => n <= i) : steps.slice(0, i).map((_s, n) => n + 1)).map((n) => ids[n - 1]), kind: 'build', part, replanned: i ? 0 : replanned, status: 'waiting', attempts: [], verdict: '',
     }));
@@ -1524,8 +1524,8 @@ export class AutoService {
     (run.discussion ||= []).push({ by: 'lead', text });
     this.tell(run, text);
     if (talk.findSkills.length && this.skills.maySearch(run) && !run.skillWords?.length) {
-      run.skillWords = talk.findSkills;
-      this.skills.begin(talk.findSkills);
+      run.skillWords = withLook(talk.findSkills.slice(0, SKILL_LIMITS.words));
+      this.skills.begin(run.skillWords);
     }
     if (talk.ready && run.discussion.some((t) => t.by === 'user')) {
       this.commit(run, signal, { phase: 'plan' });
@@ -1577,7 +1577,7 @@ export class AutoService {
     /** The conversation in which the lead asked Milo to look for skills. */
     let searched = '';
     const looks = (p: AutoPlan) => !searched && !p.steps?.length && ((this.skills.maySearch(run) && p.findSkills.length > 0) || (this.plugins.maySearch(run) && p.findPlugins.length > 0));
-    const request = () => (searched && searched === run.lead?.chatId ? foundRequest(run, offers, problem, this.plugins.offers(run)) : planRequest(run, offers, !searched && this.skills.maySearch(run), this.plugins.offers(run), !searched && this.plugins.maySearch(run)));
+    const request = () => (searched && searched === run.lead?.chatId ? foundRequest(run, offers, problem, this.plugins.offers(run), this.skills.looks(run, offers)) : planRequest(run, offers, !searched && this.skills.maySearch(run), this.plugins.offers(run), !searched && this.plugins.maySearch(run), this.skills.looks(run, offers)));
     const answer = () => this.lead(run, signal, request, autoPlanSchema, (p) => {
       if (looks(p)) return '';
       if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
@@ -1593,7 +1593,7 @@ export class AutoService {
     if (looks(plan)) {
       searched = run.lead!.chatId;
       await this.keepFindings(run, plan.findings);
-      if (plan.findSkills.length && this.skills.maySearch(run)) this.commit(run, signal, { skillWords: (first ? [...new Set([...plan.findSkills, ...(run.skillWords || [])])] : plan.findSkills).slice(0, SKILL_LIMITS.words) });
+      if (plan.findSkills.length && this.skills.maySearch(run)) this.commit(run, signal, { skillWords: (first ? [...new Set([...withLook(plan.findSkills.slice(0, SKILL_LIMITS.words)), ...(run.skillWords || [])])] : plan.findSkills).slice(0, SKILL_LIMITS.words) });
       const found = plan.findPlugins.length ? this.plugins.search(run, plan.findPlugins, signal) : null;
       ({ offers, problem } = await this.skills.offers(run, signal));
       await found;

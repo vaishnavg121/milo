@@ -148,6 +148,8 @@ export const autoPlanSchema = tidy(z.object({
   findSkills: words,
   /** Why each skill that a step names is worth it. */
   skills: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default('') })).nullish().catch(null),
+  /** The guide that the design follows. */
+  designFrom: line(100).nullish().catch(null),
   /** Tools that no plugin in the list gives. Milo looks for one first; the plan comes after that. */
   findPlugins: words,
   /** Why each plugin that a step names is needed, and which of its tools. */

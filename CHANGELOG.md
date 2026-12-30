@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0-stage-a.55 (being built)
+
+- **Skills now change how a project looks.** The agent that plans reads the guides about design in full before it decides colours, type and layout, and picks the one that gives your project the most. Before, it had decided the look first, and the guide could change little.
+- **Every step that makes a screen gets that guide,** and the look at the finished whole is measured against it.
+- **Milo picks skills by how well they fit your project and the step.** What helped before counts next; installs and stars only say that many people know a skill. For each one you read what it will change in your result.
+
 ## 0.11.0-stage-a.54
 
 - **Milo offers skills by itself in Work.** When your message is about a kind of work that has good guides, such as slides, a résumé or a chart, and none of yours fits, the button in the message box says so. Nothing is sent before you click it, and then only those general words.

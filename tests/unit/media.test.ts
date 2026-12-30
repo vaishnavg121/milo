@@ -494,9 +494,9 @@ test('what an agent started ends with its connection, and what the user started 
 test('a model that is missing: the user is asked where they can be, the work waits for the download, and a no is respected', async () => {
   const s = await setup({ speech: false, waitMs: 150 });
   /** An agent that hears "still being made" asks again; on a busy computer that can happen in between. */
-  const end = async (call: Promise<{ text: string }>) => {
+  const end = async (call: Promise<{ text: string }>, asks = true) => {
     let { text } = await call;
-    for (let i = 0; i < 40 && /Still being made/.test(text); i++) ({ text } = await s.use('wait_for_media', {}, true, true));
+    for (let i = 0; i < 40 && /Still being made/.test(text); i++) ({ text } = await s.use('wait_for_media', {}, asks, asks));
     return text;
   };
   try {
@@ -533,7 +533,7 @@ test('a model that is missing: the user is asked where they can be, the work wai
     const waits = s.use('speak', { text: 'Hello', file: 'b.wav' });
     await new Promise((r) => setTimeout(r, 50));
     Object.assign(s.voice, { state: 'missing', error: 'Check your internet connection.' });
-    assert.match((await waits).text + (await s.use('wait_for_media', {})).text, /ended early\. Check your internet connection/);
+    assert.match(await end(waits, false), /ended early\. Check your internet connection/);
   } finally {
     await s.done();
   }
