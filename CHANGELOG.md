@@ -7,6 +7,8 @@
 - **Routines work with skills.** Milo looks for them once, when the plan is there, and shows them with it. You can read each one and switch it off. After your yes, every run gets the same ones.
 - **A new wish can bring a new skill.** When you ask for something new after the plan was agreed, Milo looks again and asks you about each one. The work goes on meanwhile.
 - When a search finds little, Milo tries once more with simpler words.
+- **Milo looks for a plugin when your project needs one it does not have,** such as live train times. It searches the official list with a few general words, and proposes only what passes its rules: a known or long-standing maker, an address that is really theirs, no borrowed name. You add it, a model reads what its tools say, and each use still waits for your click.
+- **Plugins from the open list are checked before you add them:** who made them, whether they start a program while installing, how old the version is. What is bad is not added.
 - **Connect an account right in the plan.** When your project is about something in Notion, GitHub, Figma or another service that Milo has reviewed, the plan offers it with a Connect button. You sign in at the service, or paste a key, and choose the tools. Without it the project goes on.
 
 ## 0.11.0-stage-a.53
