@@ -118,8 +118,8 @@ Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14
 
 ### Routines, version 3: posts on LinkedIn and X (branch `claude/routines-posts`, for a.53)
 
-Built on 2026-12-30: docs/architecture/ROUTINES.md, "Posts". Tested: `tests/unit/posts.test.ts` and the posts test in `routines.test.ts`, with made-up answers of the services. The window test `tests/desktop/posts.spec.ts` passes with stand-ins for LinkedIn and X. **Not tested:**
-the phone, and any real account. A first real post needs the owner's own app at LinkedIn or X and their yes to that one post.
+Built on 2026-12-30: docs/architecture/ROUTINES.md, "Posts". Tested: `tests/unit/posts.test.ts` and the posts test in `routines.test.ts`, with made-up answers of the services. The window test `tests/desktop/posts.spec.ts` passes with stand-ins for LinkedIn and X. On the phone: "Posts on the phone" in `phone.spec.ts`. Every page of posts is in `layout-pass.spec.ts`. **Not tested:**
+a real phone, and any real account. A first real post needs the owner's own app at LinkedIn or X and their yes to that one post.
 
 ### Routines, version 2: the phone (a.51)
 

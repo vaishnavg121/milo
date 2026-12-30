@@ -5,6 +5,7 @@
 - **Routines write posts for LinkedIn and X.** You see each one before it goes out, change its words, and say yes, on the computer or on the phone. If you do not answer, Milo keeps it and reminds you once, or does what you chose. Milo remembers old posts, and learns from what you change if you allow it.
 - **Milo posts the official way, with your own app at LinkedIn or X.** Your sign-in stays on your computer, and no model sees it. X takes money for each post, so Milo posts there only up to the amount you set for a month. Without all that, one button opens X with the text filled in, or copies it for LinkedIn.
 - A post goes out only once. If nobody can tell whether it is there, Milo asks you instead of sending it again.
+- The Routines page has Milo's own look: fields are pressed in, and cards stand up a little.
 
 ## 0.11.0-stage-a.52
 
