@@ -1294,14 +1294,14 @@ html,
 .phone-skills { display: grid; align-content: start; gap: 14px; padding: 4px 18px 28px; }
 .phone-skills > * { min-width: 0; }
 .phone-skills > p { margin: 0; }
-.phone-skills .plugins-view.skills-page { height: auto; padding: 0; overflow: visible; background: none; border: 0; box-shadow: none; }
+.phone-skills .plugins-view.skills-page { height: auto; padding: 0 !important; overflow: visible; background: none; border: 0; box-shadow: none; }
 .phone-skills .plugins-body { overflow: visible; padding: 0; }
 .phone-skills .skill-kinds { flex-wrap: nowrap; overflow-x: auto; margin: 0 -18px; padding: 0 18px; scrollbar-width: none; }
 .phone-skills .skill-kinds button { flex: none; min-height: 40px; }
 .phone-skills .skills-search { min-height: 44px; font-size: 16px; }
 
 /* The page for routines, shared with the computer as well. Its own head is the phone's. */
-.phone-routines .plugins-view.routines-page { height: auto; padding: 0; overflow: visible; background: none; border: 0; box-shadow: none; }
+.phone-routines .plugins-view.routines-page { height: auto; padding: 0 !important; overflow: visible; background: none; border: 0; box-shadow: none; }
 .phone-routines .plugins-head { display: none; }
 .phone-routines .routines-body { max-width: none; }
 .phone-routines :is(textarea, input:not([type='checkbox'], [type='radio']), select) { min-height: 46px; font-size: 16px; }

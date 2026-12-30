@@ -117,7 +117,9 @@ Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14
 ### Routines, version 2: the phone (branch `claude/routines-phone`, for a.51)
 
 Built on 2026-12-30: docs/architecture/ROUTINES.md, "On the phone". Checked so far: type checks, all unit tests, the Android app built on GitHub, and 78 of the 93 window test files, "Routines on the phone" among them.
-Open before release: the other 15 window files, and on the emulator the question for permission, a notification with the app closed, a tap on it, the phone restarted, the computer off.
+On the emulator (Android 17), with made-up news in a test computer: Android's question, a notification with the app closed and without its subject, a tap on it opens Routines, the same after the phone was restarted, and no false alarm with the computer off.
+Speaking there: Android's question, listening and writing, a refusal, and a computer that is too old. The emulator has no sound, so no real voice was heard on a phone yet.
+Open before release: the other 15 window files. Not tried on a phone: "Your routine has not reported" (unit tests only).
 
 **The microphone on the owner's phone did nothing** (2026-12-30): Milo on their computer was a.44, which does not know voice typing for the phone (a.49 does), and the phone only said "This can only be done on your computer." `phone/src/older.ts` now says that Milo on the computer must be updated.
 
