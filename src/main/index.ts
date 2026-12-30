@@ -1920,6 +1920,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'routines.approve': return routines!.approve(input.id, input.change);
     case 'routines.switch': return routines!.switch(input.id, input.on);
     case 'routines.run': return routines!.run(input.id, input.trial);
+    case 'routines.again': return routines!.goOn(input.id);
     case 'routines.stop': return routines!.stop(input.id);
     case 'routines.decide': return routines!.decide(input.ask, input.value, input.text);
     case 'routines.open': {

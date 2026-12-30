@@ -11,7 +11,7 @@ import {
   ROUTINE_LIMITS, SUGGESTED, ruleText, timeText,
   type Routine, type RoutineAsk, type RoutineChange, type RoutineDue, type RoutineModels, type RoutineRules, type RoutineRun, type RoutineStep, type RoutinesView, type RoutineTime, type RuleKey,
 } from '../../shared/routines';
-import type { AutoService } from '../autoService';
+import { Wait, type AutoService } from '../autoService';
 import { PRIVATE } from '../autoGit';
 import type { ConversationProjects } from '../conversationProjects';
 import type { Repository } from '../database';
@@ -70,7 +70,7 @@ export class RoutineService {
     for (const id of repo.setting<string[]>(ALL, [])) {
       const r = repo.setting<Routine | null>(ONE(id), null);
       if (!r) continue;
-      if (r.thinking) Object.assign(r, { thinking: false, problem: 'Milo was closed while it was thinking. Send it again.' });
+      if (r.thinking) Object.assign(r, { thinking: false, problem: 'Milo was closed while it was thinking.', again: new Date(0).toISOString() });
       this.all.set(id, r);
     }
     this.asks = repo.setting<RoutineAsk[]>(ASKS, []);
@@ -163,14 +163,16 @@ export class RoutineService {
     if (r.thinking) throw Error('Milo is still thinking about what you said before.');
     const stop = new AbortController();
     this.stops.set(r.id, stop);
-    Object.assign(r, { thinking: true, problem: '' });
+    Object.assign(r, { thinking: true, problem: '', again: null });
     this.save(r);
     this.line = this.line.catch(() => {}).then(async () => {
       if (stop.signal.aborted) return;
       try {
         await work(stop.signal);
       } catch (e) {
-        if (!stop.signal.aborted) r.problem = first(e);
+        if (stop.signal.aborted) return;
+        r.problem = first(e);
+        if (e instanceof Wait) Object.assign(r, { problem: 'The models that this routine may use are at their limit now, or do not answer.', again: e.until });
       } finally {
         if (this.stops.get(r.id) === stop) this.stops.delete(r.id);
         r.thinking = false;
@@ -190,6 +192,7 @@ export class RoutineService {
     const mayAsk = r.rounds < 1;
     const p = await this.ask(r, 'Plans a routine', planRequest(r, this.offers(r), this.now(), mayAsk), plannedSchema, (a) => wrongSteps(a.steps));
     await this.take(r, p);
+    r.needs = p.files;
     r.rounds++;
     const said = Object.keys(p.rules) as RuleKey[];
     r.decided = [...new Set([...r.decided, ...said])];
@@ -260,6 +263,14 @@ export class RoutineService {
     return this.view();
   }
 
+  /** A planning that stopped goes on where it was: with the plan, or with the change that was said last. */
+  goOn(id: string): RoutinesView {
+    const r = this.need(id);
+    if (r.thinking || !r.problem) return this.view();
+    const last = r.talk.at(-1)!;
+    this.think(r, () => (r.steps.length && r.state !== 'asking' && r.state !== 'planning' && last.by === 'user' ? this.change(r, last.text) : this.plan(r)));
+    return this.view();
+  }
   say(id: string, text: string): RoutinesView {
     const r = this.need(id);
     if (r.thinking) throw Error('Milo is still thinking about what you said before.');
@@ -269,22 +280,23 @@ export class RoutineService {
     if (!r.steps.length || r.state === 'asking') {
       r.questions = [];
       this.think(r, () => this.plan(r));
-    } else this.think(r, async () => {
-      const c = await this.ask(r, 'Changes a routine', changeRequest(r, text, this.offers(r), this.now()), changeSchema, (a) => wrongSteps(a.steps));
-      const change: RoutineChange = { message: c.message, ...(c.name && c.name !== r.name ? { name: c.name } : {}), ...(c.time ? { time: c.time } : {}), ...(Object.keys(c.rules).length ? { rules: c.rules } : {}), ...(c.steps ? { steps: c.steps } : {}), ...(c.style ? { style: c.style } : {}) };
-      r.talk.push({ by: 'milo', text: c.message });
-      const some = Object.keys(change).length > 1;
-      if (!some) return;
-      // Before the first yes, the summary itself shows what changed.
-      if (r.approved) r.change = change;
-      else await this.apply(r, change);
-    });
+    } else this.think(r, () => this.change(r, text));
     return this.view();
+  }
+  private async change(r: Routine, text: string) {
+    const c = await this.ask(r, 'Changes a routine', changeRequest(r, text, this.offers(r), this.now()), changeSchema, (a) => wrongSteps(a.steps));
+    const change: RoutineChange = { message: c.message, ...(c.name && c.name !== r.name ? { name: c.name } : {}), ...(c.about && c.about !== r.about ? { about: c.about } : {}), ...(c.time ? { time: c.time } : {}), ...(Object.keys(c.rules).length ? { rules: c.rules } : {}), ...(c.steps ? { steps: c.steps } : {}), ...(c.style ? { style: c.style } : {}) };
+    r.talk.push({ by: 'milo', text: c.message });
+    const some = Object.keys(change).length > 1;
+    if (!some) return;
+    // Before the first yes, the summary itself shows what changed.
+    if (r.approved) r.change = change;
+    else await this.apply(r, change);
   }
   private async apply(r: Routine, c: RoutineChange) {
     if (c.rules) r.decided = [...new Set([...r.decided, ...(Object.keys(c.rules) as RuleKey[])])];
     const time = r.time;
-    await this.take(r, { name: c.name, time: c.time && { ...c.time, pauses: c.time.pauses }, rules: c.rules || {}, steps: c.steps || r.steps, style: c.style || '' });
+    await this.take(r, { name: c.name, about: c.about, time: c.time && { ...c.time, pauses: c.time.pauses }, rules: c.rules || {}, steps: c.steps || r.steps, style: c.style || '' });
     if (c.time) this.retimed(r, time);
   }
   /** New times count from now: nothing of the old ones is caught up. */
@@ -311,6 +323,8 @@ export class RoutineService {
     if (plugin) plugin.on = c.plugin!.on;
     if (c.time) this.retimed(r, before);
     this.save(r);
+    // Other models may have room.
+    if (c.models && r.again) return this.goOn(id);
     this.nudge();
     return this.view();
   }
@@ -414,6 +428,7 @@ export class RoutineService {
       const run = this.running(r);
       if (run) await this.follow(r, run, now);
       if (r.state === 'on' && r.time) this.dueOf(r, now);
+      if (r.again && !r.thinking && r.again <= now.toISOString()) this.goOn(r.id);
     }
     if (this.closed || this.atWork()) return;
     const ready = [...this.all.values()].filter((r) => r.state === 'on').flatMap((r) => ripe(r.due, now).now.map((d) => ({ r, d }))).sort((a, b) => a.d.slot.localeCompare(b.d.slot));
@@ -538,8 +553,10 @@ export class RoutineService {
     try {
       const root = this.folder(r) || (await this.makeFolder(r));
       if (!root) throw Error('The folder of this routine is not available any more.');
-      let name = `results/${stamp(slot)}${trial ? ' trial' : ''}`;
-      for (let n = 2; existsSync(path.join(root, name)); n++) name = `results/${stamp(slot)}${trial ? ' trial' : ''} ${n}`;
+      // Without spaces: small models forget the quotes around them.
+      const plainName = `results/${stamp(slot).replace(' ', '_')}${trial ? '_trial' : ''}`;
+      let name = plainName;
+      for (let n = 2; existsSync(path.join(root, name)); n++) name = `${plainName}_${n}`;
       const sources = await this.bring(r, root);
       await mkdir(path.join(root, name), { recursive: true });
       run.folder = name;
@@ -626,7 +643,7 @@ export class RoutineService {
     const lost = a.steps.filter((s) => s.kind === 'build' && s.status === 'replaced' && s.verdict.startsWith('Left out')).map((s) => `“${s.title}”`);
     let note = lost.length ? `Without ${lost.join(' and ')}, which did not work.` : '';
     if (r.deliver && !run.trial)
-      await cp(at!, path.join(r.deliver, `${projectFolderName(r.name) || 'Routine'} ${path.basename(run.folder!)}`), { recursive: true, force: false, errorOnExist: false }).catch((e) => (note = `${note} It could not be copied to your folder: ${first(e)}`.trim()));
+      await cp(at!, path.join(r.deliver, `${projectFolderName(r.name) || 'Routine'} ${path.basename(run.folder!).replaceAll('_', ' ')}`), { recursive: true, force: false, errorOnExist: false }).catch((e) => (note = `${note} It could not be copied to your folder: ${first(e)}`.trim()));
     if (r.rules.check === 'me' || run.trial) {
       run.look = 'open';
       if (!run.trial) this.put({ routineId: r.id, runId: run.id, kind: 'look', free: true, text: `“${r.name}” is done. Is it good?`, options: [{ value: 'good', label: 'It is good' }, { value: 'later', label: 'Look later' }] }, null);

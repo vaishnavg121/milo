@@ -41,7 +41,7 @@ function routineAnswer(text, cwd) {
     const asked = /# The talk so far/.test(text);
     return { files: [], text: json({
       message: asked ? 'Good, I made them a little harder.' : 'I can prepare three practice questions for you every weekday.', name: 'Practice questions', about: 'Three questions with answers from your notes, every weekday evening.',
-      time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [1, 2, 3, 4, 5] }, timeSaid: true, rules: {}, ask: ['input'],
+      time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [1, 2, 3, 4, 5] }, timeSaid: true, rules: {}, ask: ['input'], files: 'your lecture notes',
       questions: asked ? [] : [{ question: 'Which subjects should they be about?', options: ['All my notes in turn', 'Only operating systems', 'Only databases'] }, { question: 'How hard should they be?', options: ['Like in my exam', 'Easier at first, then harder'] }],
       steps: [{ title: 'Choose the subject', goal: 'Read the notes and choose what was not asked lately.', file: 'subject.md', work: 'reading', difficulty: 'easy' }, { title: 'Write the questions', goal: 'Three questions with their answers below, in the words of the notes.', file: 'questions.md', work: 'writing', difficulty: 'normal' }],
       style: '- Short sentences\n- Each answer names the note it comes from',

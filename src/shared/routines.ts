@@ -94,7 +94,7 @@ export type RoutineRun = {
 export type RoutineDue = { slot: string; /** Seen when it was time, so only other work held it up. */ onTime: boolean; /** Not before this. */ from: string; /** Given up after this. */ until: string; input?: string; asked?: boolean; decided?: boolean };
 /** Something that waits for the user. */
 export type RoutineAsk = { id: string; routineId: string; runId?: string; slot?: string; kind: 'missed' | 'input' | 'problem' | 'limit' | 'look'; text: string; options: { value: string; label: string }[]; /** An answer in their own words is possible. */ free?: boolean; at: string };
-export type RoutineChange = { message: string; name?: string; time?: RoutineTime; rules?: Partial<RoutineRules>; steps?: RoutineStep[]; style?: string };
+export type RoutineChange = { message: string; name?: string; about?: string; time?: RoutineTime; rules?: Partial<RoutineRules>; steps?: RoutineStep[]; style?: string };
 export type RoutineState = 'planning' | 'asking' | 'summary' | 'off' | 'on';
 export type Routine = {
   id: string;
@@ -107,6 +107,8 @@ export type Routine = {
   thinking?: boolean;
   /** Why the planning stopped, in plain words. */
   problem?: string;
+  /** The planning goes on by itself then: every model was at its limit, or Milo was closed. */
+  again?: string | null;
   talk: { by: 'user' | 'milo'; text: string }[];
   questions: RoutineQuestion[];
   /** How often the planning came back with more questions. */
@@ -123,6 +125,8 @@ export type Routine = {
   models: RoutineModels;
   /** Folders of the user that each run gets a fresh copy of. The originals are never touched. */
   sources: string[];
+  /** What of the user's own files the work needs, in a few words, such as "your lecture notes". Empty when it needs none. */
+  needs?: string;
   /** Finished results are copied there too. */
   deliver: string | null;
   /** The user saw the summary and said yes to it. */
@@ -155,6 +159,8 @@ export interface RoutineOperations {
   'routines.approve': { input: { id: string; change?: 'yes' | 'no' }; output: RoutinesView };
   'routines.switch': { input: { id: string; on: boolean }; output: RoutinesView };
   'routines.run': { input: { id: string; trial?: boolean }; output: RoutinesView };
+  /** The planning that stopped, once more now. */
+  'routines.again': { input: { id: string }; output: RoutinesView };
   'routines.stop': { input: { id: string }; output: RoutinesView };
   'routines.decide': { input: { ask: string; value: string; text?: string }; output: RoutinesView };
   /** Shows the folder of the routine, or a file of a run, in Windows. */

@@ -744,6 +744,7 @@ export const schemas = {
   'routines.approve': z.strictObject({ id, change: z.enum(['yes', 'no']).optional() }),
   'routines.switch': z.strictObject({ id, on: z.boolean() }),
   'routines.run': z.strictObject({ id, trial: z.boolean().optional() }),
+  'routines.again': z.strictObject({ id }),
   'routines.stop': z.strictObject({ id }),
   'routines.decide': z.strictObject({ ask: id, value: z.string().min(1).max(20), text: z.string().max(4000).optional() }),
   'routines.open': z.strictObject({ id, run: id.optional(), file: z.string().min(1).max(400).optional() }),

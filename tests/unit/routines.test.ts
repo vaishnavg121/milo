@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { RoutineService } from '../../src/main/routines/service';
+import { Wait } from '../../src/main/autoService';
 import type { AutoRun } from '../../src/shared/auto';
 import type { Routine } from '../../src/shared/routines';
 import { autoFixture, json, type Turn } from '../support/autoFixture';
@@ -126,7 +127,7 @@ test('a trial run and one at its time: copies, results in a folder of their own,
     assert.deepEqual(await readdir(out), []);
     const work = f.turns.filter((t) => /Your part: News/.test(t.text));
     assert.match(work[0].text, /Short and plain\./);
-    assert.match(work[0].text, /results\/2027-01-04 06\.00 trial\/facts\.md/);
+    assert.match(work[0].text, /results\/2027-01-04_06\.00_trial\/facts\.md/);
 
     f.s.switch(id, true);
     await f.s.tick();
@@ -137,7 +138,7 @@ test('a trial run and one at its time: copies, results in a folder of their own,
     assert.deepEqual(f.told.filter((t) => /is ready/.test(t)).length, 2);
     f.clock(5, 7);
     await f.till(() => f.one().runs.length === 3 && f.one().runs[0].status === 'done', 'the next run');
-    assert.match(f.turns.filter((t) => /Your part/.test(t.text)).at(-1)!.text, /Earlier results[\s\S]*2027-01-04 07\.00\/news\.md: # News All quiet/);
+    assert.match(f.turns.filter((t) => /Your part/.test(t.text)).at(-1)!.text, /Earlier results[\s\S]*2027-01-04_07\.00\/news\.md: # News All quiet/);
     // The engine asked no lead for a plan and ran no final test.
     assert.ok(!f.turns.some((t) => /You are the tester/.test(t.text)));
     assert.equal(await readFile(path.join(mine, 'deep', 'a.md'), 'utf8'), 'x');
@@ -285,5 +286,33 @@ test('limits: wait, skip, ask or go on with the plans', async () => {
     assert.deepEqual(chosen, ['helped']);
   } finally {
     await f.close();
+  }
+});
+
+test('planning waits for models that are at their limit, and goes on by itself or with other models', async () => {
+  const f = await fixture(() => plan({ files: 'your notes' }));
+  try {
+    const think = f.auto.think.bind(f.auto);
+    let full = true;
+    f.auto.think = (async (...a: Parameters<typeof think>) => {
+      if (full) throw new Wait('Everything is at its limit.', new Date(2027, 0, 4, 6, 30).toISOString());
+      return think(...a);
+    }) as typeof think;
+    f.s.create('Summarise the news every morning at 7', PAID);
+    await f.till(() => f.one().problem, 'the limit');
+    assert.equal(f.one().again, new Date(2027, 0, 4, 6, 30).toISOString());
+    // Other models are tried at once.
+    f.s.set(f.one().id, { models: { ...PAID, budget: 20 } });
+    assert.equal(f.one().thinking, true);
+    await f.till(() => f.one().problem, 'the limit again');
+    full = false;
+    await f.s.tick();
+    assert.equal(f.one().steps.length, 0, 'not before its time');
+    f.clock(4, 6, 31);
+    await f.till(() => f.one().steps.length, 'the plan');
+    assert.equal(f.one().problem, '');
+    assert.equal(f.one().needs, 'your notes');
+  } finally {
+    await f.end();
   }
 });

@@ -53,7 +53,7 @@ const failsOnly = (tools: { status?: string }[]) => {
 const NO_CIRCLES = 'You tried the same thing several times, and its result does not change. Do not do it again. Go on with the task without it. When you know enough, or nothing else is left to do, write your complete answer now, in the form that was asked for, without using a tool.';
 /** A model that thinks is at work, but not for ever: after this long without a word or an action, its thinking does not count any more. */
 const THINK_MS = 10 * 60_000;
-/** The primary agent holds up everybody, and another model can take over at once. */
+/** The primary agent holds up everybody, and another model can take over at once. Also for one that stops in the middle of its words. */
 const QUIET_LEAD_MS = 3 * 60_000;
 /** Before a run uses free models, each has to answer once within this time; the result counts for a while. */
 const ANSWER_MS = 20_000;
@@ -572,9 +572,11 @@ export class AutoOpenCode {
         // Its thinking and a long file on their way show that it is at work, also when nothing of it can be seen yet.
         const waits = this.deps.waits || { quiet: QUIET_MS, silent: SILENT_MS, lead: QUIET_LEAD_MS, think: THINK_MS };
         const most = changed + waits.think;
+        // A command may be quiet for long. A model that is the one to go on may not: neither a word nor a sign of thinking came.
+        const commanded = local || fresh.some((m) => (m.toolEvents as { status?: string }[]).some((t) => t.status === 'running'));
         const alive = Math.max(changed, Math.min(s.selected?.lastWordAt || 0, most));
         if (
-          Date.now() - alive > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? waits.quiet : local ? LOCAL_SILENT_MS : waits.silent) ||
+          Date.now() - alive > (answered && fresh.some((m) => m.role === 'assistant' && (m.content || m.toolEvents.length)) ? (commanded ? waits.quiet : Math.min(waits.quiet, waits.lead)) : local ? LOCAL_SILENT_MS : waits.silent) ||
           (answered && !local && this.deps.unattended(chatId)?.readOnly && Date.now() - Math.max(alive, Math.min(s.selected?.lastEventAt || 0, most)) > waits.lead)
         ) {
           await agent.stop(id, s.selected!.id).catch(() => {});
@@ -647,7 +649,7 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode, points: (model: str
 
 /** What an agent does right now, in a few words: paths as they are in the project, not on this computer. */
 export function nowDoing(doing: string | null | undefined, root: string | null) {
-  let now = (doing || '').replace(/^Its latest step: /, '').replace(/ \[(completed|in_progress|running|inProgress)\]$/, '');
+  let now = (doing || '').replace(/^Its latest step: /, '').replace(/ \[(completed|in_progress|running|inProgress|streaming|pending|error|failed|stopped)\]$/, '');
   if (root) for (const p of [`${root}${path.sep}`, `${root.replaceAll('\\', '/')}/`]) now = now.replaceAll(p, '');
   return now;
 }

@@ -15,6 +15,8 @@ const IDEAS = [
 const TEAMS: Record<AutoTeam, string> = { free: 'Free models only', helped: 'Codex and Claude, helped by free models', paid: 'Codex and Claude only' };
 const STATUS: Record<RoutineRun['status'], string> = { running: 'Working', waiting: 'Waits', asks: 'Needs you', done: 'Done', failed: 'Did not work', skipped: 'Skipped', stopped: 'Stopped' };
 const when = (at: string) => new Date(at).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** "10 January to 20 January". */
+const span = (p: { from: string; to: string }) => [p.from, p.to].map((d) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })).join(' to ');
 const minutes = (ms: number) => (ms < 90_000 ? 'about a minute' : `${Math.round(ms / 60_000)} minutes`);
 const atWork = (r: RoutineShown) => r.runs.find((x) => ['running', 'waiting', 'asks'].includes(x.status));
 
@@ -112,7 +114,7 @@ function Models({ models, set }: { models: RoutineModels; set: (m: RoutineModels
           <select value={models.budget} onChange={(e) => set({ ...models, budget: Number(e.target.value) })}>{[...new Set([3, 5, 10, 20, models.budget])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>up to {n}% of a week’s plan</option>)}</select>
         </label>
       )}
-      {models.team !== 'paid' && <label className="routine-check"><input type="checkbox" role="switch" checked={models.share} onChange={(e) => set({ ...models, share: e.target.checked })} /><span>Also free services that may learn from what they read<small>More models are free then. Leave it off for anything private.</small></span></label>}
+      {models.team !== 'paid' && <label className="routine-check"><input type="checkbox" role="switch" checked={models.share} onChange={(e) => set({ ...models, share: e.target.checked })} /><span>Also free services that may learn from what they read<small>Without them only a few small models are left, which make more mistakes. Leave it off for anything private.</small></span></label>}
     </div>
   );
 }
@@ -186,10 +188,11 @@ function One({ r, asks, act, gone }: { r: RoutineShown; asks: RoutineAsk[]; act:
       </header>
       <Asks asks={asks} act={act} />
       {(!r.approved || r.thinking || r.change || r.problem) && <Talk r={r} act={act} />}
+      {r.needs && !r.approved && !r.thinking && <Needs r={r} act={act} />}
       {r.state === 'summary' && !r.thinking && (
         <section className="routine-yes" aria-label="Your yes">
           <p>This is the whole plan. Change anything below, or say it in your own words. Nothing runs before your yes.</p>
-          <Button variant="primary" onClick={() => void act(request('routines.approve', { id: r.id }))}><Check size={15} aria-hidden="true" /> This is right</Button>
+          <Button variant="primary" onClick={() => void act(request('routines.approve', { id: r.id }))}><Check size={15} aria-hidden="true" /> {r.needs && !r.sources.length ? 'This is right, without a folder' : 'This is right'}</Button>
         </section>
       )}
       {r.approved && (
@@ -210,7 +213,7 @@ function One({ r, asks, act, gone }: { r: RoutineShown; asks: RoutineAsk[]; act:
         </section>
       )}
       {r.runs.length > 0 && <Runs r={r} />}
-      {r.steps.length > 0 && <Plan r={r} act={act} />}
+      {r.steps.length > 0 && r.state !== 'asking' && <Plan r={r} act={act} />}
       {r.steps.length > 0 && r.state !== 'asking' && !r.change && <Say r={r} act={act} />}
       <footer>
         {r.folder && <Button variant="ghost" onClick={() => void act(request('routines.open', { id: r.id }).then(() => request('routines.view', undefined)))}><FolderOpen size={14} aria-hidden="true" /> Open its folder</Button>}
@@ -239,21 +242,29 @@ function Talk({ r, act }: { r: RoutineShown; act: Act }) {
     if (shown.length > 1) void last.current?.scrollIntoView({ block: 'start' });
   }, [r.talk.length, r.questions.length]);
   const change = r.change;
+  // Questions that wait for an answer stand below the words, so they are not said twice.
+  const open = (text: string) => text.split('\n').filter((l) => !r.questions.some((q) => q.text === l)).join('\n');
   return (
     <section className="routine-talk" aria-label="Planning">
-      <ul>{shown.map((t, i) => <li key={i} ref={i === shown.length - 1 ? last : undefined} className={`is-${t.by}`}>{t.text}</li>)}</ul>
+      <ul>{shown.map((t, i) => <li key={i} ref={i === shown.length - 1 ? last : undefined} className={`is-${t.by}`}>{open(t.text)}</li>)}</ul>
       {r.thinking && <p role="status" className="routine-thinking">Milo is thinking…{' '}<Button variant="ghost" onClick={() => void act(request('routines.stop', { id: r.id }))}>Stop</Button></p>}
-      {r.problem && <p role="alert" className="inline-error">{r.problem}</p>}
+      {r.problem && !r.thinking && (
+        <div className="routine-change" role="alert">
+          <p>{r.problem}{r.again && r.again > new Date().toISOString() ? ` Milo asks again by itself ${when(r.again)}. Other models may have room now.` : ''}</p>
+          {r.again && <Models models={r.models} set={(models) => void act(request('routines.set', { id: r.id, models }))} />}
+          <div className="routine-choices"><Button onClick={() => void act(request('routines.again', { id: r.id }))}>Try again now</Button></div>
+        </div>
+      )}
       {!r.thinking && r.questions.length > 0 && <Questions key={r.questions.map((q) => q.id).join()} r={r} act={act} />}
       {!r.thinking && change && (
         <div className="routine-change">
           <ul>
             {change.name && <li>Name: {change.name}</li>}
-            {change.time && <li>{timeText(change.time)}{change.time.pauses.length ? `, not from ${change.time.pauses.map((p) => `${p.from} to ${p.to}`).join(' and ')}` : ''}</li>}
+            {change.about && <li>{change.about}</li>}
+            {change.time && <li>{timeText(change.time)}{change.time.pauses.length ? `, not from ${change.time.pauses.map(span).join(' and ')}` : ''}</li>}
             {Object.entries(change.rules || {}).map(([k, v]) => <li key={k}>{RULES[k as RuleKey].name}: {ruleText(k as RuleKey, v!)}</li>)}
-            {change.steps?.map((s) => <li key={s.file}>{s.title}: {s.goal}</li>)}
-            {change.style && <li>Style: {change.style}</li>}
           </ul>
+          {(change.steps || change.style) && <details><summary>The new words for the agents</summary><ul>{change.steps?.map((s) => <li key={s.file}><strong>{s.title}.</strong> {s.goal}</li>)}{change.style && <li className="is-style"><strong>Style.</strong>{'\n'}{change.style}</li>}</ul></details>}
           <div className="routine-choices">
             <Button variant="primary" onClick={() => void act(request('routines.approve', { id: r.id, change: 'yes' }))}>Yes, from the next run on</Button>
             <Button onClick={() => void act(request('routines.approve', { id: r.id, change: 'no' }))}>Leave it as it was</Button>
@@ -261,6 +272,18 @@ function Talk({ r, act }: { r: RoutineShown; act: Act }) {
         </div>
       )}
       {!r.steps.length && !r.thinking && <Say r={r} act={act} />}
+    </section>
+  );
+}
+/** A folder of the user's that the work cannot do without: asked for in the talk, not only in the plan. */
+function Needs({ r, act }: { r: RoutineShown; act: Act }) {
+  return (
+    <section className="routine-needs" aria-label="Your files">
+      <div>
+        <strong>{r.sources.length ? `Your files: ${r.sources.map((s) => s.split(/[\\/]/).at(-1)).join(', ')}` : `It needs ${r.needs!.replace(/[.!]+$/, '')}`}</strong>
+        <small>{r.sources.length ? 'Each run gets a fresh copy of them.' : 'Choose the folder they are in. Each run gets a fresh copy, and your own files are never changed.'}</small>
+      </div>
+      <Button variant={r.sources.length ? 'ghost' : 'secondary'} onClick={() => void act(request('routines.source', { id: r.id }))}><FolderOpen size={14} aria-hidden="true" /> {r.sources.length ? 'Add another folder' : 'Choose the folder'}</Button>
     </section>
   );
 }
@@ -363,7 +386,7 @@ function Time({ time: t, set }: { time: RoutineTime; set: (t: RoutineTime) => vo
         <select aria-label="How it repeats" value={t.repeat} onChange={(e) => set({ ...t, repeat: e.target.value as RoutineTime['repeat'], days: e.target.value === 'week' ? [1, 2, 3, 4, 5] : [1] })}><option value="week">On days of the week</option><option value="month">On days of the month</option></select>
       </div>
       <div className="skill-kinds routine-days" role="group" aria-label="Days">{days.map((d) => <button type="button" key={d} aria-pressed={t.days.includes(d)} aria-label={t.repeat === 'week' ? dayName(d) : `Day ${d}`} onClick={() => toggle(d)}>{t.repeat === 'week' ? dayName(d).slice(0, 3) : d}</button>)}</div>
-      {t.pauses.map((p) => <span key={p.from} className="routine-pause"><Moon size={13} aria-hidden="true" /> No runs from {p.from} to {p.to} <Button variant="ghost" aria-label={`Remove the pause from ${p.from}`} onClick={() => set({ ...t, pauses: t.pauses.filter((x) => x !== p) })}>Remove</Button></span>)}
+      {t.pauses.map((p) => <span key={p.from} className="routine-pause"><Moon size={13} aria-hidden="true" /> No runs from {span(p)} <Button variant="ghost" aria-label={`Remove the pause from ${p.from}`} onClick={() => set({ ...t, pauses: t.pauses.filter((x) => x !== p) })}>Remove</Button></span>)}
       {pause ? (
         <div className="routine-choices">
           <input type="date" aria-label="First day without runs" value={pause.from} onChange={(e) => setPause({ ...pause, from: e.target.value })} />

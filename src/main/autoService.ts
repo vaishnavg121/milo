@@ -147,7 +147,7 @@ const READ_MS = 4 * 60_000;
 const READING: AutoStep = { id: 'reading', title: 'Read a skill', goal: 'Say what a guide teaches and whether it can be trusted.', kind: 'test', difficulty: 'normal', checks: [], attempts: [], status: 'waiting' } as unknown as AutoStep;
 
 /** The run waits and goes on by itself. */
-class Wait extends Error {
+export class Wait extends Error {
   constructor(message: string, readonly until: string) {
     super(message);
   }
@@ -2554,7 +2554,7 @@ export class AutoService {
     const resets = [...agents.map((a) => a.until), ...tight].filter((u): u is string => Boolean(u)).sort();
     // A small model on this computer goes on while the others rest, with what it can handle.
     if (small.length && (judging || !resets.length)) return small;
-    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit or does not answer now. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.${shared && !run.options.share ? ' More free services could help now: they may learn from this project, so they only do it when you allow them under Controls.' : ''}`, resets[0]);
+    if (resets.length && run.options.free) throw new Wait(`Every free service that this project may use is at its limit or does not answer now. Your work is saved, and Milo goes on by itself ${clock(resets[0])}.${shared && !run.options.share ? ` More free services could help now: they may learn from this project, so they only do it when you allow them ${run.options.routine ? 'under Models in the plan of this routine' : 'under Controls'}.` : ''}`, resets[0]);
     if (resets.length && !step && run.options.openCode && agents.some((a) => a.runtime !== 'opencode' && a.until)) throw new Wait(`Codex and Claude have no room in their plans now, and planning and the final look wait for them. Milo goes on by itself ${clock(resets[0])}. You can also let a free model lead meanwhile.`, resets[0]);
     if (resets.length) throw new Wait(`No agent is free right now: each one has reached a limit, is busy or could not start. Milo goes on by itself ${clock(resets[0])}.${agents.some((a) => a.until && a.accounts.filter((x) => x.signedIn).length > 1) ? ' You can also choose another account yourself.' : ''}`, resets[0]);
     if (shared && !run.options.share) throw new NoAgent('The free models you connected belong to services that may learn from what they are given, and this project is private. Allow them for this project, or connect a private one: Settings > AI & Agents > Free models shows which ones are.');

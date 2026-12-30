@@ -26,11 +26,13 @@ export const plannedSchema = z.object({
   questions: z.array(z.object({ question: line(400), options: z.array(line(200)).max(5).catch([]).default([]) })).nullish().catch(null).transform((q) => (q || []).slice(0, 3)),
   steps: z.array(routineStepSchema).min(1).max(ROUTINE_LIMITS.steps),
   style: text(6000),
+  files: text(120),
 });
 export type Planned = z.infer<typeof plannedSchema>;
 export const changeSchema = z.object({
   message: line(2000),
   name: line(60).nullish().catch(null),
+  about: line(600).nullish().catch(null),
   time: time.nullish(),
   rules: said,
   steps: z.array(routineStepSchema).min(1).max(ROUTINE_LIMITS.steps).nullish(),
@@ -62,10 +64,10 @@ export function planRequest(r: Routine, offers: { id: string; about: string }[],
     `# What the person wants\n${r.wish}`,
     r.talk.length > 1 ? `# The talk so far\n${talked(r)}` : '',
     r.sources.length ? `# Folders the person gave\nEach run gets a fresh copy of them in “input/”:\n${r.sources.map((s) => `- input/${s.split(/[\\/]/).at(-1)}`).join('\n')}` : '',
-    `# Your answer\n${JSON_ONLY}\n${JSON.stringify({ message: 'one or two friendly sentences', name: 'two to four words', about: 'what it does and what the person gets, in one or two sentences', time: { mode: 'ready', times: ['07:00'], repeat: 'week', days: [1, 2, 3, 4, 5] }, timeSaid: true, rules: { missed: 'skip' }, ask: ['input'], questions: [{ question: '…', options: ['your suggestion first', '…'] }], steps: [{ title: '…', goal: '…', file: 'news.md', work: 'research', difficulty: 'normal', plugins: ['web'] }], style: '…' })}`,
-    `- ${TIME} Suggest fitting ones when the person did not say when, and set "timeSaid" to false then.\n- "rules": only those that the person’s own words already decide. Leave the others out. The rules and their values:\n${ruleList}\n- "ask": the names of rules that really matter for this work and that the person did not decide, at most three. For a summary that only they read, that is often none.`,
+    `# Your answer\n${JSON_ONLY}\n${JSON.stringify({ message: 'one or two friendly sentences', name: 'two to four words', about: 'what it does and what the person gets, in one or two sentences, without the times', time: { mode: 'ready', times: ['07:00'], repeat: 'week', days: [1, 2, 3, 4, 5] }, timeSaid: true, rules: {}, ask: [], files: '', questions: [{ question: '…', options: ['your suggestion first', '…'] }], steps: [{ title: '…', goal: '…', file: 'news.md', work: 'research', difficulty: 'normal', plugins: ['web'] }], style: '…' })}`,
+    `- ${TIME} Suggest fitting ones when the person did not say when, and set "timeSaid" to false then.\n- "files": what of the person’s own files the work cannot do without, in a few words that finish the sentence “It needs …”, such as "your lecture notes". Milo asks for the folder itself then, so never ask where their files are or in which form. "" when it needs none.\n- "rules": only those that the person’s own words already decide, such as {"missed":"skip"} when they said that a missed day does not matter. Mostly it is {}, and Milo asks. The rules and their values:\n${ruleList}\n- "ask": the names of rules that really matter for this work and that the person did not decide, at most three. For a summary that only they read, that is often none.`,
     mayAsk
-      ? '- "questions": at most three about the work itself, only where the answer changes the result, such as where the subjects come from, which pages or folders to read, for whom it is, how long, which language. Never ask what they already said, never about times or the rules above. Each has two to four short answers to choose from, your suggestion first. Plan as if the first answer was given to each. [] when all is clear.'
+      ? '- "questions": at most three about the work itself, only where the answer changes the result, such as which subjects, which pages to read, for whom it is, how long, which language. Never ask what they already said, never about times or the rules above. Each has two to four short answers to choose from, your suggestion first. Plan as if the first answer was given to each. [] when all is clear.'
       : '- "questions": [] now. The person answered, so take the most sensible reading of anything still open.',
     `- ${STEPS}`,
     `- ${STYLE}`,
@@ -81,8 +83,8 @@ export function changeRequest(r: Routine, words: string, offers: { id: string; a
     `A person has a routine in Milo, work that repeats at fixed times, and wants to change it. Today is ${today.toDateString()}. Turn their words into the change, and touch nothing else.`,
     `# The routine now\n${JSON.stringify({ name: r.name, about: r.about, time: r.time, rules: r.rules, steps: r.steps, style: r.style }, null, 1)}`,
     `# What the person says\n${words}`,
-    `# Your answer\n${JSON_ONLY}\n{"message":"what changes from the next run on, in one or two plain sentences","name":"…","time":{…},"rules":{…},"steps":[…],"style":"…"}`,
-    `Leave out every part that stays as it is, but always give "message". "steps" and "style" are given whole when something in them changes. When their words ask for nothing that can be changed here, give only "message" and say why.\n- ${TIME} "pauses":[{"from":"2027-01-10","to":"2027-01-20"}] holds days without runs, such as holidays or exams.\n- "rules" holds only those that change:\n${ruleList}\n- ${STEPS}\n- ${STYLE}`,
+    `# Your answer\n${JSON_ONLY}\n{"message":"what changes from the next run on, in one or two plain sentences","name":"…","about":"…","time":{…},"rules":{…},"steps":[…],"style":"…"}`,
+    `Leave out every part that stays as it is, but always give "message". "steps" and "style" are given whole when something in them changes, and "about" when it is not true any more; it names no times. When their words ask for nothing that can be changed here, give only "message" and say why.\n- ${TIME} "pauses":[{"from":"2027-01-10","to":"2027-01-20"}] holds days without runs, such as holidays or exams.\n- "rules" holds only those that change:\n${ruleList}\n- ${STEPS}\n- ${STYLE}`,
     HONEST,
     cannot,
     offersText(offers),
@@ -108,7 +110,7 @@ export function runText(r: Pick<Routine, 'name' | 'wish' | 'about' | 'style' | '
 }
 export function stepText(all: RoutineStep[], i: number, folder: string) {
   const s = all[i];
-  return `# Your part: ${s.title}\n${s.goal}\n\n${i ? `These parts are done, so read what you need of them first: ${all.slice(0, i).map((x) => `${folder}/${x.file}`).join(', ')}.\n\n` : ''}Write the result into “${folder}/${s.file}”.`;
+  return `# Your part: ${s.title}\n${s.goal}\n\n${i ? `These parts are done, so read what you need of them first: ${all.slice(0, i).map((x) => `${folder}/${x.file}`).join(', ')}.\n\n` : ''}Write the result into “${folder}/${s.file}”. Make this file with your own tool for editing files (the folder comes with it), because a shell command that writes is refused here. Put paths with spaces in quotes when you read them.`;
 }
 
 /** The questions about rules that are worth asking, in the user's order of interest. */

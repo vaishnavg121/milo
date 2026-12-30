@@ -42,6 +42,10 @@ test('a routine is planned with a few answers, tried once, changed by saying so,
     const talk = main.getByRole('region', { name: 'Planning' });
     await expect(talk.getByRole('group', { name: 'Which subjects should they be about?' })).toBeVisible({ timeout: 30_000 });
     await expect(talk.locator('fieldset')).toHaveCount(3);
+    const files = main.getByRole('region', { name: 'Your files' });
+    await expect(files).toContainText('It needs your lecture notes');
+    await files.getByRole('button', { name: 'Choose the folder' }).click();
+    await expect(files).toContainText('Your files: lecture notes');
     await shot('2-questions');
     await expect(talk.getByRole('button', { name: 'Go on' })).toBeDisabled();
     await talk.getByRole('radio', { name: 'Only operating systems' }).check();
@@ -51,7 +55,6 @@ test('a routine is planned with a few answers, tried once, changed by saying so,
     const yes = main.getByRole('button', { name: 'This is right' });
     await expect(yes).toBeVisible({ timeout: 30_000 });
     await expect(main.getByRole('switch', { name: 'This routine is on' })).toHaveCount(0);
-    await main.getByRole('button', { name: 'Add a folder' }).click();
     await expect(main.locator('.routine-folders code')).toContainText('lecture notes');
     await main.getByRole('combobox', { name: 'A missed time', exact: true }).selectOption('ask');
     await shot('3-plan');
