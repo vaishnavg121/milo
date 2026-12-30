@@ -911,6 +911,7 @@ function createPhone() {
   const desk = new PhoneDesk({
     desktop: dispatch as ConstructorParameters<typeof PhoneDesk>[0]['desktop'],
     listen: () => voice.start('phone'),
+    moved: (chatId) => push({ type: 'limits', chatId, moved: true }),
     chat: (id) => repository.chat(id),
     accounts: () => accountHub.snapshot().accounts,
     setting: store,

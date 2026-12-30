@@ -506,6 +506,15 @@ function OpenCodePanel({
             }
       }
       disabled={busy || Boolean(running)}
+      rings={
+        <ContextIndicator
+          session={matches ? session : null}
+          model={state?.catalogue.models.find((m) => m.providerId === (showSetup ? providerId : session?.providerId) && m.id === (showSetup ? modelId : session?.modelId))}
+          connected={ready}
+          draft={Boolean(prompt.trim())}
+          fresh={!history.length && !running && !(matches && session && state?.messages.length)}
+        />
+      }
       change={(v) => {
         if (showSetup) {
           setProvider(v.providerId);
@@ -719,18 +728,6 @@ function OpenCodePanel({
               <AttachmentTray slot={fileSlot} chatId={chatId} onChange={setAttachmentIds} disabled={busy} />
             )}
             {chatId && controls}
-            {chatId && (
-              <ContextIndicator
-                session={matches ? session : null}
-                model={state?.catalogue.models.find(
-                  (m) =>
-                    m.providerId === (showSetup ? providerId : session?.providerId) &&
-                    m.id === (showSetup ? modelId : session?.modelId),
-                )}
-                connected={ready}
-                draft={Boolean(prompt.trim())}
-              />
-            )}
             {chatId ? (
               <ComposerAction
                 live={false}
@@ -866,7 +863,6 @@ function OpenCodePanel({
                 <ProjectInComposer />
                 <AttachmentTray slot={fileSlot} chatId={session.chatId} onChange={setAttachmentIds} disabled={busy} />
                 {controls}
-                <ContextIndicator session={matches ? session : null} model={selectedModel} connected={ready} draft={Boolean(prompt.trim())} />
                 <ComposerAction
                   live={Boolean(running)}
                   stopping={session.state === 'stopping'}
@@ -905,14 +901,6 @@ function OpenCodePanel({
                 disabled={busy}
               />
               {chatId && controls}
-              {chatId && (
-                <ContextIndicator
-                  session={matches ? session : null}
-                  model={selectedModel}
-                  connected={ready}
-                  draft={Boolean(prompt.trim())}
-                />
-              )}
               {!chatId && <small>Agent request, not a local note</small>}
               <ComposerAction
                 live={Boolean(running)}

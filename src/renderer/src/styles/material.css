@@ -511,6 +511,9 @@
     transform-origin: left;
     animation: meter-in 620ms var(--ease-out) both 120ms;
   }
+  .meter[data-tone] > i {
+    background: var(--left);
+  }
   .meter.is-high > i {
     background: var(--warning);
   }
@@ -1880,6 +1883,12 @@
     font-size: 13px;
     font-weight: 500;
   }
+  /* The row under the text is quiet: only Send has a colour, and a button shows its place when it is pointed at. */
+  .composer-bottom .session-toolbar > .model-chip:not(:hover, [aria-expanded='true']),
+  :is(.composer-bottom, .composer-toolbar) > .project-chip:not(:hover, [aria-expanded='true']),
+  .composer-toolbar > .way-chip:not(:hover) {
+    background: none;
+  }
   .attachment-menu-container > .button,
   .has-history-frame .composer-bottom .attachment-menu-container > .button {
     display: grid;
@@ -1896,21 +1905,18 @@
   }
   .has-history-frame .composer-bottom .button.composer-action,
   .button.composer-action {
-    width: 104px;
+    width: 42px;
+    min-width: 42px;
+    height: 42px;
     min-height: 42px;
-    border-radius: 16px;
-    font-size: 14px;
-    font-weight: 600;
+    padding: 0;
+    border-radius: 50%;
     background: var(--accent);
     color: var(--on-accent);
   }
   .has-history-frame .composer-bottom .button.composer-action[type='button'] {
     background: var(--tertiary-container);
     color: var(--on-tertiary-container);
-  }
-  .composer-action svg {
-    width: 16px;
-    height: 16px;
   }
   .composer-status {
     width: min(820px, 100%);
@@ -3915,26 +3921,6 @@
   }
   .control-tell:focus-within {
     outline: 2px solid var(--accent);
-  }
-  .right-dock .has-history-frame .composer-bottom > .cli-usage {
-    flex: 0 6 auto;
-    min-width: 24px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  @container side-chat (max-width: 559px) {
-    .right-dock .has-history-frame .composer-bottom .button.composer-action {
-      width: 46px;
-      min-width: 46px;
-      padding: 0;
-    }
-    .right-dock .composer-action > span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
   }
   .right-dock.is-below .agent-configuration {
     margin-bottom: 42px;

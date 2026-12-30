@@ -121,7 +121,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Conversation: `ConversationFrame.tsx`, `ConversationMessage.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`, `AutoTextarea.tsx`, `AttachmentTray.tsx`, `Markdown.tsx`,
   `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `AgentApproval.tsx` and `ApprovalCard.tsx` (what an agent asks), `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
   `VoiceButton.tsx`, `VoiceDownload.tsx`
-- Choosing agents: `ModelSteps.tsx` the window that goes provider, account, model, thinking, and the button of the free models, `SessionToolbar.tsx` its buttons for OpenCode, `FreeList.tsx` what a free model is good at, `ModelFacts.tsx` (thinking, context, plan), `ContextIndicator.tsx`, `ModelPicker.tsx` the list for checking a model in Settings,
+- Choosing agents: `ModelSteps.tsx` the window that goes provider, account, model, thinking, and the button of the free models, `SessionToolbar.tsx` its buttons for OpenCode, `FreeList.tsx` what a free model is good at, `ModelFacts.tsx` (thinking, context, plan), `LeftRing.tsx` the rings at the message box that say what is left, `ContextIndicator.tsx` the same for OpenCode, `ModelPicker.tsx` the list for checking a model in Settings,
   `RuntimeSwitch.tsx`, `HandoffPanel.tsx`, `AgentLogo.tsx`, `ProviderSetup.tsx`, `CliConnect.tsx`, `AccountPanel.tsx`, `RuntimeAccounts.tsx`, `AgentVersion.tsx`
 - Several agents: `Mentions.tsx`, `TeamDesk.tsx`, `TeamStrip.tsx`, `AgentCard.tsx`, `SideChatPanel.tsx`, `AskSideSelection.tsx`
 - Milo mode: `AutoPanel.tsx`, `MiloSetup.tsx`, `MiloStage.tsx`, `AutoLive.tsx` live team and model selection, `AutoControls.tsx`, `AutoPopups.tsx`, `AutoRecap.tsx`, `MiloPlugins.tsx` plugins in the plan and waiting clicks, `WaySoFar.tsx`, `ProjectClock.tsx`,
@@ -146,7 +146,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 - `phone/src`: `main.tsx`, `App.tsx`, `pages.ts` where the user is, `Connect.tsx` adding the phone, `Start.tsx`, `Widgets.tsx` home cards, `Sidebar.tsx`, `Bar.tsx`,
   `Projects.tsx` Milo's section, `Files.tsx`, `saveFiles.ts`, `filesStandIn.ts`, `Settings.tsx`, `Conversation.tsx`, `AgentSheet.tsx`, `Trouble.tsx`, `Away.tsx` the line while the computer is away,
-  `seen.ts` what was seen last, `bridge.ts`
+  `seen.ts` what was seen last, `older.ts` what is said when Milo on the computer is too old, `bridge.ts`
   (`window.milo` answered by the computer), `native.ts`, `network.ts`, `networkStandIn.ts`, `release.ts`, `update.ts`, `updateStandIn.ts`, `phone.css`, `vite.d.ts`
   · for Android's home screen: `homeScreen.ts` what the widgets show, `homeScreenApp.ts` the app's side, `widgetPage.ts` (with `phone/widgets.html`) asks the computer while the app is closed
   · for routines: `Routines.tsx` the page, `newsApp.ts` what waits for the user and the app's side of notifications, `tidings.ts` what is new and how much is said, `News.tsx` their settings, `newsStandIn.ts`

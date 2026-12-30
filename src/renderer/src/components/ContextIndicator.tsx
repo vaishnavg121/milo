@@ -1,20 +1,21 @@
 import { contextView } from '../../../shared/contextView';
-import { useState } from 'react';
 import type { AgentModel, AgentSession } from '../../../shared/agent';
-import { ComposerPopover } from './ComposerPopover';
+import { LeftRing } from './LeftRing';
 const count = (n: number) => (n >= 1000 ? `${Number((n / 1000).toFixed(1))}k` : String(n));
 export function ContextIndicator({
   session,
   model,
   connected,
   draft = false,
+  fresh = false,
 }: {
   session?: AgentSession | null;
   model?: AgentModel;
   connected: boolean;
   draft?: boolean;
+  /** Nothing was said here yet, so all of it is left. */
+  fresh?: boolean;
 }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const { usage, limit, stale, percent, remaining, tone } = contextView(
     session,
     model,
@@ -27,36 +28,10 @@ export function ContextIndicator({
     ? `Last known ${count(usage!.used)}${limit ? ` / ${count(limit)}` : ''}${stale ? ' · stale' : ''}`
     : 'Context unavailable';
   return (
-    <>
-      <button
-        type="button"
-        className="usage-chip cli-usage"
-        aria-label="Context usage"
-        title={`${label}. Last-response estimate; not historical usage or account quota.`}
-        onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        aria-haspopup="dialog"
-        aria-expanded={Boolean(anchor)}
-      >
-        <svg className="context-ring" data-tone={tone} viewBox="0 0 28 28" aria-hidden="true">
-          <circle cx="14" cy="14" r="11" className="context-track" />
-          {percent !== null && (
-            <circle
-              cx="14"
-              cy="14"
-              r="11"
-              className="context-fill"
-              strokeDasharray={`${Math.min(100, percent) * 0.69115} 69.115`}
-              transform="rotate(-90 14 14)"
-            />
-          )}
-        </svg>
-        {percent !== null && <span><span className="usage-name">Context </span>{percentLabel}</span>}
-      </button>
-      {anchor && (
-        <ComposerPopover anchor={anchor} close={() => setAnchor(null)} title="Context usage">
+    <LeftRing of="context" left={percent === null ? (fresh ? 100 : null) : 100 - percent}>
           <h3>Context window</h3>
           <p>
-            {known ? 'Last known response footprint' : 'Context unavailable'}
+            {known ? 'Last known response footprint' : fresh ? 'This chat has not used any yet.' : 'Context unavailable'}
             {stale && known ? ' · stale' : ''}
           </p>
           {percent !== null && (
@@ -115,9 +90,7 @@ export function ContextIndicator({
             </p>
           )}
           <p>Historical totals, billing, subscription quota and rate limits are separate.</p>
-        </ComposerPopover>
-      )}
-    </>
+    </LeftRing>
   );
 }
 

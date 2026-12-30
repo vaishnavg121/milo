@@ -66,6 +66,8 @@ requests and the lessons.
 | 56 | a.44: Version 3 of the skills, for every model | merged |
 | 59 | a.46 to a.48: an answer you can follow, widgets on Android, notices before keys run out, local models that load by themselves, sound effects, more voices, and the faults that real agents showed | merged |
 | 60 | The handover for a.48 and phone app 0.1.149 | merged |
+| 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
+| 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |
 | 58 | a.45: Version 4 of the skills, a page of its own; highlight, themes, Kilo's keys, no hidden notes in messages | merged |
 | 57 | Handover: the branches in work, and the decisions of 2026-12-29 | merged |

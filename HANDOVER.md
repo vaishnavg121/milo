@@ -61,12 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.50** (not published, branch `claude/routines`). The newest published installer is a.49 (`v0.11.0-stage-a.49`), the newest phone app `phone-v0.1.172`.
+Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.51** (not published, branch `claude/routines-phone`). The newest published installer is a.50 (`v0.11.0-stage-a.50`), the newest phone app `phone-v0.1.172`.
 
 | | State |
 | --- | --- |
-| `main` | 0.11.0-stage-a.49 (PR 61), and the phone app 0.1.172 (PR 63). |
+| `main` | 0.11.0-stage-a.50 (PR 65), and the phone app 0.1.172 (PR 63). |
 | Working branch | `claude/project-thread-s4hyun`, equal to `main`. |
+| a.50 | Routines, version 1, and the faults that real projects showed: CHANGELOG. **Installer:** `Milo-Setup-0.11.0-stage-a.50-x64.exe` (225,765,929 bytes, unsigned, SHA-256 `DC254DC6153344713CA7F7A16517984CEBD5AE48F4D872CB3D51AAC40F4D6FF5`), built from `85e30b1`; after it only documents and the phone's Android files changed. |
 | a.49 | Voice typing on the phone, Milo's side of an Obsidian vault, voices that can be deeper, louder and laugh, quicker small projects and free projects: CHANGELOG. **Installer:** `Milo-Setup-0.11.0-stage-a.49-x64.exe` (225,733,118 bytes, unsigned, SHA-256 `A85D26A2C65E96CD8263773ADEF646E22347E5DAE10D410E7A5779131EB2C19B`), in `release` on the owner's PC, never run by an agent. Published on `main` (PR 61, tag `v0.11.0-stage-a.49`, target `9f909b1`; downloaded again from the public page, same SHA-256). **Windows:** type checks, 908 unit tests (907 passed, 1 skipped), all desktop test files (168 passed; four files reported a fault: `agent-ui` a locked file, `phone` a time limit under load, `agent` and `models` a real OpenCode that needed longer than 5 s, which the test now waits for; all pass now), eleven files of what changed last run again on the final build, the packaged tests (50 passed, 5 opt-in ones skipped). **Not tested:** voice typing on a real phone, a real vault. |
 | a.48 | Holds a.46, a.47 and a.48, which were never published alone: see the table below and the CHANGELOG. Published on `main` (PR 59, tag `v0.11.0-stage-a.48`, target `ff5b1a4`; downloaded again from the public page, same SHA-256). **Installer:** `Milo-Setup-0.11.0-stage-a.48-x64.exe` (225,718,679 bytes, unsigned, SHA-256 `B99BFFFE6E82DA7E7D3D36F4536911310A09D7A941445AD7FD1153D07D93CABD`), in `release` on the owner's PC, never run by an agent. **Windows:** type checks, 885 unit tests (884 passed, 1 skipped), all desktop test files (169 passed, 5 opt-in ones skipped, 8 failed: five were outdated, one showed a button that slid under a panel in Milo mode, one a list on the phone that waited for the slowest agent, one was a locked file; all pass now), the packaged tests (50 passed, 5 opt-in ones skipped). **With the real agents, free models and a phone in an emulator:** below. |
 | a.45 | Version 4 of the skill section, the Skills page: see FEATURES.md 10. With three requests of the owner from 2026-12-29: the highlight stretches, the theme presets are two lists, and Connect all knows Kilo's new keys and says what to copy. Published on `main` (PR 58, tag `v0.11.0-stage-a.45`). **Installer:** `Milo-Setup-0.11.0-stage-a.45-x64.exe` (225,687,453 bytes, unsigned, SHA-256 `4246A2C418185081B3E9FED90ABF798B24C22D2D27DE9B670F1571284B97CC14`), in `release` on the owner's PC, never run by an agent. **Windows:** type checks, 826 unit tests (825 passed, 1 skipped), all desktop test files (157 passed, 5 opt-in ones skipped, 6 failed: five tests were outdated, one phone test ran out of time while a real model loaded beside it; all six passed when corrected and run again), the packaged tests (49 passed, 5 opt-in ones skipped). The window tests found one more fault of Milo itself: the menu of a conversation opened out of sight in a low window (`Shell.tsx`). Real services and real agents were not used for this version. |
@@ -91,7 +92,7 @@ Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.50** (not 
 | a.26 | Complete: the phone app's second round (PR 31, 32), and words written while a message is sent no longer keep the sent text in the box. **Installer:** built from `bef9445`, in `release` on the owner's PC (SHA-256 starts `BA0D63E7`), never run by an agent, not published. Later commits change only the phone app, tests and documents. **Windows, `bef9445`, stand-in agents:** type checks, builds, 673 of 675 unit tests (1 skipped; 1 waited too short a time and is corrected), the file rules for phones, and 26 window spec files: 55 passed, 1 skipped, 1 failed. That one (`phone.spec.ts`) looked for a deleted chat too early; the corrected test passed on Linux only. **Linux:** the phone tests with PR 32. **Not tested:** real agents, a real phone, the installer, an update from an earlier version. |
 | a.27 | Complete: the user chooses who picks the agents in Milo mode, Jev or Milo (PR 33). **Installer:** built from `f7be494`, in `release` on the owner's PC (SHA-256 starts `A7650FF4`), never run by an agent, not published. **Windows, stand-in agents and a fake key:** type checks, builds, 676 unit tests (1 skipped), and the packaged, jev, jev-or-milo, auto-mode, phone and settings-audit window tests: 21 passed, 1 skipped. **Not run:** layout-pass. **Not tested:** a real Jev key, real agents, a real phone, the installer. |
 | a.28 | Published on `main` (PR 35, tag `v0.11.0-stage-a.28`, target `bc54975`). All six changes merged in PR 34. The unsigned Windows installer `Milo-Setup-0.11.0-stage-a.28-x64.exe` is in `release` and on GitHub Releases (SHA-256 `10D2C4C006FA930ECECAFC76EF42D7696B037C4AD94C3B97C61EB843CCADBB78`, 217,783,057 bytes, re-downloaded from the public page and verified). App code did not change after it was built. Type check and unit tests re-ran on `a363733` (681 passed, 0 failed, 1 skipped). Earlier Windows checks with stand-ins: both type checks and builds, both relay tests, desktop project and layout checks, all eight phone journeys across runs, 42 packaged checks passed across runs and five opt-in checks skipped. A local relay and simulated mobile route covered reconnect and the mobile data check. Never run by an agent. |
-| Public download | `README.md` points to a.49 (`v0.11.0-stage-a.49`). |
+| Public download | `README.md` points to a.50 (`v0.11.0-stage-a.50`). |
 | Phone app | Published as `phone-v0.1.172` (run 52707538444 on `main`, `788199e`), signed by `MILO_PHONE_KEY` in the main-only `phone-release` GitHub environment. Asset `Milo-phone.apk` (8,976,529 bytes, SHA-256 `4e00c729d5bc745310b37b6c5f26691bd8f548733ae6ba30a958ebf7878da407`; it belongs to a.49) has the same signing certificate as all since 0.1.55 (compared with `apksigner`). An update in place was done for real in an emulator from 0.1.55 to 0.1.59, not yet to a later one. |
 
 ### In progress
@@ -113,19 +114,22 @@ Built on 2026-12-30: FEATURES.md 13. Tested with unit tests and a phone-sized wi
 Built on 2026-12-30: docs/architecture/VAULT.md. Tested with a made-up vault: 14 unit tests (`vault.test.ts`) and the whole way in the real window with stand-in agents
 (`tests/desktop/vault.spec.ts`). Open: the owner's real vault (closed until they say so), Milo mode, the phone. The same branch makes projects with free models only quicker: see "In progress".
 
-### Routines, version 3: posts on LinkedIn and X (branch `claude/routines-posts`, made from `claude/routines-phone`, for a.52)
+### Routines, version 3: posts on LinkedIn and X (branch `claude/routines-posts`, made from `claude/routines-phone`, for a.53)
 
-Built on 2026-12-30: docs/architecture/ROUTINES.md, "Posts". Tested: `tests/unit/posts.test.ts` and the posts test in `routines.test.ts`, with made-up answers of the services. **Not tested:** the page in the real window (no window test is written yet),
+Built on 2026-12-30: docs/architecture/ROUTINES.md, "Posts". Tested: `tests/unit/posts.test.ts` and the posts test in `routines.test.ts`, with made-up answers of the services. The window test `tests/desktop/posts.spec.ts` is written with stand-ins for LinkedIn and X and has not run yet. **Not tested:**
 the phone, and any real account. A first real post needs the owner's own app at LinkedIn or X and their yes to that one post.
 Also on `claude/routines-phone`: no empty panel beside a finished project of Milo mode.
 
-### Routines, version 2: the phone (branch `claude/routines-phone`, made from `claude/routines`, for a.51)
+### Routines, version 2: the phone (branch `claude/routines-phone`, for a.51)
 
-**Written on 2026-12-30, not one test has run, neither has the Android app been built with it.** The owner stopped all testing for a while; building goes on. What it is and how it works: docs/architecture/ROUTINES.md, "On the phone".
-Tests are written: `tidings.test.ts`, new ones in `routines.test.ts` and `phoneDesk.test.ts`, and "Routines on the phone" in `tests/desktop/phone.spec.ts`. Before release: all of them, the app built on GitHub, and then on the emulator: the question for permission, a notification with the app closed (`adb shell cmd jobscheduler run -f app.milo.phone 71`), a tap on it, a restart of the phone, a computer that is off.
-The version is still a.50 in `package.json`; raise it once a.50 is published.
+Built on 2026-12-30: docs/architecture/ROUTINES.md, "On the phone". Checked so far: type checks, all unit tests, the Android app built on GitHub, and 78 of the 93 window test files, "Routines on the phone" among them.
+On the emulator (Android 17), with made-up news in a test computer: Android's question, a notification with the app closed and without its subject, a tap on it opens Routines, the same after the phone was restarted, and no false alarm with the computer off.
+Speaking there: Android's question, listening and writing, a refusal, and a computer that is too old. The emulator has no sound, so no real voice was heard on a phone yet.
+Open before release: the other 15 window files. Not tried on a phone: "Your routine has not reported" (unit tests only).
 
-### Routines, version 1 (branch `claude/routines`, made from a.49, for a.50)
+**The microphone on the owner's phone did nothing** (2026-12-30): Milo on their computer was a.44, which does not know voice typing for the phone (a.49 does), and the phone only said "This can only be done on your computer." `phone/src/older.ts` now says that Milo on the computer must be updated.
+
+### Routines, version 1 (a.50)
 
 Built on 2026-12-30: docs/architecture/ROUTINES.md. Tested: 12 unit tests and the whole way in the real window with stand-in agents (`tests/desktop/routines.spec.ts`: wish, questions,
 plan, trial, a change by words, a run at its time, "Start Milo together with Windows" with a stand-in for the entry). **With real models** (Codex helped by free models): practice questions from lecture notes, a trial in 4 min 8 s and a run that began by itself at its time in
@@ -174,6 +178,11 @@ Live tests with the real OpenCode (`autoOpenCode`, `autoTryout`, `localModels`, 
 **The phone's message box** (the owner's request of 2026-12-29) is one block with the sections: FEATURES.md 20. Tested in a
 phone-sized window, not on a phone.
 
+**The message box with two rings** (the owner's request of 2026-12-30), branch `claude/message-box`, planned for a.52 after a.51: `LeftRing.tsx`, FEATURES.md "What is left, at the message box".
+Built for the computer and the phone, unit tests pass, looked at with stand-in agents in the main window, a narrow one, the side chat, dark and light, and in a phone-sized window (412 and 360 wide).
+The owner has the pictures: **publish it only after the owner's word.** Still to run: the window tests, above all `chat-layout`, `composer-stability`, `sidechat-0105`, `mentions`, `phone`; the emulator.
+Found and repaired on the way: a conversation open on the computer did not notice that the phone had given it to another agent (`moved` in `desk.ts` sends the window the push it already knew).
+
 **The same project both ways** (2026-12-30, a packing list as one page, Quick, nobody stepped in, both pages checked in a browser). Codex helped by free models: 11 min 50 s, plan 2 min 49 s,
 one step and one improvement. Free models alone, with services that may learn: 39 min 33 s, plan 7 min 24 s with three steps, step 1 10 min, two repairs because two helpers had declared the
 same name, and the lead dropped out half way and was replaced by itself. The page works, but looks less polished. Free models alone in a private project did not get past step 1 in 15 minutes: only one service was
@@ -181,7 +190,7 @@ allowed and reached its limit, and Milo waited 84 s for each local model whose p
 
 **Real projects of 2026-12-30** (switches midway, helped by free models twice private and once shared, Codex only): HISTORY.md, "What real runs of Milo mode taught". Three of the four in Milo mode needed nobody; the faults are repaired in a.50.
 
-Next: a.50 after the owner's yes. Then with Jev (the owner has to enter a key in the test window: agents never do) and, from 1 January, with free models only, with and without skills. The owner has the list of what only they can try.
+Next: with Jev (the owner has to enter a key in the test window: agents never do) and, from 1 January, with free models only, with and without skills. The owner has the list of what only they can try.
 
 ### What is next
 
@@ -193,7 +202,7 @@ Next: a.50 after the owner's yes. Then with Jev (the owner has to enter a key in
    makes one, OpenCode 2.0.32 has none, so Milo has to give it one; never invent steps); **all free services connected in one place**, one after another (OpenRouter and Kilo offer apps an official sign-in, the others need a pasted key);
    the new model window on the phone. All three are done (a.40 to a.42). Then Version 4 of the skills (a.45). Then a.46 to a.48 (above). **Now, in this order:** Milo's side of the Obsidian vault (format 1, made-up vault only, on a branch of its own); then the next version, which begins with voice typing in the phone app
    (the owner's request of 2026-12-29: speak on the phone, the PC writes it down with its own model and settings), then routines, and voices that can be deeper, louder and show feelings.
-2. Owner tests **Check for updates** on Windows (to `v0.11.0-stage-a.49`) and on Android (to `phone-v0.1.172`), and checks the live task list with real agents.
+2. Owner tests **Check for updates** on Windows (to `v0.11.0-stage-a.50`) and on Android (to `phone-v0.1.172`), and checks the live task list with real agents.
 3. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
    file. Use `original-fs` there. Until then never close the owner's Milo for a build: build into another folder and copy the installer.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contextView } from '../../src/shared/contextView';
+import { contextView, leftTone } from '../../src/shared/contextView';
 test('context presentation uses matching last response only and unknown never warns', () => {
   const model = { id: 'm', providerId: 'p', contextLimit: 128000 } as any;
   const session = {
@@ -17,4 +17,7 @@ test('context presentation uses matching last response only and unknown never wa
   assert.equal(contextView(session, { ...model, contextLimit: null }, true, false).percent, null);
   session.contextUsage.stale = true;
   assert(contextView(session, model, true, false).stale);
+});
+test('what is left is green, then yellow from 40 and red from 15 percent, as the shown number says', () => {
+  assert.deepEqual([100, 41, 40.4, 40, 16, 15.4, 15, 0, -3].map(leftTone), ['good', 'good', 'warning', 'warning', 'warning', 'danger', 'danger', 'danger', 'danger']);
 });

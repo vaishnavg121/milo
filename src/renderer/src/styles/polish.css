@@ -109,25 +109,88 @@ button:disabled {
   padding: 3px;
 }
 
-.context-ring {
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
+/* What is left of the plan and of the context, beside the model's name: full, then shorter, then red with its number. */
+.left-rings {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.left-ring {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 34px;
+  height: 36px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.left-ring[aria-expanded='true'] {
+  background: var(--highest);
+}
+@media (hover: hover) {
+  .left-ring:hover {
+    background: var(--highest);
+  }
+}
+.left-ring:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+:is(.left-ring, .meter)[data-tone='good'] {
+  --left: var(--left-good);
+}
+:is(.left-ring, .meter)[data-tone='warning'] {
+  --left: var(--left-less);
+}
+:is(.left-ring, .meter)[data-tone='danger'] {
+  --left: var(--left-low);
+}
+.left-ring-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+.left-ring-face > svg {
+  grid-area: 1 / 1;
+}
+.left-ring-face > svg:first-child {
+  width: 24px;
+  height: 24px;
   fill: none;
-  stroke-width: 2.5;
+  stroke-width: 3;
 }
-.context-track {
-  stroke: var(--border-strong);
+.left-track {
+  stroke: color-mix(in srgb, var(--left, var(--secondary)) 24%, transparent);
 }
-.context-fill {
-  stroke: var(--accent);
+.left-ring[data-tone='unknown'] .left-track {
+  stroke-width: 2;
+  stroke-dasharray: 2.2 4.083;
+  stroke: color-mix(in srgb, var(--secondary) 55%, transparent);
+}
+.left-arc {
+  stroke: var(--left);
   stroke-linecap: round;
+  transition: stroke-dasharray 400ms ease-out, stroke 200ms;
 }
-.context-ring[data-tone='warning'] .context-fill {
-  stroke: var(--context-warning, #cda55f);
+.left-ring b {
+  color: var(--left);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-.context-ring[data-tone='danger'] .context-fill {
-  stroke: var(--danger);
+@media (prefers-reduced-motion: reduce) {
+  .left-arc {
+    transition: none;
+  }
 }
 .composer-popover progress {
   width: 100%;

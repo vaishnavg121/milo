@@ -18,6 +18,10 @@
   --accent-text: #c5b5f0;
   --sage-text: #afc9b6;
   --on-accent: #111111;
+  /* What is left at the message box: clear signal colours, the same in every theme. */
+  --left-good: #4ecb82;
+  --left-less: #f5c542;
+  --left-low: #ff6f61;
   /* Always green, whatever the theme's colours: it means ready, signed in or done. */
   --success: #7fcf9a;
   --warning: #e3bd6f;
@@ -79,6 +83,9 @@
   --secondary: #42495d;
   --muted: #596175;
   --faint: #636a7d;
+  --left-good: #1f8a4c;
+  --left-less: #a87400;
+  --left-low: #bf2f22;
   --success: #1f7a45;
   --warning: #8a5a00;
   --danger: #a62d43;

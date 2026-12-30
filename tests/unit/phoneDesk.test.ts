@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PhoneDesk } from '../../src/main/phone/desk';
+import { older } from '../../phone/src/older';
 
 const CHAT = '11111111-1111-4111-8111-111111111111';
 function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknown> = {}) {
   const kept = new Map<string, unknown>();
   const calls: [string, any][] = [];
-  const told = { times: 0 };
+  const told = { times: 0, moved: [] as string[] };
   const phone = new PhoneDesk({
     desktop: (async (op: string, input: unknown) => {
       calls.push([op, input]);
@@ -23,6 +24,7 @@ function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknow
     forget: async (id) => (calls.push(['forget', id]), true),
     attach: async (id, files) => (calls.push(['attach', { id, files }]), []),
     changed: () => void told.times++,
+    moved: (id) => void told.moved.push(id),
   });
   return { phone, calls, told };
 }
@@ -44,6 +46,19 @@ test('the phone speaks and the computer writes: sound arrives as it was, and set
   await assert.rejects(phone.answer('phone.hear', { id: CHAT, base64: 'not sound!', cut: 1 }), /Invalid input/);
   for (const op of ['voice.start', 'voice.audio', 'voice.online', 'voice.groq', 'voice.download', 'voice.remove']) await assert.rejects(phone.answer(op, undefined), /only be done on your computer/, op);
   assert.equal(told.times, 0);
+});
+test('a computer that is too old for something is named as the reason, and other faults keep their words', async () => {
+  const { phone } = desk();
+  const refused = await phone.answer('something.newer', undefined).then(() => null, (e: Error) => e);
+  assert.match(older(refused!).message, /needs a newer Milo on your computer/);
+  assert.match(older(refused!, true).message, /writes down what you say, and its Milo is too old/);
+  assert.equal(older(new Error('The microphone was disconnected.'), true).message, 'The microphone was disconnected.');
+});
+test('the window follows when the phone gives a conversation to another agent', async () => {
+  const { phone, calls, told } = desk({ 'runtime.select': 'codex' });
+  await phone.answer('phone.switch', { chatId: CHAT, runtime: 'codex' });
+  assert.deepEqual(calls.at(-1), ['runtime.select', { chatId: CHAT, runtime: 'codex' }]);
+  assert.deepEqual(told.moved, [CHAT]);
 });
 test('what comes with an allowed operation is checked', async () => {
   const { phone, calls } = desk();
@@ -123,7 +138,7 @@ test('model previews disclose only choices and never select or configure a runti
   const state = {
     runtime: 'codex', account: { verified: true, signedIn: true }, detection: { installed: true },
     gate: { executionEnabled: true }, models: [{ id: 'plain', name: 'Plain', efforts: ['low'] }],
-    rateLimits: [{ label: 'Day', usedPercent: 30 }, { label: 'Week', usedPercent: null }],
+    rateLimits: [{ label: 'Day', usedPercent: 30, resetsAt: '2027-01-01T08:00:00.000Z' }, { label: 'Week', usedPercent: null, resetsAt: null }],
     clock: { startedAt: null }, approvals: [], questions: [], usage: { contextTokens: 0, contextWindow: 100 },
     model: 'plain', text: 'private', turn: 'idle',
   };
@@ -139,7 +154,7 @@ test('model previews disclose only choices and never select or configure a runti
   const read = async () => (await phone.answer('phone.chat', { chatId: CHAT }) as any).agent;
   const agent = await read();
   assert.equal(agent.contextPercent, 0);
-  assert.deepEqual(agent.limits, [{ label: 'Day', left: 70 }]);
+  assert.deepEqual(agent.limits, [{ label: 'Day', left: 70, resetsAt: '2027-01-01T08:00:00.000Z' }]);
   Object.assign(state, { route: 'api-key', usage: null });
   assert.deepEqual((await read()).limits, []);
   assert.equal((await read()).contextPercent, null);

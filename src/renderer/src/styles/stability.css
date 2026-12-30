@@ -98,9 +98,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.has-history-frame .composer-bottom > .cli-usage {
-  flex-shrink: 0;
-}
 
 /* A file: icon, name and size on one line. */
 .has-history-frame .attachment-chips:not(:empty) {
@@ -173,7 +170,7 @@
 .composer-bottom .button.composer-action,
 .button.composer-action {
   flex: 0 0 auto;
-  width: 7.25em;
+  width: 42px;
   justify-content: center;
   display: inline-flex;
   align-items: center;
@@ -183,8 +180,12 @@
   margin-left: auto;
 }
 .composer-action > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Reserved status row under the composer: always one line tall. */
@@ -471,11 +472,4 @@ input[type='checkbox']:not([role='switch']):disabled {
 }
 :root[data-reduced-motion='true'] .next-messages li {
   animation: none;
-}
-/* While a message can wait, there is one button more: the usage text gives way, so Stop stays where Send was. */
-.has-history-frame .composer-bottom:has(.composer-next) > .cli-usage {
-  flex: 0 6 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }

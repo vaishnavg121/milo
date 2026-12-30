@@ -537,6 +537,7 @@ html,
 }
 #root .phone-chat .is-line textarea {
   height: 46px !important;
+  padding-block: 11px;
   padding-left: 48px;
   overflow: hidden;
   white-space: nowrap;
@@ -570,8 +571,11 @@ html,
 }
 #root .phone-chat .agent-configuration > .composer-status {
   position: static;
-  margin: 6px 10px 2px;
+  height: auto;
+  margin: 6px 12px 4px;
   padding: 0;
+  line-height: 1.4;
+  overflow: visible;
 }
 .phone-chat .composer-status .composer-status-text {
   white-space: normal;
@@ -600,7 +604,7 @@ html,
   clip-path: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .phone-chat .is-writing :is(.session-toolbar, .composer-limits, .phone-remaining) {
+  .phone-chat .is-writing :is(.session-toolbar, .composer-limits) {
     animation: phone-box-opens 180ms ease-out;
   }
   @keyframes phone-box-opens {
@@ -688,25 +692,6 @@ html,
 #root .phone-chat .composer-action[type='submit'] svg {
   width: 19px;
   height: 19px;
-}
-.phone-remaining span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.phone-remaining .context-ring {
-  flex: none;
-  width: 14px;
-  height: 14px;
-}
-.phone-remaining {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 14px;
-  padding: 8px 10px 2px;
-  color: var(--secondary);
-  font-size: 12px;
-  overflow-wrap: anywhere;
 }
 .phone-picker, .phone-options {
   display: grid;
@@ -1294,14 +1279,14 @@ html,
 .phone-skills { display: grid; align-content: start; gap: 14px; padding: 4px 18px 28px; }
 .phone-skills > * { min-width: 0; }
 .phone-skills > p { margin: 0; }
-.phone-skills .plugins-view.skills-page { height: auto; padding: 0; overflow: visible; background: none; border: 0; box-shadow: none; }
+.phone-skills .plugins-view.skills-page { height: auto; padding: 0 !important; overflow: visible; background: none; border: 0; box-shadow: none; }
 .phone-skills .plugins-body { overflow: visible; padding: 0; }
 .phone-skills .skill-kinds { flex-wrap: nowrap; overflow-x: auto; margin: 0 -18px; padding: 0 18px; scrollbar-width: none; }
 .phone-skills .skill-kinds button { flex: none; min-height: 40px; }
 .phone-skills .skills-search { min-height: 44px; font-size: 16px; }
 
 /* The page for routines, shared with the computer as well. Its own head is the phone's. */
-.phone-routines .plugins-view.routines-page { height: auto; padding: 0; overflow: visible; background: none; border: 0; box-shadow: none; }
+.phone-routines .plugins-view.routines-page { height: auto; padding: 0 !important; overflow: visible; background: none; border: 0; box-shadow: none; }
 .phone-routines .plugins-head { display: none; }
 .phone-routines .routines-body { max-width: none; }
 .phone-routines :is(textarea, input:not([type='checkbox'], [type='radio']), select) { min-height: 46px; font-size: 16px; }

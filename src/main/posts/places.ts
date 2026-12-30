@@ -16,7 +16,7 @@ const TIME_MS = 30_000;
 const form = (o: Record<string, string>) => ({ method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
 
 export class Places {
-  constructor(private fetch: Fetch = fetch) {}
+  constructor(private fetch: Fetch = (...a) => globalThis.fetch(...a)) {}
   private async call(url: string, init: RequestInit = {}) {
     return this.fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(TIME_MS) });
   }
