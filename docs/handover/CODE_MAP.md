@@ -110,7 +110,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 **Frame**
 - `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `modelChoice.ts` saving the choice of a model for any agent, `workspaceState.ts` open files, `atWork.ts` which conversations have an agent at work (the sidebar's dot), `theme.ts`, `fontFaces.ts`,
   `settingsRegistry.ts`, `device.ts` (`onPhone`), `work.ts` who works now, `chatScope.ts`, `openFile.ts`, `openRepo.ts`, `openCodeDraft.ts`,
-  `composerGlide.ts`, `highlightGlide.ts` the highlight on its way, `desk.ts` places of agent cards, `voiceCapture.ts`
+  `composerGlide.ts`, `glide.ts` a part that goes smoothly to its new size, `highlightGlide.ts` the highlight on its way, `desk.ts` places of agent cards, `voiceCapture.ts`
 - `views/`: `Chat.tsx`, `Home.tsx`, `Library.tsx` (conversations and projects), `Project.tsx`, `Plugins.tsx`, `Settings.tsx`, `WorkingMode.tsx` (the tools)
 - `mascot/`: `Milo.tsx`, `sprite.ts`, `reactions.ts`, `Sitter.tsx` on the message box, `Landscape.tsx`, `Robot.tsx`, `PixelIcon.tsx`, `story.ts` scenes from the log
 
@@ -119,7 +119,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `NumberSetting.tsx`, `Hints.tsx`, `ResizeHandle.tsx`, `RightDock.tsx`, `KeyboardShortcuts.tsx`, `ReadyDot.tsx`
 - Conversation: `ConversationFrame.tsx`, `ConversationMessage.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`, `AutoTextarea.tsx`, `AttachmentTray.tsx`, `Markdown.tsx`,
   `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `AgentApproval.tsx` and `ApprovalCard.tsx` (what an agent asks), `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
-  `VoiceButton.tsx`, `VoiceDownload.tsx`
+  `VoiceButton.tsx`, `VoiceWave.tsx` the voice as a running wave, `VoiceDownload.tsx`
 - Choosing agents: `ModelSteps.tsx` the window that goes provider, account, model, thinking, and the button of the free models, `SessionToolbar.tsx` its buttons for OpenCode, `FreeList.tsx` what a free model is good at, `ModelFacts.tsx` (thinking, context, plan), `LeftRing.tsx` the rings at the message box that say what is left, `ContextIndicator.tsx` the same for OpenCode, `ModelPicker.tsx` the list for checking a model in Settings,
   `RuntimeSwitch.tsx`, `HandoffPanel.tsx`, `AgentLogo.tsx`, `ProviderSetup.tsx`, `CliConnect.tsx`, `AccountPanel.tsx`, `RuntimeAccounts.tsx`, `AgentVersion.tsx`
 - Several agents: `Mentions.tsx`, `TeamDesk.tsx`, `TeamStrip.tsx`, `AgentCard.tsx`, `SideChatPanel.tsx`, `AskSideSelection.tsx`

@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.51**. The newest published installer is a.51 (`v0.11.0-stage-a.51`), the newest phone app `phone-v0.1.183`.
+Last updated: 2026-12-30, version in `package.json`: **0.11.0-stage-a.52** (being tested, not published). The newest published installer is a.51 (`v0.11.0-stage-a.51`), the newest phone app `phone-v0.1.183`.
 
 | | State |
 | --- | --- |
@@ -177,6 +177,8 @@ phone-sized window, not on a phone.
 **The message box in Milo's own look, with two rings** (the owner's requests of 2026-12-30), branch `claude/message-box`, planned for a.52: `LeftRing.tsx`, `moonlight.css`, FEATURES.md "What is left, at the message box".
 The first version was one flat surface; the owner found it "very plain" and missing "the UI language, used everywhere". Now: a pressed-in field, the model as a raised part in a hollow, raised round keys, a round Send. The second pictures had rings cut into ten blocks and darker hollows: the owner wants "uniform" circles and a background that is less harsh, and otherwise it is fine.
 Looked at with stand-in agents in the main window, a narrow one, the side chat, dark and light, and in a phone-sized window (412 and 360 wide). The owner has the new pictures: **publish it only after the owner's word.**
+Also for a.52, both asked for on 2026-12-30: the microphone's animation ("work on the microphone animation on the mobile app properly", FEATURES.md 13) with a thorough check of the phone's message area, and the outline around fields that was cut off on the Skills page.
+The owner has a clip of the microphone since 16:25 IST. Tried with a recorded voice and the real speech model in a phone-sized window, dark and light. **Next:** the Android emulator, the full round of window tests on the final build, the installer; then the owner's word.
 With it: the phone's Settings say "Connected" and show Reconnect only when the connection is lost; the GitHub widget says today's contributions while the day it knows is still today (`today` in `homeScreen.ts`).
 The notices in the sidebar (`auto-popup` in `auto.css`, `update-popup`, `update-button` in `moonlight.css`) have the same look; in the narrow sidebar the symbol had been pushed to the left edge (the owner's screenshot of 2026-12-30).
 Found and repaired on the way: a conversation open on the computer did not notice that the phone had given it to another agent (`moved` in `desk.ts` sends the window the push it already knew).

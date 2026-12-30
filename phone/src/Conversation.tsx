@@ -16,6 +16,8 @@ import { AttachmentTray, attachmentsChanged } from '../../src/renderer/src/compo
 import { AutoPanel, useAuto } from '../../src/renderer/src/components/AutoPanel';
 import { AutoTextarea } from '../../src/renderer/src/components/AutoTextarea';
 import { ComposerAction, ComposerStatus, HistoryFrame } from '../../src/renderer/src/components/ConversationFrame';
+import { VOICE_EVENT } from '../../src/renderer/src/components/VoiceButton';
+import { useGlide } from '../../src/renderer/src/glide';
 import { ConversationMessages } from '../../src/renderer/src/components/ConversationMessage';
 import { LimitControl, LimitNotice } from '../../src/renderer/src/components/LimitControl';
 import { again, LeftRing, Meter } from '../../src/renderer/src/components/LeftRing';
@@ -176,6 +178,14 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const [writing, written] = useWriting(form);
+  /** The microphone of this box is open. */
+  const [talking, setTalking] = useState(false);
+  useEffect(() => {
+    const box = form.current;
+    const change = (e: Event) => setTalking((e as CustomEvent<boolean>).detail);
+    box?.addEventListener(VOICE_EVENT, change);
+    return () => box?.removeEventListener(VOICE_EVENT, change);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [choosing, setChoosing] = useState<'all' | 'free' | null>(null);
@@ -245,11 +255,12 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
       : agent.reason
         ? { text: agent.reason, tone: 'muted' as const }
         : null;
+  useGlide(form, talking, 'height');
   /** Nothing was said here yet, so all of the context is left. */
   const fresh = agent.contextPercent == null && !chat.messages.length && !agent.live && !sent;
   const contextLeft = agent.contextPercent != null ? Math.max(0, 100 - agent.contextPercent) : fresh ? 100 : null;
   // One line at rest. What is written or added stays in sight, and so does the way to another agent when this one cannot answer.
-  const open = writing || Boolean(text) || files.length > 0 || (!away && Boolean(agent.reason));
+  const open = writing || talking || Boolean(text) || files.length > 0 || (!away && Boolean(agent.reason));
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${agent.name} conversation`}>
       <HistoryFrame label="Conversation" attention={agent.questions.length ? 'Answer needed' : agent.approvals.length ? 'Approval needed' : undefined}>

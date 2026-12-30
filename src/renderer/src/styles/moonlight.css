@@ -210,7 +210,7 @@
     box-shadow: none;
   }
   /* The keys at both ends of the message box: a file, the voice, and what waits. */
-  :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-on, .is-ending)):not(:disabled) {
+  :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-open)):not(:disabled) {
     background: var(--highest);
     color: var(--text);
     box-shadow: var(--soft-key);
@@ -219,9 +219,33 @@
     width: 18px;
     height: 18px;
   }
-  :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button):is(:active, [aria-expanded='true'], [aria-pressed='true']):not(:disabled) {
+  :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-open)):is(:active, [aria-expanded='true'], [aria-pressed='true']):not(:disabled) {
     box-shadow: var(--hollow-part);
   }
+}
+/*
+ * What has the keyboard gets an outline, and it is always whole. Fields, rows and tabs fill their list to its edge, where
+ * a list that scrolls cuts off what stands over it: theirs is drawn inside. Buttons keep theirs around them, and the
+ * lists leave a little room for it (tests/desktop/focus-outline.spec.ts).
+ */
+:is(#root, body) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea, select, summary,
+  .choice-select, .page-row, .nav-item:not(.new-chat-action), .recent-item, .settings-categories .button, .window-controls button,
+  .resize-handle, [role='tab']):focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+:is(#root, body) :is(.plugins-body, .settings-content) {
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+/* Listening, the microphone is a hollow with the voice in it, and the key that ends it. */
+:is(#root, body) .voice-button.is-open {
+  background: var(--soft-hollow, var(--hollow));
+  color: var(--accent-text);
+  box-shadow: var(--soft-part, var(--hollow-part));
+}
+:is(#root, body) .voice-button.is-on .voice-mark {
+  box-shadow: var(--soft-key, var(--raised-part));
 }
 /* Windows' high contrast draws its own edges. */
 @media (forced-colors: active) {

@@ -1,5 +1,6 @@
 // Milo on the phone against Milo's real main process: pairing with the code, chats, approvals and Milo mode through the
 // encrypted connection. The phone app runs in Chromium at the size of a phone; only the CLIs are stand-ins.
+import { layoutFaults } from '../support/layoutCheck';
 import qrcode from 'qrcode-generator';
 import { createHash } from 'node:crypto';
 import { chromium, expect, test, _electron as electron, type Browser, type Page } from '@playwright/test';
@@ -747,6 +748,108 @@ test('The message line and the sections are one block, which opens to write and 
     expect(faults).toEqual([]);
   } finally {
     await end({ app, web, browser, root });
+  }
+});
+
+test('The message area holds in every state, on small and large phones, sideways, over the keyboard and with large text', async () => {
+  test.setTimeout(300_000);
+  const names = ['tokens.txt', 'joiner.int8.onnx', 'decoder.int8.onnx', 'encoder.int8.onnx'];
+  const server = createServer((q, r) => void r.end(Buffer.alloc(1000, q.url!.slice(1))));
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const source = { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, files: names.map((name) => ({ name, bytes: 1000, sha256: createHash('sha256').update(Buffer.alloc(1000, name)).digest('hex') })) };
+  const s = await setup('milo-phone-area-', { MILO_TEST_VOICE: JSON.stringify({ source, words: 'please add a service charge of ten percent and split the rest between three people'.split(' ') }) });
+  const { page, phone, web, faults } = s;
+  const SIZES = [[412, 915, 1], [360, 740, 1], [320, 568, 1], [412, 430, 1], [844, 390, 1], [361, 741, 1.3]] as const;
+  const found: string[] = [];
+  const form = phone.locator('.phone-chat .agent-configuration');
+  const box = form.getByRole('textbox');
+  const invoke = (operation: string, input?: unknown) => page.evaluate(([o, i]) => (window as any).milo.invoke(o, i), [operation, input] as const);
+  /** The state at every size, looked at like a person would, and the box itself. */
+  const look = async (state: string) => {
+    for (const [width, height, text] of SIZES) {
+      // Android makes all text larger, whatever the page says.
+      await phone.evaluate((t) => document.documentElement.style.setProperty('-webkit-text-size-adjust', `${t * 100}%`), text);
+      await phone.setViewportSize({ width, height });
+      await phone.waitForTimeout(450);
+      const at = `${state}, ${width}x${height}${text > 1 ? ', large text' : ''}`;
+      for (const f of await layoutFaults(phone)) found.push(`${at} | ${f.kind}: ${f.detail}`);
+      const own = await form.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const wrong: string[] = [];
+        if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight + 1) wrong.push(`the box leaves the screen: ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight}`);
+        for (const b of el.querySelectorAll<HTMLElement>('button')) {
+          const k = b.getBoundingClientRect();
+          if (!b.checkVisibility() || !k.width || b.closest('.attachment-slot, .next-messages')) continue;
+          const row = b.closest('.composer-bottom');
+          if (row && (k.left < r.left || k.right > r.right || k.bottom > r.bottom + 1)) wrong.push(`${b.getAttribute('aria-label') || b.textContent} leaves the box`);
+          if (row && k.height < 32) wrong.push(`${b.getAttribute('aria-label') || b.textContent} is only ${Math.round(k.height)} high`);
+        }
+        return wrong;
+      });
+      found.push(...own.map((w) => `${at} | ${w}`));
+      if (shots) await phone.screenshot({ path: path.join(shots, `area-${at.replace(/\W+/g, '-')}.png`) });
+    }
+    await phone.evaluate(() => document.documentElement.style.removeProperty('-webkit-text-size-adjust'));
+    await phone.setViewportSize({ width: 412, height: 915 });
+    await phone.waitForTimeout(300);
+  };
+  try {
+    await phone.addInitScript(() => localStorage.setItem('milo.agent', 'codex'));
+    await pairUp(page, phone, web.url, async () => {});
+    await invoke('voice.download', { action: 'start' });
+    await look('at rest');
+    await box.click();
+    await look('opened');
+    await box.fill('Short');
+    await look('a word');
+    await box.fill(Array.from({ length: 14 }, (_, i) => `Line ${i + 1} of a long message about the tip calculator and its colours`).join('\n'));
+    await look('a long text');
+    // The end of a long text is in sight, and the keys stay.
+    expect(await box.evaluate((e) => (e.scrollTop = e.scrollHeight, e.clientHeight / innerHeight))).toBeLessThan(0.55);
+    await box.fill('');
+    await phone.getByRole('button', { name: 'Add attachment' }).click();
+    const chosen = phone.waitForEvent('filechooser');
+    await phone.getByRole('menuitem', { name: 'Files of any type' }).click();
+    await (await chosen).setFiles(['notes about the tip calculator with a long name.txt', 'prices.csv', 'a photo of the bill.png'].map((name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('12, 13') })));
+    await expect(form.locator('.attachment-slot')).toContainText('prices.csv');
+    await look('with files');
+    for (let n = 3; n; n--) await form.getByRole('button', { name: /^Remove / }).first().click();
+    // Speaking.
+    const mic = phone.getByRole('button', { name: 'Speak your message' });
+    const stop = phone.getByRole('button', { name: 'Stop voice typing' });
+    await phone.locator('.conversation-welcome h2').click();
+    await expect(form).toHaveClass(/is-line/);
+    await mic.click();
+    await expect(stop).toBeVisible();
+    await expect(form).toHaveClass(/is-open/);
+    await expect(phone.getByRole('button', { name: 'Choose agent and model' })).toBeHidden();
+    await look('listening');
+    await expect(box).toHaveValue(/^please add/, { timeout: 20_000 });
+    await stop.click();
+    await expect(form.locator('.voice-button.is-done')).toBeVisible();
+    await expect(phone.getByRole('button', { name: 'Choose agent and model' })).toBeVisible();
+    await look('spoken');
+    // Working, with a message that waits.
+    // The stand-in says nothing and never ends.
+    await box.fill('A silent answer about the tip');
+    await phone.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(phone.getByRole('button', { name: 'Stop', exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(form).toHaveClass(/is-line/);
+    await look('at work');
+    await box.fill('And then add a service charge of ten percent, please, also for large groups');
+    await look('at work, writing');
+    await phone.getByRole('button', { name: 'Send when the agent is done' }).click();
+    await expect(form.locator('.next-messages')).toBeVisible();
+    await look('at work, one waits');
+    // Out of reach.
+    await invoke('phone.configure', { on: false });
+    await expect(phone.getByText('Your computer is not connected. Your draft is kept.')).toBeVisible({ timeout: 30_000 });
+    await look('out of reach');
+    expect([...new Set(found)]).toEqual([]);
+    expect(faults).toEqual([]);
+  } finally {
+    server.close();
+    await end(s);
   }
 });
 

@@ -284,9 +284,11 @@ export class PhoneDesk implements Desk {
   private plans = new Map<string, { at: number; limits: CliRuntimeState['rateLimits'] }>();
   /** What is left of the account's plan, before an answer of this conversation told it. Asked beside, so nobody waits for it. */
   private plan(s: CliRuntimeState) {
-    if (!isPlanRoute(s.route) || !s.account.signedIn || isLive(s.turn)) return [];
+    if (!isPlanRoute(s.route) || !s.account.signedIn) return [];
     const key = `${s.runtime}/${s.route}`;
     const last = this.plans.get(key);
+    // At work the agent is not disturbed with it: what was known before stays in sight.
+    if (isLive(s.turn)) return last?.limits || [];
     if (!last || Date.now() - last.at > PLAN_MS) {
       const now = { at: Date.now(), limits: last?.limits || [] };
       this.plans.set(key, now);

@@ -1,19 +1,21 @@
-import { Mic } from 'lucide-react';
+import { Check, Mic, Square } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ONLINE_VOICES, type VoiceSetup } from '../../../shared/voice';
 import { onPhone } from '../device';
+import { useGlide } from '../glide';
 import { request, useMilo } from '../state';
 import { capture, microphoneProblem, type Capture } from '../voiceCapture';
 import { isStill } from '../mascot/Milo';
 import { ComposerPopover } from './ComposerPopover';
 import { Button } from './ui';
 import { VoiceDownload } from './VoiceDownload';
+import { heard, VoiceWave, type Loudness } from './VoiceWave';
 
 /** Without a new word for this long, the microphone was probably forgotten. */
 const FORGOTTEN_MS = 60_000;
 const SEND_MS = 200;
-/** Bars in the wave that shows the voice. */
-const WAVE = 18;
+/** How long the key says that the words are in the box, or that something went wrong. */
+const TOLD_MS = 1100;
 const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
 
 /** One recording: the words go into the message box at the cursor, and what the user types stays. */
@@ -84,7 +86,7 @@ class Dictation {
     for (const s of samples) sum += s * s;
     const loud = Math.sqrt(sum / samples.length) / 32768;
     this.loudest = Math.max(this.loudest, loud);
-    this.on.level(Math.min(1, loud * 8));
+    this.on.level(heard(loud));
   }
   private take() {
     const all = new Int16Array(this.pieces.reduce((n, p) => n + p.length, 0));
@@ -130,10 +132,11 @@ class Dictation {
     const words = text.split(/(?=\s)/);
     let same = 0;
     while (same < was.length && same < words.length && was[same] === words[same]) same++;
-    if (atOnce || isStill() || words.length - same < 2) return this.put(text);
-    this.put(words.slice(0, same + 1).join(''));
-    this.coming = words.slice(same + 1);
-    let n = same + 1;
+    // Words that were only heard better change where they stand; the text never gets shorter and grows again.
+    let n = Math.max(same + 1, Math.min(was.length, words.length));
+    if (atOnce || isStill() || words.length <= n) return this.put(text);
+    this.put(words.slice(0, n).join(''));
+    this.coming = words.slice(n);
     this.writer = window.setInterval(() => {
       if (!this.box.isConnected || this.box.value !== this.written) return void this.hold();
       this.coming.shift();
@@ -191,6 +194,9 @@ window.addEventListener('keydown', (e) => {
   mic.click();
 });
 
+/** Bubbles from the microphone when it begins and when it is done; `detail` says which. */
+export const VOICE_EVENT = 'milo:voice';
+
 /** The microphone of a message box. It works with the text field of the form it stands in. */
 export function VoiceButton() {
   const { notify } = useMilo();
@@ -204,7 +210,9 @@ export function VoiceButton() {
   const [loaded, setLoaded] = useState(false);
   /** The online service that hears this recording, by its name. */
   const [far, setFar] = useState('');
-  const heights = useRef<number[]>(Array(WAVE).fill(0));
+  const loud = useRef<Loudness>({ now: 0 });
+  /** For a moment after the end: whether the words arrived. */
+  const [told, setTold] = useState<'' | 'done' | 'failed'>('');
   const box = () => button.current?.form?.querySelector('textarea') || null;
   const live = useRef(state);
   live.current = state;
@@ -219,13 +227,23 @@ export function VoiceButton() {
     return () => clearInterval(t);
   }, [state]);
 
-  // The message box shows that it listens; while no word is there yet, it says what to do.
+  useLayoutEffect(() => void button.current?.dispatchEvent(new CustomEvent(VOICE_EVENT, { bubbles: true, detail: state !== 'off' })), [state]);
+  // The microphone opens into the wave and closes again, from the place where it stands.
+  useGlide(button, state, 'width');
   useEffect(() => {
+    if (!told) return;
+    const t = setTimeout(() => setTold(''), TOLD_MS);
+    return () => clearTimeout(t);
+  }, [told]);
+
+  // The message box shows that it listens; while no word is there yet, it says what to do.
+  useLayoutEffect(() => {
     const field = box();
     const form = field?.form;
-    if (!field || !form || (state !== 'on' && state !== 'ending')) return;
+    if (!field || !form || state === 'off') return;
     const said = field.placeholder;
     form.dataset.voice = state;
+    if (state === 'starting') field.placeholder = 'Turning the microphone on…';
     if (state === 'on') field.placeholder = far ? `Listening. ${far} writes your words down at each pause…` : loaded ? 'Listening. Just speak…' : 'Getting ready. You can speak already…';
     return () => {
       delete form.dataset.voice;
@@ -246,6 +264,7 @@ export function VoiceButton() {
     if (talk.current !== mine) return;
     talk.current = null;
     current = null;
+    setTold(problem ? 'failed' : 'done');
     setState((live.current = 'off'));
     if (problem) notify(problem, true);
   };
@@ -255,7 +274,8 @@ export function VoiceButton() {
     setOffer(null);
     setState((live.current = 'starting'));
     setLoaded(false);
-    heights.current = Array(WAVE).fill(0);
+    setTold('');
+    loud.current.now = 0;
     try {
       const view = await request('voice.view', undefined);
       const service = view.online.use;
@@ -270,10 +290,8 @@ export function VoiceButton() {
       if (!onPhone) field.focus();
       const mine = new Dictation(field, {
         level: (n) => {
-          // The wave moves on by one bar with each piece of sound; the edge of the message box glows with it.
-          const bars = button.current?.querySelectorAll<HTMLElement>('.voice-wave i');
-          heights.current = [...heights.current.slice(1), n];
-          bars?.forEach((b, i) => b.style.setProperty('--h', heights.current[i].toFixed(2)));
+          // The wave follows it; the edge of the message box glows with it.
+          loud.current.now = n;
           field.form?.style.setProperty('--voice', n.toFixed(2));
         },
         ready: () => setLoaded(true),
@@ -291,6 +309,7 @@ export function VoiceButton() {
       talk.current?.drop();
       talk.current = null;
       current = null;
+      setTold('failed');
       setState((live.current = 'off'));
       notify((e as Error).message, true);
     }
@@ -335,7 +354,7 @@ export function VoiceButton() {
       <button
         ref={button}
         type="button"
-        className={`voice-button${state === 'off' ? '' : ` is-${state}`}`}
+        className={`voice-button${state === 'off' ? (told ? ` is-${told}` : '') : ` is-open is-${state}`}`}
         aria-label={label}
         aria-pressed={on}
         title={onPhone ? label : `${label} (Ctrl+Shift+M)`}
@@ -343,9 +362,11 @@ export function VoiceButton() {
         onPointerEnter={() => state === 'off' && void request('voice.warm', undefined).catch(() => {})}
         onClick={() => (on ? void finish() : offer ? setOffer(null) : void start())}
       >
-        <span className="voice-mark" aria-hidden="true">{on ? <span className="voice-wave">{heights.current.map((h, i) => <i key={i} style={{ '--h': h } as React.CSSProperties} />)}</span> : <Mic size={18} />}</span>
-        {on && <span className="voice-words">{loaded ? 'Listening' : 'Getting ready'} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>}
-        {state === 'ending' && <span className="voice-words">Writing…</span>}
+        {state !== 'off' && <>
+          <span className="voice-words">{on && loaded ? <><span>Listening </span>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</> : state === 'ending' ? 'Writing…' : 'Getting ready'}</span>
+          <VoiceWave loud={loud} busy={!on} />
+        </>}
+        <span className="voice-mark" aria-hidden="true">{on ? <Square size={12} fill="currentColor" /> : told === 'done' && state === 'off' ? <Check size={18} strokeWidth={2.6} /> : <Mic size={18} />}</span>
       </button>
       {offer && button.current && (
         <ComposerPopover anchor={button.current} close={() => setOffer(null)} title="Voice typing">

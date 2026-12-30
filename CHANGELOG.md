@@ -8,6 +8,9 @@
 - **Notices in the sidebar look like the rest of it:** a key that runs out, changed terms, a project's news and an update stand on raised cards. In the narrow sidebar they are round keys with their symbol in the middle.
 - **The GitHub widget on Android's home screen** also says how much you did today, such as “1,240 · 5 today”.
 - **The computer follows the phone:** a conversation that is open on both now changes on the computer at once when you choose another agent on the phone. Before, the answer was missing there until you opened the conversation again.
+- **Speaking on the phone looks alive.** The box opens as soon as you tap the microphone, a wave follows your voice, “Writing…” shows while the last words arrive, and a check says that they are there. On the computer it is the same.
+- **The phone's message box fits everywhere:** all keys stay in one row on small phones, several files are one row to swipe through, and a long message shows more lines, also over the keyboard. The ring for your plan stays while an agent works.
+- **The outline around a field is whole again.** On the Skills page and in Settings its left side was cut off.
 - On the phone, a longer hint under the message box is no longer cut off.
 
 ## 0.11.0-stage-a.51
