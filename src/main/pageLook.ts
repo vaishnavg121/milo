@@ -2,8 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { announced } from './autoChecks';
-import { pageCssFaults } from './pageCss';
+import { announced, pageCssFaults } from './pageCss';
 import { tryPage, type PageTry } from './pageTry';
 
 /** Built pages first: the page beside the sources of a bundled app does not run by itself. */

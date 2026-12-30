@@ -128,13 +128,3 @@ export function withTests(checks: AutoCheck[], files: string[], plainNode = fals
   if (js.length) return [...checks, { type: 'command', command: `node --test ${js.join(' ')}` }];
   return plain.some((f) => /(^|\/)test_\w+\.py$/.test(f)) ? [...checks, { type: 'command', command: 'python -m unittest' }] : checks;
 }
-
-/** Words of a section that is only announced. */
-const LATER = /\b(coming soon|under construction|not (?:yet )?implemented|placeholder|will (?:go|be (?:added|available)) here|to be added|lorem ipsum)\b/i;
-/** “This section will appear here soon” announces a part; “Finished books will appear here” is how an empty list should speak. */
-const SOON = /\b(?:section|view|page|screen|tab|part|feature|content|text)s? (will (?:appear|be shown|be) here)\b|\b(will (?:appear|be shown|be) here soon)\b/i;
-/** The words with which a page only announces a part of itself. */
-export const announced = (text: string) => {
-  const found = LATER.exec(text) || SOON.exec(text);
-  return found ? found[1] || found[2] : null;
-};
