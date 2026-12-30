@@ -142,7 +142,7 @@ one of three answers was wrong, and it fell silent. **Checks for a.50:** window 
 ### Voices (a.49)
 
 Pitch, loudness, laugh, sigh and breath: FEATURES.md 17. Tried with the real model outside of Milo: ten samples, every word understood by the speech recognizer, the pitch as asked. The owner got the
-samples on 2026-12-30 and was asked whether they sound right, and whether Qwen3-TTS (moods) may be downloaded for a test.
+samples on 2026-12-30 and finds the voices decent. **Moods** (Qwen3-TTS): a second sample is "much better than the previous one"; the owner wants to build on it later. Everything that made it: docs/architecture/VOICE_MOODS.md.
 
 ### What a.46 to a.48 hold
 
