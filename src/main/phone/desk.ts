@@ -40,6 +40,8 @@ type Deps = {
   forget(chatId: string): Promise<boolean>;
   /** The phone changed something the computer's window shows. */
   changed(): void;
+  /** The phone gave this conversation to another agent. */
+  moved?(chatId: string): void;
 };
 
 const CLI = ['codex', 'claude-code', 'cursor'] as const;
@@ -282,9 +284,11 @@ export class PhoneDesk implements Desk {
   private plans = new Map<string, { at: number; limits: CliRuntimeState['rateLimits'] }>();
   /** What is left of the account's plan, before an answer of this conversation told it. Asked beside, so nobody waits for it. */
   private plan(s: CliRuntimeState) {
-    if (!isPlanRoute(s.route) || !s.account.signedIn || isLive(s.turn)) return [];
+    if (!isPlanRoute(s.route) || !s.account.signedIn) return [];
     const key = `${s.runtime}/${s.route}`;
     const last = this.plans.get(key);
+    // At work the agent is not disturbed with it: what was known before stays in sight.
+    if (isLive(s.turn)) return last?.limits || [];
     if (!last || Date.now() - last.at > PLAN_MS) {
       const now = { at: Date.now(), limits: last?.limits || [] };
       this.plans.set(key, now);
@@ -430,6 +434,7 @@ export class PhoneDesk implements Desk {
     const detail = this.deps.chat(chat);
     if (!detail.messages.length && !detail.chat.agentSessionId) {
       await this.deps.desktop('runtime.select', { chatId: chat, runtime });
+      this.deps.moved?.(chat);
       return { tokens: null };
     }
     const preview = await this.deps.desktop('handoff.prepare', { chatId: chat, runtime });
@@ -438,6 +443,7 @@ export class PhoneDesk implements Desk {
       throw new Error((preview.busy || preview.blocked)!);
     }
     await this.deps.desktop('handoff.approve', { id: preview.id });
+    this.deps.moved?.(chat);
     return { tokens: preview.estimate.tokens };
   }
 
@@ -499,7 +505,7 @@ function cliAgent(s: CliRuntimeState): PhoneAgent {
     contextPercent: context != null && s.usage?.contextWindow ? Math.min(100, Math.max(0, Math.round((context / s.usage.contextWindow) * 100))) : null,
     limits: s.route === 'api-key' ? [] : s.rateLimits.flatMap((l) => {
       if (!l.reached && (l.usedPercent == null || !Number.isFinite(l.usedPercent))) return [];
-      return [{ label: l.label, left: l.reached ? 0 : Math.max(0, Math.min(100, 100 - Math.round(l.usedPercent!))) }];
+      return [{ label: l.label, left: l.reached ? 0 : Math.max(0, Math.min(100, 100 - Math.round(l.usedPercent!))), resetsAt: l.resetsAt }];
     }),
     error: live ? '' : s.issue?.message || s.error,
   };

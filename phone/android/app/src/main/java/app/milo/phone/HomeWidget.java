@@ -135,8 +135,12 @@ public abstract class HomeWidget extends AppWidgetProvider {
         int line = Math.round(18 + 13 * context.getResources().getConfiguration().fontScale);
         view.setImageViewBitmap(R.id.graph, graph(context, data.optString("days"), look, wide - 28, high - 14 - line));
         String total = data.optString("text");
+        // Kept from yesterday, it is not today's any more.
+        JSONObject today = data.optJSONObject("today");
+        boolean still = today != null && today.optString("date").equals(DateFormat.format("yyyy-MM-dd", new Date()).toString());
         // A narrow one has room for the number only.
-        view.setTextViewText(R.id.title, wide < 250 ? total.split(" ")[0] : total);
+        if (wide < (still ? 330 : 250)) total = total.split(" ")[0];
+        view.setTextViewText(R.id.title, still ? total + " \u00b7 " + today.optString("text") : total);
         view.setTextColor(R.id.title, quiet);
         // The time stands here only while Milo looks, or when what it shows is old. A tap looks again.
         boolean old = System.currentTimeMillis() - data.optLong("at") >= OLD;

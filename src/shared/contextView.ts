@@ -1,4 +1,8 @@
 import type { AgentModel, AgentSession } from './agent';
+/** A share in whole percent. */
+export const whole = (n: number) => Math.min(100, Math.max(0, Math.round(n)));
+/** The colour of what is left, in percent: plenty, getting less, nearly gone. */
+export const leftTone = (left: number) => (whole(left) <= 15 ? 'danger' : whole(left) <= 40 ? 'warning' : 'good');
 export function contextView(
   session: AgentSession | null | undefined,
   model: AgentModel | undefined,

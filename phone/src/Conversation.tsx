@@ -16,8 +16,11 @@ import { AttachmentTray, attachmentsChanged } from '../../src/renderer/src/compo
 import { AutoPanel, useAuto } from '../../src/renderer/src/components/AutoPanel';
 import { AutoTextarea } from '../../src/renderer/src/components/AutoTextarea';
 import { ComposerAction, ComposerStatus, HistoryFrame } from '../../src/renderer/src/components/ConversationFrame';
+import { VOICE_EVENT } from '../../src/renderer/src/components/VoiceButton';
+import { useGlide } from '../../src/renderer/src/glide';
 import { ConversationMessages } from '../../src/renderer/src/components/ConversationMessage';
 import { LimitControl, LimitNotice } from '../../src/renderer/src/components/LimitControl';
+import { again, LeftRing, Meter } from '../../src/renderer/src/components/LeftRing';
 import { MoreMenu } from '../../src/renderer/src/components/MoreMenu';
 import { NextMessages, useNextMessages } from '../../src/renderer/src/components/NextMessages';
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
@@ -175,6 +178,14 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const [writing, written] = useWriting(form);
+  /** The microphone of this box is open. */
+  const [talking, setTalking] = useState(false);
+  useEffect(() => {
+    const box = form.current;
+    const change = (e: Event) => setTalking((e as CustomEvent<boolean>).detail);
+    box?.addEventListener(VOICE_EVENT, change);
+    return () => box?.removeEventListener(VOICE_EVENT, change);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [choosing, setChoosing] = useState<'all' | 'free' | null>(null);
@@ -243,10 +254,13 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
       ? { text: error, tone: 'error' as const }
       : agent.reason
         ? { text: agent.reason, tone: 'muted' as const }
-        : { text: mode === 'work' ? 'Agents may change files, with your approval' : 'Chat mode reads only', tone: 'muted' as const };
-  const says = away || error || agent.reason;
+        : null;
+  useGlide(form, talking, 'height');
+  /** Nothing was said here yet, so all of the context is left. */
+  const fresh = agent.contextPercent == null && !chat.messages.length && !agent.live && !sent;
+  const contextLeft = agent.contextPercent != null ? Math.max(0, 100 - agent.contextPercent) : fresh ? 100 : null;
   // One line at rest. What is written or added stays in sight, and so does the way to another agent when this one cannot answer.
-  const open = writing || Boolean(text) || files.length > 0 || (!away && Boolean(agent.reason));
+  const open = writing || talking || Boolean(text) || files.length > 0 || (!away && Boolean(agent.reason));
   return (
     <div className="opencode-panel conversation-agent cli-runtime-panel has-history-frame" aria-label={`${agent.name} conversation`}>
       <HistoryFrame label="Conversation" attention={agent.questions.length ? 'Answer needed' : agent.approvals.length ? 'Approval needed' : undefined}>
@@ -301,35 +315,28 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
               <span className="model-choice-label">{agent.modelName || 'Choose model'}</span>
               {agent.effort && <small>{shortEffort(agent.effort)}</small>}
             </button>
+            <span className="left-rings">
+              {Boolean(agent.limits?.length) && (
+                <LeftRing of="plan" left={Math.min(...agent.limits!.map((l) => l.left))}>
+                  <div className="model-facts">
+                    {agent.limits!.map((l) => <Meter key={l.label} name={l.label} left={l.left} text={[l.left ? `${l.left}% left` : 'Used up', l.resetsAt ? `new at ${again(l.resetsAt)}` : ''].filter(Boolean).join(' · ')} />)}
+                  </div>
+                </LeftRing>
+              )}
+              <LeftRing of="context" left={contextLeft}>
+                <div className="model-facts">
+                  <Meter name="Context" left={contextLeft} text={contextLeft == null ? 'Shown after the next answer.' : fresh ? 'This chat has not used any yet.' : `${contextLeft}% left`} />
+                </div>
+              </LeftRing>
+            </span>
           </div>
           <LimitControl chatId={id} work={mode === 'work'} disabled={busy || away} />
-          <ComposerAction compact live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
+          <ComposerAction live={agent.live} stopping={agent.stopping} stopDisabled={busy || away} onStop={stop} disabled={busy || away || !text.trim() || !agent.ready} next={!busy && !away && Boolean(text.trim())} />
         </div>
-        {says ? (
-          <ComposerStatus text={status.text} tone={status.tone} />
-        ) : open && (
-          <div className="phone-remaining" aria-label="Available for this chat">
-            <span>{status.text}</span>
-            {agent.contextPercent != null && <Left name="Context" left={Math.max(0, 100 - agent.contextPercent)} />}
-            {agent.limits?.map((l) => <Left key={l.label} name={l.label} left={l.left} />)}
-          </div>
-        )}
+        {status && <ComposerStatus text={status.text} tone={status.tone} />}
       </form>
       {choosing && <AgentSheet free={choosing === 'free'} chatId={id} agent={agent} talked={chat.messages.length > 0} close={() => setChoosing(null)} />}
     </div>
-  );
-}
-
-/** The same ring as at the computer's message box: it fills with what is used. */
-function Left({ name, left }: { name: string; left: number }) {
-  return (
-    <span>
-      <svg className="context-ring" data-tone={left <= 10 ? 'danger' : left <= 25 ? 'warning' : 'normal'} viewBox="0 0 28 28" aria-hidden="true">
-        <circle cx="14" cy="14" r="11" className="context-track" />
-        <circle cx="14" cy="14" r="11" className="context-fill" strokeDasharray={`${(100 - left) * 0.69115} 69.115`} transform="rotate(-90 14 14)" />
-      </svg>
-      {name} {left}% left
-    </span>
   );
 }
 

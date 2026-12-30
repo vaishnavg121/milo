@@ -55,6 +55,10 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Account status** has one source (`accountHub.ts`) that all screens read. "Signed in" comes only from the CLI's own answer.
 - **Models, thinking levels and limits** come from the agents. Choices are kept for each conversation and agent, with favorites and recent
   ones. Usage and context are shown only when the agent reports them; Claude Code reports its limits only after an answer.
+- **What is left, at the message box** (`LeftRing.tsx`): two smooth rings beside the model's name, the bolt for the account's plan (its limit that ends first) and the lines for the
+  conversation's context. A ring is full while everything is left, green, yellow from 40% and red from 15%, then with its number (`leftTone` in `contextView.ts`). A click shows
+  each limit and when it starts anew. Without a reported limit there is no plan ring; a conversation without words has all of its context left; a dim ring means not known. On a phone under 386 px wide the red ring has no number.
+- **The message area of the phone** (a.52): all keys stay in one row at every width (under 351 px the model is its logo), files are one row to swipe, a long text takes up to 30% of the height, less over the keyboard. `phone.spec.ts` "The message area holds…" looks at 11 states in six sizes.
 - **Choosing a model** (`ModelSteps.tsx`, a.39) goes in steps, in the look of the `@` window: who offers it (Codex, Claude Code, Cursor, "Free models"; paid
   OpenCode providers and Antigravity are folded under "Other providers"), then the account if there is more than one, the model, and how hard it thinks. All of it is a draft:
   only the last click changes the conversation, Back and Escape change nothing. The button in the message box shows the logo, the name and a short level. An agent with
@@ -304,7 +308,10 @@ searches the rest in Milo's copy. *Not read by Milo itself:* audio, video, RAR, 
 A microphone in every message box, or Ctrl+Shift+M. Speech becomes text on this computer with NVIDIA Parakeet TDT 0.6B v2 through sherpa-onnx, in a process of
 its own (`voice/`). English only. One download of 661 MB from a fixed revision, compared by checksum, can be paused. Words appear while speaking and are sent
 only when the user sends. The sound is neither saved nor sent. A sherpa stream takes `acceptWaveform` only once; a second call ends the process.
-*Untested:* a real microphone and the owner's voice.
+The microphone on the owner's phone works (their word, 2026-12-30). *Untested:* one on the computer with the owner's voice.
+
+**How it shows** (a.52): the microphone opens to the left into a hollow with the time and a wave, and closes again to a check, or a red one with the reason. `VoiceWave.tsx` draws the wave: each bar is a moment of the voice, before and
+after there are resting dots with a swell. `glide.ts` moves the size from where it stands. `VOICE_EVENT` tells the box around it, so the phone's one line opens at the first tap, and the row of the model gives its place to the wave. A word that is only heard better changes where it stands.
 
 **Online** (a.47; `voice/online.ts`, off until the user chooses it): Whisper large v3 turbo at Cloudflare (46.63 units a minute, out of the same free day as pictures) or at Groq (small limits, about 100 requests a day). About 100 languages, found out or chosen.
 Each part is sent once, at a pause (after 5 seconds of speech, at Groq 20), and never when it holds only silence. When the service fails, the words so far stay and Milo says why. The window shows which service listens.
@@ -400,15 +407,15 @@ file again before it starts it, and asks first when agents work or files are uns
 
 Settings > Phone walks through pairing, the relay and a mobile data test. Either device can reconnect. A passed test belongs to the current connection. See [phone setup](../architecture/PHONE.md#using-another-network).
 
-**The message box on the phone** (`Talk` in `Conversation.tsx`, `useWriting` in `Bar.tsx`, `phone.css`): at rest one line that closes the block of the sections. With the cursor in it, or after a tap on its model, it opens with the model, the mode, the context and what is left
-of the plan (`plan` in `desk.ts` asks for that when no answer has told it yet), and the sections step aside. It is one line again after a tap elsewhere or when the keyboard is put away; with a draft, a file or an agent that cannot answer it stays open.
+**The message box on the phone** (`Talk` in `Conversation.tsx`, `useWriting` in `Bar.tsx`, `phone.css`): at rest one line that closes the block of the sections. With the cursor in it, or after a tap on its model, it opens with the model and the two rings for the plan and
+the context (`plan` in `desk.ts` asks for that when no answer has told it yet), and the sections step aside. It is one line again after a tap elsewhere or when the keyboard is put away; with a draft, a file or an agent that cannot answer it stays open.
 
 On phone Home you can add, move and remove the four widgets. Projects opens known folders in Files and Agents at work opens a conversation. Only the dates, counts, levels and total of GitHub activity cross the connection. The order is local to the phone.
 
 **Widgets on Android's home screen** (with a.46, `phone/src/homeScreen.ts` and `HomeWidget.java`): Milo with New chat, Agents at work, Plan usage, Projects, GitHub. `homeScreen.ts` turns what the
 computer says into finished words, and Java only draws them in the theme's colours. They hold no titles, no words of a conversation and no account names, because anybody who sees the phone can read them. A tap is a link
 `milo://open/…`, which only ever opens a page. While the app is in front it refreshes them every minute (`homeScreenApp.ts`); otherwise Android starts `WidgetJob.java` about every 30 minutes with a network, or after a tap on the time.
-GitHub has a layout of its own (`widget_graph.xml`, `HomeWidget.gitHub`): the days fill the height, at least 19 weeks where the width allows it, over one line with the total and the days in a row. That line shows the time only while Milo looks or when it is older than 20 hours; a tap on its right end looks again.
+GitHub has a layout of its own (`widget_graph.xml`, `HomeWidget.gitHub`): the days fill the height, at least 19 weeks where the width allows it, over one line with the total, today's number (only while the kept day is today, and only once GitHub has that day) and the days in a row. That line shows the time only while Milo looks or when it is older than 20 hours; a tap on its right end looks again.
 It loads `widgets.html` in a page without a window, connects like the app, only reads and ends after 25 seconds at the latest. What it needs to connect is encrypted with a key that stays in the phone (`WidgetStore.java`) and is gone
 when the phone is disconnected. When the computer is away, the last state stays with its time. *Limits:* Android decides when the job runs, and a phone that saves battery may wait longer; a live task list or the text of an answer cannot stand there.
 The phone's model window (`AgentSheet.tsx`, a.42) goes in the same steps as the computer's: Codex, Claude Code, Cursor, "Free models" or, when there are any, "Other providers"; then the account or the service; the model; how hard it thinks. The last tap applies it. `phone.agents` names the signed-in accounts (name and plan, never an address or the API key), `phone.catalog` and `phone.choose` take a `route` for one of them, and `phone.free` starts OpenCode when no other folder is open on the computer. Limits belong to the active plan. Services that report no number leave a gap in the available data.

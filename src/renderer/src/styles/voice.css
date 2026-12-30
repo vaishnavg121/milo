@@ -3,11 +3,11 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 10px;
   min-width: 40px;
   height: 40px;
-  padding: 0;
+  padding: 0 4px;
   border: 0;
   border-radius: 20px;
   background: transparent;
@@ -30,32 +30,63 @@
   cursor: default;
   opacity: 0.5;
 }
-.voice-button:is(.is-on, .is-ending) {
-  padding: 0 14px;
+.voice-button.is-open {
+  position: relative;
+  z-index: 2;
+  padding-left: 14px;
+  overflow: hidden;
   opacity: 1;
-  background: var(--secondary-container);
-  color: var(--on-secondary-container);
+  background: var(--hollow);
+  color: var(--accent-text);
 }
 .voice-mark {
   display: grid;
+  flex: none;
   place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  transition: background-color 0.25s, color 0.25s;
+}
+/* It stays at its place while the wave opens and closes beside it, and becomes the key that ends the recording. */
+.voice-button.is-on .voice-mark {
+  background: var(--accent);
+  color: var(--on-accent);
+  animation: voice-mark 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.voice-button.is-done .voice-mark {
+  color: var(--success);
+  animation: voice-mark 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+.voice-button.is-failed .voice-mark {
+  color: var(--danger);
+}
+.voice-button.is-failed {
+  animation: voice-failed 0.36s ease-out;
+}
+@keyframes voice-mark {
+  from {
+    transform: scale(0.5);
+  }
+}
+@keyframes voice-failed {
+  20%, 60% {
+    transform: translateX(-3px);
+  }
+  40%, 80% {
+    transform: translateX(3px);
+  }
 }
 .voice-words {
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 .voice-wave {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  display: block;
+  flex: 1 1 108px;
+  width: 108px;
+  min-width: 0;
   height: 22px;
-}
-.voice-wave i {
-  width: 2.5px;
-  height: 22px;
-  border-radius: 2px;
-  background: currentColor;
-  transform: scaleY(calc(0.14 + min(var(--h), 1) * 0.86));
-  transition: transform 0.12s linear;
 }
 /* The message box listens: its edge glows as loud as the voice. */
 form[data-voice='on'] {
@@ -68,9 +99,9 @@ form[data-voice='on']::after {
   border-radius: inherit;
   border: 2px solid var(--accent);
   box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 45%, transparent);
-  opacity: calc(0.35 + var(--voice) * 0.65);
+  opacity: calc(0.3 + var(--voice) * 0.7);
   pointer-events: none;
-  transition: opacity 0.12s linear;
+  transition: opacity 0.18s ease-out;
 }
 .voice-offer,
 .voice-download {
@@ -103,17 +134,19 @@ form[data-voice='on']::after {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .voice-button:is(.is-on, .is-ending) {
-    padding: 0 8px;
+  .voice-button.is-open {
+    padding-left: 10px;
   }
-  .voice-wave i:nth-child(n + 9) {
-    display: none;
+  .voice-wave {
+    flex-basis: 48px;
+    width: 48px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .voice-button,
-  .voice-wave i {
+  .voice-button .voice-mark {
     transition: none;
+    animation: none;
   }
 }
 

@@ -1,6 +1,6 @@
 import { withoutSent } from '../../../shared/sentText';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, Check, Circle, CircleAlert, ClipboardCheck, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
+import { ArrowUp, BookOpen, Check, Circle, CircleAlert, ClipboardCheck, Gauge, GitCommitHorizontal, Globe, Layers, ListChecks, LoaderCircle, MessagesSquare, Minus, Package, Pause, Play, SlidersHorizontal, Square, Users, X, Zap } from 'lucide-react';
 import { autoLabel, teamOf, type AutoAgent, type AutoPick, type AutoPart, type AutoRun, type AutoStep, type AutoTeam, type AutoView } from '../../../shared/auto';
 import type { Picker } from '../../../shared/jev';
 import { PRIVACY } from '../../../shared/workModels';
@@ -324,9 +324,14 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
         {run && !run.awaiting && <small className="auto-hint">{active && early ? 'Milo hears it with his next answer.' : active ? 'The primary agent answers. The team keeps working.' : run.status === 'paused' ? 'The primary agent answers. Changes wait until you continue.' : needs ? 'Sending starts the work again.' : 'The primary agent answers. Work starts only when you ask for a change.'}</small>}
         <div className="composer-end">
           <VoiceButton />
-          <Button variant="primary" disabled={busy || !text.trim()}>
-            {run ? 'Send' : 'Start'}
-          </Button>
+          {run ? (
+            <Button variant="primary" className="composer-action" title="Send" disabled={busy || !text.trim()}>
+              <ArrowUp size={19} strokeWidth={2.4} aria-hidden="true" />
+              <span>Send</span>
+            </Button>
+          ) : (
+            <Button variant="primary" disabled={busy || !text.trim()}>Start</Button>
+          )}
         </div>
       </div>
     </form>

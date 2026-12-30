@@ -35,8 +35,9 @@ export function Settings({ back, connect }: { back: () => void; connect: () => v
           <h2>Your computer</h2>
           {!host && <ConnectButton connect={connect} />}
           {host && <div className="control-card">
-            <SettingsRow title={host?.name || ''} description={ready ? `${link.way === 'near' ? 'Connected over your own network' : 'Connected over the internet'}${info?.version ? `, with Milo ${info.version}` : ''}` : 'Not reachable right now'}>
-              <Button onClick={() => reconnect()} disabled={link.at === 'confirm' || link.at === 'refused'}>Reconnect</Button>
+            <SettingsRow title={host?.name || ''} description={ready ? `${link.way === 'near' ? 'Over your own network' : 'Over the internet'}${info?.version ? `, with Milo ${info.version}` : ''}` : 'Not reachable right now'}>
+              {ready ? <span className="phone-connected" role="status"><i aria-hidden="true" /> Connected</span>
+                : <Button onClick={() => reconnect()} disabled={link.at === 'confirm' || link.at === 'refused'}>Reconnect</Button>}
             </SettingsRow>
             <Internet key={host.key} />
           </div>}
@@ -179,7 +180,7 @@ function Internet() {
         <ol>
           <li>Keep both devices on the same Wi-Fi. Open Settings &gt; Phone on the computer.</li>
           <li>Set up the relay there and wait until it says Ready.</li>
-          <li>Tap Reconnect on this phone to get the address. Then test on mobile data.</li>
+          <li>This phone gets the address by itself while it is connected. Then test on mobile data.</li>
         </ol>
       )}
     </section>

@@ -10,7 +10,7 @@ export type Push =
   | { type: 'next'; chatId: string; sent: boolean }
   /** What the vault gave to this conversation changed, or the vault itself. */
   | { type: 'vault'; chatId?: string }
-  /** The agent of this conversation reached its limit, or another one took over (`moved`). */
+  /** The agent of this conversation reached its limit, or another one took over (`moved`), also by a choice on the phone. */
   | { type: 'limits'; chatId: string; moved: boolean }
   /** Milo gave this conversation a folder, because its agent needs one. */
   | { type: 'project'; chatId: string }

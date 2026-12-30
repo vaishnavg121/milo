@@ -88,7 +88,7 @@ export function cliChipLabel(runtimeName: string, state: CliRuntimeState | null)
 }
 
 /** The model button of a CLI runtime, and its window. */
-function CliPicker({ state, control, onConfigure, onConnected, disabled }: { state: CliRuntimeState | null; control: RuntimeControl; onConfigure: (input: { model?: string; effort?: string; route?: CliRoute }) => Promise<void>; onConnected: () => void; disabled: boolean }) {
+function CliPicker({ state, control, onConfigure, onConnected, disabled, rings }: { rings: ReactNode; state: CliRuntimeState | null; control: RuntimeControl; onConfigure: (input: { model?: string; effort?: string; route?: CliRoute }) => Promise<void>; onConnected: () => void; disabled: boolean }) {
   const runtime = control.runtime as CliRuntimeId;
   const name = runtimeLabel[runtime];
   const [open, setOpen] = useState<'steps' | 'free' | 'limit' | null>(null);
@@ -128,6 +128,7 @@ function CliPicker({ state, control, onConfigure, onConnected, disabled }: { sta
       >
         <ModelChip runtime={runtime} model={used} effort={effort} />
       </button>
+      <span className="left-rings">{rings}</span>
       {!control.unavailable?.opencode && <FreeButton disabled={disabled} open={open === 'free'} at={freeButton} onClick={() => setOpen((now) => (now === 'free' ? null : 'free'))} />}
       {open && button.current && (
         <ModelSteps
@@ -470,6 +471,7 @@ export function CliRuntimePanel({
             state={state}
             control={control}
             disabled={busy}
+            rings={<>{state?.account.signedIn && <PlanChip runtime={runtime} route={state.route} account={state.accountName} working={live} />}<ContextChip usage={usage} fresh={!archivedMessages.length && !live} /></>}
             onConnected={() => pollNow.current()}
             onConfigure={async (choice) => {
               setState(await request('cliRuntime.configure', { ...input, ...choice }));
@@ -479,8 +481,6 @@ export function CliRuntimePanel({
           <LimitControl chatId={control.chatId} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
           <SkillControl chatId={control.chatId} draft={text} work={(interfaceMode || state?.mode) === 'work'} disabled={busy} />
           <AttachmentTray slot={fileSlot} chatId={control.chatId} onChange={setAttachmentIds} disabled={busy} />
-          <ContextChip usage={usage} />
-          {state?.account.signedIn && <PlanChip runtime={runtime} route={state.route} account={state.accountName} working={live} />}
           <ComposerAction
             live={live}
             stopping={state?.turn === 'stopping'}

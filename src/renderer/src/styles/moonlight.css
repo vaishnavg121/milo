@@ -95,6 +95,22 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 7px;
   }
+  /* What Milo has to say there stands on a raised part of its own; in the narrow sidebar that is a round key. */
+  .sidebar .nav-item.update-button {
+    min-height: 44px;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--raised) 60%, var(--sidebar));
+    color: var(--accent-text);
+    box-shadow: var(--raised-part);
+  }
+  .sidebar.collapsed .nav-item.update-button {
+    justify-self: center;
+    width: 36px;
+    min-height: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent-text) 18%, var(--sidebar));
+  }
   @media (hover: hover) {
     .sidebar .nav-item:not(.new-chat-action, .active):hover {
       background: var(--highest);
@@ -121,14 +137,50 @@
     background: var(--accent);
     box-shadow: var(--raised-part);
   }
-  :is(.agent-configuration, .agent-composer, .chat-composer) textarea:is(*, :focus, :focus-visible) {
-    padding: 10px 14px;
-    border-radius: 18px;
-    background: var(--hollow);
-    box-shadow: var(--hollow-part);
+  /*
+   * The message box is made like the rest of the window: a raised part, the words in a field that is pressed into it, and
+   * below them the model as a raised part in the hollow of its row, as the chosen mode is in its switch. It is looked at
+   * all the time, so its depth is softer than elsewhere: shallower hollows and lower keys.
+   */
+  :is(.agent-configuration, .agent-composer, .chat-composer) {
+    --soft-hollow: color-mix(in srgb, var(--hollow) 42%, var(--raised));
+    --soft-part:
+      inset calc(var(--lx) * 1.5) calc(var(--ly) * 1.5) 0 color-mix(in srgb, var(--cast-soft) 55%, transparent),
+      calc(var(--lx) * 1) calc(var(--ly) * 1) 0 color-mix(in srgb, var(--glint) 9%, transparent);
+    --soft-key:
+      inset calc(var(--lx) * 1.2) calc(var(--ly) * 1.2) 0 color-mix(in srgb, var(--lit-edge) 65%, transparent),
+      calc(var(--lx) * 1.5) calc(var(--ly) * 1.5) 0 color-mix(in srgb, var(--step) 45%, transparent),
+      calc(var(--lx) * 3) calc(var(--ly) * 3) 6px color-mix(in srgb, var(--cast-soft) 50%, transparent);
   }
-  .composer-bottom {
-    padding-top: 10px;
+  :is(.agent-configuration, .agent-composer, .chat-composer) textarea:is(*, :focus, :focus-visible) {
+    padding: 11px 16px;
+    border-radius: 20px;
+    background: var(--soft-hollow);
+    box-shadow: var(--soft-part);
+  }
+  .composer-bottom,
+  .composer-toolbar {
+    padding-top: 9px;
+  }
+  .composer-bottom > .session-toolbar {
+    gap: 2px;
+    padding: 4px;
+    border-radius: 22px;
+    background: var(--soft-hollow);
+    box-shadow: var(--soft-part);
+  }
+  .composer-bottom .session-toolbar > .model-chip,
+  :is(.composer-bottom, .composer-toolbar) > .project-chip,
+  .composer-toolbar > .way-chip {
+    background: var(--secondary-container);
+    border-radius: 18px;
+    color: var(--on-secondary-container);
+    box-shadow: var(--soft-key);
+  }
+  .composer-bottom .session-toolbar > .model-chip:is(:active, [aria-expanded='true']),
+  :is(.composer-bottom, .composer-toolbar) > .project-chip:is(:active, [aria-expanded='true']),
+  .composer-toolbar > .way-chip:is(button):active {
+    box-shadow: var(--soft-part);
   }
   input:is([type='text'], [type='search'], [type='password'], [type='number'], [type='url'], [type='email'], :not([type])):not(:focus-visible),
   input[role='switch'] {
@@ -157,6 +209,43 @@
   .composer-toolbar .button:not(.button-primary, .composer-action) {
     box-shadow: none;
   }
+  /* The keys at both ends of the message box: a file, the voice, and what waits. */
+  :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-open)):not(:disabled) {
+    background: var(--highest);
+    color: var(--text);
+    box-shadow: var(--soft-key);
+  }
+  :is(.composer-bottom, .composer-toolbar) .attachment-menu-container > .button > svg {
+    width: 18px;
+    height: 18px;
+  }
+  :is(.composer-bottom, .composer-toolbar) :is(.attachment-menu-container > .button, .composer-end > .button:not(.composer-action, .button-primary), .voice-button:not(.is-open)):is(:active, [aria-expanded='true'], [aria-pressed='true']):not(:disabled) {
+    box-shadow: var(--hollow-part);
+  }
+}
+/*
+ * What has the keyboard gets an outline, and it is always whole. Fields, rows and tabs fill their list to its edge, where
+ * a list that scrolls cuts off what stands over it: theirs is drawn inside. Buttons keep theirs around them, and the
+ * lists leave a little room for it (tests/desktop/focus-outline.spec.ts).
+ */
+:is(#root, body) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), textarea:not(:is(.agent-configuration, .agent-composer, .chat-composer) *), select, summary,
+  .choice-select, .page-row, .nav-item:not(.new-chat-action), .recent-item, .settings-categories .button, .window-controls button,
+  .resize-handle, [role='tab']):focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+:is(#root, body) :is(.plugins-body, .settings-content) {
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+/* Listening, the microphone is a hollow with the voice in it, and the key that ends it. */
+:is(#root, body) .voice-button.is-open {
+  background: var(--soft-hollow, var(--hollow));
+  color: var(--accent-text);
+  box-shadow: var(--soft-part, var(--hollow-part));
+}
+:is(#root, body) .voice-button.is-on .voice-mark {
+  box-shadow: var(--soft-key, var(--raised-part));
 }
 /* Windows' high contrast draws its own edges. */
 @media (forced-colors: active) {

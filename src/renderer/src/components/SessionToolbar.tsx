@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { variantLabel } from '../../../shared/agent';
 import type { AcpOption, AntigravityState, CodingRuntime } from '../../../shared/antigravity';
 import { useAgent } from '../agentState';
@@ -59,7 +59,7 @@ export function modelKeys(event: KeyboardEvent<HTMLElement>) {
 }
 
 /** The model button of a conversation with OpenCode or Antigravity, and its window. */
-export function SessionToolbar({ value, change, disabled, live = false, runtimeControl }: { value: SessionChoice; change: (choice: SessionChoice) => void; disabled?: boolean; live?: boolean; runtimeControl?: RuntimeControl }) {
+export function SessionToolbar({ value, change, disabled, live = false, runtimeControl, rings }: { value: SessionChoice; change: (choice: SessionChoice) => void; disabled?: boolean; live?: boolean; runtimeControl?: RuntimeControl; /** What is left, beside the model's name. */ rings?: ReactNode }) {
   const { state, workspace, refresh: refreshWorkspace } = useAgent();
   const { data, refresh, notify } = useMilo();
   const native = runtimeControl?.runtime === 'antigravity';
@@ -177,6 +177,7 @@ export function SessionToolbar({ value, change, disabled, live = false, runtimeC
       >
         {native || value.modelId ? <ModelChip runtime={native ? 'antigravity' : 'opencode'} model={model} effort={effort} /> : <span className="model-choice-label">Choose model</span>}
       </button>
+      {rings && <span className="left-rings">{rings}</span>}
       <FreeButton disabled={disabled} open={open === 'free'} at={freeButton} onClick={() => setOpen((now) => (now === 'free' ? null : 'free'))} />
       {open && button.current && (
         <ModelSteps
