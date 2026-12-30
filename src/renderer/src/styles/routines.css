@@ -48,6 +48,8 @@
 .routine-options span { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .routine-change, .routine-yes, .routine-now { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-radius: var(--radius); background: var(--surface); }
 .routine-change ul { display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
+/* A quiet button that begins a line stands with its words where the line begins. */
+.routine-time > .button-ghost, .routine-runs .routine-choices > .button-ghost:first-child, .routine-one > footer > .button-ghost:first-child { margin-left: calc(-1 * var(--space-4)); }
 .routine-change .is-style { white-space: pre-wrap; }
 .routine-change summary { cursor: pointer; color: var(--secondary); font-size: 13px; }
 .routine-change details > ul { margin-top: var(--space-3); color: var(--secondary); font-size: 13px; }

@@ -6,6 +6,7 @@
 - **You decide the rules once, and Milo keeps them itself:** what happens after a missed time, when a part fails, when models are at their limit, how strictly results are checked, and when you hear about it. Change anything later by saying so.
 - **Everything that waits for you stands in one list**, and each result can be read in Milo, with who made it and how. Results can also be copied to a folder of yours. A routine never posts or sends anything.
 - **Milo can start together with Windows**, without a window, if you want that. Routines need a computer that is on.
+- **A free model that falls silent in the middle of its work** is given up after 3 minutes instead of 6, and another one goes on.
 - **“Try again” after a step that failed** in Milo mode now really gives it new tries.
 
 ## 0.11.0-stage-a.49
