@@ -518,6 +518,10 @@ Somebody says what they want to get done, and Milo names the way (`Guide` in `gu
 - It is on Home (computer and phone), as “Milo” in the list behind `@`, and opens anywhere with the event `milo:ask`.
 - `tests/fixtures/askMilo.ts` holds 36 fixed questions, ten about things Milo cannot do. The search for cards is tested on them in each run; a real model is asked before a release that changes the cards.
 
+## 27. Sharing a chat
+
+One chat, read by somebody else in their own Milo, through a box in the sharer's own Cloudflare account (a.62, first step; docs/architecture/SHARING.md). “Share” is in the chat's menu and in Chat actions; joining, the user's name and the address are in Settings > Sharing. Chats of others stand under “Shared with you” in the sidebar and are in no search, memory or diary, and no agent reads them. Only on the computer for now. Tests: `relay/test/share.test.ts`, `tests/unit/share.test.ts`, `tests/desktop/sharing.spec.ts`. *Not there yet:* writing (a branch of one's own), attachments, other ways than Cloudflare, folders and projects.
+
 ## 23. Jev
 
 An optional service (TypeSafe, directly or through Vercel) that scores choices. It never writes or runs anything. In Milo mode it picks models from the list that

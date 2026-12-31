@@ -1,6 +1,6 @@
 # Milo's relay
 
-It brings a phone and a computer together when they are on different networks. It passes on encrypted bytes, cannot read them, and stores nothing. Without it, the phone app works in the same network only.
+It brings a phone and a computer together when they are on different networks. For phones it passes on encrypted bytes, cannot read them, and stores nothing. Without it, the phone app works in the same network only.
 
 ## Set it up once
 
@@ -16,3 +16,9 @@ If a connection stalls, choose Reconnect in Settings on either device. If the re
 Or by hand, in this folder: `pnpm install`, `pnpm exec wrangler login`, `pnpm run deploy`.
 
 Try it here without an account: `pnpm test`, or `pnpm dev` for a relay on this computer.
+
+## Sharing a chat
+
+The same worker holds the chats that you share from Milo (from version 0.11.0-stage-a.62), encrypted on your computer before they are sent. It sees sizes, times and which device writes, not the words. “Stop and delete” in Milo empties the box. The people you invite connect only to this box, never to your computer.
+
+If you set up the relay before, it does not know this yet: update your copy of this folder on GitHub, or deploy it once more, and Milo finds it at the same address. Your phone keeps working as before.

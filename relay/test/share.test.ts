@@ -15,7 +15,7 @@ let url = '';
 let folder = '';
 const services: ShareService[] = [];
 const options = async () => {
-  const out = await build({ entryPoints: [path.join(import.meta.dirname, '../src/worker.next.ts')], bundle: true, write: false, format: 'esm', target: 'es2023' });
+  const out = await build({ entryPoints: [path.join(import.meta.dirname, '../src/worker.ts')], bundle: true, write: false, format: 'esm', target: 'es2023' });
   return { ...convertV4MiniflareOptions({ modules: true, script: out.outputFiles[0].text, compatibilityDate: '2026-12-01', durableObjects: { ROOMS: { className: 'Room', useSQLite: true }, SHARES: { className: 'Share', useSQLite: true } } }), resourcePersistencePath: path.join(folder, 'cloud') };
 };
 before(async () => {

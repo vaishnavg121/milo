@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.62
+
+- **Share a chat with somebody who has Milo.** Choose Share in the chat's menu and send them the invitation. They read the chat in their own Milo, and new messages reach them when they are finished.
+- **Both of you see the same six digits** before anybody is let in. An invitation works once, for one day.
+- **It lies in your own free Cloudflare account,** encrypted on your computer. They never reach your computer, your accounts or your other chats.
+- **You see first what goes along:** messages, commands and the names of changed files. Folders of your computer, documents, side chats and memory stay with you.
+- **Stop sharing deletes the online copy.** What the others already received stays with them.
+- If you set up the relay for your phone earlier, it has to be set up once more for sharing. Reading only, for now.
+
 ## 0.11.0-stage-a.61
 
 - **Ask Milo.** Say what you want to get done, on Home or with @Milo in a message. Milo says which way fits best, where it is, what it needs on your computer, what it uses of your plans and whether it was tried for real. The button opens it with your words filled in, and starts nothing.
