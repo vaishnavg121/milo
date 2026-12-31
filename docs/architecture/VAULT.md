@@ -65,7 +65,7 @@ found by its id. Keys and passwords are taken out. Notes of a project that keeps
 **What the user adds stays** (`handmade`, `put`): ticks stay ticked; lines written inside Milo's part move below it under "What I had added above"; "My notes" is never touched; a page
 that was moved inside "Milo" is found again, and links follow it. Milo leaves a page alone when it has nothing new to say.
 
-`notes.mjs` is the same file that the import of old chats uses. Change it only together with that. *Not tried:* a real vault.
+`notes.mjs` is the same file that the import of old chats uses, with `mend` and `they` for small slips. Change it only together with that. *Tried on 1 January 2027* in Milo's window with real free models and a made-up vault: a day of 11 messages, a project page and three subject pages in about five minutes. *Not tried:* a real vault.
 
 **Models compared** (1 January 2027, two made-up chats, about 200 seconds each, one model at a time):
 

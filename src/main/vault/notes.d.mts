@@ -14,3 +14,6 @@ export function checkFacts(json: unknown, messages: Source[], kind?: 'day' | 'pr
 export function safe(text: string): string;
 export function cleanName(text: string): string;
 export function longDay(day: string): string;
+export function they(text: string): string;
+export function mend<T>(json: T, source: string): T;
+export function paths(root: string): { day: (d: string) => string; project: (n: string) => string; learned: (n: string) => string };

@@ -97,13 +97,14 @@ function linkBox(json, pages, say) {
   const web = {}
   for (const l of json.links || []) {
     if (!/^https:\/\/[^\s()<>]+$/.test(l.url || '')) { say(`Not a usable web address: ${l.url}`); continue }
-    ;(web[groups.includes(l.group) ? l.group : 'Docs and tools'] ||= []).push(`[${line(l.name).replace(/[[\]]/g, '')}](${l.url})${l.state ? ', ' + line(l.state) : ''}`)
+    ;(web[groups.includes(l.group) ? l.group : 'Docs and tools'] ||= []).push(`[${line(l.name).replace(/[[\]]/g, '')}](${l.url})${/^(open|merged|closed)$/i.test(l.state || '') && /\/(?:pull|issues)\/\d/.test(l.url) ? ', ' + l.state.toLowerCase() : ''}`)
   }
   const parts = groups.filter(g => web[g]).map(g => `**${g}**\n` + web[g].map(l => '- ' + l).join('\n'))
   if (pages.length) parts.push('**My pages**\n' + pages.map(l => '- ' + l).join('\n'))
   return parts.length ? box('quote', 'Links', parts.join('\n\n')) : ''
 }
-const paths = root => ({ day: d => `${root}/Diary/${d.slice(0, 4)}/${d}`, project: n => `${root}/Projects/${cleanName(n)}`, learned: n => `${root}/Things I learned/${cleanName(n)}` })
+// An empty root means the pages stand at the top of the vault.
+export const paths = (root, r = root ? root + '/' : '') => ({ day: d => `${r}Diary/${d.slice(0, 4)}/${d}`, project: n => `${r}Projects/${cleanName(n)}`, learned: n => `${r}Things I learned/${cleanName(n)}` })
 const base = by => ({ private: true, 'made-by': by })
 const finish = (parts, problems) => ({ text: parts.filter(Boolean).join('\n\n').replace(/\n{3,}/, '\n\n') + '\n', problems: [...new Set(problems)] })
 
@@ -133,6 +134,19 @@ export function renderLearned(json, ctx) {
   if (!json.example?.length) say('A learned page needs "example": what I saw or did myself.')
   return finish([top({ title: cleanName(json.name), type: 'learned', ...base(ctx.by) }), '# ' + cleanName(json.name), short(json.inShort, say), blocks(json.blocks, ctx, say), json.example?.length && '## From my own work\n\n' + blocks(json.example, ctx, say),
     linkBox(json, [...(json.days || []).map(d => link(at.day(d), shortDay(d))), ...(json.projects || []).map(n => link(at.project(n), cleanName(n)))], say)], problems)
+}
+
+// ---------- Small slips of free models, put right without asking again. source: the text of the chats
+const THEY = { he: 'they', she: 'they', him: 'them', his: 'their', her: 'their', himself: 'themselves', herself: 'themselves' }, ARE = { is: 'are', was: 'were', has: 'have', does: 'do', "'s": "'re", '’s': '’re' }
+export const they = t => t.replace(/\b(he|she|him|his|her|himself|herself)\b(?:( )(is|was|has|does)\b|('s|’s)(?!\w))?/gi, (all, word, gap, verb, short) => {
+  const to = THEY[word.toLowerCase()], said = word[0] === word[0].toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to, subject = to === 'they'
+  return said + (verb ? gap + (subject ? ARE[verb.toLowerCase()] : verb) : short ? (subject ? ARE[short.toLowerCase()] : short) : '')
+})
+export function mend(json, source) {
+  const guessed = !/\b(?:he|she|him|his|her)\b/i.test(source)
+  const fix = t => { const x = t.replace(/\s*\((?:message )?m\d+(?:,\s*m\d+)*\)/gi, ''); return guessed ? they(x) : x }
+  const walk = v => typeof v === 'string' ? fix(v) : Array.isArray(v) ? v.map(walk) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ['code', 'url', 'from', 'to', 'id'].includes(k) ? x : ['blocks', 'example'].includes(k) ? walk((Array.isArray(x) ? x : x ? [x] : []).map(b => typeof b === 'string' ? { p: b } : b)) : walk(x)])) : v
+  return walk(json)
 }
 
 // ---------- Facts. messages: [{ id, you, text }] of the chats the page came from

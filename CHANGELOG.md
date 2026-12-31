@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.11.0-stage-a.58
 
 - **Folders for your chats.** Make folders in the sidebar and put chats into them, by the menu or by dragging. Folders can be pinned like chats. On the phone, hold a chat to pin or move it. Both devices always show the same.
 - **On the phone, New chat and Settings stand at the bottom of the sidebar,** with the search above them. The settings pill grows when there is an update or your computer is not connected.

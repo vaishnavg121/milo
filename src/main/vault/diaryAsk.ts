@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Block, DayJson, LearnedJson, ProjectJson, Source } from './notes.mjs';
+import { they } from './notes.mjs';
 
 /**
  * What a model is asked for the diary, and how its answer is read. The rules are those of the shared format (its
@@ -125,15 +126,8 @@ export type DayAnswer = z.infer<typeof daySchema>;
 export type LearnedAnswer = z.infer<typeof learnedSchema>;
 export type ProjectAnswer = z.infer<typeof projectSchema>;
 
-const THEY: Record<string, string> = { he: 'they', she: 'they', him: 'them', his: 'their', her: 'their', himself: 'themselves', herself: 'themselves' };
-const ARE: Record<string, string> = { is: 'are', was: 'were', has: 'have', "'s": "'re", '’s': '’re', does: 'do' };
 /** Many models guess “he” for Claude or a friend. Where the chat never says so, it becomes “they”. */
-export const they = (text: string) => text.replace(/\b(he|she|him|his|her|himself|herself)\b(?:( )(is|was|has|does)\b|('s|’s)(?!\w))?/gi, (all, word: string, gap?: string, verb?: string, short?: string) => {
-  const to = THEY[word.toLowerCase()];
-  const said = word[0] === word[0].toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to;
-  const subject = to === 'they';
-  return said + (verb ? gap + (subject ? ARE[verb.toLowerCase()] : verb) : short ? (subject ? ARE[short.toLowerCase()] : short) : '');
-});
+export { they };
 
 /** The short names of the messages become their real ids again. A name that does not exist stays, and the check finds it. */
 export function named<T>(value: T, messages: Source[]): T {
