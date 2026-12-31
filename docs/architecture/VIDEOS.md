@@ -43,7 +43,7 @@ So a change to one scene films one scene.
   them in place. Free models cannot draw a fish that anybody recognizes, but they can place one.
 - **Answers in blocks of code** (`drawnBlocks`): long HTML inside JSON broke on quotes, and each broken answer cost a free model four minutes.
 - **Models:** `auto.think` picks them, free ones by default. For the look only models that see pictures count. When none is free, the
-  drawings stay as measured, and Milo says so. When every free limit is used up, the video waits and goes on by itself (six hours at most, six minutes for a look).
+  drawings stay as measured, and Milo says so. When every free limit is used up, the video waits and goes on by itself (six hours at most, two and a half for a look, and after a vain one nobody is asked again for this drawing round).
 - A scene that was drawn but not looked at (`points: null`) is looked at when the user goes on.
 
 ## How a page becomes a film

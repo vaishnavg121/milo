@@ -133,6 +133,8 @@ test('a drawn scene comes in blocks of code, whatever quotes stand in it', () =>
   assert.equal(drawnBlocks('{"html": "…"}'), null);
 });
 test('fitting drawings are found by the words of a scene, also under another name', () => {
+  assert.deepEqual(fitting(['curling-stone', 'rock'], 'A stone sinks'), ['rock'], 'a stone is not a curling stone');
+  assert.ok(fitting(['curling-stone', 'rock'], 'A curling stone').includes('curling-stone'));
   const names = ['fish', 'ice', 'tumbler-glass', 'snowflake', 'mobile-phone', 'person-with-white-cane', 'white-heart', 'coin'];
   const found = fitting(names, 'Small fishes swim below the ice. A glass stands on a white table. Snow falls.');
   for (const n of ['fish', 'ice', 'tumbler-glass', 'snowflake']) assert.ok(found.includes(n), n);

@@ -12,6 +12,7 @@ export const svgOf = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" 
 /** Things that people call something else. */
 const ALSO: Record<string, string[]> = {
   phone: ['mobile-phone'], smartphone: ['mobile-phone'], computer: ['laptop', 'desktop-computer'], money: ['coin', 'money-bag'], euro: ['coin', 'euro-banknote'], savings: ['coin', 'money-bag'], glass: ['tumbler-glass'], drink: ['cup-with-straw', 'tumbler-glass'], pond: ['fish', 'duck'], lake: ['fish', 'canoe'],
+  stone: ['rock'], pebble: ['rock'],
   winter: ['snowflake', 'snow-capped-mountain'], snow: ['snowflake', 'snow-capped-mountain', 'cloud-with-snow'], forest: ['evergreen-tree', 'deciduous-tree'], tree: ['deciduous-tree', 'evergreen-tree'], plant: ['potted-plant', 'seedling'], flower: ['tulip', 'sunflower'], idea: ['light-bulb'], letter: ['envelope'], mail: ['envelope'],
   time: ['alarm-clock', 'hourglass-not-done'], clock: ['alarm-clock', 'mantelpiece-clock'], car: ['automobile'], train: ['bullet-train', 'locomotive'], plane: ['airplane'], bike: ['bicycle'], coffee: ['hot-beverage'], tea: ['teacup-without-handle', 'teapot'], desk: ['laptop', 'potted-plant'], student: ['student', 'backpack'], child: ['child'],
   search: ['magnifying-glass-tilted-left'], doctor: ['health-worker', 'stethoscope'], city: ['office-building', 'houses'], home: ['house-with-garden'], bed: ['bed'], growth: ['seedling', 'potted-plant'], grow: ['seedling', 'potted-plant'], video: ['movie-camera', 'clapper-board'], film: ['movie-camera', 'clapper-board'], microphone: ['studio-microphone'], safe: ['locked'], night: ['crescent-moon'], moon: ['crescent-moon', 'full-moon'],
@@ -32,7 +33,7 @@ export function fitting(names: string[], words: string, most = 16): string[] {
     // The thing itself has to be spoken of, and most of its name.
     if (!hit.length || hit.length / parts.length < 0.5) continue;
     // “Ice” is not an ice cream, and “white” is not a white cane: a part of the name counts only when it is the last word.
-    if (hit.length < parts.length && !often.has(parts.at(-1)!)) continue;
+    if (hit.length < parts.length && (!often.has(parts.at(-1)!) || (ALSO[parts.at(-1)!] && hit.length === 1))) continue;
     const value = hit.length / parts.length + Math.min(5, Math.max(...hit.map((p) => often.get(p)!))) / 100;
     points.set(name, Math.max(points.get(name) || 0, value));
   }

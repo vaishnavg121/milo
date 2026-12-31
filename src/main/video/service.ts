@@ -64,7 +64,7 @@ const GOOD = 8, WEAK = 5, REDRAWS = 2;
 /** What a guide may take up in a question. */
 const GUIDE_ROOM = 7000;
 /** Free limits come back by themselves. So long one question waits for that; a look at a scene is not worth as much. */
-const PATIENCE = 6 * 3_600_000, PATIENCE_LOOK = 6 * 60_000;
+const PATIENCE = 6 * 3_600_000, PATIENCE_LOOK = 150_000;
 /** Tries of a voice that acts, and how much of the words has to be understood. */
 const SEEDS = [11, 23, 42];
 const CLEAR = 0.85;
@@ -587,8 +587,8 @@ export class VideoService {
     try {
       for (let n = 0; ; n++) {
         doing('Looks at');
-        // Where nobody could look a moment ago, the next scene does not wait for it again.
-        const seen = await this.seen(v, s, trial, chatId, parts, signal, looks.blind ? 0 : PATIENCE_LOOK);
+        // Where nobody could look a moment ago, nobody is asked again: each vain question makes the next drawing wait too.
+        const seen = looks.blind ? null : await this.seen(v, s, trial, chatId, parts, signal);
         if (!seen) {
           // The new one was not seen, so nobody knows that it is better.
           if (!n) {
@@ -622,14 +622,14 @@ export class VideoService {
     }
   }
   /** Null: no model that sees pictures is there. */
-  private async seen(v: Own, s: VideoScene, d: Drawn, chatId: string, parts: string, signal: AbortSignal, patience: number): Promise<Seen | null> {
+  private async seen(v: Own, s: VideoScene, d: Drawn, chatId: string, parts: string, signal: AbortSignal): Promise<Seen | null> {
     const trial = path.join(parts, `.${s.id}.html`);
     const file = path.join(parts, `look-${s.id}.jpg`);
     const moments = [0.12, 0.5, 0.92].map((p) => p * s.seconds!);
     try {
       await writeFile(trial, d.html);
       await this.on(v, s, trial, parts, async (stage) => writeFile(file, await stage.sheet(moments, v.shape === 'tall' ? 480 : 760)));
-      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], patience);
+      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], PATIENCE_LOOK);
     } catch (e) {
       signal.throwIfAborted();
       console.warn('Milo: nobody looked at a scene:', first(e));
