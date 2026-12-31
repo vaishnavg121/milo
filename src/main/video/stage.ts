@@ -111,6 +111,8 @@ export class Stage {
       await web.loadURL('about:blank');
       web.debugger.attach('1.3');
       await web.debugger.sendCommand('Page.enable');
+      // Somebody who wants a calm Windows still wants a video that moves.
+      await web.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
       await web.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: BEFORE });
       let timer: NodeJS.Timeout | undefined;
       await Promise.race([web.loadURL(pathToFileURL(path.resolve(file)).href), new Promise((_r, reject) => (timer = setTimeout(() => reject(Error('The scene’s page did not load.')), ANSWER_MS)))]).finally(() => clearTimeout(timer));
