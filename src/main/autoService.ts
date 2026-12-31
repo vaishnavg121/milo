@@ -978,7 +978,7 @@ export class AutoService {
    * One question to the best model that may answer it, outside of every project: the planning of a routine. It reads
    * nothing and changes nothing. Another model gets the same question when one gives no usable answer.
    */
-  async think<T>(chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, /** Only a model that sees pictures answers. */ pictures: string[] = []): Promise<T> {
+  async think<T>(chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, /** Only a model that sees pictures answers. */ pictures: string[] = [], /** For an answer that is not one JSON object. Null: it is read as JSON after all. */ taken?: (text: string) => object | null): Promise<T> {
     const run = this.aside(chatId, options, text);
     let why = 'no agent is free.';
     try {
@@ -994,11 +994,12 @@ export class AutoService {
           for (let i = 0; i < 2; i++) {
             const { result } = await this.turn(run, signal, pick, chat, message, 'talk', '', null, i ? [] : pictures);
             if (result.outcome !== 'complete') throw new Again(result.issue?.message || 'it was stopped.');
-            const read = readAnswer(result.text, schema);
+            const other = taken?.(result.text);
+            const read = readAnswer(other ? JSON.stringify(other) : result.text, schema);
             const problem = read.ok ? wrong(read.value) : read.error;
             if (read.ok && !problem) return read.value;
             why = `its answer could not be read. ${problem}`;
-            message = unreadable(problem);
+            message = taken ? `Milo could not use that answer: ${problem}\n\nGive the whole answer again, in the form that was asked for.` : unreadable(problem);
           }
         } catch (e) {
           if (signal.aborted || !(e instanceof Again || e instanceof Dropped)) throw e;

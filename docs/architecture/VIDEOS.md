@@ -29,6 +29,10 @@ So a change to one scene films one scene.
 - **Ready-made movements** (`effects.ts`, classes `fx-…` in `base.css`) and **the way one scene becomes the next** (`turn`): the last
   picture of the scene before lies over the new one and leaves in half a second. No length changes, so voice and captions stay in step.
   The ideas are those of HyperFrames; none of its code is used, because its blocks need a library, some need an account, and its program reports its use.
+- **Drawings of things** (`drawings.ts`, `resources/drawings.json`): 1,102 flat ones from Microsoft's Fluent Emoji (MIT, licence beside them),
+  made by `scripts/make-drawings.mjs`. Milo looks for names that fit the words of a scene, lays up to 16 into `parts/art`, and the model puts
+  them in place. Free models cannot draw a fish that anybody recognizes, but they can place one.
+- **Answers in blocks of code** (`drawnBlocks`): long HTML inside JSON broke on quotes, and each broken answer cost a free model four minutes.
 - **Models:** `auto.think` picks them, free ones by default. For the look only models that see pictures count. When none is free, the
   drawings stay as measured, and Milo says so. When every free limit is used up, the video waits and goes on by itself (six hours at most, six minutes for a look).
 - A scene that was drawn but not looked at (`points: null`) is looked at when the user goes on.

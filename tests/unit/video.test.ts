@@ -5,8 +5,9 @@ import { captions, srt, timed, understood } from '../../src/main/video/words';
 import { RATE, sounds, tune, TUNES, wav } from '../../src/main/video/tune';
 import { joinArgs } from '../../src/main/video/joinArgs';
 import { difference, filled, plain } from '../../src/main/video/look';
-import { baseCss, changeSchema, drawnSchema, drawRequest, scriptRequest, scriptSchema, seenSchema, seeRequest, wrongScript } from '../../src/main/video/maker';
+import { baseCss, changeSchema, drawnBlocks, drawnSchema, drawRequest, scriptRequest, scriptSchema, seenSchema, seeRequest, wrongScript } from '../../src/main/video/maker';
 import { EFFECTS } from '../../src/main/video/effects';
+import { fitting } from '../../src/main/video/drawings';
 import type { Video } from '../../src/shared/videos';
 
 test('each word gets the moment at which it was heard, also where the model heard it differently', () => {
@@ -120,4 +121,19 @@ test('every ready-made movement the model is told of exists, and a script withou
   for (const [name] of new Set(EFFECTS.match(/fx-[a-z]+/g)!.map((n) => n)).entries()) assert.ok(css.includes(`.${name}`), name);
   assert.equal(scriptSchema.parse({ name: 'n', look: 'l', music: 'calm', turn: 'explode', scenes: [{ title: 't', say: '', show: 's' }] }).turn, null);
   assert.equal(scriptSchema.parse({ name: 'n', look: 'l', music: 'calm', turn: 'wipe', scenes: [{ title: 't', say: '', show: 's' }] }).turn, 'wipe');
+});
+test('a drawn scene comes in blocks of code, whatever quotes stand in it', () => {
+  const html = `<!doctype html><html><body title="it's \\ fine">${'x'.repeat(80)}</body></html>`;
+  const read = drawnSchema.parse(drawnBlocks(`Here:\n\`\`\`css\n:root{--a:"b"}\n\`\`\`\n\`\`\`html\n${html}\n\`\`\`\n\`\`\`json\n[{"cue":"pop","at":1}]\n\`\`\``));
+  assert.equal(read.html, html);
+  assert.equal(read.look, ':root{--a:"b"}');
+  assert.deepEqual(read.sounds, [{ cue: 'pop', at: 1 }]);
+  assert.equal(drawnBlocks('{"html": "…"}'), null);
+});
+test('fitting drawings are found by the words of a scene, also under another name', () => {
+  const names = ['fish', 'ice', 'tumbler-glass', 'snowflake', 'mobile-phone', 'person-with-white-cane', 'white-heart', 'coin'];
+  const found = fitting(names, 'Small fishes swim below the ice. A glass stands on a white table. Snow falls.');
+  for (const n of ['fish', 'ice', 'tumbler-glass', 'snowflake']) assert.ok(found.includes(n), n);
+  assert.ok(!found.includes('person-with-white-cane'));
+  assert.deepEqual(fitting(names, 'nothing of this'), []);
 });

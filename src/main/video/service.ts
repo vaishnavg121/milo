@@ -2,6 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, open as openFile, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { drawings, fitting, svgOf } from './drawings';
 import { TURN_OF } from './effects';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { ZodType } from 'zod';
@@ -18,7 +19,7 @@ import type { Repository } from '../database';
 import type { SkillService } from '../skillService';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
-import { baseCss, changeRequest, changeSchema, drawnSchema, drawRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
+import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
 import { measure } from './measure';
 import { Stage } from './stage';
 import { sounds as mixed, tune, wav, type Cue } from './tune';
@@ -33,6 +34,8 @@ type Deps = {
   place: () => string;
   /** Milo's own fonts, which scenes may use. */
   fonts: () => string;
+  /** Flat drawings of things, for scenes. */
+  drawings: () => string;
   editor: () => string | null;
   /** The voice of this computer, or null when it is not here. */
   speak: { ready: () => boolean; say: (text: string, voice: VoiceId, signal: AbortSignal) => Promise<Spoken>; /** The voice that takes directions. */ acts: () => boolean; act: (text: string, who: 'woman' | 'man', how: string, signal: AbortSignal, seed: number) => Promise<Spoken> };
@@ -341,14 +344,15 @@ export class VideoService {
     this.deps.tell('The script is ready', `“${v.name}” waits for your look at its words.`);
   }
   /** One question. When every model that may answer has reached its limit, it is asked again as soon as one is back. */
-  private async ask<T>(v: Own, chatId: string, title: string, text: string, schema: ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, pictures: string[] = [], patience = PATIENCE): Promise<T> {
+  private async ask<T>(v: Own, chatId: string, title: string, text: string, schema: ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, pictures: string[] = [], patience = PATIENCE, taken?: (text: string) => object | null): Promise<T> {
     const end = Date.now() + patience;
     for (;;) {
       try {
-        return await this.deps.auto.think(chatId, this.options(v), title, text, schema, wrong, signal, pictures);
+        return await this.deps.auto.think(chatId, this.options(v), title, text, schema, wrong, signal, pictures, taken);
       } catch (e) {
         signal.throwIfAborted();
-        if (!(e instanceof Wait)) throw e;
+        // Another scene is being drawn in this folder: this one takes its turn afterwards.
+        if (!(e instanceof Wait) || /working in this folder|still working/i.test(e.message)) throw e;
         const until = Math.max(Date.now() + 20_000, Date.parse(e.until) + 3000);
         if (until > end) throw e;
         if (v.work) this.step(v, { ...v.work, text: `Waits until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, when a model has room again` });
@@ -610,17 +614,26 @@ export class VideoService {
       await rm(file, { force: true }).catch(() => {});
     }
   }
+  /** Lays the drawings that may fit this scene into the folder that its page can reach. */
+  private async things(s: VideoScene, parts: string) {
+    const all = await drawings(this.deps.drawings());
+    const names = fitting(Object.keys(all), `${s.title} ${s.show} ${s.say} ${s.wish || ''}`);
+    if (names.length) await mkdir(path.join(parts, 'art'), { recursive: true });
+    for (const n of names) await writeFile(path.join(parts, 'art', `${n}.svg`), svgOf(all[n]));
+    return names;
+  }
   private async drawing(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, signal: AbortSignal, from: { now: string | null; sample: string | null; seen?: string[] }, doing: (what: string) => void): Promise<Drawn> {
     let { now } = from;
     let look = await readFile(lookFile, 'utf8').catch(() => null);
     const guides = this.taught(v);
+    const things = await this.things(s, parts);
     let problems: string[] = [];
     let best: (Drawn & { look: string | null }) | null = null;
     for (let tries = 0; tries <= TRIES; tries++) {
       doing(tries ? 'Repairs' : from.seen ? 'Improves' : 'Draws');
       let got;
       try {
-        got = await this.ask(v, chatId, `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, from.sample, now, problems, { guides, seen: tries ? [] : from.seen }), drawnSchema, (a) => (look === null && !a.look ? 'look.css is missing.' : ''), signal);
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, from.sample, now, problems, { guides, things, seen: tries ? [] : from.seen }), drawnSchema, (a) => (!/<\/html>/i.test(a.html) ? 'The page is not whole: </html> is missing.' : look === null && !a.look ? 'look.css is missing.' : ''), signal, [], PATIENCE, drawnBlocks);
       } catch (e) {
         // A drawing with small faults is better than none.
         if (best && !signal.aborted) break;

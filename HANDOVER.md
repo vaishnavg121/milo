@@ -105,7 +105,7 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**. Wind
 
 **On the branch `claude/phone-sidebar`, not published:** on the phone, Skills, Plugins, Videos and Routines stand at the top of the sidebar, as the owner asked. Pictures sent; publish after their yes.
 **On the branch `claude/better-videos`, on top of the sidebar branch, not published:** the owner said yes on 2026-12-31 to better videos with free models first. Built: a model
-looks at every scene and weak ones are drawn again, rules for each kind of video, skills the way Auto mode takes them, 11 movements, 4 ways between scenes, and waiting for free
+looks at every scene and weak ones are drawn again, rules for each kind of video, skills the way Auto mode takes them, 11 movements, 4 ways between scenes, 1,102 flat drawings (MIT), and waiting for free
 limits (docs/architecture/VIDEOS.md, “What makes the pictures better”). Next: “Why Ice Floats” made again with free models, old and new side by side for the owner, and publishing only after their yes.
 
 **a.56** is published (PR 71, 2026-12-31), after the owner's go-ahead for all of it on that day. It holds:
