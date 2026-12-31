@@ -113,6 +113,9 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.57**. Wind
   and each plugin's own). Not measured with a real project: the dashboard comparison uses the Codex plan, so ask first.
 - **On the phone** Skills, Plugins, Videos and Routines stand at the top of the sidebar.
 
+Checks (2026-12-31): type checks; 1,004 unit tests; the whole window suite (185 passed, 6 skipped, none failed). Three unit tests that failed now and then no longer depend on free ports or a quiet computer.
+**Installer:** `Milo-Setup-0.11.0-stage-a.57-x64.exe` (226,397,390 bytes, unsigned, SHA-256 `F4D193B8A7EF6285ADFE31EC1CDB916DF4006E2021098F04ABAC2773B5340913`), built from `be2f37f`; after it only documents changed. All packaged checks passed (51, 5 skipped).
+
 Open: the owner decides about Milo media and Openverse for videos; then more styles, anime and real 3D (their wish of 2026-12-31, after the diary).
 
 **a.56** is published (PR 71, 2026-12-31), after the owner's go-ahead for all of it on that day. It holds:
