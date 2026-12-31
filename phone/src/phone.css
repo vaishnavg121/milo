@@ -1472,7 +1472,7 @@ html,
 .phone-paste { display: flex; gap: 8px; }
 .phone-paste input { flex: 1; min-width: 0; }
 .phone-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
-.phone-pages { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 2px 8px; }
+.phone-pages { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 14px 10px; }
 .phone-pages button { display: flex; min-height: 46px; align-items: center; gap: 10px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--raised); color: inherit; font-weight: 600; }
 .phone-pages .phone-dot { margin-inline-start: auto; }
 /* One page scrolls, not a page within a page. `#root`, because the desktop's own rules stand under it. */

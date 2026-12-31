@@ -103,6 +103,9 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**. Wind
 
 ### In progress
 
+**On the branch `claude/phone-sidebar`, not published:** on the phone, Skills, Plugins, Videos and Routines stand at the top of the sidebar, as the owner asked. Pictures sent; publish after their yes.
+**Videos, being decided with the owner:** the maker uses no skill and no plugin today. The models get only Milo's own requests (`src/main/video/maker.ts`), and no model sees the filmed pictures: `measure.ts` measures them. Options put to the owner: a look at the pictures by a model, Milo's own guides per kind of video, HyperFrames blocks. Build none before they choose.
+
 **a.56** is published (PR 71, 2026-12-31), after the owner's go-ahead for all of it on that day. It holds:
 
 - **The video maker** (docs/architecture/VIDEOS.md): the whole way from the idea to the film. Two real videos were made without repair by hand
