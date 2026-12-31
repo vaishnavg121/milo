@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { VideoTurn } from '../../shared/videos';
 import { joinArgs, type Join } from './joinArgs';
 import { FPS, SIZE, type Shape } from './shape';
 import { Stage } from './stage';
@@ -35,13 +36,23 @@ async function whole(file: string, make: (part: string) => Promise<void>) {
   }
 }
 
-export type SceneFilm = { /** The scene's page. */ page: string; /** The video's folder: the page reaches nothing else. */ folder: string; shape: Shape; seconds: number; lines: Line[]; out: string };
+export type SceneFilm = { /** The scene's page. */ page: string; /** The video's folder: the page reaches nothing else. */ folder: string; shape: Shape; seconds: number; lines: Line[]; out: string; /** The scene before, whose last picture leaves while this one begins. */ before?: { page: string; seconds: number; turn: VideoTurn } };
 /** Films one scene without sound. Says what the page did wrong. */
 export async function filmScene(program: string, scene: SceneFilm, signal: AbortSignal, onFrame?: (done: number, all: number) => void): Promise<string[]> {
   const { width, height } = SIZE[scene.shape];
   const all = Math.max(1, Math.round(scene.seconds * FPS));
+  let last: Buffer | null = null;
+  if (scene.before) {
+    const old = await Stage.open(scene.before.page, scene.folder, width, height);
+    try {
+      last = await old.picture(scene.before.seconds);
+    } finally {
+      old.close();
+    }
+  }
   const stage = await Stage.open(scene.page, scene.folder, width, height);
   try {
+    if (last) await stage.after(last, scene.before!.turn, scene.shape);
     await stage.captions(scene.lines, scene.shape);
     await whole(scene.out, async (part) => {
       const { child, done } = ffmpeg(program, [

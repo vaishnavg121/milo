@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import { captions, srt, timed, understood } from '../../src/main/video/words';
 import { RATE, sounds, tune, TUNES, wav } from '../../src/main/video/tune';
 import { joinArgs } from '../../src/main/video/joinArgs';
-import { difference, plain } from '../../src/main/video/look';
-import { changeSchema, drawnSchema, drawRequest, scriptRequest, scriptSchema, seenSchema, seeRequest, wrongScript } from '../../src/main/video/maker';
+import { difference, filled, plain } from '../../src/main/video/look';
+import { baseCss, changeSchema, drawnSchema, drawRequest, scriptRequest, scriptSchema, seenSchema, seeRequest, wrongScript } from '../../src/main/video/maker';
+import { EFFECTS } from '../../src/main/video/effects';
 import type { Video } from '../../src/shared/videos';
 
 test('each word gets the moment at which it was heard, also where the model heard it differently', () => {
@@ -68,6 +69,15 @@ const video = (more: Partial<Video> = {}): Video => ({
   id: 'v', chatId: 'c', name: 'Tea', idea: 'How long tea needs', shape: 'tall', length: 20, models: { team: 'free', share: false, budget: 10 }, voice: 'heart', music: 'calm', captions: true, sounds: true, look: 'Green', description: '',
   scenes: [{ id: 's1', title: 'A cup', say: 'Two minutes.', show: 'A cup', sounds: [], still: 0, seconds: 3 }], pictures: [], talk: [], state: 'script', work: null, problem: '', createdAt: '', ...more,
 });
+test('a small drawing in the middle of nothing is noticed', () => {
+  const picture = (from: number, to: number) => {
+    const b = Buffer.alloc(400 * 100 * 4, 240);
+    for (let y = 20; y < 80; y++) b.fill(30, (y * 400 + from) * 4, (y * 400 + to) * 4);
+    return b;
+  };
+  assert.ok(filled(picture(160, 240), 400, 0, 100) < 0.25);
+  assert.ok(filled(picture(40, 360), 400, 0, 100) > 0.75);
+});
 test('a script that does not fit the length is sent back', () => {
   const say = (n: number) => [{ say: Array(n).fill('word').join(' ') }];
   assert.equal(wrongScript(say(47), 20), '');
@@ -104,4 +114,10 @@ test('each kind of video has rules of its own, and what an art director or a gui
   assert.match(seeRequest(numbers, numbers.scenes[0], [0.4, 1.5, 2.8]), /at 3 moments, from left to right: 0\.4 s, 1\.5 s, 2\.8 s/);
   assert.deepEqual(seenSchema.parse({ points: 6, faults: null }), { points: 6, faults: [] });
   assert.equal(scriptSchema.parse({ name: 'n', kind: 'film', look: 'l', music: 'calm', scenes: [{ title: 't', say: '', show: 's' }] }).kind, 'explain');
+});
+test('every ready-made movement the model is told of exists, and a script without a way between scenes is still good', () => {
+  const css = baseCss('tall');
+  for (const [name] of new Set(EFFECTS.match(/fx-[a-z]+/g)!.map((n) => n)).entries()) assert.ok(css.includes(`.${name}`), name);
+  assert.equal(scriptSchema.parse({ name: 'n', look: 'l', music: 'calm', turn: 'explode', scenes: [{ title: 't', say: '', show: 's' }] }).turn, null);
+  assert.equal(scriptSchema.parse({ name: 'n', look: 'l', music: 'calm', turn: 'wipe', scenes: [{ title: 't', say: '', show: 's' }] }).turn, 'wipe');
 });

@@ -1,6 +1,8 @@
 import { BrowserWindow, nativeImage, session, type NativeImage } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { VideoTurn } from '../../shared/videos';
+import { LEAVE, TURN_SECONDS } from './effects';
 import type { Line } from './words';
 
 /**
@@ -23,9 +25,10 @@ const BEFORE = `(() => {
   const frame = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => (waiting.set(next, f), next++);
   window.cancelAnimationFrame = (id) => waiting.delete(id);
-  let words = null;
+  let words = null, over = null;
   Object.defineProperty(window, '__milo', { value: {
     words(show) { words = show; },
+    over(show) { over = show; },
     async ready() {
       await document.fonts.ready;
       await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
@@ -40,6 +43,7 @@ const BEFORE = `(() => {
       if (typeof window.draw === 'function') await window.draw(seconds);
       for (const a of document.getAnimations()) { a.pause(); a.currentTime = now; }
       if (words) words(seconds);
+      if (over) over(seconds);
       // One picture to lay it out, one more until it is painted.
       await new Promise((done) => frame(() => frame(done)));
     },
@@ -135,6 +139,10 @@ export class Stage {
   /** Captions above the page, where the page's own styles do not reach them. The word that is spoken stands out. */
   async captions(lines: Line[], shape: 'tall' | 'wide') {
     if (lines.length) await this.ask(`(${CAPTIONS})(${JSON.stringify(lines)}, ${JSON.stringify(shape)})`);
+  }
+  /** The scene begins under the last picture of the one before. */
+  async after(last: Buffer, turn: VideoTurn, shape: 'tall' | 'wide') {
+    await this.ask(`(${LEAVE})(${JSON.stringify(`data:image/jpeg;base64,${last.toString('base64')}`)}, ${JSON.stringify(turn)}, ${TURN_SECONDS}, ${shape === 'tall'})`);
   }
   async at(seconds: number): Promise<Frame> {
     const web = this.window.webContents;

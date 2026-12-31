@@ -10,13 +10,28 @@ user's own pictures, with a voice, captions, music and small sounds. Everything 
 | Script: scenes with `say` (word for word) and `show` | a model, through `auto.think` | reads and changes it, then says yes |
 | Voice (with directions for each scene, if it is one that acts: VOICE_MOODS.md), and the moment of each word | `media.say` or `media.actor`, then `voice.times` listens to it | |
 | One HTML page for each scene, the first one with `look.css` for all | a model | |
-| Measuring: words cut off, under the captions, too small, on top of each other, an empty or a still picture, an upright one that is bare below the captions | Milo (`measure.ts`), up to two repairs by a model | sees one picture of each scene, then says yes |
+| Measuring: words cut off, under the captions, too small, on top of each other, an empty or a still picture, an upright one that is bare below the captions | Milo (`measure.ts`), up to two repairs by a model | |
+| The look at a scene: three moments in one picture go to a model that sees (`seeRequest`). Under 8 points it is drawn again with what was wrong, at most twice, and the better drawing stays | a model | sees one picture of each scene, then says yes |
 | Film and joining | Milo (`film.ts`, FFmpeg) | watches it, changes one scene or all in their own words |
 
 The first scene is drawn alone, because it decides the look. Then up to three are drawn at once, each in a conversation of its own (`lanes`), while one hidden window at a time measures them. A scene that fails beside others is tried again alone: OpenCode, and so the free models, answers only one conversation in a folder at a time.
 
 What is done is not done again: a voice is kept by its words, a filmed scene by its page, look, length and captions.
 So a change to one scene films one scene.
+
+## What makes the pictures better
+
+- **The kind** (`guides.ts`): explains, product, numbers, story. The model that writes decides it, unless the user chose.
+  Each kind has its own short rules for words and for pictures. Milo's own words, kept short because free models follow a list better than a book.
+- **Skills**, the way Auto mode takes them: the script names the kinds of work, Milo searches with those general words only,
+  checks what it finds, a model chooses, and the user sees each one beside the script with a switch and its text. Their yes to the script is the yes to
+  the skills that are on. A drawing gets at most 7,000 characters of each. Scripts of a skill never run: the models that draw have no tools.
+- **Ready-made movements** (`effects.ts`, classes `fx-…` in `base.css`) and **the way one scene becomes the next** (`turn`): the last
+  picture of the scene before lies over the new one and leaves in half a second. No length changes, so voice and captions stay in step.
+  The ideas are those of HyperFrames; none of its code is used, because its blocks need a library, some need an account, and its program reports its use.
+- **Models:** `auto.think` picks them, free ones by default. For the look only models that see pictures count. When none is free, the
+  drawings stay as measured, and Milo says so. When every free limit is used up, the video waits and goes on by itself (six hours at most, six minutes for a look).
+- A scene that was drawn but not looked at (`points: null`) is looked at when the user goes on.
 
 ## How a page becomes a film
 

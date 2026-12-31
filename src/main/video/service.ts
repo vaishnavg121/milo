@@ -2,13 +2,16 @@ import { randomUUID, createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, open as openFile, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { TURN_OF } from './effects';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { ZodType } from 'zod';
 import type { AutoOptions } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
 import type { VoiceId } from '../../shared/media';
 import { SKILL_LIMITS, skillId, type SkillText } from '../../shared/skills';
-import { VIDEO_LIMITS, isActor, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoVoice, type VideoWork } from '../../shared/videos';
+import { VIDEO_LIMITS, isActor, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type VideoWork } from '../../shared/videos';
 import type { RoutineModels } from '../../shared/routines';
-import type { AutoService } from '../autoService';
+import { Wait, type AutoService } from '../autoService';
 import type { ConversationProjects } from '../conversationProjects';
 import { takeSkill } from '../autoSkills';
 import type { Repository } from '../database';
@@ -52,6 +55,8 @@ const TRIES = 2;
 const GOOD = 8, WEAK = 5, REDRAWS = 2;
 /** What a guide may take up in a question. */
 const GUIDE_ROOM = 7000;
+/** Free limits come back by themselves. So long one question waits for that; a look at a scene is not worth as much. */
+const PATIENCE = 6 * 3_600_000, PATIENCE_LOOK = 6 * 60_000;
 /** Tries of a voice that acts, and how much of the words has to be understood. */
 const SEEDS = [11, 23, 42];
 const CLEAR = 0.85;
@@ -223,7 +228,7 @@ export class VideoService {
     if (!this.deps.skills || !v.skills?.some((s) => s.id === skill)) throw Error('This skill is not part of the video any more.');
     return this.deps.skills.text(skill, this.folder(v), v.chatId);
   }
-  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels }): VideosView {
+  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; captions?: boolean; sounds?: boolean; models?: RoutineModels }): VideosView {
     const v = this.idle(id);
     Object.assign(v, change);
     if (name) v.name = name;
@@ -324,8 +329,8 @@ export class VideoService {
     this.deps.projects.set(v.chatId, { kind: 'path', path: folder });
   }
   private async write(v: Own, signal: AbortSignal) {
-    const p = await this.deps.auto.think(v.chatId, this.options(v), 'Writes the script of a video', scriptRequest(v), scriptSchema, (a) => wrongScript(a.scenes, v.length), signal);
-    Object.assign(v, { name: p.name, look: p.look, music: p.music, description: p.description, state: 'script' });
+    const p = await this.ask(v, v.chatId, 'Writes the script of a video', scriptRequest(v), scriptSchema, (a) => wrongScript(a.scenes, v.length), signal);
+    Object.assign(v, { name: p.name, look: p.look, music: p.music, description: p.description, turn: p.turn || TURN_OF[v.kind || p.kind || 'explain'], state: 'script' });
     v.scenes = p.scenes.map((s) => ({ ...s, id: randomUUID(), sounds: [], still: 0 }));
     v.kind ??= p.kind;
     if (p.message) v.talk.push({ by: 'milo', text: p.message });
@@ -335,13 +340,31 @@ export class VideoService {
     }
     this.deps.tell('The script is ready', `“${v.name}” waits for your look at its words.`);
   }
+  /** One question. When every model that may answer has reached its limit, it is asked again as soon as one is back. */
+  private async ask<T>(v: Own, chatId: string, title: string, text: string, schema: ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, pictures: string[] = [], patience = PATIENCE): Promise<T> {
+    const end = Date.now() + patience;
+    for (;;) {
+      try {
+        return await this.deps.auto.think(chatId, this.options(v), title, text, schema, wrong, signal, pictures);
+      } catch (e) {
+        signal.throwIfAborted();
+        if (!(e instanceof Wait)) throw e;
+        const until = Math.max(Date.now() + 20_000, Date.parse(e.until) + 3000);
+        if (until > end) throw e;
+        if (v.work) this.step(v, { ...v.work, text: `Waits until ${new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, when a model has room again` });
+        await sleep(until - Date.now(), undefined, { signal }).catch(() => {});
+        signal.throwIfAborted();
+        if (v.work) this.step(v, { ...v.work, text: title });
+      }
+    }
+  }
   /** Without a good one the video is made all the same. */
   private async guides(v: Own, words: string[], signal: AbortSignal) {
     try {
       const { offers } = await this.deps.auto.skillsFor(v.chatId, this.options(v), words, signal);
       signal.throwIfAborted();
       if (!offers.length) return;
-      const { skills } = await this.deps.auto.think(v.chatId, this.options(v), 'Chooses skills for a video', skillsRequest(v, offers), skillsSchema, () => '', signal);
+      const { skills } = await this.ask(v, v.chatId, 'Chooses skills for a video', skillsRequest(v, offers), skillsSchema, () => '', signal);
       const wanted = new Map(skills.map((s) => [skillId(s.id), s.why]));
       v.skills = offers.filter((o) => wanted.has(o.id)).slice(0, SKILL_LIMITS.perStep).map((o) => ({ ...takeSkill(o, wanted.get(o.id)!), scripts: false }));
     } catch (e) {
@@ -362,7 +385,7 @@ export class VideoService {
     });
   }
   private async change(v: Own, wish: string, one: VideoScene | undefined, signal: AbortSignal) {
-    const p = await this.deps.auto.think(v.chatId, this.options(v), 'Changes the script of a video', changeRequest(v, wish, one), changeSchema, () => '', signal);
+    const p = await this.ask(v, v.chatId, 'Changes the script of a video', changeRequest(v, wish, one), changeSchema, () => '', signal);
     const drawn = v.state !== 'script' || v.scenes.some((s) => s.still);
     const old = new Map(v.scenes.map((s) => [s.id, s]));
     const next = p.scenes.map((n) => {
@@ -448,7 +471,10 @@ export class VideoService {
     await this.speak(v, signal);
     const parts = path.join(this.root(v), 'parts');
     const lookFile = path.join(parts, 'look.css');
-    const all = this.undrawn(v);
+    // A video from before has none of the ready-made movements yet.
+    await writeFile(path.join(parts, 'base.css'), baseCss(v.shape));
+    // One that was drawn just before a stop has not been looked at yet.
+    const all = v.scenes.filter((s) => !s.still || s.wish || s.points === null);
     const lanes = await this.lanes(v);
     // The first scene decides the look, so the others wait for it. Then several are drawn at once.
     const wait = [...all];
@@ -518,15 +544,16 @@ export class VideoService {
     const now = s.still ? await read(page) : null;
     const other = v.scenes.find((x) => x !== s && x.still && !x.wish);
     const sample = other && !now ? await read(path.join(parts, `${other.id}.html`)) : null;
-    const keep = async (d: Drawn, points?: number) => {
+    const keep = async (d: Drawn, points: number | null) => {
       await writeFile(page, d.html);
       await this.still(v, s, page, parts);
       Object.assign(s, { faults: d.faults, sounds: d.sounds, still: s.still + 1, wish: null, points });
       this.save(v);
     };
-    let best = await this.drawing(v, s, chatId, parts, lookFile, signal, { now, sample }, doing);
+    const there = now && !s.wish && s.points === null;
+    let best: Drawn = there ? { html: now, faults: s.faults || [], sounds: s.sounds } : await this.drawing(v, s, chatId, parts, lookFile, signal, { now, sample }, doing);
     // It is there from now on, whatever becomes of the look at it.
-    await keep(best);
+    if (!there) await keep(best, null);
     let points = -1;
     let trial: Drawn = best;
     try {
@@ -535,7 +562,10 @@ export class VideoService {
         const seen = await this.seen(v, s, trial, chatId, parts, signal);
         if (!seen) {
           // The new one was not seen, so nobody knows that it is better.
-          if (!n) looks.blind = true;
+          if (!n) {
+            looks.blind = true;
+            s.points = undefined;
+          }
           return;
         }
         const better = seen.points > points;
@@ -570,7 +600,7 @@ export class VideoService {
     try {
       await writeFile(trial, d.html);
       await this.on(v, s, trial, parts, async (stage) => writeFile(file, await stage.sheet(moments, v.shape === 'tall' ? 480 : 760)));
-      return await this.deps.auto.think(chatId, this.options(v), `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file]);
+      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], PATIENCE_LOOK);
     } catch (e) {
       signal.throwIfAborted();
       console.warn('Milo: nobody looked at a scene:', first(e));
@@ -590,7 +620,7 @@ export class VideoService {
       doing(tries ? 'Repairs' : from.seen ? 'Improves' : 'Draws');
       let got;
       try {
-        got = await this.deps.auto.think(chatId, this.options(v), `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, from.sample, now, problems, { guides, seen: tries ? [] : from.seen }), drawnSchema, (a) => (look === null && !a.look ? 'look.css is missing.' : ''), signal);
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, from.sample, now, problems, { guides, seen: tries ? [] : from.seen }), drawnSchema, (a) => (look === null && !a.look ? 'look.css is missing.' : ''), signal);
       } catch (e) {
         // A drawing with small faults is better than none.
         if (best && !signal.aborted) break;
@@ -662,11 +692,13 @@ export class VideoService {
         const page = path.join(parts, `${s.id}.html`);
         const lines = this.lines(v, s);
         const kept = v.kept[s.id];
-        const wanted = hash(await readFile(page, 'utf8'), look, s.seconds, lines, v.shape);
+        const earlier = i && v.turn && v.turn !== 'cut' ? v.scenes[i - 1] : null;
+        const before = earlier && { page: path.join(parts, `${earlier.id}.html`), seconds: earlier.seconds!, turn: v.turn! };
+        const wanted = hash(await readFile(page, 'utf8'), look, s.seconds, lines, v.shape, ...(before ? [await readFile(before.page, 'utf8'), before.seconds, before.turn] : []));
         const out = path.join(parts, `${s.id}.mp4`);
         if (kept.film !== wanted || !existsSync(out)) {
           let shown = 0;
-          await filmScene(program, { page, folder: parts, shape: v.shape, seconds: s.seconds!, lines, out }, signal, (done, frames) => {
+          await filmScene(program, { page, folder: parts, shape: v.shape, seconds: s.seconds!, lines, out, ...(before ? { before } : {}) }, signal, (done, frames) => {
             if (Date.now() - shown < 700) return;
             shown = Date.now();
             v.work = { kind: 'film', text: `Films “${s.title}”`, done: i + done / frames, all: v.scenes.length };

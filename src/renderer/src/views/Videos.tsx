@@ -2,7 +2,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Captions, Clapperboard, FolderOpen, Imag
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { VOICES } from '../../../shared/media';
 import type { RoutineModels } from '../../../shared/routines';
-import { VIDEO_ACTORS, VIDEO_KINDS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_TUNES, type VideoKind, type VideoScene, type VideoShape, type VideoShown, type VideosView } from '../../../shared/videos';
+import { VIDEO_ACTORS, VIDEO_KINDS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_TUNES, VIDEO_TURNS, type VideoKind, type VideoScene, type VideoShape, type VideoShown, type VideosView } from '../../../shared/videos';
 import { SkillChoices, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
 import { onPhone } from '../device';
@@ -313,7 +313,7 @@ function Scene({ v, s, i, act }: { v: VideoShown; s: VideoScene; i: number; act:
 }
 
 function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) {
-  const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; captions?: boolean; sounds?: boolean }) => void act(request('videos.set', { id: v.id, ...change }));
+  const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; turn?: VideoShown['turn']; captions?: boolean; sounds?: boolean }) => void act(request('videos.set', { id: v.id, ...change }));
   const busy = Boolean(v.work);
   return (
     <section className="routine-new video-sound" aria-label="Voice, music and captions">
@@ -321,6 +321,7 @@ function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) 
       <div className="routine-models">
         <label><span>Voice</span><select value={v.voice} disabled={busy || !(view.speech || view.acts)} onChange={(e) => set({ voice: e.target.value as VideoShown['voice'] })}>{VOICES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{Object.entries(VIDEO_ACTORS).map(([k, t]) => <option key={k} value={k} disabled={!view.acts}>{t}{view.acts ? '' : ' (a download in Settings)'}</option>)}<option value="none">Nobody speaks</option></select></label>
         <label><span>Music</span><select value={v.music} disabled={busy} onChange={(e) => set({ music: e.target.value as VideoShown['music'] })}>{Object.entries(VIDEO_TUNES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <label><span>Between scenes</span><select value={v.turn || 'cut'} disabled={busy} onChange={(e) => set({ turn: e.target.value as VideoShown['turn'] })}>{Object.entries(VIDEO_TURNS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label className="routine-check"><input type="checkbox" role="switch" checked={v.captions} disabled={busy} onChange={(e) => set({ captions: e.target.checked })} /><span>Captions<small>{view.listens || !view.speech ? 'The spoken word stands out.' : 'With the model for voice typing, they stand at the exact word. Without it, Milo works out the moments.'}</small></span></label>
         <label className="routine-check"><input type="checkbox" role="switch" checked={v.sounds} disabled={busy} onChange={(e) => set({ sounds: e.target.checked })} /><span>Small sounds when things appear</span></label>
       </div>

@@ -104,7 +104,9 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**. Wind
 ### In progress
 
 **On the branch `claude/phone-sidebar`, not published:** on the phone, Skills, Plugins, Videos and Routines stand at the top of the sidebar, as the owner asked. Pictures sent; publish after their yes.
-**Videos, being decided with the owner:** the maker uses no skill and no plugin today. The models get only Milo's own requests (`src/main/video/maker.ts`), and no model sees the filmed pictures: `measure.ts` measures them. Options put to the owner: a look at the pictures by a model, Milo's own guides per kind of video, HyperFrames blocks. Build none before they choose.
+**On the branch `claude/better-videos`, on top of the sidebar branch, not published:** the owner said yes on 2026-12-31 to better videos with free models first. Built: a model
+looks at every scene and weak ones are drawn again, rules for each kind of video, skills the way Auto mode takes them, 11 movements, 4 ways between scenes, and waiting for free
+limits (docs/architecture/VIDEOS.md, “What makes the pictures better”). Next: “Why Ice Floats” made again with free models, old and new side by side for the owner, and publishing only after their yes.
 
 **a.56** is published (PR 71, 2026-12-31), after the owner's go-ahead for all of it on that day. It holds:
 

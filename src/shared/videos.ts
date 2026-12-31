@@ -13,6 +13,9 @@ export type VideoKind = keyof typeof VIDEO_KINDS;
 export const VIDEO_LENGTHS = [20, 30, 45, 60, 90] as const;
 export const VIDEO_TUNES = { bright: 'Bright', steady: 'Steady', calm: 'Calm', warm: 'Warm', none: 'No music' } as const;
 export type VideoTune = keyof typeof VIDEO_TUNES;
+/** How one scene becomes the next. */
+export const VIDEO_TURNS = { cut: 'Straight cut', slide: 'Slides away', wipe: 'Wipes across', open: 'Opens in a circle', fade: 'Fades' } as const;
+export type VideoTurn = keyof typeof VIDEO_TURNS;
 export const VIDEO_CUES = ['tap', 'pop', 'whoosh', 'tick', 'chime', 'wrong'] as const;
 export type VideoCue = { cue: (typeof VIDEO_CUES)[number]; at: number };
 
@@ -39,8 +42,8 @@ export type VideoScene = {
   wish?: string | null;
   /** What Milo measured and could not get repaired. */
   faults?: string[];
-  /** What a model that sees pictures thought of it, from 0 to 10. */
-  points?: number;
+  /** What a model that sees pictures thought of it, from 0 to 10. Null: it is still to be looked at. */
+  points?: number | null;
 };
 /** What Milo does with it now. */
 export type VideoWork = { kind: 'script' | 'voice' | 'scenes' | 'film'; text: string; done: number; all: number };
@@ -61,6 +64,8 @@ export type Video = {
   models: RoutineModels;
   voice: VideoVoice;
   music: VideoTune;
+  /** Not there in videos from before it existed: a straight cut. */
+  turn?: VideoTurn;
   captions: boolean;
   sounds: boolean;
   /** Colours, letters and mood in words, the same for every scene. */
@@ -81,6 +86,7 @@ export type VideosView = { videos: VideoShown[]; /** FFmpeg joins picture and so
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 export const videoVoiceSchema = z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]) as unknown as z.ZodType<VideoVoice>;
+export const videoTurnSchema = z.enum(Object.keys(VIDEO_TURNS) as [VideoTurn, ...VideoTurn[]]);
 export const videoTuneSchema = z.enum(Object.keys(VIDEO_TUNES) as [VideoTune, ...VideoTune[]]);
 export const sceneWordsSchema = z.object({ title: line(80), say: z.string().trim().max(700), act: z.string().trim().max(400).nullish().catch(null).transform((a) => a || undefined), show: line(2500) });
 
@@ -91,7 +97,7 @@ export type VideoOperations = {
   'videos.go': { input: { id: string }; output: VideosView };
   /** A change in the user's own words, for one scene or for all. */
   'videos.say': { input: { id: string; text: string; scene?: string }; output: VideosView };
-  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels; skill?: { id: string; on: boolean } }; output: VideosView };
+  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; captions?: boolean; sounds?: boolean; models?: RoutineModels; skill?: { id: string; on: boolean } }; output: VideosView };
   /** What a skill of this video says, before the user's yes to it. */
   'videos.skill': { input: { id: string; skill: string }; output: SkillText };
   'videos.scene': { input: { id: string; scene: string; say?: string; show?: string; move?: -1 | 1; remove?: boolean }; output: VideosView };
