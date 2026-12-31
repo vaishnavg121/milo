@@ -1,3 +1,4 @@
+import { AskMiloButton } from '../../src/renderer/src/components/AskMilo';
 import { useEffect, useState } from 'react';
 import { CircleArrowUp } from 'lucide-react';
 import type { CodingRuntime } from '../../src/shared/antigravity';
@@ -116,6 +117,7 @@ export function Home({ menu, open, go, connect }: { menu: () => void; open: (id:
         {!host && <ConnectButton connect={connect} />}
         {/* What runs or waits has its dot in the list of conversations. */}
         <section className="phone-hello home-milo"><Milo size={6} move={move} /></section>
+        {link.at === 'ready' && <AskMiloButton />}
         {host && <Widgets open={open} go={go} connected={link.at === 'ready'} />}
       </main>
     </div>

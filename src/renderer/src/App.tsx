@@ -26,6 +26,7 @@ import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
 import type { ToolLaunch } from '../../shared/tools';
 import type { CodingRuntime } from '../../shared/antigravity';
+import { AskMilo } from './components/AskMilo';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
@@ -331,6 +332,7 @@ function Desktop() {
         } as import('react').CSSProperties
       }
     >
+      <AskMilo to={{ chat: (id) => setRoute({ page: 'chat', id }), page: (page) => setRoute({ page }), settings: (section, target) => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section, target } })), incognito: () => incognito?.open() }} />
       {/* Milo's landscape is drawn here, behind everything. */}
       <div className="milo-scene" aria-hidden="true" />
       <Shell

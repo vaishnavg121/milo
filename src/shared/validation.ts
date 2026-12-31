@@ -755,6 +755,7 @@ export const schemas = {
   'free.notices': z.strictObject({}),
   'free.later': z.strictObject({ service: z.string().max(100) }),
   'free.keyEnds': z.strictObject({ service: z.string().max(100), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
+  'guide.ask': z.strictObject({ id: z.uuid(), question: z.string().trim().min(3).max(2000) }),
   'cuts.view': z.undefined(),
   'cuts.create': z.strictObject({ wish: z.string().trim().min(3).max(4000), models: routineModels, key: z.uuid().optional() }),
   'cuts.bring': z.strictObject({ key: z.uuid(), name: z.string().trim().min(1).max(200), at: z.number().int().min(0), base64: z.string().max(12_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }),

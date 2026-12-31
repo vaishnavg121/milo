@@ -107,6 +107,7 @@ import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
 import { ChatFolders } from './chatFolders';
+import { Guide } from './guide';
 import { Incognito } from './incognito';
 import { findBlender } from './video/blender';
 import { Tells, type Telling } from './telling';
@@ -546,6 +547,7 @@ function mediaMoved() {
 let conversationProjects: ConversationProjects;
 let folders: ChatFolders;
 let incognito: Incognito;
+let guide: Guide | undefined;
 /** Looked for once: a Blender that is added later is found after a restart. */
 let blenderAt: { program: string | null } | null = null;
 let tells: Tells;
@@ -1994,6 +1996,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'guide.ask': return guide!.ask(input.id, input.question);
     case 'cuts.view': return cuts!.view();
     case 'cuts.create': {
       if (input.key) return cuts!.create(await cuts!.brought(input.key), input.wish, input.models);
@@ -3139,6 +3142,27 @@ if (ownInstance)
         changed: () => push({ type: 'videos' }),
         forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
       });
+      guide = new Guide({
+        think: (...a) => auto.think(...a),
+        room: () => {
+          const { id } = repository.createChat('Ask Milo');
+          repository.db.prepare('DELETE FROM activity WHERE itemId=?').run(id);
+          repository.saveSetting('auto.all', [...repository.setting<string[]>('auto.all', []), id]);
+          repository.saveSetting(`chat.autoTitle/${id}`, false);
+          return { chatId: id, done: () => void removeChat(id, false).catch(() => {}) };
+        },
+        state: async () => {
+          const has = await media.view();
+          const agent = accountHub.snapshot().accounts.some((a) => ['codex', 'claude-code'].includes(a.runtime) && a.state === 'signed-in' && !a.runtimeBlocked);
+          const free = freeServices().services.some((s) => s.models > 0);
+          const ready = (part: keyof typeof has.parts) => has.parts[part].state === 'ready' && !has.parts[part].blocked;
+          return {
+            agent, free, any: agent || free, ffmpeg: has.editor.found, listen: voice.model.ready, voice: ready('speech') || ready('moods'), blender: Boolean((blenderAt ??= { program: findBlender() }).program),
+            pictures: has.services.some((s) => s.connected) || ready('drawing'), music: ready('music'), film: has.films || ready('video'),
+            github: (await github.account().catch(() => null))?.signedIn === true, phone: phone.view().phones.length > 0, vault: Boolean(vault.place()),
+          };
+        },
+      });
       cuts = new CutService(repository, {
         auto, projects: conversationProjects,
         place: () => join(ownFolders(), '..', 'Milo Videos'),
@@ -3426,6 +3450,7 @@ app.on('will-quit', () => {
   routines?.close();
   videos?.close();
   cuts?.close();
+  guide?.close();
   auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.

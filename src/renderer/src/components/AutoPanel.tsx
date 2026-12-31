@@ -7,6 +7,7 @@ import { PRIVACY } from '../../../shared/workModels';
 import type { Message } from '../../../shared/contracts';
 import type { CliRoute } from '../../../shared/runtimes';
 import { onPhone } from '../device';
+import { forProject, takenByProject } from '../askStart';
 import { request, useMilo } from '../state';
 import { AttachmentTray, takesFiles } from './AttachmentTray';
 import { LiveBoard, Logins, Usage } from './AutoLive';
@@ -81,7 +82,8 @@ export function AutoPanel({ chatId, auto, messages, openChat, reload }: { chatId
   const { view } = auto;
   useOnStage(chatId);
   const run = view?.run || null;
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => forProject(chatId));
+  useEffect(takenByProject, []);
   /** The popup that sets the project up; the message box opens after it. */
   const [asking, setAsking] = useState(false);
   const [setUp, setSetUp] = useSetUp(chatId);

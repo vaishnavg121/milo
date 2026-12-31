@@ -6,6 +6,7 @@ import { VIDEO_ACTORS, VIDEO_KINDS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_STYLES, V
 import { SkillChoices, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
 import { onPhone } from '../device';
+import { forVideos, takenByVideos } from '../askStart';
 import { request } from '../state';
 import { asBase64, pickPictures, useVideoFile } from '../videoFiles';
 import { Cuts } from './Cuts';
@@ -41,6 +42,22 @@ export function VideosPage() {
   /** What the page is for: making a video, or cutting one that is there. `cut` is the opened recording. */
   const [own, setOwn] = useState(false);
   const [cut, setCut] = useState<string | null>(null);
+  /** Words that came from “Ask Milo”. */
+  const [given, setGiven] = useState<{ what: 'make' | 'edit'; words: string } | null>(null);
+  useEffect(() => {
+    const take = () => {
+      const words = forVideos();
+      if (!words) return;
+      takenByVideos();
+      setGiven(words);
+      setOwn(words.what === 'edit');
+      setOpen(null);
+      setCut(null);
+    };
+    take();
+    window.addEventListener('milo:videos-words', take);
+    return () => window.removeEventListener('milo:videos-words', take);
+  }, []);
   const act: Act = useCallback(async (work) => {
     setError('');
     try {
@@ -86,7 +103,7 @@ export function VideosPage() {
       </header>
       <div key={chosen?.id ?? cut ?? String(own)} className="plugins-body routines-body">
         {error && <p role="alert" className="inline-error">{error}</p>}
-        {own && !chosen && <Cuts open={cut} setOpen={setCut} setError={setError} />}
+        {own && !chosen && <Cuts given={given?.what === 'edit' ? given.words : ''} open={cut} setOpen={setCut} setError={setError} />}
         {view && !chosen && !own && (
           <>
             {view.videos.length > 0 && (
@@ -102,7 +119,7 @@ export function VideosPage() {
                 ))}
               </ul>
             )}
-            <NewVideo create={create} last={view.videos[0]} view={view} act={act} />
+            <NewVideo key={given?.words || ''} given={given?.what === 'make' ? given.words : ''} create={create} last={view.videos[0]} view={view} act={act} />
             <Needs view={view} />
           </>
         )}
@@ -123,8 +140,8 @@ function Drawn({ value, blender, there, disabled, change }: { value: VideoStyle;
   );
 }
 
-function NewVideo({ create, last, view, act }: { view: VideosView; act: Act; create: (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string, blender?: boolean) => Promise<boolean>; last?: VideoShown }) {
-  const [idea, setIdea] = useState('');
+function NewVideo({ given, create, last, view, act }: { view: VideosView; act: Act; given: string; create: (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string, blender?: boolean) => Promise<boolean>; last?: VideoShown }) {
+  const [idea, setIdea] = useState(given);
   const [shape, setShape] = useState<VideoShape>(last?.shape || 'tall');
   const [kind, setKind] = useState<VideoKind | ''>('');
   const [style, setStyle] = useState<VideoStyle>(last?.style || 'solid');

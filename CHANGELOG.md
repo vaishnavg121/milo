@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.61
+
+- **Ask Milo.** Say what you want to get done, on Home or with @Milo in a message. Milo says which way fits best, where it is, what it needs on your computer, what it uses of your plans and whether it was tried for real. The button opens it with your words filled in, and starts nothing.
+- **It says honestly when Milo can't do something,** and names the nearest thing that he can.
+- **A free model that does not learn from your question answers.** Your plans are never used for it. When none is free, Milo shows what fits your words by himself.
+- **A list of everything Milo can do,** on the computer and on the phone.
+
 ## 0.11.0-stage-a.60
 
 - **Videos drawn by Blender.** If Blender is on your computer, choose “3D by Blender” under Pictures. Reflections, shadows and colours are finer. A film of 30 seconds took about eight minutes on a laptop with its own graphics card.
