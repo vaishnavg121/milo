@@ -155,7 +155,7 @@ export function checkFacts(json, messages, kind = 'day') {
   if (wrong.length) problems.push('These numbers do not stand in the chat: ' + [...new Set(wrong)].join(' ; '))
   const urls = [...(json.links || []).map(l => l.url), ...[...all.matchAll(/\]\((https:\/\/[^\s()<>]+)\)/g)].map(m => m[1])]
   for (const url of new Set(urls)) { const n = url?.match(/\/(?:pull|issues)\/(\d+)/)?.[1]; if (url && !source.includes(flat(url)) && !(n && source.includes(n))) problems.push('This address does not come from the chat: ' + url) }
-  if (!/\b(I|my|me)\b/.test(all)) problems.push('Write in first person: I, my, me.')
+  if (!/\b(?:I|[Mm]y|[Mm]e)\b/.test(all)) problems.push('Write in first person: I, my, me.')
   if (/\bthe user\b|\bthe assistant\b/i.test(all)) problems.push('Never write "the user" or "the assistant". It is "I" and "Claude" or "ChatGPT".')
   if (!/\b(he|she|his|her)\b/i.test(source) && /\b(he|she)\b/i.test(all)) problems.push('Do not guess "he" or "she". Use the name or "they".')
   // Did I really do it? A paragraph about a choice or action must rest on a message by me.
