@@ -1,7 +1,7 @@
 import type { Catalogue, CatalogueItem } from '../shared/catalogue';
 import { repoOf } from '../shared/catalogue';
 import { aboutLook, skillId, type Skill } from '../shared/skills';
-import data from '../shared/catalogue.json';
+import data from '../shared/catalogue.json' with { type: 'json' };
 
 export const CATALOGUE = data as Catalogue;
 const HELD = ['held', 'unknown', 'missing'];

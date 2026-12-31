@@ -1,7 +1,7 @@
 import { GraduationCap, RefreshCw, Search, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CATALOGUE_STATES, repoOf, type Catalogue, type CatalogueItem, type CatalogueState } from '../../../shared/catalogue';
-import list from '../../../shared/catalogue.json';
+import list from '../../../shared/catalogue.json' with { type: 'json' };
 import { SKILL_KINDS, skillKind, type DroppedSkill, type FetchedSkill, type Skill, type SkillNews, type SkillPlace, type SkillsView, type SkillUpdate } from '../../../shared/skills';
 import { Checks, Dropped, first, from, Grade, helped, KeepSkill, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
