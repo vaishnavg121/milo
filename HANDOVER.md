@@ -113,7 +113,9 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**, not 
 
 Checks: type checks, all unit tests, and the whole window suite on 2026-12-31 (191 tests: 183 passed, 6 skipped, 2 failed). Of the two, “several agents at once” passed alone,
 and the menu of the last conversation in a small window was a real fault of the new Videos entry: rows of the sidebar are now tighter in a low window. That test and the layout pass were run again and pass.
-Next: installer, packaged checks, merge, release for Windows and the phone.
+The whole phone file passed again at the end (17). It had shown an older fault: at 320 px the thinking level was cut off once both usage rings are there; repaired in `phone.css`.
+**Installer:** `Milo-Setup-0.11.0-stage-a.56-x64.exe` (225,833,108 bytes, unsigned, SHA-256 `F83B79117F6912796200BB838678A43AE2A6970B6E30A9A58968CBDCC114D22D`), built from `5f9faa7`; after it only
+the phone's style file, tests and documents changed. All packaged checks passed, now with the filming of a video (`videos.spec.ts`).
 
 **Comparison of one sales dashboard** (2026-12-31, the same request and models, Codex; all three add up to the same right totals and work without the internet):
 

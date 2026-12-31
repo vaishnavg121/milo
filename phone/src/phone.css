@@ -727,6 +727,16 @@ html,
   .phone-chat .composer-bottom:has(.composer-next) .left-rings {
     display: none;
   }
+  /* The logo, the thinking level and both rings stand side by side, whole. */
+  #root .phone-chat .composer-bottom .model-chip {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  #root .phone-chat .composer-bottom .left-ring {
+    width: 31px;
+    min-width: 31px;
+    padding-inline: 0;
+  }
 }
 /* The key that lets a message wait is one of the round ones. */
 #root .phone-chat .composer-bottom .composer-next {

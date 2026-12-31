@@ -162,6 +162,9 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await phone.setViewportSize({ width: 320, height: 475 });
     await phone.getByLabel('Message to Codex').click();
     await expect(picker).toBeVisible();
+    // With both rings, which come as soon as the plan's usage is known.
+    await expect(phone.locator('.left-ring')).toHaveCount(2);
+    await shot(phone, 'phone-narrow');
     await expect.poll(() => picker.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
     // Exercise the same light theme that the phone receives from its computer.
     await page.evaluate(() => window.milo.invoke('preferences.update', {
