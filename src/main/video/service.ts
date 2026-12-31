@@ -1,8 +1,10 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, open as openFile, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, open as openFile, readdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { band } from './band';
 import { drawings, fitting, svgOf } from './drawings';
+import { cardOf, lookRequest, lookSchema, measureStyle, sheetOf } from './learn';
 import { TURN_OF } from './effects';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { ZodType } from 'zod';
@@ -10,7 +12,7 @@ import type { AutoOptions } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
 import type { VoiceId } from '../../shared/media';
 import { SKILL_LIMITS, skillId, type SkillText } from '../../shared/skills';
-import { VIDEO_LIMITS, isActor, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type VideoWork } from '../../shared/videos';
+import { VIDEO_LIMITS, isActor, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type VideoLook, type VideoMix, type VideoStyle, type VideoWork } from '../../shared/videos';
 import type { RoutineModels } from '../../shared/routines';
 import { Wait, type AutoService } from '../autoService';
 import type { ConversationProjects } from '../conversationProjects';
@@ -19,12 +21,13 @@ import type { Repository } from '../database';
 import { tellsTooMuch } from '../../shared/miloPlugins';
 import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
-import { layoutSchema, lookOf, OWN, pageOf, kindOf, paletteOf, thingsOf, type Layout } from './layouts';
+import { layoutSchema, lookOf, OWN, pageOf, kindOf, paletteOf, thingsOf, type Colours, type Layout, type Palette } from './layouts';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
 import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, layoutRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
 import { measure } from './measure';
-import { Stage } from './stage';
+import { Stage, type Change as PageChange } from './stage';
+import { applied, asChanges, plainly, tweakOf, tweakRequest, tweakSchema, wrongTweak, type Change } from './tweak';
 import { sounds as mixed, tune, wav, type Cue } from './tune';
 import { captions, srt, timed, understood, type Heard, type Line, type Said } from './words';
 
@@ -39,7 +42,15 @@ type Deps = {
   fonts: () => string;
   /** Flat drawings of things, for scenes. */
   drawings: () => string;
+  /** The recorded notes that Milo plays his music with. */
+  band: () => string;
+  /** Draws arrangements in 3D, inside a scene's page. */
+  solid: () => string;
+  /** A picture as data, no larger than so many pixels: a page may not hand a file to the graphics card. */
+  data: (file: string, most: number) => string | null;
   editor: () => string | null;
+  /** Pictures of a public website, from its top and from further down, as one file. */
+  web: (address: string, file: string, signal: AbortSignal) => Promise<void>;
   /** For looking facts up. */
   fetch?: Parameters<typeof lookUp>[1];
   /** The voice of this computer, or null when it is not here. */
@@ -54,6 +65,9 @@ type Deps = {
   now?: () => Date;
 };
 const ALL = 'videos.all';
+const LOOKS = 'videos.looks';
+/** So many learned looks are kept. */
+const MOST_LOOKS = 40;
 const ONE = (id: string) => `video/${id}`;
 /** Silence before the first word of a scene and after its last one. */
 const LEAD = 0.12, REST = 0.35, END = 1.4;
@@ -70,17 +84,21 @@ const SEEDS = [11, 23, 42];
 const CLEAR = 0.85;
 /** Scenes that are drawn at once. */
 const LANES = 3;
+/** So many changes can be taken back. */
+const BACK = 10;
 /** What a phone gets at once. */
 const PART = 1_000_000;
 const round = (s: number) => Math.round(s * FPS) / FPS;
 const first = (e: unknown) => ((e as Error).message || 'It ended without a reason. Go on to try again.').split('\n')[0].slice(0, 300);
 const hash = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 20);
 /** What Milo keeps about a scene besides what the page shows. */
-type Kept = { voice?: string; long?: number; words?: Said[]; film?: string; /** How a free model filled in an arrangement. */ plan?: Layout };
+type Kept = { voice?: string; long?: number; words?: Said[]; film?: string; /** How a free model filled in an arrangement. */ plan?: Layout; /** How fast the voice was, and how it was lit, when it was drawn. */ pace?: number; warmth?: number; light?: number };
 type Drawn = { plan?: Layout; html: string; faults: string[]; sounds: VideoScene['sounds'] };
 /** What came of the looks at the scenes: which were drawn anew, and whether nobody could look. */
 type Looks = { again: Set<string>; blind: boolean };
-type Own = Video & { kept: Record<string, Kept>; lookRev: number; lanes?: string[] };
+type Own = Video & { kept: Record<string, Kept>; lookRev: number; lanes?: string[]; /** Older versions, the newest last. Their pages lie in “parts/before”. */ past?: { n: number; text: string }[] };
+/** What an older version is made of, besides its pages. */
+const PARTS = ['scenes', 'kept', 'style', 'learned', 'mix', 'tweak', 'voice', 'music', 'turn', 'captions', 'sounds', 'look', 'lookRev', 'description', 'state'] as const;
 
 /**
  * Makes short videos: a script, the user's yes, a voice, a drawn page for each scene, the user's yes again, and the
@@ -107,7 +125,8 @@ export class VideoService {
   }
   view(): VideosView {
     return {
-      videos: [...this.all.values()].map(({ chatId: _chat, kept: _kept, lookRev: _look, lanes: _lanes, ...v }) => ({ ...v, folder: this.folder(this.all.get(v.id)!), old: Boolean(v.film) && v.state !== 'done' })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      videos: [...this.all.values()].map(({ chatId: _chat, kept: _kept, lookRev: _look, lanes: _lanes, past, ...v }) => ({ ...v, back: past?.at(-1)?.text ?? null, folder: this.folder(this.all.get(v.id)!), old: Boolean(v.film) && v.state !== 'done' })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      looks: this.looks(), learning: this.learning,
       editor: Boolean(this.deps.editor()), speech: this.deps.speak.ready(), acts: this.deps.speak.acts(), listens: this.deps.hear.ready(),
     };
   }
@@ -189,22 +208,89 @@ export class VideoService {
 
   // ---------- what the user does ----------
 
-  async create(idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind): Promise<VideosView> {
+  async create(idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string): Promise<VideosView> {
+    const learned = look ? this.lookOf(look) : undefined;
     if (this.all.size >= VIDEO_LIMITS.all) throw Error(`Milo keeps up to ${VIDEO_LIMITS.all} videos. Remove one first.`);
     const last = [...this.all.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const { id: chatId } = this.repo.createChat('Video');
     // It is shown on the page of videos, not among the conversations.
     this.hide(chatId);
     const v: Own = {
-      id: randomUUID(), chatId, name: idea.split('\n')[0].slice(0, 48), idea, shape, length, models, kind,
-      voice: last?.voice || 'michael', music: 'steady', captions: last?.captions ?? true, sounds: last?.sounds ?? true,
-      look: '', description: '', scenes: [], pictures: [], talk: [], state: 'new', work: null, problem: '', createdAt: (this.deps.now?.() ?? new Date()).toISOString(), kept: {}, lookRev: 0,
+      id: randomUUID(), chatId, name: idea.split('\n')[0].slice(0, 48), idea, shape, length, models, kind, style: learned ? learned.style : style, ...(learned ? { learned, turn: learned.turn, tweak: { move: learned.move } } : {}),
+      voice: last?.voice || 'michael', music: learned?.music || 'steady', captions: last?.captions ?? true, sounds: last?.sounds ?? true,
+      look: learned?.look || '', description: '', scenes: [], pictures: [], talk: [], state: 'new', work: null, problem: '', createdAt: (this.deps.now?.() ?? new Date()).toISOString(), kept: {}, lookRev: 0,
     };
     await this.makeFolder(v);
     this.all.set(v.id, v);
     this.repo.saveSetting(ALL, [...this.all.keys()]);
     return this.go(v.id);
   }
+  // ---------- learned looks ----------
+
+  private learning: string | null = null;
+  private looks = () => this.repo.setting<VideoLook[]>(LOOKS, []);
+  private lookOf(id: string) {
+    const l = this.looks().find((x) => x.id === id);
+    if (!l) throw Error('This look is not there any more.');
+    return l;
+  }
+  /** Learns a look from a file, a website or words. The original is only read; no part of it is kept. */
+  async learn({ file, web, words = '', models }: { file?: string; web?: string; words?: string; models: RoutineModels }): Promise<VideosView> {
+    if (this.learning) throw Error('Milo is still learning another look.');
+    const program = this.deps.editor();
+    if ((file || web) && !program) throw Error('FFmpeg is not on this computer, and Milo needs it to look at a video or a picture. See Settings > AI & Agents.');
+    if (this.looks().length >= MOST_LOOKS) throw Error(`Milo keeps up to ${MOST_LOOKS} looks. Remove one first.`);
+    const place = path.join(this.deps.place(), `.look-${randomUUID().slice(0, 8)}`);
+    const { id: chatId } = this.repo.createChat('Video');
+    this.hide(chatId);
+    const stop = new AbortController();
+    const say = (text: string | null) => { this.learning = text; this.deps.changed(); };
+    this.stops.set(chatId, stop);
+    try {
+      say(web ? 'Opens the website' : 'Measures colours and movement');
+      await mkdir(place, { recursive: true });
+      this.deps.projects.set(chatId, { kind: 'path', path: place });
+      const seen = web ? path.join(place, 'site.png') : file;
+      if (web) await this.deps.web(web, seen!, stop.signal);
+      say(seen ? 'Measures colours and movement' : 'Works out a look');
+      const m = seen ? await measureStyle(program!, seen, stop.signal) : null;
+      const sheet = path.join(place, 'look.jpg');
+      if (m) await sheetOf(program!, seen!, m.frames, sheet, stop.signal);
+      say(m ? 'Looks at it' : 'Works out a look');
+      const said = await this.deps.auto.think(chatId, { installs: false, free: models.team === 'free', openCode: models.team !== 'paid', share: models.share, ...(models.budget ? { budget: models.budget } : {}), agents: 1 },
+        'Learns a look', lookRequest(m, words), lookSchema, (a) => (!m && a.colours.length < 3 ? 'at least three colours are needed.' : ''), stop.signal, m ? [sheet] : []).catch((e) => {
+        stop.signal.throwIfAborted();
+        // What was measured is worth something without a model. Words alone are not.
+        if (!m) throw e;
+        console.warn('Milo: nobody looked at an example:', first(e));
+        return null;
+      });
+      const from = web ? new URL(web).hostname : file ? (m!.movement ? 'a video' : 'a picture') : 'your words';
+      const card = { ...cardOf(m, said, from), id: randomUUID(), createdAt: (this.deps.now?.() ?? new Date()).toISOString() };
+      this.repo.saveSetting(LOOKS, [card, ...this.looks()]);
+    } finally {
+      this.stops.delete(chatId);
+      this.deps.forget?.(chatId);
+      await rm(place, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+      say(null);
+    }
+    return this.view();
+  }
+  forget(id: string): VideosView {
+    this.repo.saveSetting(LOOKS, this.looks().filter((l) => l.id !== id));
+    this.deps.changed();
+    return this.view();
+  }
+  /** Gives a video that is there already a learned look. */
+  private async dressed(v: Own, l: VideoLook) {
+    Object.assign(v, { learned: l, look: l.look, style: l.style, music: l.music, turn: l.turn, tweak: { ...v.tweak, move: l.move } });
+    const parts = path.join(this.root(v), 'parts');
+    v.lookRev++;
+    await writeFile(path.join(parts, 'look.css'), lookOf(l.colours, l.font));
+    // What a model drew by hand has the old look in it.
+    for (const s of v.scenes) if (s.still && !v.kept[s.id]?.plan) s.wish = 'It gets another look, as look.css says now.';
+  }
+
   /** The next step. What is done already is not done again. */
   go(id: string): VideosView {
     const v = this.idle(id);
@@ -228,17 +314,59 @@ export class VideoService {
       v.idea = `${v.idea}\n\n${text}`;
       return this.go(id);
     }
+    if (/^\s*(?:please )?(?:undo(?: (?:that|this|it))?|go back|take (?:that|it|this) back)[.! ]*$/i.test(text) && v.past?.length) return this.back(id);
     v.talk.push({ by: 'user', text: one ? `${one.title}: ${text}` : text });
-    return this.work(v, { kind: 'script', text: 'Works in what you said', done: 0, all: 1 }, (signal) => this.change(v, text, one, signal));
+    return this.work(v, { kind: 'script', text: 'Works in what you said', done: 0, all: 1 }, async (signal) => {
+      const ready = v.state === 'done';
+      await this.remember(v, text);
+      // Before the scenes are drawn, only the words are there to be changed.
+      if (!v.scenes.some((s) => s.still)) return this.change(v, text, one, signal);
+      const changes = await this.meant(v, text, one, signal);
+      const { said, reach, palette, font } = applied(v, changes);
+      if (palette || font) await this.recolour(v, palette, font);
+      if (said.length) v.talk.push({ by: 'milo', text: `${said.join('. ')}.` });
+      v.talk = v.talk.slice(-40);
+      if (reach.pages || reach.film || reach.sound) v.state = 'stills';
+      this.save(v);
+      if (reach.pages) await this.remake(v, signal);
+      const content = changes.filter((c) => c.what === 'content');
+      for (const c of content) {
+        const of = one || (c.scene ? v.scenes[c.scene - 1] : undefined);
+        await this.change(v, content.length === 1 && changes.length === 1 ? text : c.to, of, signal);
+      }
+      if (this.undrawn(v).length) return content.length ? undefined : this.draw(v, signal);
+      // Nothing new is to be seen, so nobody has to look first.
+      if (ready && !content.length && !reach.pages && this.deps.editor()) await this.filmed(v, signal);
+    });
   }
   skillText(id: string, skill: string): SkillText {
     const v = this.need(id);
     if (!this.deps.skills || !v.skills?.some((s) => s.id === skill)) throw Error('This skill is not part of the video any more.');
     return this.deps.skills.text(skill, this.folder(v), v.chatId);
   }
-  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; captions?: boolean; sounds?: boolean; models?: RoutineModels }): VideosView {
+  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; captions?: boolean; sounds?: boolean; models?: RoutineModels; style?: VideoStyle; mix?: VideoMix; look?: string }): VideosView {
     const v = this.idle(id);
-    Object.assign(v, change);
+    const learned = change.look ? this.lookOf(change.look) : null;
+    delete change.look;
+    const drawn = v.scenes.some((s) => s.still);
+    const { style, mix, ...rest } = change;
+    const speed = mix?.speed !== undefined && mix.speed !== (v.mix?.speed ?? 1);
+    const other = style !== undefined && style !== (v.style || 'flat');
+    if (drawn && (speed || other || learned)) {
+      const ready = v.state === 'done';
+      return this.work(v, { kind: 'scenes', text: 'Draws the scenes again', done: 0, all: v.scenes.length }, async (signal) => {
+        await this.remember(v, learned ? `The look “${learned.name}”` : other ? (style === 'solid' ? 'In 3D' : 'Flat pictures') : 'Another speed');
+        Object.assign(v, rest, { style: style ?? v.style, mix: { ...v.mix, ...mix } });
+        if (ready) v.state = 'stills';
+        if (learned) await this.dressed(v, learned);
+        await this.remake(v, signal);
+        if (this.undrawn(v).length) await this.draw(v, signal);
+      });
+    }
+    Object.assign(v, rest);
+    if (learned) Object.assign(v, { learned, look: learned.look, style: learned.style, music: learned.music, turn: learned.turn, tweak: { ...v.tweak, move: learned.move } });
+    if (style) v.style = style;
+    if (mix) v.mix = { ...v.mix, ...mix };
     if (name) v.name = name;
     const guide = skill && v.skills?.find((s) => s.id === skill.id);
     if (guide) guide.on = skill.on;
@@ -296,6 +424,33 @@ export class VideoService {
     this.save(v);
     return this.view();
   }
+  /** The video as it was before the last change. */
+  back(id: string): VideosView {
+    const v = this.idle(id);
+    const was = v.past?.at(-1);
+    if (!was) throw Error('There is nothing to take back.');
+    return this.work(v, { kind: 'scenes', text: 'Goes back', done: 0, all: 1 }, async () => {
+      const parts = path.join(this.root(v), 'parts');
+      const from = path.join(parts, 'before', String(was.n));
+      const old = JSON.parse(await readFile(path.join(from, 'video.json'), 'utf8')) as Pick<Own, (typeof PARTS)[number]>;
+      const now = v.kept;
+      const stills = Math.max(0, ...v.scenes.map((s) => s.still)) + 1;
+      await rm(path.join(parts, 'look.css'), { force: true });
+      for (const f of await readdir(from)) if (f !== 'video.json') await copyFile(path.join(from, f), path.join(parts, f));
+      for (const k of PARTS) (v as Record<string, unknown>)[k] = old[k];
+      for (const s of v.scenes) {
+        if (s.still) s.still = stills;
+        // The files of voice and film are the newer ones. What differs is made again.
+        const k = (v.kept[s.id] ??= {});
+        if (k.voice !== now[s.id]?.voice) delete k.voice;
+        k.film = now[s.id]?.film;
+      }
+      if (v.state === 'done') v.state = 'stills';
+      v.past = v.past!.slice(0, -1);
+      await rm(from, { recursive: true, force: true });
+      v.talk.push({ by: 'milo', text: `It is as it was before “${was.text}”.` });
+    });
+  }
   stop(id: string): VideosView {
     const v = this.need(id);
     this.stops.get(id)?.abort();
@@ -339,7 +494,7 @@ export class VideoService {
   private async write(v: Own, signal: AbortSignal) {
     const facts = await this.facts(v, signal);
     const p = await this.ask(v, v.chatId, 'Writes the script of a video', scriptRequest(v, facts), scriptSchema, (a) => wrongScript(a.scenes, v.length), signal);
-    Object.assign(v, { name: p.name, look: p.look, music: p.music, description: p.description, turn: p.turn || TURN_OF[v.kind || p.kind || 'explain'], state: 'script', facts: facts.map(({ title, url }) => ({ title, url })) });
+    Object.assign(v, { name: p.name, look: v.learned?.look || p.look, music: v.learned?.music || p.music, description: p.description, turn: v.learned?.turn || p.turn || TURN_OF[v.kind || p.kind || 'explain'], state: 'script', facts: facts.map(({ title, url }) => ({ title, url })) });
     v.scenes = p.scenes.map((s) => ({ ...s, id: randomUUID(), sounds: [], still: 0 }));
     v.kind ??= p.kind;
     if (p.message) v.talk.push({ by: 'milo', text: p.message });
@@ -441,6 +596,123 @@ export class VideoService {
     await this.draw(v, signal);
   }
 
+  // ---------- one part is different, and the rest stays ----------
+
+  /** Keeps the pages and the settings as they are, so that the next change can be taken back. */
+  private async remember(v: Own, text: string) {
+    const parts = path.join(this.root(v), 'parts');
+    const n = (v.past?.at(-1)?.n ?? 0) + 1;
+    const to = path.join(parts, 'before', String(n));
+    await rm(to, { recursive: true, force: true });
+    await mkdir(to, { recursive: true });
+    for (const f of ['look.css', ...v.scenes.flatMap((s) => [`${s.id}.html`, `${s.id}.jpg`])]) if (existsSync(path.join(parts, f))) await copyFile(path.join(parts, f), path.join(to, f));
+    await writeFile(path.join(to, 'video.json'), JSON.stringify(Object.fromEntries(PARTS.map((k) => [k, v[k]]))));
+    const past = [...(v.past || []), { n, text: text.slice(0, 120) }];
+    for (const p of past.slice(0, -BACK)) await rm(path.join(parts, 'before', String(p.n)), { recursive: true, force: true });
+    v.past = past.slice(-BACK);
+  }
+  private async meant(v: Own, text: string, one: VideoScene | undefined, signal: AbortSignal): Promise<Change[]> {
+    const here = one ? v.scenes.indexOf(one) + 1 : undefined;
+    const sure = plainly(text, v.scenes.length, here);
+    if (sure) return this.possible(v, sure, text);
+    try {
+      const { changes } = await this.ask(v, v.chatId, 'Works out what should be different', tweakRequest(v, text, one), tweakSchema, (a) => wrongTweak(a.changes, v.scenes.length), signal, [], PATIENCE_LOOK);
+      return this.possible(v, asChanges(changes).map((c) => (here && ['light', 'warmth', 'camera', 'movement', 'content'].includes(c.what) ? { ...c, scene: here } : c)), text);
+    } catch (e) {
+      signal.throwIfAborted();
+      console.warn('Milo: a wish was taken as one for the script:', first(e));
+      return [{ what: 'content', to: text, ...(here ? { scene: here } : {}) }];
+    }
+  }
+  /** Scenes that a model drew by hand cannot get other colours, letters or another camera by a setting: they are drawn anew. */
+  private async possible(v: Own, changes: Change[], text: string): Promise<Change[]> {
+    const look = await readFile(path.join(this.root(v), 'parts', 'look.css'), 'utf8').catch(() => null);
+    const own = Boolean(paletteOf(look));
+    const next = changes.filter((c) => {
+      if (['colours', 'letters', 'movement'].includes(c.what)) return own;
+      return c.what !== 'camera' || v.style === 'solid';
+    });
+    return next.length === changes.length ? changes : [...next.filter((c) => c.what !== 'content'), { what: 'content', to: text }];
+  }
+  private async recolour(v: Own, palette?: Palette | Colours, font?: string) {
+    const file = path.join(this.root(v), 'parts', 'look.css');
+    const now = paletteOf(await readFile(file, 'utf8').catch(() => null));
+    if (now) await writeFile(file, lookOf(palette || now.palette, font || now.font));
+  }
+  /** Draws every arrangement again with the settings as they are now. No model is asked. Others are marked, where they have to be. */
+  private async remake(v: Own, signal: AbortSignal): Promise<void> {
+    await this.speak(v, signal);
+    const parts = path.join(this.root(v), 'parts');
+    const file = path.join(parts, 'look.css');
+    let look = await readFile(file, 'utf8').catch(() => null);
+    if (v.style === 'solid' && look !== null && !paletteOf(look)) {
+      await rm(file, { force: true });
+      look = null;
+      v.lookRev++;
+    }
+    await writeFile(path.join(parts, 'base.css'), baseCss(v.shape));
+    for (const [i, s] of v.scenes.entries()) {
+      signal.throwIfAborted();
+      this.step(v, { kind: 'scenes', text: `Draws “${s.title}” again`, done: i, all: v.scenes.length });
+      const plan = v.kept[s.id]?.plan;
+      if (!plan || !look) {
+        if (s.still && v.style === 'solid') s.wish = 'It is drawn in 3D now.';
+        continue;
+      }
+      const page = path.join(parts, `${s.id}.html`);
+      const drawn = await this.built(v, s, plan, parts, look);
+      if (drawn.html === (await readFile(page, 'utf8').catch(() => '')) && tweakOf(v, s).warmth === (v.kept[s.id].warmth ?? 0) && tweakOf(v, s).light === (v.kept[s.id].light ?? 1)) continue;
+      await writeFile(page, drawn.html);
+      const faults = await this.check(v, s, page, parts).catch((e) => [first(e)]);
+      signal.throwIfAborted();
+      if (this.flatInstead(v, faults)) return this.remake(v, signal);
+      Object.assign(v.kept[s.id], { pace: v.mix?.speed ?? 1, warmth: tweakOf(v, s).warmth, light: tweakOf(v, s).light });
+      await this.still(v, s, page, parts);
+      Object.assign(s, { faults, sounds: drawn.sounds, still: s.still + 1 });
+      this.save(v);
+    }
+  }
+  /** A computer whose graphics cannot do 3D still gets its video. */
+  private flatInstead(v: Own, faults: string[]) {
+    if (v.style !== 'solid' || !faults.some((f) => /WebGL/i.test(f))) return false;
+    v.style = 'flat';
+    v.talk.push({ by: 'milo', text: 'The graphics of this computer cannot draw in 3D, so the pictures are flat.' });
+    return true;
+  }
+  /** The page of an arrangement, flat or in 3D. */
+  private async built(v: Own, s: VideoScene, plan: Layout, parts: string, look: string): Promise<{ html: string; sounds: VideoScene['sounds'] }> {
+    const all: Record<string, string> = { ...(await drawings(this.deps.drawings())), ...OWN };
+    const known = this.knows(v, Object.keys(all));
+    await mkdir(path.join(parts, 'art'), { recursive: true });
+    for (const t of thingsOf(plan)) {
+      const name = known(t);
+      if (name && all[name]) await writeFile(path.join(parts, 'art', `${name}.svg`), svgOf(all[name]));
+    }
+    const { palette, font } = paletteOf(look)!;
+    const solid = v.style === 'solid';
+    if (solid) await copyFile(this.deps.solid(), path.join(parts, 'solid.js'));
+    const again = v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && kindOf(v.kept[x.id].plan!) === kindOf(plan)).length;
+    const page = pageOf(plan, v.shape, s.seconds!, this.words(v, s), palette, (t) => {
+      const name = known(t);
+      return name && (all[name] ? `art/${name}.svg` : name);
+    }, again, solid ? { font, of: (file) => {
+      const name = path.basename(file, '.svg');
+      if (all[name] && file.startsWith('art/')) return { thing: name, svg: svgOf(all[name]) };
+      return { thing: 'photo', photo: this.deps.data(path.join(parts, file), 1100) || '' };
+    } } : undefined, tweakOf(v, s));
+    return { html: page.html, sounds: page.sounds.filter((x) => x.at < s.seconds! - 0.1) };
+  }
+  /** The drawing or picture that a model meant, or null. */
+  private knows = (v: Own, names: string[]) => {
+    const has = new Set(names);
+    const own = new Set(v.pictures.map((p) => `pictures/${p.file}`));
+    return (thing: string) => {
+      if (own.has(thing)) return thing;
+      const name = thing.toLowerCase().replace(/^art\/|\.svg$/g, '').trim().replace(/[^a-z0-9]+/g, '-');
+      return has.has(name) ? name : fitting(names, name.replace(/-/g, ' '), 1)[0] || null;
+    };
+  };
+
   // ---------- voice and scenes ----------
 
   private undrawn = (v: Own) => v.scenes.filter((s) => !s.still || s.wish);
@@ -488,14 +760,25 @@ export class VideoService {
         }
         Object.assign(kept, { voice: wanted, long, words: words.map((w) => ({ text: w.text, from: w.from + LEAD })) });
       }
-      s.seconds = round(LEAD + kept.long! + (i === v.scenes.length - 1 ? END : REST));
+      s.seconds = round(LEAD + kept.long! / (v.mix?.speed ?? 1) + (i === v.scenes.length - 1 ? END : REST));
     }
   }
-  private lines = (v: Own, s: VideoScene): Line[] => (v.captions && s.say ? captions(v.kept[s.id]?.words || [], LEAD + (v.kept[s.id]?.long || 0) + 0.2) : []);
+  /** The words as they are heard: a faster voice says each of them sooner. */
+  private words(v: Own, s: VideoScene): Said[] {
+    const speed = v.mix?.speed ?? 1;
+    return (v.kept[s.id]?.words || []).map((w) => ({ text: w.text, from: speed === 1 ? w.from : LEAD + (w.from - LEAD) / speed }));
+  }
+  private lines = (v: Own, s: VideoScene): Line[] => (v.captions && s.say ? captions(this.words(v, s), LEAD + (v.kept[s.id]?.long || 0) / (v.mix?.speed ?? 1) + 0.2) : []);
+  /** What lies over the drawn page. A page that a model drew keeps its moments, so its clock follows the voice. */
+  private over(v: Own, s: VideoScene): PageChange {
+    const { light, warmth } = tweakOf(v, s);
+    return { pace: (v.mix?.speed ?? 1) / (v.kept[s.id]?.pace ?? 1), light: v.style === 'solid' ? 1 : light, warmth };
+  }
   private async draw(v: Own, signal: AbortSignal) {
     await this.speak(v, signal);
     const parts = path.join(this.root(v), 'parts');
     const lookFile = path.join(parts, 'look.css');
+    if (v.learned && !existsSync(lookFile)) await writeFile(lookFile, lookOf(v.learned.colours, v.learned.font));
     // A video from before has none of the ready-made movements yet.
     await writeFile(path.join(parts, 'base.css'), baseCss(v.shape));
     // One that was drawn just before a stop has not been looked at yet.
@@ -527,7 +810,7 @@ export class VideoService {
       at.clear();
     }
     // An arrangement is a short answer, and each has to know the others.
-    const free = v.models.team === 'free' && paletteOf(await readFile(lookFile, 'utf8').catch(() => null));
+    const free = (v.models.team === 'free' || v.style === 'solid') && paletteOf(await readFile(lookFile, 'utf8').catch(() => null));
     await Promise.all([v.chatId, ...lanes].slice(0, free ? 1 : wait.length).map(lane));
     // Not every service answers several questions at once. What failed beside others gets a second try, alone.
     if (failed.size) {
@@ -573,7 +856,7 @@ export class VideoService {
     const sample = other && !now ? await read(path.join(parts, `${other.id}.html`)) : null;
     const keep = async (d: Drawn, points: number | null) => {
       await writeFile(page, d.html);
-      v.kept[s.id].plan = d.plan;
+      Object.assign(v.kept[s.id], { plan: d.plan, pace: v.mix?.speed ?? 1, warmth: tweakOf(v, s).warmth, light: tweakOf(v, s).light });
       await this.still(v, s, page, parts);
       Object.assign(s, { faults: d.faults, sounds: d.sounds, still: s.still + 1, wish: null, points });
       this.save(v);
@@ -651,7 +934,8 @@ export class VideoService {
     let { now } = from;
     let look = await readFile(lookFile, 'utf8').catch(() => null);
     // Free models arrange a scene well and draw it badly. A video whose look they drew by hand stays as it is.
-    if (v.models.team === 'free' && (look === null || paletteOf(look))) return this.arranged(v, s, chatId, parts, lookFile, look, signal, from.seen, doing);
+    if (v.style === 'solid' && look !== null && !paletteOf(look)) look = null;
+    if (v.style === 'solid' || (v.models.team === 'free' && (look === null || paletteOf(look)))) return this.arranged(v, s, chatId, parts, lookFile, look, signal, from.seen, doing);
     const guides = this.taught(v);
     const things = await this.things(s, parts);
     let problems: string[] = [];
@@ -660,7 +944,7 @@ export class VideoService {
       doing(tries ? 'Repairs' : from.seen ? 'Improves' : 'Draws');
       let got;
       try {
-        got = await this.ask(v, chatId, `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, from.sample, now, problems, { guides, things, seen: tries ? [] : from.seen }), drawnSchema, (a) => (!/<\/html>/i.test(a.html) ? 'The page is not whole: </html> is missing.' : look === null && !a.look ? 'look.css is missing.' : ''), signal, [], PATIENCE, drawnBlocks);
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, drawRequest(v, s, this.words(v, s), look, from.sample, now, problems, { guides, things, seen: tries ? [] : from.seen }), drawnSchema, (a) => (!/<\/html>/i.test(a.html) ? 'The page is not whole: </html> is missing.' : look === null && !a.look ? 'look.css is missing.' : ''), signal, [], PATIENCE, drawnBlocks);
       } catch (e) {
         // A drawing with small faults is better than none.
         if (best && !signal.aborted) break;
@@ -695,12 +979,7 @@ export class VideoService {
     const all: Record<string, string> = { ...(await drawings(this.deps.drawings())), ...OWN };
     const names = Object.keys(all);
     const things = [...v.pictures.map((p) => `pictures/${p.file}`), ...fitting(names, `${s.title} ${s.show} ${s.say} ${s.wish || ''}`, 24)];
-    const known = (thing: string) => {
-      if (things.includes(thing)) return thing;
-      const name = thing.toLowerCase().replace(/^art\/|\.svg$/g, '').trim().replace(/[^a-z0-9]+/g, '-');
-      return all[name] ? name : fitting(names, name.replace(/-/g, ' '), 1)[0] || null;
-    };
-    await mkdir(path.join(parts, 'art'), { recursive: true });
+    const known = this.knows(v, names);
     const used = v.scenes.flatMap((x) => (x !== s && v.kept[x.id]?.plan ? [v.kept[x.id].plan!] : []));
     // One picture for a whole video is dull. A person who asks for it again may have it.
     const dull = (l: Layout) => !s.wish && used.filter((u) => kindOf(u) === kindOf(l)).length >= (v.scenes.length > 5 ? 2 : 1);
@@ -720,27 +999,25 @@ export class VideoService {
       doing(tries ? 'Repairs' : seen ? 'Improves' : 'Draws');
       let got;
       try {
-        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, v.kept[s.id].words || [], { look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v) }), layoutSchema, (a) => missing(a.scene), signal);
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, this.words(v, s), { look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v) }), layoutSchema, (a) => missing(a.scene), signal);
       } catch (e) {
         if (best && !signal.aborted) break;
         throw e;
       }
       if (look === null) await writeFile(lookFile, (look = lookOf(got.palette || 'mint', got.font || 'Nunito')));
-      for (const t of thingsOf(got.scene)) {
-        const name = known(t)!;
-        if (all[name]) await writeFile(path.join(parts, 'art', `${name}.svg`), svgOf(all[name]));
-      }
-      const page = pageOf(got.scene, v.shape, s.seconds!, v.kept[s.id].words || [], paletteOf(look)!.palette, (t) => {
-        const name = known(t);
-        return name && (all[name] ? `art/${name}.svg` : name);
-      }, v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && kindOf(v.kept[x.id].plan!) === kindOf(got.scene)).length);
+      let page = await this.built(v, s, got.scene, parts, look);
       const trial = path.join(parts, `.${s.id}.html`);
       await writeFile(trial, page.html);
       doing('Checks');
-      const faults = await this.check(v, s, trial, parts).catch((e) => [first(e)]);
+      let faults = await this.check(v, s, trial, parts).catch((e) => [first(e)]);
+      if (this.flatInstead(v, faults)) {
+        page = await this.built(v, s, got.scene, parts, look);
+        await writeFile(trial, page.html);
+        faults = await this.check(v, s, trial, parts).catch((e) => [first(e)]);
+      }
       await rm(trial, { force: true });
       signal.throwIfAborted();
-      if (!best || faults.length < best.faults.length) best = { plan: got.scene, html: page.html, faults, sounds: page.sounds.filter((x) => x.at < s.seconds! - 0.1) };
+      if (!best || faults.length < best.faults.length) best = { plan: got.scene, html: page.html, faults, sounds: page.sounds };
       if (!faults.length) break;
       problems = faults;
       now = got.scene;
@@ -758,7 +1035,8 @@ export class VideoService {
     const { width, height } = SIZE[v.shape];
     const stage = await Stage.open(page, parts, width, height);
     try {
-      await stage.captions(this.lines(v, s), v.shape);
+      await stage.change(this.over(v, s));
+      await stage.captions(this.lines(v, s), v.shape, v.mix?.words);
       return await work(stage);
     } finally {
       stage.close();
@@ -772,68 +1050,73 @@ export class VideoService {
   private film(v: Own): VideosView {
     const program = this.deps.editor();
     if (!program) throw Error('FFmpeg is not on this computer, and Milo needs it to make the file. See Settings > AI & Agents.');
+    return this.work(v, { kind: 'film', text: 'Films the scenes', done: 0, all: v.scenes.length }, (signal) => this.filmed(v, signal));
+  }
+  private async filmed(v: Own, signal: AbortSignal) {
+    const program = this.deps.editor()!;
     v.state = 'filming';
-    return this.work(v, { kind: 'film', text: 'Films the scenes', done: 0, all: v.scenes.length }, async (signal) => {
-      const root = this.root(v);
-      const parts = path.join(root, 'parts');
-      const disk = await statfs(root).catch(() => null);
-      if (disk && disk.bavail * disk.bsize < ROOM) throw Error('There is too little room on this drive to make a video. Free about 1 GB first.');
-      await this.speak(v, signal);
-      const look = await readFile(path.join(parts, 'look.css'), 'utf8');
-      const voices: { file: string; at: number }[] = [];
-      const cues: { cue: Cue; at: number }[] = [];
-      const all: Line[] = [];
-      const mute = this.voice(v) === 'none';
-      let at = 0;
-      for (const [i, s] of v.scenes.entries()) {
-        const page = path.join(parts, `${s.id}.html`);
-        const lines = this.lines(v, s);
-        const kept = v.kept[s.id];
-        const earlier = i && v.turn && v.turn !== 'cut' ? v.scenes[i - 1] : null;
-        const before = earlier && { page: path.join(parts, `${earlier.id}.html`), seconds: earlier.seconds!, turn: v.turn! };
-        const wanted = hash(await readFile(page, 'utf8'), look, s.seconds, lines, v.shape, ...(before ? [await readFile(before.page, 'utf8'), before.seconds, before.turn] : []));
-        const out = path.join(parts, `${s.id}.mp4`);
-        if (kept.film !== wanted || !existsSync(out)) {
-          let shown = 0;
-          await filmScene(program, { page, folder: parts, shape: v.shape, seconds: s.seconds!, lines, out, ...(before ? { before } : {}) }, signal, (done, frames) => {
-            if (Date.now() - shown < 700) return;
-            shown = Date.now();
-            v.work = { kind: 'film', text: `Films “${s.title}”`, done: i + done / frames, all: v.scenes.length };
-            this.deps.changed();
-          });
-          kept.film = wanted;
-          this.save(v);
-        }
-        if (!mute && s.say) voices.push({ file: path.join(parts, `${s.id}.wav`), at: at + LEAD });
-        for (const c of v.sounds ? s.sounds : []) cues.push({ cue: c.cue, at: at + c.at });
-        all.push(...lines.map((l) => ({ from: l.from + at, to: l.to + at, words: l.words })));
-        at += s.seconds!;
+    const root = this.root(v);
+    const parts = path.join(root, 'parts');
+    const disk = await statfs(root).catch(() => null);
+    if (disk && disk.bavail * disk.bsize < ROOM) throw Error('There is too little room on this drive to make a video. Free about 1 GB first.');
+    await this.speak(v, signal);
+    const look = await readFile(path.join(parts, 'look.css'), 'utf8');
+    const voices: { file: string; at: number }[] = [];
+    const cues: { cue: Cue; at: number }[] = [];
+    const all: Line[] = [];
+    const mute = this.voice(v) === 'none';
+    let at = 0;
+    for (const [i, s] of v.scenes.entries()) {
+      const page = path.join(parts, `${s.id}.html`);
+      const lines = this.lines(v, s);
+      const kept = v.kept[s.id];
+      const earlier = i && v.turn && v.turn !== 'cut' ? v.scenes[i - 1] : null;
+      const before = earlier && { page: path.join(parts, `${earlier.id}.html`), seconds: earlier.seconds!, turn: v.turn!, change: this.over(v, earlier) };
+      const change = this.over(v, s);
+      const big = v.mix?.words ?? 1;
+      const plain = change.pace === 1 && change.light === 1 && !change.warmth && big === 1;
+      const wanted = hash(await readFile(page, 'utf8'), look, s.seconds, lines, v.shape, ...(before ? [await readFile(before.page, 'utf8'), before.seconds, before.turn, ...(before.change.pace === 1 && before.change.light === 1 && !before.change.warmth ? [] : [before.change])] : []), ...(plain ? [] : [change, big]));
+      const out = path.join(parts, `${s.id}.mp4`);
+      if (kept.film !== wanted || !existsSync(out)) {
+        let shown = 0;
+        await filmScene(program, { page, folder: parts, shape: v.shape, seconds: s.seconds!, lines, big, change, out, ...(before ? { before } : {}) }, signal, (done, frames) => {
+          if (Date.now() - shown < 700) return;
+          shown = Date.now();
+          v.work = { kind: 'film', text: `Films “${s.title}”`, done: i + done / frames, all: v.scenes.length };
+          this.deps.changed();
+        });
+        kept.film = wanted;
+        this.save(v);
       }
-      this.step(v, { kind: 'film', text: 'Joins picture, voice and music', done: v.scenes.length, all: v.scenes.length });
-      const music = v.music === 'none' ? null : path.join(parts, 'music.wav');
-      const sounds = cues.length ? path.join(parts, 'sounds.wav') : null;
-      if (music) await writeFile(music, wav(tune(v.music as Exclude<VideoTune, 'none'>, at)));
-      if (sounds) await writeFile(sounds, wav(mixed(cues, at)));
-      const base = projectFolderName(v.name) || 'Video';
-      const part = path.join(parts, 'whole.mp4');
-      await join(program, { scenes: v.scenes.map((s) => path.join(parts, `${s.id}.mp4`)), voices, music, sounds, seconds: at, out: part }, parts, signal);
-      if (v.film) await rm(path.join(root, v.film.file), { force: true });
-      const file = `${base}.mp4`;
-      await rename(part, path.join(root, file));
-      await rm(path.join(root, `${base}.srt`), { force: true });
-      if (all.length) await writeFile(path.join(root, `${base}.srt`), `\ufeff${srt(all)}`);
-      if (v.description) await writeFile(path.join(root, 'description.txt'), v.description);
-      const { width, height } = SIZE[v.shape];
-      const one = v.scenes[0];
-      const cover = await Stage.open(path.join(parts, `${one.id}.html`), parts, width, height);
-      try {
-        await writeFile(path.join(root, 'cover.jpg'), await cover.picture(one.seconds! * 0.8));
-      } finally {
-        cover.close();
-      }
-      v.film = { file, seconds: at, bytes: (await stat(path.join(root, file))).size, at: (this.deps.now?.() ?? new Date()).toISOString(), rev: (v.film?.rev || 0) + 1 };
-      v.state = 'done';
-      this.deps.tell('Your video is ready', `“${v.name}”, ${Math.round(at)} seconds.`);
-    });
+      if (!mute && s.say) voices.push({ file: path.join(parts, `${s.id}.wav`), at: at + LEAD });
+      for (const c of v.sounds ? s.sounds : []) cues.push({ cue: c.cue, at: at + c.at });
+      all.push(...lines.map((l) => ({ from: l.from + at, to: l.to + at, words: l.words })));
+      at += s.seconds!;
+    }
+    this.step(v, { kind: 'film', text: 'Joins picture, voice and music', done: v.scenes.length, all: v.scenes.length });
+    const music = v.music === 'none' ? null : path.join(parts, 'music.wav');
+    const sounds = cues.length ? path.join(parts, 'sounds.wav') : null;
+    if (music) await writeFile(music, wav(tune(v.music as Exclude<VideoTune, 'none'>, at, await band(program, this.deps.band()))));
+    if (sounds) await writeFile(sounds, wav(mixed(cues, at)));
+    const base = projectFolderName(v.name) || 'Video';
+    const part = path.join(parts, 'whole.mp4');
+    await join(program, { scenes: v.scenes.map((s) => path.join(parts, `${s.id}.mp4`)), voices, music, sounds, seconds: at, mix: v.mix, out: part }, parts, signal);
+    if (v.film) await rm(path.join(root, v.film.file), { force: true });
+    const file = `${base}.mp4`;
+    await rename(part, path.join(root, file));
+    await rm(path.join(root, `${base}.srt`), { force: true });
+    if (all.length) await writeFile(path.join(root, `${base}.srt`), `\ufeff${srt(all)}`);
+    if (v.description) await writeFile(path.join(root, 'description.txt'), v.description);
+    const { width, height } = SIZE[v.shape];
+    const one = v.scenes[0];
+    const cover = await Stage.open(path.join(parts, `${one.id}.html`), parts, width, height);
+    try {
+      await writeFile(path.join(root, 'cover.jpg'), await cover.picture(one.seconds! * 0.8));
+    } finally {
+      cover.close();
+    }
+    v.film = { file, seconds: at, bytes: (await stat(path.join(root, file))).size, at: (this.deps.now?.() ?? new Date()).toISOString(), rev: (v.film?.rev || 0) + 1 };
+    v.state = 'done';
+    this.deps.tell('Your video is ready', `“${v.name}”, ${Math.round(at)} seconds.`);
   }
 }

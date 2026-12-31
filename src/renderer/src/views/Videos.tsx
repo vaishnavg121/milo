@@ -1,8 +1,8 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Captions, Clapperboard, FolderOpen, ImagePlus, Play, Square, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Captions, Clapperboard, FolderOpen, ImagePlus, Palette, Play, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { VOICES } from '../../../shared/media';
 import type { RoutineModels } from '../../../shared/routines';
-import { VIDEO_ACTORS, VIDEO_KINDS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_TUNES, VIDEO_TURNS, type VideoKind, type VideoScene, type VideoShape, type VideoShown, type VideosView } from '../../../shared/videos';
+import { VIDEO_ACTORS, VIDEO_KINDS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_STYLES, VIDEO_TUNES, VIDEO_TURNS, type VideoKind, type VideoLook, type VideoScene, type VideoShape, type VideoShown, type VideoStyle, type VideosView } from '../../../shared/videos';
 import { SkillChoices, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
 import { onPhone } from '../device';
@@ -53,9 +53,9 @@ export function VideosPage() {
     return window.milo?.onPush?.((p) => p.type === 'videos' && read());
   }, []);
   const chosen = view?.videos.find((v) => v.id === open);
-  const create = async (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind) => {
+  const create = async (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string) => {
     const known = new Set(view?.videos.map((v) => v.id));
-    const next = await request('videos.create', { idea, shape, length, models, kind }).catch((e: Error) => (setError(e.message), null));
+    const next = await request('videos.create', { idea, shape, length, models, kind, style, look }).catch((e: Error) => (setError(e.message), null));
     if (!next) return false;
     setError('');
     setView(next);
@@ -91,7 +91,7 @@ export function VideosPage() {
                 ))}
               </ul>
             )}
-            <NewVideo create={create} last={view.videos[0]} />
+            <NewVideo create={create} last={view.videos[0]} view={view} act={act} />
             <Needs view={view} />
           </>
         )}
@@ -101,17 +101,20 @@ export function VideosPage() {
   );
 }
 
-function NewVideo({ create, last }: { create: (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind) => Promise<boolean>; last?: VideoShown }) {
+function NewVideo({ create, last, view, act }: { view: VideosView; act: Act; create: (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string) => Promise<boolean>; last?: VideoShown }) {
   const [idea, setIdea] = useState('');
   const [shape, setShape] = useState<VideoShape>(last?.shape || 'tall');
   const [kind, setKind] = useState<VideoKind | ''>('');
+  const [style, setStyle] = useState<VideoStyle>(last?.style || 'solid');
   const [length, setLength] = useState<number>(last?.length || 45);
   const [models, setModels] = useState<RoutineModels>(last?.models || { team: 'free', share: false, budget: 10 });
   const [busy, setBusy] = useState(false);
+  const [look, setLook] = useState('');
+  const learned = view.looks.find((l) => l.id === look);
   const send = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    if (await create(idea.trim(), shape, length, models, kind || undefined)) setIdea('');
+    if (await create(idea.trim(), shape, length, models, kind || undefined, learned ? undefined : style, learned?.id)) setIdea('');
     setBusy(false);
   };
   return (
@@ -121,12 +124,69 @@ function NewVideo({ create, last }: { create: (idea: string, shape: VideoShape, 
       {!idea && <div className="skill-kinds" role="group" aria-label="Examples">{IDEAS.map((i) => <button type="button" key={i} onClick={() => setIdea(i)}>{i}</button>)}</div>}
       <div className="routine-models">
         <label><span>Kind</span><select value={kind} onChange={(e) => setKind(e.target.value as VideoKind | '')}><option value="">Milo decides</option>{Object.entries(VIDEO_KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <label><span>Look</span><select value={learned ? look : ''} onChange={(e) => setLook(e.target.value)}><option value="">Milo decides</option>{view.looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+        <label><span>Pictures</span><select value={learned ? learned.style : style} disabled={Boolean(learned)} onChange={(e) => setStyle(e.target.value as VideoStyle)}>{Object.entries(VIDEO_STYLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Shape</span><select value={shape} onChange={(e) => setShape(e.target.value as VideoShape)}>{Object.entries(VIDEO_SHAPES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Length</span><select value={length} onChange={(e) => setLength(Number(e.target.value))}>{VIDEO_LENGTHS.map((n) => <option key={n} value={n}>about {n} seconds</option>)}</select></label>
       </div>
+      {learned && <LookCard look={learned} forget={() => void act(request('videos.forget', { look: learned.id }))} />}
+      <Learn view={view} models={models} act={act} done={setLook} />
       <Models models={models} set={setModels} one="One script or drawing may use" />
       <Button type="submit" variant="primary" disabled={busy || idea.trim().length < 3}>Write the script</Button>
     </form>
+  );
+}
+
+const ROLES = ['sky', 'back', 'ground', 'main', 'accent', 'water', 'ink'] as const;
+/** What was learned, so that the person sees whether it is right. */
+function LookCard({ look, forget }: { look: VideoLook; forget: () => void }) {
+  return (
+    <section className="video-look" aria-label={`The look “${look.name}”`}>
+      <div className="video-look-colours" role="img" aria-label="Its colours">{ROLES.map((r) => <span key={r} style={{ background: look.colours[r] }} />)}</div>
+      <div>
+        <strong>{look.name}</strong>
+        <small className="muted">Learned from {look.from}. Letters like {look.font}, {look.style === 'solid' ? '3D' : 'flat'}, {VIDEO_TUNES[look.music].toLowerCase()} music.</small>
+        <ul>{look.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+      </div>
+      <Button variant="ghost" aria-label={`Remove the look ${look.name}`} onClick={forget}><Trash2 size={14} aria-hidden="true" /></Button>
+    </section>
+  );
+}
+function Learn({ view, models, act, done }: { view: VideosView; models: RoutineModels; act: Act; done: (look: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const learn = async (work: Promise<VideosView>) => {
+    const known = new Set(view.looks.map((l) => l.id));
+    let next: VideosView | null = null;
+    if (!(await act(work.then((v) => (next = v))))) return;
+    const fresh = (next as VideosView | null)?.looks.find((l) => !known.has(l.id));
+    if (!fresh) return;
+    done(fresh.id);
+    setOpen(false);
+    setText('');
+  };
+  const file = async () => {
+    if (!onPhone) return learn(request('videos.learn', { from: 'file', models }));
+    const [one] = await pickPictures();
+    if (one) await learn(asBase64(one).then((base64) => request('videos.learnPicture', { name: one.name || 'look.jpg', base64, models })));
+  };
+  if (view.learning) return <p className="video-learning" role="status"><Palette size={14} aria-hidden="true" /> Learning a look: {view.learning}…</p>;
+  if (!open) return <Button className="video-learn-open" onClick={() => setOpen(true)}><Palette size={14} aria-hidden="true" /> Learn a look</Button>;
+  const site = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?:[/?#:]\S*)?$/i.test(text.trim());
+  // Enter here must not send the form around it.
+  const go = () => void (text.trim() && learn(request('videos.learn', { from: site ? 'web' : 'words', text: text.trim(), models })));
+  return (
+    <section className="video-learn" aria-label="Learn a look">
+      <div><strong>Learn a look</strong><small className="muted">Milo learns colours, letters, movement and mood. Words, logos, characters and music of the original are never taken.</small></div>
+      <div className="routine-line">
+        <input aria-label="A website, or how it should look" value={text} maxLength={2000} placeholder="A website, or your words: dark, glowing, calm, like a planetarium" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), go())} />
+        <Button disabled={!text.trim()} onClick={go}>{site ? 'Open and learn' : 'Learn'}</Button>
+      </div>
+      <div className="routine-choices">
+        <Button disabled={!view.editor} onClick={() => void file()}><ImagePlus size={14} aria-hidden="true" /> {onPhone ? 'Choose a picture' : 'Choose a video or a picture'}</Button>
+        <Button variant="ghost" onClick={() => setOpen(false)}>Close</Button>
+      </div>
+    </section>
   );
 }
 
@@ -151,7 +211,7 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
       <header>
         <div>
           <h1>{v.name}</h1>
-          <p className="muted">{v.shape === 'tall' ? 'Upright' : 'Wide'}, {v.film && !v.old ? clock(v.film.seconds) : `about ${v.length} seconds`}{v.kind ? `. ${VIDEO_KINDS[v.kind]}` : ''}</p>
+          <p className="muted">{v.shape === 'tall' ? 'Upright' : 'Wide'}, {v.film && !v.old ? clock(v.film.seconds) : `about ${v.length} seconds`}{v.kind ? `. ${VIDEO_KINDS[v.kind]}` : ''}{v.style === 'solid' ? '. In 3D' : ''}</p>
         </div>
       </header>
       {v.work && (
@@ -185,6 +245,7 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
           )}
         </section>
       )}
+      {v.back !== null && !v.work && v.scenes.length > 0 && <Button variant="ghost" className="video-back" onClick={() => void act(request('videos.back', { id: v.id }))}><Undo2 size={14} aria-hidden="true" /> Take back “{v.back.length > 60 ? `${v.back.slice(0, 57)}…` : v.back}”</Button>}
       {last && <section className="routine-talk" aria-label="What was said"><ul>{v.talk.slice(-2).map((t, i) => <li key={i} className={`is-${t.by}`}>{t.text}</li>)}</ul></section>}
       {Boolean(v.facts?.length) && (
         <p className="muted video-facts">Milo looked facts up before it wrote this: {v.facts!.map((f, i) => <span key={f.url}>{i > 0 && ', '}<a href={f.url} onClick={(e) => (e.preventDefault(), void request('link.open', { url: f.url, external: true }).catch(() => {}))}>{f.title}</a></span>)}, all in Wikipedia.</p>
@@ -260,7 +321,7 @@ function Say({ v, act }: { v: VideoShown; act: Act }) {
   const [text, setText] = useState('');
   return (
     <form className="routine-line routine-say" onSubmit={(e) => (e.preventDefault(), void act(request('videos.say', { id: v.id, text })).then((ok) => ok && setText('')))}>
-      <input aria-label="What should be different?" value={text} maxLength={4000} disabled={Boolean(v.work)} placeholder="What should be different in the whole video?" onChange={(e) => setText(e.target.value)} />
+      <input aria-label="What should be different?" value={text} maxLength={4000} disabled={Boolean(v.work)} placeholder={v.scenes.some((s) => s.still) ? 'What should be different? For example: the music quieter, a bit faster, in 3D' : 'What should be different in the whole video?'} onChange={(e) => setText(e.target.value)} />
       <Button type="submit" disabled={Boolean(v.work) || !text.trim()}>Change it</Button>
     </form>
   );
@@ -306,7 +367,7 @@ function Scene({ v, s, i, act }: { v: VideoShown; s: VideoScene; i: number; act:
         {Boolean(s.faults?.length) && <details className="video-faults"><summary><TriangleAlert size={13} aria-hidden="true" /> Milo is not sure about this one</summary><ul>{s.faults!.map((f) => <li key={f}>{f}</li>)}</ul></details>}
         {s.still > 0 && (
           <form className="routine-line" onSubmit={(e) => (e.preventDefault(), void act(request('videos.say', { id: v.id, text: wish, scene: s.id })).then((ok) => ok && setWish('')))}>
-            <input aria-label={`What should be different in scene ${i + 1}?`} value={wish} maxLength={4000} disabled={busy} placeholder="What should be different here?" onChange={(e) => setWish(e.target.value)} />
+            <input aria-label={`What should be different in scene ${i + 1}?`} value={wish} maxLength={4000} disabled={busy} placeholder="What should be different here? For example: darker, or a dog instead of a cat" onChange={(e) => setWish(e.target.value)} />
             <Button type="submit" disabled={busy || !wish.trim()}>Change</Button>
           </form>
         )}
@@ -315,16 +376,23 @@ function Scene({ v, s, i, act }: { v: VideoShown; s: VideoScene; i: number; act:
   );
 }
 
+const SPEEDS: [number, string][] = [[0.8, 'Slow'], [0.9, 'A little slower'], [1, 'Normal'], [1.12, 'A little faster'], [1.25, 'Fast']];
+const LOUD: [number, string][] = [[-10, 'Very quiet'], [-5, 'Quieter'], [0, 'Normal'], [4, 'Louder'], [8, 'Loud']];
+const near = (all: [number, string][], x: number) => all.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a))[0];
 function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) {
-  const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; turn?: VideoShown['turn']; captions?: boolean; sounds?: boolean }) => void act(request('videos.set', { id: v.id, ...change }));
+  const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; turn?: VideoShown['turn']; style?: VideoStyle; look?: string; mix?: VideoShown['mix']; captions?: boolean; sounds?: boolean }) => void act(request('videos.set', { id: v.id, ...change }));
   const busy = Boolean(v.work);
   return (
-    <section className="routine-new video-sound" aria-label="Voice, music and captions">
-      <h2><Captions size={16} aria-hidden="true" /> Voice, music and captions</h2>
+    <section className="routine-new video-sound" aria-label="Pictures, voice and music">
+      <h2><Captions size={16} aria-hidden="true" /> Pictures, voice and music</h2>
       <div className="routine-models">
+        {(view.looks.length > 0 || v.learned) && <label><span>Look</span><select value={v.learned?.id || ''} disabled={busy} onChange={(e) => e.target.value && set({ look: e.target.value })}>{!v.learned && <option value="">Milo’s own</option>}{v.learned && !view.looks.some((l) => l.id === v.learned!.id) && <option value={v.learned.id}>{v.learned.name}</option>}{view.looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
+        <label><span>Pictures</span><select value={v.style || 'flat'} disabled={busy} onChange={(e) => set({ style: e.target.value as VideoStyle })}>{Object.entries(VIDEO_STYLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Voice</span><select value={v.voice} disabled={busy || !(view.speech || view.acts)} onChange={(e) => set({ voice: e.target.value as VideoShown['voice'] })}>{VOICES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{Object.entries(VIDEO_ACTORS).map(([k, t]) => <option key={k} value={k} disabled={!view.acts}>{t}{view.acts ? '' : ' (a download in Settings)'}</option>)}<option value="none">Nobody speaks</option></select></label>
         <label><span>Music</span><select value={v.music} disabled={busy} onChange={(e) => set({ music: e.target.value as VideoShown['music'] })}>{Object.entries(VIDEO_TUNES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Between scenes</span><select value={v.turn || 'cut'} disabled={busy} onChange={(e) => set({ turn: e.target.value as VideoShown['turn'] })}>{Object.entries(VIDEO_TURNS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <label><span>Speed</span><select value={near(SPEEDS, v.mix?.speed ?? 1)} disabled={busy} onChange={(e) => set({ mix: { speed: Number(e.target.value) } })}>{SPEEDS.map(([n, t]) => <option key={n} value={n}>{t}</option>)}</select></label>
+        {v.music !== 'none' && <label><span>Loudness of the music</span><select value={near(LOUD, v.mix?.music ?? 0)} disabled={busy} onChange={(e) => set({ mix: { music: Number(e.target.value) } })}>{LOUD.map(([n, t]) => <option key={n} value={n}>{t}</option>)}</select></label>}
         <label className="routine-check"><input type="checkbox" role="switch" checked={v.captions} disabled={busy} onChange={(e) => set({ captions: e.target.checked })} /><span>Captions<small>{view.listens || !view.speech ? 'The spoken word stands out.' : 'With the model for voice typing, they stand at the exact word. Without it, Milo works out the moments.'}</small></span></label>
         <label className="routine-check"><input type="checkbox" role="switch" checked={v.sounds} disabled={busy} onChange={(e) => set({ sounds: e.target.checked })} /><span>Small sounds when things appear</span></label>
       </div>

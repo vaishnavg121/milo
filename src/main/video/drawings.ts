@@ -24,6 +24,8 @@ export function fitting(names: string[], words: string, most = 16): string[] {
   const said = (words.toLowerCase().match(/[a-z]{2,}/g) || []).flatMap((w) => [w, one(w)]);
   const often = new Map<string, number>();
   for (const w of said) often.set(w, (often.get(w) || 0) + 1);
+  // “A ribbon of river” is no bow on a present.
+  if (!/\b(gift|present|bow|birthday|wrap\w*)\b/i.test(words)) names = names.filter((n) => !/ribbon$/.test(n));
   const points = new Map<string, number>();
   const there = new Set(names);
   for (const [w, n] of often) for (const a of ALSO[w] || []) if (there.has(a)) points.set(a, Math.max(points.get(a) || 0, 0.9 + n / 100));

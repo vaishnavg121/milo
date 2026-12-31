@@ -142,7 +142,9 @@ import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { RoutineService } from './routines/service';
 import { Moods } from './media/moods';
+import { publicSite } from './video/publicSite';
 import { VideoService } from './video/service';
+import { sitePicture } from './video/site';
 import { PostService } from './posts/service';
 import { loopback } from './pluginOAuth';
 import { POST_CONSOLE, POST_PLACES, xPage, type PostPlace } from '../shared/posts';
@@ -1988,7 +1990,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
     case 'videos.view': return videos!.view();
-    case 'videos.create': return videos!.create(input.idea, input.shape, input.length, input.models, input.kind);
+    case 'videos.create': return videos!.create(input.idea, input.shape, input.length, input.models, input.kind, input.style, input.look);
     case 'videos.go': return videos!.go(input.id);
     case 'videos.say': return videos!.say(input.id, input.text, input.scene);
     case 'videos.set': {
@@ -2016,6 +2018,27 @@ async function dispatch(operation: Operation, input: any) {
       }
     }
     case 'videos.file': return videos!.part(input.id, input.scene || 'film', input.at);
+    case 'videos.learn': {
+      if (input.from === 'words') {
+        if (!input.text) throw Error('Say in a few words how it should look.');
+        return videos!.learn({ words: input.text, models: input.models });
+      }
+      if (input.from === 'web') return videos!.learn({ web: publicSite(input.text || ''), models: input.models });
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a video or a picture whose look Milo learns', filters: [{ name: 'Videos and pictures', extensions: ['mp4', 'mov', 'webm', 'mkv', 'm4v', 'png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile', 'dontAddToRecent'] });
+      return chosen.canceled ? videos!.view() : videos!.learn({ file: chosen.filePaths[0], words: input.text, models: input.models });
+    }
+    case 'videos.learnPicture': {
+      const folder = await mkdtemp(join(app.getPath('temp'), 'milo-look-'));
+      try {
+        const file = join(folder, `look${/\.(png|jpe?g|webp|mp4|mov|webm)$/i.exec(input.name)?.[0].toLowerCase() || '.jpg'}`);
+        await writeFile(file, Buffer.from(input.base64, 'base64'));
+        return await videos!.learn({ file, models: input.models });
+      } finally {
+        await rm(folder, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+    case 'videos.forget': return videos!.forget(input.look);
+    case 'videos.back': return videos!.back(input.id);
     case 'videos.stop': return videos!.stop(input.id);
     case 'videos.open': {
       const { folder, film } = videos!.open(input.id);
@@ -3064,7 +3087,17 @@ if (ownInstance)
         place: () => join(ownFolders(), '..', 'Milo Videos'),
         fonts: () => (app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts')),
         drawings: () => (app.isPackaged ? join(process.resourcesPath, 'drawings.json') : join(app.getAppPath(), 'resources', 'drawings.json')),
+        band: () => (app.isPackaged ? join(process.resourcesPath, 'band.ogg') : join(app.getAppPath(), 'resources', 'band.ogg')),
+        solid: () => (app.isPackaged ? join(process.resourcesPath, 'solid.js') : join(app.getAppPath(), 'resources', 'solid.js')),
+        data: (file, most) => {
+          const image = nativeImage.createFromPath(file);
+          if (image.isEmpty()) return null;
+          const { width, height } = image.getSize();
+          const small = Math.max(width, height) > most ? image.resize(width > height ? { width: most, quality: 'best' } : { height: most, quality: 'best' }) : image;
+          return /\.png$/i.test(file) ? small.toDataURL() : `data:image/jpeg;base64,${small.toJPEG(88).toString('base64')}`;
+        },
         editor: () => findFfmpeg(),
+        web: sitePicture,
         fetch: (url, init) => net.fetch(url, init),
         skills,
         speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal), acts: () => media.acts(), act: (text, who, how, signal, seed) => media.actor(text, who, how, signal, seed) },
