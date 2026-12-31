@@ -585,7 +585,8 @@ export class VideoService {
     try {
       for (let n = 0; ; n++) {
         doing('Looks at');
-        const seen = await this.seen(v, s, trial, chatId, parts, signal);
+        // Where nobody could look a moment ago, the next scene does not wait for it again.
+        const seen = await this.seen(v, s, trial, chatId, parts, signal, looks.blind ? 0 : PATIENCE_LOOK);
         if (!seen) {
           // The new one was not seen, so nobody knows that it is better.
           if (!n) {
@@ -619,14 +620,14 @@ export class VideoService {
     }
   }
   /** Null: no model that sees pictures is there. */
-  private async seen(v: Own, s: VideoScene, d: Drawn, chatId: string, parts: string, signal: AbortSignal): Promise<Seen | null> {
+  private async seen(v: Own, s: VideoScene, d: Drawn, chatId: string, parts: string, signal: AbortSignal, patience: number): Promise<Seen | null> {
     const trial = path.join(parts, `.${s.id}.html`);
     const file = path.join(parts, `look-${s.id}.jpg`);
     const moments = [0.12, 0.5, 0.92].map((p) => p * s.seconds!);
     try {
       await writeFile(trial, d.html);
       await this.on(v, s, trial, parts, async (stage) => writeFile(file, await stage.sheet(moments, v.shape === 'tall' ? 480 : 760)));
-      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], PATIENCE_LOOK);
+      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], patience);
     } catch (e) {
       signal.throwIfAborted();
       console.warn('Milo: nobody looked at a scene:', first(e));
