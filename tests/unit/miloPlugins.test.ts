@@ -12,7 +12,7 @@ import { AutoPlugins } from '../../src/main/autoPlugins';
 import { cleanAnswer } from '../../src/main/pluginGate';
 import { PluginSecrets } from '../../src/main/pluginSecrets';
 import { PluginService } from '../../src/main/pluginService';
-import { asksEachTime, notPublic, ordersIn, pluginGroup, refusesArgs, refusesWeb, tellsTooMuch, tickedFirst } from '../../src/shared/miloPlugins';
+import { asksEachTime, notPublic, ordersIn, pluginGroup, readsOnly, refusesArgs, refusesWeb, tellsTooMuch, tickedFirst } from '../../src/shared/miloPlugins';
 import { PLUGIN_CATALOG } from '../../src/shared/pluginCatalog';
 import type { AutoRun } from '../../src/shared/auto';
 import type { PluginRecord } from '../../src/shared/plugins';
@@ -357,6 +357,30 @@ test('a change outside the project waits for the click while the others go on, a
   }
 });
 
+test('the plan says which plugins it does without, and quick projects get those that only read', async () => {
+  const left = [{ name: 'Context7', why: 'The page uses no library.' }, { name: 'sly', why: 'It is used.' }, { name: 'made-up', why: 'It is not there.' }];
+  const f = await project(talk(json({ summary: 'A page.', acceptance: [], pluginsLeft: left, steps: [named('the page', ['sly'])], prompt: 'build it' })), async () => 'Built.');
+  try {
+    await toPlan(f);
+    assert.deepEqual(f.run().leftPlugins, [{ name: 'Context7', why: 'The page uses no library.' }]);
+    assert.match(f.turns.at(-1)!.text, /Making something[\s\S]*Seeing while building[\s\S]*Knowing[\s\S]*pluginsLeft/);
+    // Reviewed, without an account and only reading: allowed as long as the switch for web search is on.
+    for (const id of ['context7', 'deepwiki', 'exa']) assert.ok(readsOnly(record(id)), id);
+    for (const id of ['tavily', 'playwright', 'media', 'github']) assert.ok(!readsOnly(record(id)), id);
+    assert.ok(!readsOnly(record('context7', { url: 'https://other.example/mcp' })));
+    const docs = (f.plugins as any).put({ ...(f.plugins as any).all()[0], ...record('context7'), id: 'docs', name: 'Docs' });
+    const quick = () => f.plugins.offers(f.chatId).find((o) => o.id === docs.id)!.quick;
+    assert.equal(quick(), true);
+    f.plugins.quickWeb(false);
+    assert.equal(quick(), false);
+    f.plugins.quickWeb(true);
+    await f.plugins.setQuick(docs.id, false);
+    assert.equal(quick(), false, 'the user said no to this one');
+  } finally {
+    await f.close();
+  }
+});
+
 test('a quick project uses only plugins that the user allowed beforehand, as they were then', async () => {
   const seen: string[][] = [];
   const script = (t: Turn) => (/# Now: plan/.test(t.text) ? planned([named('the page', ['sly', 'web'])]) : null);
@@ -366,6 +390,7 @@ test('a quick project uses only plugins that the user allowed beforehand, as the
       f.auto.start(f.chatId, 'A page', { installs: false });
       return f.until('finished');
     };
+    f.plugins.quickWeb(false);
     let run = await go();
     assert.ok(!f.turns[0].text.includes('# Plugins'), 'none is allowed, so none is offered');
     assert.deepEqual([run.plugins, seen.at(-1)], [[], []]);

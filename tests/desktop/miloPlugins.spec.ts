@@ -91,7 +91,10 @@ test('plugins: approved with the plan, given to their step, and each change outs
     const quick = card.getByRole('checkbox', { name: 'Desk Notes in quick projects' });
     await quick.click();
     await expect(card).toContainText('2 tools, as of');
-    const web = page.getByRole('checkbox', { name: /Web search in quick projects/ });
+    const web = page.getByRole('checkbox', { name: /Web search and plugins that only read, in quick projects/ });
+    await expect(web).toBeChecked();
+    await web.click();
+    await expect(web).not.toBeChecked();
     await web.click();
     await expect(web).toBeChecked();
     await shoot('plugins-page');

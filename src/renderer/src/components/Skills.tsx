@@ -68,14 +68,14 @@ export function KeepSkill({ reading, close, kept }: { reading: FetchedSkill; clo
 }
 
 /** The whole skill as an agent reads it. Plain text on purpose: a rendered page would hide comments. */
-export function SkillReader({ skill, chatId = null, routine, close }: { skill: Skill; chatId?: string | null; /** One in the plan of this routine. */ routine?: string; close: () => void }) {
+export function SkillReader({ skill, chatId = null, routine, video, close }: { skill: Skill; chatId?: string | null; /** One in the plan of this routine. */ routine?: string; /** One of this video. */ video?: string; close: () => void }) {
   const [read, setRead] = useState<SkillText | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
-    void (routine ? request('routines.skill', { id: routine, skill: skill.id }) : request('skills.text', { id: skill.id, chatId })).then((r) => live && setRead(r)).catch((e: Error) => live && setError(e.message));
+    void (video ? request('videos.skill', { id: video, skill: skill.id }) : routine ? request('routines.skill', { id: routine, skill: skill.id }) : request('skills.text', { id: skill.id, chatId })).then((r) => live && setRead(r)).catch((e: Error) => live && setError(e.message));
     return () => void (live = false);
-  }, [skill.id, chatId, routine]);
+  }, [skill.id, chatId, routine, video]);
   return <Dialog title={skill.name} close={close} wide><SkillText skill={skill} read={read} error={error} /></Dialog>;
 }
 export function SkillText({ skill, read, error: failed }: { skill: Skill; read: SkillText | null; error: string }) {

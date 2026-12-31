@@ -26,7 +26,7 @@ import {
   reaches,
   type PluginFindings,
 } from '../../../shared/plugins';
-import { isNewer, pluginGroup } from '../../../shared/miloPlugins';
+import { isNewer, pluginGroup, readsOnly } from '../../../shared/miloPlugins';
 import { Packages } from './PluginPackages';
 
 export type PluginsTab = 'discover' | 'packages' | 'github' | 'installed' | 'updates' | 'custom' | 'runtimes' | 'diagnostics';
@@ -505,7 +505,7 @@ function QuickWeb() {
     <label className="check-row plugin-quick-web">
       <input type="checkbox" checked={on} onChange={(e) => void request('plugins.quickWeb', { on: e.target.checked }).then(setOn).catch((x) => notify((x as Error).message, true))} />
       <span>
-        Web search in quick projects of Milo mode <small className="muted">· discussed projects ask you with the plan</small>
+        Web search and plugins that only read, in quick projects of Milo mode <small className="muted">· discussed projects ask you with the plan</small>
       </span>
     </label>
   );
@@ -695,9 +695,9 @@ function PluginCard({ p, support, reload, open, care }: { p: PluginRecord; suppo
               </label>
               {pluginGroup(p) !== 'work' && (
                 <label className="check-row" title="In a discussed project you approve plugins with the plan. A quick project has no plan to approve, so it uses only what you allow here, as it is now.">
-                  <input type="checkbox" aria-label={`${p.name} in quick projects`} disabled={Boolean(busy)} checked={Boolean(p.quick)} onChange={(e) => { const on = e.target.checked; setBusy('Checking…'); void attempt(async () => { await request('plugins.quick', { id: p.id, on }); await reload(); }).finally(() => setBusy('')); }} />
+                  <input type="checkbox" aria-label={`${p.name} in quick projects`} disabled={Boolean(busy)} checked={Boolean(p.quick) || (p.quick === undefined && readsOnly(p))} onChange={(e) => { const on = e.target.checked; setBusy('Checking…'); void attempt(async () => { await request('plugins.quick', { id: p.id, on }); await reload(); }).finally(() => setBusy('')); }} />
                   <span>
-                    Quick projects in Milo mode <small className="muted">· {p.quick ? `${p.quick.tools.length} tools, as of ${new Date(p.quick.at).toLocaleDateString()}` : 'not allowed'}</small>
+                    Quick projects in Milo mode <small className="muted">· {p.quick ? `${p.quick.tools.length} tools, as of ${new Date(p.quick.at).toLocaleDateString()}` : p.quick === undefined && readsOnly(p) ? 'it only reads, so it follows the switch for web search' : 'not allowed'}</small>
                   </span>
                 </label>
               )}

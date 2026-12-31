@@ -1941,13 +1941,14 @@ async function dispatch(operation: Operation, input: any) {
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
     case 'videos.view': return videos!.view();
-    case 'videos.create': return videos!.create(input.idea, input.shape, input.length, input.models);
+    case 'videos.create': return videos!.create(input.idea, input.shape, input.length, input.models, input.kind);
     case 'videos.go': return videos!.go(input.id);
     case 'videos.say': return videos!.say(input.id, input.text, input.scene);
     case 'videos.set': {
       const { id, ...change } = input;
       return videos!.set(id, change);
     }
+    case 'videos.skill': return videos!.skillText(input.id, input.skill);
     case 'videos.scene': {
       const { id, scene, ...change } = input;
       return videos!.scene(id, scene, change);
@@ -2980,7 +2981,10 @@ if (ownInstance)
         auto, projects: conversationProjects,
         place: () => join(ownFolders(), '..', 'Milo Videos'),
         fonts: () => (app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts')),
+        drawings: () => (app.isPackaged ? join(process.resourcesPath, 'drawings.json') : join(app.getAppPath(), 'resources', 'drawings.json')),
         editor: () => findFfmpeg(),
+        fetch: (url, init) => net.fetch(url, init),
+        skills,
         speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal), acts: () => media.acts(), act: (text, who, how, signal, seed) => media.actor(text, who, how, signal, seed) },
         hear: { ready: () => voice.model.ready, words: ({ samples, rate }) => voice.times(samples, rate) },
         picture: (file) => {

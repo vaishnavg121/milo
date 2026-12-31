@@ -277,7 +277,7 @@ export class AgentService {
     readonly connection = new OpenCodeConnection(),
     seed = loadModelSeed(),
     private authLauncher = launchNativeAuth,
-    private attachments?: AttachmentService,
+    private attachments?: Pick<AttachmentService, 'promptFiles' | 'submitted'>,
     /** Plugins (MCP servers) this conversation hands to OpenCode. */
     private plugins?: () => Pick<PluginService, 'forRuntime' | 'pluginForServer' | 'recordCall'> | null,
     /** What OpenCode needs to hear again: instructions after its session was summarised, new project notes. */

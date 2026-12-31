@@ -494,7 +494,7 @@ On the phone since a.51: the same page without folders, and notifications while 
 Being built on `claude/video-maker` (a.56): a page **Videos** in the sidebar. Idea, shape and length; the script to read and
 change; a voice, a drawn page for each scene that Milo measures and has repaired; one picture of each scene to say yes to; then
 the film, watched right there. One scene or the whole can be changed in the user's own words, and only what changed is filmed again.
-docs/architecture/VIDEOS.md. Tests: `tests/unit/video.test.ts`, `tests/desktop/videos.spec.ts`.
+docs/architecture/VIDEOS.md. Since a.57: rules for each kind, skills, a model that looks at every scene, movements and ways between scenes. Tests: `tests/unit/video.test.ts`, `tests/desktop/videos.spec.ts`.
 
 ## 23. Jev
 

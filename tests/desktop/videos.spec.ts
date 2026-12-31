@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { findFfmpeg } from '../../src/main/media/ffmpeg';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
+import { standIn } from '../support/skillSites';
 import { closeMilo, environment, miloUnderTest } from './helpers';
 
 const shots = process.env.MILO_SHOTS;
@@ -33,6 +34,11 @@ test('a video is written, drawn, filmed and changed, each part after a yes', asy
       BrowserWindow.getAllWindows()[0].setBounds({ width: 1360, height: 900 });
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
     }, picture);
+    await standIn(app);
+    await app.evaluate(({ net }) => {
+      const real = net.fetch;
+      net.fetch = (async (url: string, init: RequestInit) => String(url).startsWith('https://en.wikipedia.org/') ? Response.json({ query: { pages: [{ title: 'Green tea', extract: `Green tea is a drink. ${'It has a long history in many places. '.repeat(12)}\n\nGREEN TEA FACT: steeping takes two minutes, and more makes it bitter. ${'So say many people who drink it. '.repeat(3)}` }] } }) : real(url, init)) as typeof net.fetch;
+    });
     const main = page.locator('.videos-page');
     await page.getByRole('button', { name: 'Videos', exact: true }).click();
     await expect(main.getByRole('heading', { name: 'Videos' })).toBeVisible();
@@ -43,7 +49,16 @@ test('a video is written, drawn, filmed and changed, each part after a yes', asy
     await main.getByRole('button', { name: 'Write the script' }).click();
 
     // The words first. Nothing is drawn before the yes.
-    await expect(main.getByRole('heading', { name: 'Tea in two scenes' })).toBeVisible({ timeout: 30_000 });
+    await expect(main.getByRole('heading', { name: 'Tea in two scenes' })).toBeVisible({ timeout: 60_000 });
+    await expect(main).toContainText('Explains something');
+    await expect(main).toContainText('Milo looked facts up before it wrote this: Green tea, all in Wikipedia.');
+    // A guide that was found online is read here, and used only after the yes to the words.
+    const skills = main.getByRole('region', { name: 'Skills' });
+    await expect(skills).toContainText('The numbers line up.');
+    await expect(skills.getByRole('switch', { name: 'Use receipt-look' })).toBeChecked();
+    await skills.getByRole('button', { name: 'Read receipt-look' }).click();
+    await expect(page.getByRole('dialog')).toContainText('RECEIPT GUIDE');
+    await page.getByRole('dialog').getByRole('button', { name: 'Close dialog' }).click();
     const scenes = main.getByRole('list', { name: 'Scenes' });
     await expect(scenes.getByRole('listitem', { name: /^Scene/ })).toHaveCount(2);
     await expect(scenes.locator('img')).toHaveCount(0);
@@ -61,6 +76,8 @@ test('a video is written, drawn, filmed and changed, each part after a yes', asy
     await expect(scenes.locator('img')).toHaveCount(2);
     await expect.poll(() => scenes.locator('img').first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(540);
     await expect(scenes).not.toContainText('Milo is not sure');
+    // The second one was weak when it was looked at, so it was drawn again.
+    await expect(main.getByRole('region', { name: 'What was said' })).toContainText('drew “The answer” again');
     await shot('3-pictures');
     await main.getByRole('button', { name: 'Film it' }).click();
     const film = main.getByRole('region', { name: 'The film' });

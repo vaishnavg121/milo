@@ -61,12 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**. Windows `v0.11.0-stage-a.56` and Android `phone-v0.1.217` are published and visible to the two update checks.
+Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.57**. Windows `v0.11.0-stage-a.56` and Android `phone-v0.1.217` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.56 (PR 71, merge `f6ae820`). |
 | Working branch | `main`. PR 71 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
+| a.57 | Better videos, plugins where they help, the phone's sidebar. See “a.57” below. |
 | a.56 | Videos, a voice that acts, the computer's settings on the phone. See “a.56” below. |
 | a.55 | The planner reads design guides before choosing a look. Steps that make screens get the chosen guide. Skills are ranked by fit. Built from `751c5ef`. Windows preview: `Milo-Setup-0.11.0-stage-a.55-x64.exe`, 225,803,573 bytes, unsigned, SHA-256 `3500F91C00859DE652E2B73987FA5FC54D55EDE9CC1F627E59ECB267DC32DEA3`. See checks below. |
 | a.54 | Skills and plugins that come to the user: CHANGELOG. **Installer:** `Milo-Setup-0.11.0-stage-a.54-x64.exe` (225,802,179 bytes, unsigned, SHA-256 `ABDD48FAC0FD55474DF81C79F31C138F1F479C1D7269CA04E0949AD6D9CE674E`), in `release` on the owner's PC, built from `59adf5e`; after it only documents changed. Checks: see “Skills and plugins that come to the user”. |
@@ -102,6 +103,20 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**. Wind
 | Phone app | Published as `phone-v0.1.217` from `f6ae820` on main. Milo-phone.apk, 9,132,005 bytes, SHA-256 `c63fdfad21fd6a69958bef574a30096b6eb365c5b0cfac6be49ca2509f113559`. Downloaded again: package ID, version and the same signing key as 209. A physical update still needs a trial. |
 
 ### In progress
+
+**a.57** holds the videos, plugin and sidebar work, with the owner's yes of 2026-12-31 after pictures and an old and new film:
+
+- **Better videos** (docs/architecture/VIDEOS.md, “What makes the pictures better”): a model looks at every scene and weak ones are drawn again, rules for each kind of video, skills the way Auto mode takes them,
+  11 movements, 4 ways between scenes, 1,102 flat drawings (MIT), eight scene arrangements that free models fill in (`src/main/video/layouts.ts`), waiting for free limits, and facts from Wikipedia before the script.
+  “Why Ice Floats” was made again with free models only: 27 minutes at first, about 10 minutes from script to scenes with the shorter wait. In no run had a free model that sees room to look at the scenes.
+- **Plugins where they help:** clear reasons to use one, `pluginsLeft` with the reason for each close one that a plan does without, web search and reading-only plugins without an account for quick projects (one switch,
+  and each plugin's own). Not measured with a real project: the dashboard comparison uses the Codex plan, so ask first.
+- **On the phone** Skills, Plugins, Videos and Routines stand at the top of the sidebar.
+
+Checks (2026-12-31): type checks; 1,004 unit tests; the whole window suite (185 passed, 6 skipped, none failed). Three unit tests that failed now and then no longer depend on free ports or a quiet computer.
+**Installer:** `Milo-Setup-0.11.0-stage-a.57-x64.exe` (226,397,390 bytes, unsigned, SHA-256 `F4D193B8A7EF6285ADFE31EC1CDB916DF4006E2021098F04ABAC2773B5340913`), built from `be2f37f`; after it only documents changed. All packaged checks passed (51, 5 skipped).
+
+Open: the owner decides about Milo media and Openverse for videos; then more styles, anime and real 3D (their wish of 2026-12-31, after the diary).
 
 **a.56** is published (PR 71, 2026-12-31), after the owner's go-ahead for all of it on that day. It holds:
 

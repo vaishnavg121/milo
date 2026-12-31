@@ -7,6 +7,7 @@ import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { fromBase64url, inviteLink, readInvite, relayAddress, FORGET_MS, PAIR_MS } from '../../src/shared/phone';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
 import { createSocket } from 'node:dgram';
+import { createServer } from 'node:net';
 import { addressBook, answerTo, question } from '../../src/shared/phoneFind';
 import { reachOf, type WindowsNetwork } from '../../src/main/phone/network';
 import { NearDoor, ownAddresses } from '../../src/main/phone/pipes';
@@ -369,9 +370,18 @@ test('a phone that lost the computer asks for it, and only its own computer answ
 });
 
 test('where searching phones cannot be heard, Milo keeps a port that phones know and passes over any other', async (t) => {
-  const taken = createSocket('udp4');
+  let taken = createSocket('udp4');
   t.after(() => taken.close());
-  await new Promise<void>((r) => taken.bind(0, r));
+  // Taken for searching, and free for connections: another program may have the same number there.
+  for (;;) {
+    await new Promise<void>((r) => taken.bind(0, r));
+    const trial = createServer();
+    const free = await new Promise<boolean>((r) => trial.once('error', () => r(false)).listen(taken.address().port, '0.0.0.0', () => r(true)));
+    if (free) await new Promise((r) => trial.close(r));
+    if (free) break;
+    taken.close();
+    taken = createSocket('udp4');
+  }
   const { port } = taken.address();
   const door = new NearDoor(() => {});
   t.after(() => door.close());

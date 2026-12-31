@@ -1303,12 +1303,13 @@ export class CliRuntimeService {
   private waiting = new Map<string, (result: TurnResult) => void>();
 
   /** Send one message and wait until the turn has ended. Throws when nothing was sent. */
-  async sendAndWait(runtime: CliRuntimeId, chatId: string, text: string): Promise<TurnResult> {
+  async sendAndWait(runtime: CliRuntimeId, chatId: string, text: string, pictures: string[] = []): Promise<TurnResult> {
     const key = `${chatId}:${runtime}`;
     if (this.waiting.has(key)) throw Error('This conversation is already working.');
     const ended = new Promise<TurnResult>((resolve) => this.waiting.set(key, resolve));
     try {
-      await this.send(runtime, chatId, undefined, text);
+      // Claude Code opens pictures itself; the others get them with the message.
+      await this.send(runtime, chatId, undefined, text, pictures.length ? async ({ sees, shows }) => ({ block: sees && !shows ? `Open and look at:\n${pictures.join('\n')}` : '', files: pictures, images: sees && shows ? pictures : [], saved: () => {} }) : undefined);
       return await ended;
     } finally {
       this.waiting.delete(key);

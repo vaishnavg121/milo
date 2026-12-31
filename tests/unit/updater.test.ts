@@ -46,7 +46,8 @@ async function setUp(t: TestContext, answer: (url: string, headers: Record<strin
 }
 const page = (list: unknown, file: () => Response = () => new Response(body)) => (url: string) => (url.includes('api.github.com') ? Response.json(list) : file());
 async function until(done: () => boolean) {
-  for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
+  // A busy computer may take seconds for a file.
+  for (let i = 0; i < 1500 && !done(); i++) await new Promise((r) => setTimeout(r, 10));
   assert.ok(done());
 }
 

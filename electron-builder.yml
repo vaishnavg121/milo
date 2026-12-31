@@ -26,6 +26,10 @@ extraResources:
     to: fonts
   - from: resources/opencode-catalog.json
     to: opencode-catalog.json
+  - from: resources/drawings.json
+    to: drawings.json
+  - from: resources/drawings.LICENSE.txt
+    to: drawings.LICENSE.txt
   - from: resources/brand/milo.ico
     to: milo.ico
 asar: true

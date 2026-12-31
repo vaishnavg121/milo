@@ -15,7 +15,7 @@ import type { PluginRegistry } from './pluginRegistry';
 import type { PluginDependency } from '../shared/plugins';
 import { execFile } from 'node:child_process';
 import { PluginGate, toolPrint } from './pluginGate';
-import { asksEachTime, catalogOf, ordersIn, pluginGroup, tickedFirst, type DroppedPlugin, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
+import { asksEachTime, catalogOf, ordersIn, pluginGroup, readsOnly, tickedFirst, type DroppedPlugin, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
 import type { PluginCare, PluginFindings, PluginNews } from '../shared/plugins';
 import type { PluginCheck } from './pluginCheck';
 import {
@@ -1018,7 +1018,7 @@ export class PluginService {
     // Those that helped before come first.
     const helped = this.repo.setting<PluginCare['helped']>(HELPED, {});
     const later = (p: PluginRecord) => (p.transport === 'milo' ? Object.keys(this.deps.media?.missing() || {}) : []);
-    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: Boolean(p.quick), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name), ...(helped[p.id] ? { used: helped[p.id] } : {}) })).sort((a, b) => (b.used?.helped || 0) - (a.used?.helped || 0)), ...more, ...account];
+    return [...mine.map((p) => ({ id: p.id, name: p.name, about: later(p).length ? `Makes media files. Milo asks the user to download or connect what these need: ${later(p).join(', ')}. Plan them only where the project clearly gains from them.` : p.description, group: pluginGroup(p), installed: true, quick: this.inQuick(p), tools: (p.discovery?.tools || []).filter((t) => !t.orders && !p.disabledTools.includes(t.name)).map((t) => t.name), ...(helped[p.id] ? { used: helped[p.id] } : {}) })).sort((a, b) => (b.used?.helped || 0) - (a.used?.helped || 0)), ...more, ...account];
   }
 
   /** Everything the user has to see before they approve it. It asks the plugin itself what it is now. */
@@ -1136,11 +1136,20 @@ export class PluginService {
   /** The agents' own web search in quick projects. */
   quickWeb(on?: boolean) {
     if (on !== undefined) this.repo.saveSetting('plugins.quickWeb', on);
-    return this.repo.setting<boolean>('plugins.quickWeb', false);
+    return this.repo.setting<boolean>('plugins.quickWeb', true);
   }
+  /** What only reads follows the switch for web search, unless the user said no to this one. */
+  private inQuick = (p: PluginRecord) => Boolean(p.quick) || (p.quick === undefined && readsOnly(p) && this.quickWeb());
   /** What the user allowed beforehand, as far as it is still the same; null when it changed or was never allowed. */
   async quickPlan(id: string): Promise<PlanPlugin | null> {
-    const quick = this.all().find((p) => p.id === id)?.quick;
+    const p = this.all().find((x) => x.id === id);
+    const quick = p?.quick;
+    if (p && !quick && this.inQuick(p)) {
+      const now = await this.describe(id);
+      if (now?.state !== 'ready') return null;
+      const tools = now.tools.map((t) => ({ ...t, on: t.on && !t.asks && !t.blocked }));
+      return tools.some((t) => t.on) ? { ...now, tools } : null;
+    }
     const now = quick && (await this.describe(id));
     if (!quick || !now || now.state !== 'ready' || now.print !== quick.print) return null;
     const tools = now.tools.map((t) => ({ ...t, on: !t.blocked && quick.tools.some((q) => q.name === t.name && q.print === t.print) }));

@@ -1,6 +1,8 @@
-import { BrowserWindow, session, type NativeImage } from 'electron';
+import { BrowserWindow, nativeImage, session, type NativeImage } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { VideoTurn } from '../../shared/videos';
+import { LEAVE, TURN_SECONDS } from './effects';
 import type { Line } from './words';
 
 /**
@@ -23,9 +25,10 @@ const BEFORE = `(() => {
   const frame = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => (waiting.set(next, f), next++);
   window.cancelAnimationFrame = (id) => waiting.delete(id);
-  let words = null;
+  let words = null, over = null;
   Object.defineProperty(window, '__milo', { value: {
     words(show) { words = show; },
+    over(show) { over = show; },
     async ready() {
       await document.fonts.ready;
       await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
@@ -40,6 +43,7 @@ const BEFORE = `(() => {
       if (typeof window.draw === 'function') await window.draw(seconds);
       for (const a of document.getAnimations()) { a.pause(); a.currentTime = now; }
       if (words) words(seconds);
+      if (over) over(seconds);
       // One picture to lay it out, one more until it is painted.
       await new Promise((done) => frame(() => frame(done)));
     },
@@ -107,6 +111,8 @@ export class Stage {
       await web.loadURL('about:blank');
       web.debugger.attach('1.3');
       await web.debugger.sendCommand('Page.enable');
+      // Somebody who wants a calm Windows still wants a video that moves.
+      await web.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
       await web.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: BEFORE });
       let timer: NodeJS.Timeout | undefined;
       await Promise.race([web.loadURL(pathToFileURL(path.resolve(file)).href), new Promise((_r, reject) => (timer = setTimeout(() => reject(Error('The scene’s page did not load.')), ANSWER_MS)))]).finally(() => clearTimeout(timer));
@@ -136,6 +142,10 @@ export class Stage {
   async captions(lines: Line[], shape: 'tall' | 'wide') {
     if (lines.length) await this.ask(`(${CAPTIONS})(${JSON.stringify(lines)}, ${JSON.stringify(shape)})`);
   }
+  /** The scene begins under the last picture of the one before. */
+  async after(last: Buffer, turn: VideoTurn, shape: 'tall' | 'wide') {
+    await this.ask(`(${LEAVE})(${JSON.stringify(`data:image/jpeg;base64,${last.toString('base64')}`)}, ${JSON.stringify(turn)}, ${TURN_SECONDS}, ${shape === 'tall'})`);
+  }
   async at(seconds: number): Promise<Frame> {
     const web = this.window.webContents;
     await this.ask(`window.__milo.at(${seconds})`);
@@ -149,6 +159,25 @@ export class Stage {
     await this.ask(`window.__milo.at(${seconds})`);
     const image = await this.window.webContents.capturePage(this.whole);
     return (width === this.width ? image : image.resize({ width, quality: 'best' })).toJPEG(88);
+  }
+  /** Several moments side by side in one picture, for a model that looks at the scene. */
+  async sheet(moments: number[], width: number): Promise<Buffer> {
+    const gap = 12;
+    const seen: { row: number; high: number; pixels: Buffer }[] = [];
+    for (const t of moments) {
+      const { pixels } = await this.at(t);
+      const small = nativeImage.createFromBitmap(pixels, { width: this.width, height: this.height }).resize({ width, quality: 'best' });
+      seen.push({ row: small.getSize().width * 4, high: small.getSize().height, pixels: small.toBitmap() });
+    }
+    const wide = seen.reduce((n, s) => n + s.row / 4, gap * (seen.length - 1));
+    const { high } = seen[0];
+    const whole = Buffer.alloc(wide * high * 4, 255);
+    let x = 0;
+    for (const s of seen) {
+      for (let y = 0; y < high; y++) s.pixels.copy(whole, (y * wide + x) * 4, y * s.row, (y + 1) * s.row);
+      x += s.row / 4 + gap;
+    }
+    return nativeImage.createFromBitmap(whole, { width: wide, height: high }).toJPEG(88);
   }
   close() {
     if (!this.window.isDestroyed()) this.window.destroy();

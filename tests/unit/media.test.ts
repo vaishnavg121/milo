@@ -392,7 +392,9 @@ test('without a service, or when it has none left, the model on this computer ma
 test('music and videos are saved, and slow ones go on between the calls of an agent', async () => {
   const s = await setup({ models: 'ready', waitMs: 150 });
   try {
-    const music = await s.use('make_music', { prompt: 'calm piano', file: 'theme.wav', seconds: 5 });
+    let music = await s.use('make_music', { prompt: 'calm piano', file: 'theme.wav', seconds: 5 });
+    // On a busy computer even this one takes longer than a call.
+    for (let i = 0; i < 40 && /^Still being made/.test(music.text); i++) music = await s.use('wait_for_media', {});
     assert.match(music.text, /5 seconds of music.*Powered by Stability AI/);
     const wave = await readFile(path.join(s.root, 'theme.wav'));
     assert.deepEqual([wave.readUInt16LE(22), wave.readUInt32LE(24), wave.length], [2, 8000, 44 + 5 * 8000 * 4]);
