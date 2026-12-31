@@ -1,5 +1,5 @@
 import { FreeNotices } from '../../src/renderer/src/components/FreeNotices';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PlanUsage } from '../../src/renderer/src/components/HomeWidgets';
 import { SettingsRow } from '../../src/renderer/src/components/SettingsControls';
@@ -12,9 +12,21 @@ import { RELEASES } from './release';
 import { install, look, update, useUpdate, type PhoneUpdate } from './update';
 import { canLock, itsYou, LOCK } from './native';
 import { News } from './News';
+import type { Page } from './pages';
 
+const WAYS = [
+  ['models', 'AI & Agents', 'Agents, sign-ins, free models, approvals, skills'],
+  ['accounts', 'Accounts and keys', 'Google AI keys and connections'],
+  ['general', 'General', 'Startup, notifications, voice, updates'],
+  ['appearance', 'Appearance', 'Colours, fonts and Milo’s landscape'],
+  ['memory', 'Memory', 'What agents remember, recipes and your vault'],
+  ['usage', 'Usage and limits', 'What your plans have left'],
+  ['privacy', 'Data and privacy', 'What is kept, and where'],
+  ['advanced', 'Advanced', 'Diagnostics'],
+  ['about', 'About', 'Licences and policies'],
+] as const;
 /** The app itself, the computer it belongs to, and how both are used. */
-export function Settings({ back, connect }: { back: () => void; connect: () => void }) {
+export function Settings({ back, connect, go }: { back: () => void; connect: () => void; go: (page: Page) => void }) {
   const { host, link } = usePlace();
   const { attempt, info } = useMilo();
   const [lock, setLock] = useState(() => localStorage.getItem(LOCK) === 'on');
@@ -30,7 +42,7 @@ export function Settings({ back, connect }: { back: () => void; connect: () => v
       </header>
       <main className="phone-scroll settings-content">
         <Updates />
-        {ready && <FreeNotices onPhone />}
+        {ready && <FreeNotices />}
         <section className="control-group">
           <h2>Your computer</h2>
           {!host && <ConnectButton connect={connect} />}
@@ -42,6 +54,20 @@ export function Settings({ back, connect }: { back: () => void; connect: () => v
             <Internet key={host.key} />
           </div>}
         </section>
+        {ready && (
+          <section className="control-group">
+            <h2>Everything else</h2>
+            <div className="control-card phone-ways">
+              {WAYS.map(([section, name, what]) => (
+                <button key={section} type="button" onClick={() => go({ page: 'computer', section })}>
+                  <span><strong>{name}</strong><small>{what}</small></span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+            <p className="group-description">These are the settings of your computer. What you change here changes there, and the other way round.</p>
+          </section>
+        )}
         {ready && <News />}
         {can && (
           <section className="control-group">
@@ -71,7 +97,7 @@ export function Settings({ back, connect }: { back: () => void; connect: () => v
           </section>
         )}
         {host && <section className="control-group">
-          <p className="group-description">Milo here has the colours and fonts of your computer. Sign-ins, keys, agents’ permissions and new folders are set there.</p>
+          <p className="group-description">New folders, the terminal and the editor stay on your computer.</p>
           <Button data-tone="destructive" onClick={() => setLeaving(true)}>Disconnect this phone</Button>
         </section>}
       </main>

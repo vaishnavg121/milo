@@ -116,14 +116,14 @@ function NewRoutine({ create, last }: { create: (wish: string, models: RoutineMo
     </form>
   );
 }
-function Models({ models, set }: { models: RoutineModels; set: (m: RoutineModels) => void }) {
+export function Models({ models, set, one = 'One run may use' }: { models: RoutineModels; set: (m: RoutineModels) => void; one?: string }) {
   return (
     <div className="routine-models">
       <label><span>Models</span>
         <select value={models.team} onChange={(e) => set({ ...models, team: e.target.value as AutoTeam })}>{Object.entries(TEAMS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
       </label>
       {models.team !== 'free' && (
-        <label><span>One run may use</span>
+        <label><span>{one}</span>
           <select value={models.budget} onChange={(e) => set({ ...models, budget: Number(e.target.value) })}>{[...new Set([3, 5, 10, 20, models.budget])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>up to {n}% of a week’s plan</option>)}</select>
         </label>
       )}

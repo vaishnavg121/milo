@@ -315,7 +315,7 @@ function Limit({ limit }: { limit: CliRateLimit }) {
 export function PlanUsage() {
   const { value, error } = useFresh('home.usage', 60_000);
   if (!value) return <p className="home-quiet" role={error ? 'alert' : undefined}>{error || 'Asking your agents…'}</p>;
-  if (!value.length) return <p className="home-quiet">Sign in to Codex or Claude Code {onPhone ? 'on your computer' : 'in the model picker'} to see your plan here.</p>;
+  if (!value.length) return <p className="home-quiet">Sign in to Codex or Claude Code {onPhone ? 'in Settings, AI & Agents' : 'in the model picker'} to see your plan here.</p>;
   return (
     <ul className="home-plans">
       {value.map((a) => (

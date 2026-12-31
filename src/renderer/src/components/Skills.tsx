@@ -157,7 +157,7 @@ export function SkillChoices({ skills, parts, busy, change, read }: { skills: Pl
               <Grade skill={k} />
               <Checks skill={k} />
               {k.notes.length > 0 && <Notes skill={k} />}
-              {k.on && k.code > 0 && k.origin !== 'own' && (onPhone ? <small>Choose whether to allow scripts on your computer.</small> : <Scripts count={k.code} checked={k.scripts} disabled={busy} change={(on) => change(k.id, { scripts: on })} />)}
+              {k.on && k.code > 0 && k.origin !== 'own' && <Scripts count={k.code} checked={k.scripts} disabled={busy} change={(on) => change(k.id, { scripts: on })} />}
             </div>
             <Button type="button" aria-label={`Read ${k.name}`} onClick={() => read(k.id)}>Read</Button>
           </li>
@@ -319,7 +319,7 @@ function ChatSkillsDialog({ chatId, first: start, asked, plugin, change, close }
     // The user need not know whether a guide or a connection helps: both come in one list.
     const [result, plugins] = await Promise.all([
       request('skills.search', { chatId, words: text.trim() }).catch((e: Error) => ({ skills: [], dropped: [], problem: e.message })),
-      onPhone ? null : request('plugins.find', { words: text.trim(), online }).catch((e: Error) => ({ plugins: [], dropped: [], problem: e.message })),
+      request('plugins.find', { words: text.trim(), online }).catch((e: Error) => ({ plugins: [], dropped: [], problem: e.message })),
     ]);
     if (!live.current) return;
     setFound(result);

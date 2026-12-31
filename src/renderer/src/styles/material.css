@@ -221,6 +221,16 @@
     justify-content: center;
     width: 100%;
   }
+  /* A low window keeps its room for the conversations. */
+  @media (max-height: 720px) {
+    .sidebar .nav-item {
+      min-height: 34px;
+      padding-block: 5px;
+    }
+    .sidebar .new-chat-action {
+      min-height: 42px;
+    }
+  }
   .sidebar-label,
   .sidebar summary.sidebar-label {
     font: 600 12px var(--font-ui, inherit);

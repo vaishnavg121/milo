@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AudioLines, Download, ExternalLink, Play, RefreshCw, X } from 'lucide-react';
-import { LANGUAGES, LICENCE_NOTE, MEDIA_PARTS, MEDIA_WORDS, PICTURE_SERVICES, VOICES, inBytes, type LanguageId, type MediaPart, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
+import { LANGUAGES, LICENCE_NOTE, MEDIA_PARTS, MEDIA_WORDS, MOODS, PICTURE_SERVICES, VOICES, inBytes, type LanguageId, type MediaPart, type MoodId, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
 import { request } from '../state';
 import { SettingsGroup } from './SettingsControls';
 import { Button } from './ui';
@@ -87,6 +87,7 @@ function Films({ view, setView, page }: { view: MediaView; setView: (view: Media
 
 const PARTS: Record<MediaPart, { name: string; about: string }> = {
   speech: { name: 'Spoken texts', about: 'English voices, on the processor. Kokoro 82M, Apache 2.0, prepared by sherpa-onnx.' },
+  moods: { name: 'A voice with moods', about: 'An English man and woman who act what they say: sad, overjoyed, whispering, furious. For games, stories and videos. Uses the graphics card, and takes about as long as the speech is. Qwen3-TTS 1.7B, Apache 2.0, run by speech.cpp.' },
   voices: { name: 'Other languages', about: `Voices for ${LANGUAGES.length} languages, among them Hindi, Spanish, Arabic and Japanese, on the processor. Supertonic 3, prepared by sherpa-onnx.` },
   music: { name: 'Music', about: 'Up to two minutes without singing, on the processor. Stable Audio 3 Small.' },
   effects: { name: 'Sound effects', about: 'Real sounds from a description, such as a creaking door or thunder, up to 30 seconds, on the processor. Stable Audio 3 Small SFX. It shares files with the music model, so the second of the two is a smaller download.' },
@@ -136,9 +137,8 @@ function Progress({ part, view, act }: { part: MediaPart; view: PartView; act: (
   );
 }
 
-function Voices({ tongues = false }: { tongues?: boolean }) {
-  const [language, setLanguage] = useState<LanguageId>(LANGUAGES[0].id);
-  const [voice, setVoice] = useState<VoiceId>(VOICES[0].id);
+/** Plays one WAV file that Milo makes when it is asked for. */
+function useListen() {
   const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState('');
   const playing = useRef<AudioContext | null>(null);
@@ -147,11 +147,11 @@ function Voices({ tongues = false }: { tongues?: boolean }) {
     playing.current = null;
   };
   useEffect(() => stop, []);
-  const listen = async () => {
+  const listen = async (make: () => Promise<Uint8Array>) => {
     setSpeaking(true);
     setError('');
     try {
-      const data = await request('media.listen', { voice, ...(tongues ? { language } : {}) });
+      const data = await make();
       stop();
       const audio = (playing.current = new AudioContext());
       const sound = audio.createBufferSource();
@@ -164,12 +164,34 @@ function Voices({ tongues = false }: { tongues?: boolean }) {
       setSpeaking(false);
     }
   };
+  return { speaking, error, listen };
+}
+/** The moods to hear, spoken by the man or the woman. */
+function Actors() {
+  const [who, setWho] = useState<'woman' | 'man'>('woman');
+  const [mood, setMood] = useState<MoodId>(MOODS[0].id);
+  const { speaking, error, listen } = useListen();
+  return (
+    <>
+      <div className="media-voice">
+        <select aria-label="Who speaks" value={who} onChange={(e) => setWho(e.target.value as 'woman' | 'man')}><option value="woman">A woman</option><option value="man">A man</option></select>
+        <select aria-label="Mood to hear" value={mood} onChange={(e) => setMood(e.target.value as MoodId)}>{MOODS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+        <Button aria-label="Listen to this mood" onClick={() => void listen(() => request('media.act', { who, mood }))} disabled={speaking} aria-busy={speaking}><Play size={14} aria-hidden="true" /> {speaking ? 'Speaking…' : 'Listen'}</Button>
+      </div>
+      {error && <p role="alert" className="inline-error">{error}</p>}
+    </>
+  );
+}
+function Voices({ tongues = false }: { tongues?: boolean }) {
+  const [language, setLanguage] = useState<LanguageId>(LANGUAGES[0].id);
+  const [voice, setVoice] = useState<VoiceId>(VOICES[0].id);
+  const { speaking, error, listen } = useListen();
   return (
     <>
       <div className="media-voice">
         {tongues && <select aria-label="Language to hear" value={language} onChange={(e) => setLanguage(e.target.value as LanguageId)}>{LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
         <select aria-label="Voice to hear" value={voice} onChange={(e) => setVoice(e.target.value as VoiceId)}>{tongues ? PEOPLE.map(([id, name]) => <option key={id} value={id}>{name}</option>) : VOICES.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>
-        <Button aria-label={tongues ? 'Listen to this language' : undefined} onClick={() => void listen()} disabled={speaking} aria-busy={speaking}><Play size={14} aria-hidden="true" /> {speaking ? 'Speaking…' : 'Listen'}</Button>
+        <Button aria-label={tongues ? 'Listen to this language' : undefined} onClick={() => void listen(() => request('media.listen', { voice, ...(tongues ? { language } : {}) }))} disabled={speaking} aria-busy={speaking}><Play size={14} aria-hidden="true" /> {speaking ? 'Speaking…' : 'Listen'}</Button>
       </div>
       {error && <p role="alert" className="inline-error">{error}</p>}
     </>
@@ -289,7 +311,7 @@ export function MediaSettings() {
           These run here, private and without limits. Each needs one download, which begins only when you choose it here or in a project that asks for it.
           {view && ` ${view.card ? `Your graphics card: ${view.card}.` : 'Milo found no graphics card with memory of its own.'}${view.free === null ? '' : ` Free on this disk: ${inBytes(view.free)}.`}`}
         </p>
-        {view && MEDIA_PARTS.map((p) => <Part key={p} part={p} view={view.parts[p]} act={act} open={page}>{p === 'speech' ? <Voices /> : p === 'voices' && <Voices tongues />}</Part>)}
+        {view && MEDIA_PARTS.map((p) => <Part key={p} part={p} view={view.parts[p]} act={act} open={page}>{p === 'speech' ? <Voices /> : p === 'moods' ? <Actors /> : p === 'voices' && <Voices tongues />}</Part>)}
         <div className="free-source">
           <div className="free-source-head">
             <div>

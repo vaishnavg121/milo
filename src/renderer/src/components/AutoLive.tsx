@@ -137,8 +137,7 @@ function Login({ chatId, login, waits, act }: { chatId: string; login: AutoLogin
         <strong>{login.service} needs your sign-in</strong>
         <p>{login.why} Do it whenever it suits you: only {waits.map((w) => `“${w}”`).join(', ')} waits for it.</p>
       </div>
-      {onPhone && <p>Open this project on your computer to sign in or provide a key.</p>}
-      {!onPhone && asks && writing && (
+      {asks && writing && (
         <div className="auto-login-values">
           {login.values.map((v) => (
             <label key={v.name}>
@@ -150,11 +149,11 @@ function Login({ chatId, login, waits, act }: { chatId: string; login: AutoLogin
           <small>Saved only in the project’s .env file, outside Git. Agents cannot read it.</small>
         </div>
       )}
-      {!onPhone && <footer>
+      <footer>
         <Button type="button" variant={opened ? 'secondary' : 'primary'} onClick={() => void send('open').then((ok) => { if (!ok) return; setOpened(true); setWriting(true); })}>Open {login.service}</Button>
         <Button type="button" variant={opened ? 'primary' : 'secondary'} onClick={() => (asks && !writing ? setWriting(true) : void send('done').then((ok) => ok && setValues({})))}>{!asks ? 'I am signed in' : writing ? 'Save and go on' : 'Enter its values'}</Button>
         <Button type="button" variant="ghost" onClick={() => void send('skip')}>Go on without it</Button>
-      </footer>}
+      </footer>
     </article>
   );
 }

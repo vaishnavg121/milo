@@ -34,13 +34,28 @@ Noise IK (Curve25519, ChaCha20-Poly1305, SHA-256), also at home. The phone knows
 
 Allowed: conversations, sending, waiting messages, remembering a line for the project, keeping a finished project as a recipe, stop, agent and model, approvals (with the exact command or files), questions, pictures, known projects and their files (below), plan usage, deleting a conversation (asked on the phone, and refused while an agent works in it), and Milo mode from the first talk to the summary.
 
-Refused: sign-ins and keys, settings, using an agent version that failed Milo's check, the approval level, new folders, terminal, editor, Git tool, GitHub, adding or setting up plugins (the ones in a project's plan can be switched and ticked, and a waiting change allowed or refused), changing or deleting files, and npm packages (`installs` is always off for a project started on the phone). A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out.
+With the switch “Phones may change settings” (Settings > Phone, on unless the user turns it off) a phone also has the computer's settings, sign-ins, keys, connections, plugins, skills, memory and videos: see “The computer's settings on the phone”.
+
+Always refused: the terminal, the editor, the browser, the Git tool, changing or deleting files, choosing new folders of Windows, the window itself, and adding or removing phones. A phone does see folder paths of the computer: the project picker shows them and chooses by them, and an approval names the files it is about. The list of conversations leaves them out.
 
 The model sheet previews model names and thinking levels through `phone.catalog` for one conversation and one allowed runtime. A final choice uses the existing switch and choose operations. Only the active plan's reported limits and the conversation's measured context are shown under the composer.
 
+## The computer's settings on the phone
+
+From a.56. The owner's order of 2026-12-31: what is done on one device happens on the other, sign-ins included.
+
+- The phone shows the desktop's own `SettingsView`, `PluginsView`, `SkillsPage` and `VideosPage` (`phone/src/Computer.tsx`). Their requests go through `phone.manage` to the computer's own operations, so there is one set of rules and one place where things are kept.
+- `src/shared/phoneManaged.ts` lists the operations a phone may use. `src/main/phone/managed.ts` narrows some of them (a terminal only for a sign-in). What is in neither is refused by the computer.
+- **Questions.** Where the computer would open a dialog of Windows, `away.ts` sends the question to the phone. The phone asks again with the answer. Nothing happens before it.
+- **Pages.** A page that the computer would open is opened on the phone. A sign-in that returns its answer to `localhost` can only end at the computer: it opens there, and the phone says so.
+- **Sign-ins.** Codex with a code to type on its page, Claude Code with a code to paste back, Cursor with a link. The programs on the computer do the sign-in; the phone never holds the account.
+- **In step.** The computer counts changes and tells phones (`settings`, `accounts`); an open page reads anew. A change from the phone reaches the computer's window the same way. Texts that are being typed on the other device are lost when the page reads anew.
+- **The owner of the phone.** Accounts, keys, installing, deleting and the approval level ask for the fingerprint or PIN first, once in five minutes, if the phone has a lock. This is checked by the phone's app, not by the computer. Against a lost phone: remove it in Settings > Phone.
+- Tested with stand-ins only. No real Codex, Claude Code or Cursor account has been signed in from a phone.
+
 ## Milo mode on a phone
 
-Inventory before the a.28 project pass. Both clients render `AutoPanel`, `MiloSetup`, `MiloStage`, `AutoLive`, `AutoControls` and `AutoRecap`. These are the desktop capabilities and the phone gaps found by tracing each control to the computer.
+Inventory before the a.28 project pass (since a.56 the last row and the sign-ins below are possible on the phone, except the terminal and choosing new folders). Both clients render `AutoPanel`, `MiloSetup`, `MiloStage`, `AutoLive`, `AutoControls` and `AutoRecap`. These are the desktop capabilities and the phone gaps found by tracing each control to the computer.
 
 | On the computer | Phone at the start of the pass |
 | --- | --- |

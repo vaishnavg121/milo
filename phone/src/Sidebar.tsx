@@ -1,4 +1,4 @@
-import { GraduationCap, Repeat, Search, Settings as Gear, SquarePen } from 'lucide-react';
+import { Clapperboard, GraduationCap, Plug, Repeat, Search, Settings as Gear, SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListedChat } from '../../src/shared/contracts';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from '../../src/renderer/src/components/ChatKind';
@@ -146,19 +146,19 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
         {!found.length && <p className="sidebar-hint">{!ready && !data.chats.length ? 'Your conversations appear here once your computer is connected.' : needle ? `Nothing matches “${query.trim()}”.` : filter === 'all' ? 'Your conversations appear here.' : KIND[filter].none}</p>}
       </section>
       <footer>
+        {/* An older Milo on the computer has only the skills. */}
         {ready && (
-          <button type="button" className="phone-me" onClick={() => to({ page: 'skills' })}>
-            <GraduationCap size={20} aria-hidden="true" />
-            <span><strong>Skills</strong><small>Guides for your agents</small></span>
-          </button>
-        )}
-        {/* An older Milo on the computer has none. */}
-        {ready && news && (
-          <button type="button" className="phone-me" onClick={() => to({ page: 'routines' })}>
-            <Repeat size={20} aria-hidden="true" />
-            <span><strong>Routines</strong><small>{news.asks.length ? (news.asks.length === 1 ? 'One waits for you' : `${news.asks.length} things wait for you`) : 'Work that Milo repeats'}</small></span>
-            {news.asks.length > 0 && <b className="phone-dot is-asks" aria-hidden="true" />}
-          </button>
+          <nav className="phone-pages" aria-label="Pages">
+            <button type="button" onClick={() => to({ page: 'skills' })}><GraduationCap size={18} aria-hidden="true" /> Skills</button>
+            {news && <button type="button" onClick={() => to({ page: 'plugins' })}><Plug size={18} aria-hidden="true" /> Plugins</button>}
+            {news && <button type="button" onClick={() => to({ page: 'videos' })}><Clapperboard size={18} aria-hidden="true" /> Videos</button>}
+            {news && (
+              <button type="button" aria-label={news.asks.length ? `Routines, ${news.asks.length === 1 ? 'one waits' : `${news.asks.length} things wait`} for you` : undefined} onClick={() => to({ page: 'routines' })}>
+                <Repeat size={18} aria-hidden="true" /> Routines
+                {news.asks.length > 0 && <b className="phone-dot is-asks" aria-hidden="true" />}
+              </button>
+            )}
+          </nav>
         )}
         <button type="button" className="phone-me" onClick={() => to({ page: 'settings' })}>
           <Gear size={20} aria-hidden="true" />

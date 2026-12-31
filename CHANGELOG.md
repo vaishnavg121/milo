@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-stage-a.56
+
+- **Milo makes videos.** On the new Videos page you say what a short video should be about, for example an explainer or a look at your app. Milo writes the words, you change them, he draws each scene, you look at it, and after your yes he films it on your computer, with a voice, captions, music and small sounds. Every part waits for your yes, and one scene can be changed without making the rest again.
+- **Upright or wide,** 20 to 90 seconds, with your own pictures if you add them, and with free models only if you like. The film, its cover, its captions and a description lie in Documents, in Milo Videos.
+- **A voice that acts.** With one more download (2.3 GB, a graphics card is needed) the voice follows a direction for each scene, such as calm or excited.
+- **Your computer's settings on your phone.** Agents and their sign-ins, keys, connections, free models, approvals, memory, look, plugins, skills and videos: what you change on one device shows on the other. Sign-in pages and questions open on the phone. The terminal, the editor and choosing new folders stay on the computer.
+- **You decide whether phones may do that:** Settings > Phone has one switch for it. The phone asks for its lock before accounts, keys, installs and deleting.
+
 ## 0.11.0-stage-a.55
 
 - **Skills now change how a project looks.** The agent that plans reads the guides about design in full before it decides colours, type and layout, and picks the one that gives your project the most. Before, it had decided the look first, and the guide could change little.

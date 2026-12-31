@@ -6,8 +6,8 @@ import { zoomSteps } from '../shared/zoom';
 import {
   app,
   BrowserWindow,
-  clipboard,
-  dialog,
+  clipboard as computerClipboard,
+  dialog as computerDialog,
   ipcMain,
   Menu,
   nativeTheme,
@@ -19,13 +19,13 @@ import {
   screen,
   session,
   nativeImage,
-  shell,
+  shell as computerShell,
   utilityProcess,
 } from 'electron';
 import { join, dirname, isAbsolute, normalize, resolve, relative, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, realpath, rm, stat, statfs } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { homedir, hostname } from 'node:os';
 import { Repository } from './database';
@@ -63,7 +63,7 @@ import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
 import { storageView } from './storage';
-import { claudeSignInLink, waitForLink } from './signInLink';
+import { claudeSignInLink, cursorSignInLink, waitForLink } from './signInLink';
 import { isPlanRoute, runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
 import { execFile, spawn } from 'node:child_process';
@@ -97,7 +97,7 @@ import { findFfmpeg } from './media/ffmpeg';
 import { MediaService } from './media/service';
 import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
-import { DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
+import { DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
 import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
@@ -135,6 +135,8 @@ import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { RoutineService } from './routines/service';
+import { Moods } from './media/moods';
+import { VideoService } from './video/service';
 import { PostService } from './posts/service';
 import { loopback } from './pluginOAuth';
 import { POST_CONSOLE, POST_PLACES, xPage, type PostPlace } from '../shared/posts';
@@ -157,7 +159,12 @@ import type { GitHubTarget } from '../shared/github';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
+import { servedPart } from './servedPart';
 import { INSTALLER_ARGS, RELEASES_PAGE, Updater } from './updater';
+import { forPhone, isAway } from './phone/away';
+import { changes } from './phone/managed';
+
+const { dialog, shell, clipboard } = forPhone(computerDialog, computerShell, computerClipboard);
 
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName('Milo');
@@ -166,7 +173,7 @@ app.setAppUserModelId(app.isPackaged && !process.env.MILO_TEST_DATA ? 'dev.milo.
 // Test-only process launch configuration: never exposed to renderer/IPC.
 if (process.env.MILO_TEST_DATA) app.setPath('userData', process.env.MILO_TEST_DATA);
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'milo', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'milo', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 /** A test's own downloads page. The installer is then only noted down, never started. */
 const testUpdates = process.env.MILO_TEST_DATA ? process.env.MILO_TEST_UPDATES : undefined;
@@ -176,6 +183,7 @@ let mainWindow: BrowserWindow | null = null;
 /** Account status: one source of truth, pushed to the window on every change. */
 const accountHub = new AccountHub();
 accountHub.on((snapshot) => {
+  count('accounts');
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('milo:accounts', snapshot);
 });
 let repository: Repository;
@@ -220,6 +228,7 @@ let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
 let routines: RoutineService | undefined;
+let videos: VideoService | undefined;
 let posts: PostService | undefined;
 let skills: SkillService;
 let chatSkills: ChatSkills;
@@ -356,7 +365,11 @@ const newNote = (options: { title: string; body: string; icon: string }): Note |
   if (process.env.MILO_TEST_DATA) return (globalThis as { miloTestNote?: (o: typeof options) => Note }).miloTestNote?.(options) ?? null;
   return Notification.isSupported() ? new Notification(options) : null;
 };
+/** How often each kind of news came, for a phone that shows the same things. */
+const pushed: Record<string, number> = {};
+const count = (kind: string) => void (pushed[kind] = (pushed[kind] || 0) + 1);
 const push = (p: Push) => {
+  count(p.type);
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('milo:push', p);
 };
 const keepsRunning = () => repository.preferences().keepRunning !== false && background.shown;
@@ -416,7 +429,7 @@ const startup = {
   },
 };
 /** A Windows notification, when the user does not have Milo in front of them. */
-function notify(title: string, text: string, chatId?: string, inAuto = false, page?: 'routines') {
+function notify(title: string, text: string, chatId?: string, inAuto = false, page?: 'routines' | 'videos') {
   if (repository.preferences().notifications === false) return;
   if (mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()) return;
   const note = newNote({ title, body: text, icon: miloIcon() });
@@ -920,6 +933,15 @@ function createPhone() {
     setting: store,
     openCode: openCodeHere,
     toolsFree,
+    typeCode: (route, code) => {
+      const tab = cliTabs.get(`claude-code-login:${route}`);
+      if (!tab || !terminals.isRunning(tab.terminal.id)) throw Error('This sign-in is no longer running. Start it again.');
+      terminals.input(tab.terminal.id, `${code}\r`);
+    },
+    codexCode: (route, begin) => cliRuntimes.codeLogin(route, begin),
+    pushes: () => ({ ...pushed }),
+    // Only the window: a phone knows what it changed itself.
+    managed: () => void (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('milo:push', { type: 'settings' } satisfies Push)),
     routines: () => routines?.forPhone() || { news: [], asks: [], due: [] },
     working: () => {
       const { chats } = repository.snapshot();
@@ -1166,9 +1188,9 @@ async function dispatch(operation: Operation, input: any) {
         const route: CliRoute = input.route || 'subscription';
         // Claude Code prints its link a moment after its terminal opens.
         const claudeLink = () => {
-          const tab = cliTabs.get(`claude-code-login:${route}`);
+          const tab = cliTabs.get(`${input.runtime === 'cursor' ? 'cursor' : 'claude-code'}-login:${route}`);
           if (!tab || !terminals.isRunning(tab.terminal.id)) throw Error('This sign-in is no longer running. Start it again.');
-          return claudeSignInLink(terminals.output(tab.terminal.id));
+          return (input.runtime === 'cursor' ? cursorSignInLink : claudeSignInLink)(terminals.output(tab.terminal.id));
         };
         const link = await waitForLink(input.runtime === 'codex' ? () => cliRuntimes.signInLink(route) : claudeLink);
         await clipboard.writeText(link);
@@ -1272,7 +1294,9 @@ async function dispatch(operation: Operation, input: any) {
         const program = runtime === 'cursor' && detection.launch ? detection.launch : { file: detection.path, args: [] as string[] };
         const args = assertSafeCursorArguments([...program.args, ...(login ? (runtime === 'cursor' ? ['login'] : ['auth', 'login']) : [])]);
         const env = runtime === 'cursor' ? cursorEnvironment({ route: 'subscription' }) : runtimeEnvironment(runtime, await cliRuntimes.credential(runtime, route));
-        const terminal = terminals.startProgram(program.file, args, cwd, 120, 30, env);
+        // Somebody at the phone opens the link there. In a wide terminal it stays in one piece.
+        const elsewhere = login && runtime === 'cursor' && isAway();
+        const terminal = terminals.startProgram(program.file, args, cwd, elsewhere ? 500 : 120, 30, elsewhere ? { ...env, NO_OPEN_BROWSER: '1' } : env);
         const tabId = input.tabId || `terminal:cli:${randomUUID()}`;
         cliTabs.set(key, { tabId, terminal });
         // Auto-refresh: when the CLI's own sign-in ends, ask its status interface again and push it.
@@ -1774,6 +1798,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'media.download': return media.download(input.part, input.action);
     case 'media.answer': return media.answer(input.part, input.yes);
     case 'media.remove': return mediaChanged(media.remove(input.part));
+    case 'media.act': return media.act(input.who, input.mood);
     case 'media.listen': return media.listen(input.voice, input.language);
     case 'voice.view': return voiceSetup();
     case 'voice.online':
@@ -1915,6 +1940,42 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'videos.view': return videos!.view();
+    case 'videos.create': return videos!.create(input.idea, input.shape, input.length, input.models);
+    case 'videos.go': return videos!.go(input.id);
+    case 'videos.say': return videos!.say(input.id, input.text, input.scene);
+    case 'videos.set': {
+      const { id, ...change } = input;
+      return videos!.set(id, change);
+    }
+    case 'videos.scene': {
+      const { id, scene, ...change } = input;
+      return videos!.scene(id, scene, change);
+    }
+    case 'videos.pictures': {
+      if (input.remove) return videos!.pictures(input.id, [], input.remove);
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose pictures for this video', filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile', 'multiSelections', 'dontAddToRecent'] });
+      return chosen.canceled ? videos!.view() : videos!.pictures(input.id, chosen.filePaths);
+    }
+    case 'videos.addPicture': {
+      const folder = await mkdtemp(join(app.getPath('temp'), 'milo-picture-'));
+      try {
+        const file = join(folder, path.basename(input.name).replace(/[^\p{L}\p{N} ._-]/gu, '-'));
+        await writeFile(file, Buffer.from(input.base64, 'base64'));
+        return await videos!.pictures(input.id, [file]);
+      } finally {
+        await rm(folder, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+    case 'videos.file': return videos!.part(input.id, input.scene || 'film', input.at);
+    case 'videos.stop': return videos!.stop(input.id);
+    case 'videos.open': {
+      const { folder, film } = videos!.open(input.id);
+      if (film) shell.showItemInFolder(film);
+      else if (await shell.openPath(folder)) throw Error('The folder could not be opened.');
+      return true;
+    }
+    case 'videos.remove': return videos!.remove(input.id);
     case 'routines.view': return routines!.view();
     case 'routines.create': return routines!.create(input.wish, input.models);
     case 'routines.say': return routines!.say(input.id, input.text);
@@ -2736,6 +2797,7 @@ if (ownInstance)
           mediaTest?.spoken ? (text) => humming(text, 24_000) : undefined,
         ),
         voices: new Tongues(mediaModel('supertonic-3', 'voices', SUPERTONIC), mediaProcess('speech.js', 'Milo speech'), mediaTest?.spoken ? (text) => humming(text, 44_100) : undefined),
+        moods: new Moods(mediaModel('qwen3-tts-1.7b', 'moods', MOODS_MODEL), mediaTest?.spoken ? (text) => humming(text, 24_000) : undefined),
         music: new Music(tuneModel, mediaProcess('music.js', 'Milo music')),
         effects: new Music(effectModel, mediaProcess('music.js', 'Milo sound effects'), undefined, EFFECTS),
         painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaTest?.painter && [process.execPath, mediaTest.painter]),
@@ -2914,6 +2976,21 @@ if (ownInstance)
         windows: startup,
       });
       routines.begin();
+      videos = new VideoService(repository, {
+        auto, projects: conversationProjects,
+        place: () => join(ownFolders(), '..', 'Milo Videos'),
+        fonts: () => (app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts')),
+        editor: () => findFfmpeg(),
+        speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal), acts: () => media.acts(), act: (text, who, how, signal, seed) => media.actor(text, who, how, signal, seed) },
+        hear: { ready: () => voice.model.ready, words: ({ samples, rate }) => voice.times(samples, rate) },
+        picture: (file) => {
+          const image = nativeImage.createFromPath(file);
+          return image.isEmpty() ? null : image.getSize();
+        },
+        tell: (title, text) => notify(title, text, undefined, false, 'videos'),
+        changed: () => push({ type: 'videos' }),
+        forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
+      });
       // Without its server LM Studio offers no models at all.
       if (localCard.serves) setTimeout(() => void cardInUse()?.serve().catch((e: Error) => console.warn('Milo:', e.message)), 4000).unref();
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
@@ -3038,6 +3115,8 @@ if (ownInstance)
             const type = file.endsWith('.woff2') ? 'font/woff2' : file.endsWith('.woff') ? 'font/woff' : file.endsWith('.otf') ? 'font/otf' : 'font/ttf';
             return new Response(await readFile(file), { headers: { 'content-type': type, 'cache-control': 'max-age=86400' } });
           }
+          const shown = url.hostname === 'app' ? url.pathname.match(/^\/videos\/([\w-]+)\/([\w-]+)$/) : null;
+          if (shown) return await servedPart(videos?.served(shown[1], shown[2]) || null, request.headers.get('range'));
           return await net.fetch(pathToFileURL(resourcePath(request.url, rendererRoot)).href);
         } catch {
           return new Response('Not found', { status: 404 });
@@ -3090,7 +3169,9 @@ if (ownInstance)
             error: `Invalid input: ${parsed.error.issues[0]?.message || 'Request rejected.'}`,
           };
         try {
-          return { ok: true, value: await dispatch(operation as Operation, parsed.data) };
+          const value = await dispatch(operation as Operation, parsed.data);
+          if (changes(operation)) count('settings');
+          return { ok: true, value };
         } catch (error) {
           applicationLogs.record('operation-failed', operation as string);
           return {
@@ -3179,6 +3260,7 @@ app.on('will-quit', () => {
   media?.close();
   phone?.close();
   routines?.close();
+  videos?.close();
   auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.

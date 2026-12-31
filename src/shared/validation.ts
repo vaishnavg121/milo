@@ -1,6 +1,6 @@
 import { REPO } from './github';
 import { WIDGETS } from './home';
-import { LANGUAGES, MEDIA_PARTS, VOICES } from './media';
+import { LANGUAGES, MEDIA_PARTS, MOODS, VOICES } from './media';
 import { PALETTE_IDS } from './appearance';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
@@ -12,6 +12,7 @@ import { MAX_HANDOFF_CHARS } from './handoff';
 import { ABOUT_MOST } from './projectMemory';
 import { PLACES } from './posts';
 import { ROUTINE_LIMITS, routineRulesSchema, routineStepSchema, routineTimeSchema } from './routines';
+import { VIDEO_SHAPES, videoTuneSchema, videoVoiceSchema, type VideoShape } from './videos';
 import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
 const id = z.uuid();
@@ -316,7 +317,7 @@ export const schemas = {
   }),
   'cliRuntime.approve': z.strictObject({ ...cliChat, approvalId: id, decision: z.enum(['accept', 'acceptForSession', 'decline']) }),
   'cliRuntime.login': z.strictObject({ runtime: cliRuntime, workspaceId: id.optional(), route: planRoute.optional(), cancel: z.literal(true).optional(), linkOnly: z.literal(true).optional() }),
-  'cliRuntime.signInLink': z.strictObject({ runtime: z.enum(['codex', 'claude-code']), route: planRoute.optional() }),
+  'cliRuntime.signInLink': z.strictObject({ runtime: z.enum(['codex', 'claude-code', 'cursor']), route: planRoute.optional() }),
   'cliRuntime.accounts': z.discriminatedUnion('action', [
     z.strictObject({ action: z.literal('list'), runtime: accountsRuntime }),
     z.strictObject({ action: z.literal('add'), runtime: accountsRuntime, name: accountName }),
@@ -448,7 +449,7 @@ export const schemas = {
   snapshot: empty,
   'ui.route': z.union([
     z.strictObject({
-      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills', 'routines']),
+      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills', 'routines', 'videos']),
     }),
     z.strictObject({ page: z.enum(['chat', 'project']), id }),
   ]),
@@ -719,6 +720,7 @@ export const schemas = {
   'media.download': z.strictObject({ part: z.enum(MEDIA_PARTS), action: z.enum(['start', 'cancel']) }),
   'media.answer': z.strictObject({ part: z.enum(MEDIA_PARTS), yes: z.boolean() }),
   'media.remove': z.strictObject({ part: z.enum(MEDIA_PARTS) }),
+  'media.act': z.strictObject({ who: z.enum(['man', 'woman']), mood: z.enum(MOODS.map((m) => m.id)) }),
   'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)), language: z.enum(LANGUAGES.map((l) => l.id)).optional() }),
   'free.services': z.strictObject({}),
   'free.view': z.strictObject({}),
@@ -739,6 +741,18 @@ export const schemas = {
   'free.notices': z.strictObject({}),
   'free.later': z.strictObject({ service: z.string().max(100) }),
   'free.keyEnds': z.strictObject({ service: z.string().max(100), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
+  'videos.view': z.undefined(),
+  'videos.create': z.strictObject({ idea: z.string().trim().min(3).max(8000), shape: z.enum(Object.keys(VIDEO_SHAPES) as [VideoShape, ...VideoShape[]]), length: z.number().int().min(10).max(90), models: routineModels }),
+  'videos.go': z.strictObject({ id }),
+  'videos.say': z.strictObject({ id, text: z.string().trim().min(1).max(4000), scene: id.optional() }),
+  'videos.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), voice: videoVoiceSchema.optional(), music: videoTuneSchema.optional(), captions: z.boolean().optional(), sounds: z.boolean().optional(), models: routineModels.optional() }),
+  'videos.scene': z.strictObject({ id, scene: id, say: z.string().trim().max(700).optional(), show: z.string().trim().min(1).max(2500).optional(), move: z.union([z.literal(-1), z.literal(1)]).optional(), remove: z.boolean().optional() }),
+  'videos.addPicture': z.strictObject({ id, name: z.string().trim().min(1).max(200), base64: z.string().max(28_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }),
+  'videos.file': z.strictObject({ id, scene: id.optional(), at: z.number().int().min(0) }),
+  'videos.pictures': z.strictObject({ id, remove: z.string().min(1).max(80).optional() }),
+  'videos.stop': z.strictObject({ id }),
+  'videos.open': z.strictObject({ id }),
+  'videos.remove': z.strictObject({ id }),
   'routines.view': z.undefined(),
   'routines.create': z.strictObject({ wish: z.string().trim().min(3).max(8000), models: routineModels.optional() }),
   'routines.say': z.strictObject({ id, text: z.string().trim().min(1).max(8000) }),
@@ -923,7 +937,7 @@ export const schemas = {
   'plugins.installDependency': z.strictObject({ id: z.enum(['node', 'uv', 'ffmpeg']) }),
   'phone.view': empty,
   'phone.deploy': empty,
-  'phone.configure': z.strictObject({ on: z.boolean().optional(), relay: z.string().trim().max(200).optional(), reconnect: z.literal(true).optional() }),
+  'phone.configure': z.strictObject({ on: z.boolean().optional(), manages: z.boolean().optional(), relay: z.string().trim().max(200).optional(), reconnect: z.literal(true).optional() }),
   'phone.invite': z.strictObject({ cancel: z.boolean().optional() }).optional(),
   'phone.confirm': z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/), yes: z.boolean() }),
   'phone.windows': z.strictObject({ page: z.enum(['network', 'firewall']) }),

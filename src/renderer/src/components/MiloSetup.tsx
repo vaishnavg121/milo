@@ -183,11 +183,11 @@ export function SetupDialog({ chatId, a, set, hasOpenCode, picker, shares, close
                 </select>
               </label>
               <Switch checked={a.git} set={(on) => set({ git: on })} title="Save each step in Git">{onPhone ? 'On your computer.' : 'On this computer.'}</Switch>
-              {!onPhone && <GitHubStart value={a.github} git={a.git} set={(github) => set({ github })} />}
-              {!onPhone && <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on this computer.</Switch>}
+              <GitHubStart value={a.github} git={a.git} set={(github) => set({ github })} />
+              <Switch checked={a.installs} set={(on) => set({ installs: on })} title="Agents may install npm packages">Packages run code from the internet on {onPhone ? 'your' : 'this'} computer.</Switch>
               {a.discuss && <Switch checked={a.findSkills} set={(on) => set({ findSkills: on })} title="Look online for skills and plugins that fit">I search with a few general words and show you what I found in the plan. Agents get it only after your yes.</Switch>}
             </div>
-            {onPhone && <p className="auto-quiet">Use your computer for new folders, sign-ins, keys, approval levels, terminal commands, npm installs and GitHub publishing.</p>}
+            {onPhone && <p className="auto-quiet">New folders and the terminal stay on your computer.</p>}
             {!a.discuss && <p className="auto-quiet">I may use skills from the internet that pass all my checks, without their scripts. You can switch that off in Settings, under Skills.</p>}
             <p className="auto-quiet">Agents never delete files, push to GitHub or use paid extras.</p>
           </details>

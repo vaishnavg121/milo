@@ -393,6 +393,7 @@ video" (computer only).
 | Sound effects (a.48) | Stable Audio 3 Small SFX in a 4-bit form, 0.5 to 30 seconds. `music.ts` with `EFFECTS`: the same process as the music. The model knows only whole seconds, so Milo makes at least two and cuts (`strike`); an effect begins where it is heard | 0.7 GB, or 0.4 GB beside the music: the parts that both use are linked, not downloaded twice (`near` in `voice/model.ts`). The same licence as the music |
 | Other languages (a.48) | Supertonic 3 through sherpa-onnx, 31 languages without Telugu, three women and three men of its ten voices (`Tongues` in `speech.ts`). It also speaks English when Kokoro is not there, before Cloudflare is asked; amounts of money are written out for it | 145 MB; OpenRAIL-M: free also for work, but not to harm or deceive |
 | Pitch, loudness, sounds between words (a.49) | `voicing.ts`: `pitch` in half tones (the model speaks slower or faster first, so the length stays), `volume` in decibels, pressed together instead of cut off. `<laugh>`, `<sigh>` and `<breath>` are the only marks that Supertonic turns into sounds; it reads every other one aloud (measured with 40 of them), so Milo takes those out and says so. It has no moods. For moods Qwen3-TTS through speech.cpp was found (2.3 GB, Apache 2.0 and MIT); the owner was asked on 2026-12-30 whether it may be downloaded for a test | nothing to download |
+| A voice with moods (a.56) | `mood` in `speak`: directions for a man or a woman who acts the words. Qwen3-TTS 1.7B with speech.cpp on the graphics card, 2.3 GB after the user's click (`moods.ts`, VOICE_MOODS.md). Without it the text is spoken plainly | a graphics card with 4 GB |
 | Small sounds | computed (`sounds.ts`) | nothing |
 | Cutting and mixing | FFmpeg | FFmpeg |
 
@@ -439,8 +440,10 @@ The phone's model window (`AgentSheet.tsx`, a.42) goes in the same steps as the 
 An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
 the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>` (`phone-v0.1.55` is the first published one, signed with `MILO_PHONE_KEY` from the main-only `phone-release` GitHub environment). New operations are refused on the phone until they
-are listed in `desk.ts`, and desktop components need `onPhone` for what only a computer can do. *Tried for real:* pairing with a.23 on one network. *Untested for
+are listed in `desk.ts` or `phoneManaged.ts`, and desktop components need `onPhone` for what only a computer can do. *Tried for real:* pairing with a.23 on one network. *Untested for
 real:* finding the computer again (a.24), the relay in the cloud, the update, and everything of the next paragraph.
+
+**The computer's settings, plugins, skills and videos on the phone** (a.56): the desktop's own pages, in step both ways, with the computer's questions and sign-in pages on the phone, and one switch in Settings > Phone to shut it. How it works and its limits: [PHONE.md](../architecture/PHONE.md#the-computers-settings-on-the-phone). *Untested:* real sign-ins from a phone, and a physical phone.
 
 The app opens with an empty conversation. All others are in a sidebar (menu button, or a swipe to the right) with search, filter and settings. The bar at the
 bottom has Home (Milo and the widgets, a.46; running work shows as a green dot in the side menu), Chat (only Chat and Work), Milo (start, pause or continue a project and reopen earlier ones) and Files: the newest files of all known projects, or folder by folder, with
@@ -485,6 +488,13 @@ rounds of questions with suggestions, one page with the whole plan, a trial, a s
 clock and the rules are in `routines/service.ts`. Results: read in Milo, kept in `Documents\Milo Routines\<name>\results`, copied to a folder if wanted.
 *Tried for real* (Codex helped by free models, 2026-12-30): practice questions from notes and morning news from the web, planned, tried, changed by words, and one run that began by itself at its time.
 On the phone since a.51: the same page without folders, and notifications while the app is closed. Posts on LinkedIn and X (a.53, built): drafts that the user changes and lets go; ROUTINES.md, "Posts". Never tried with a real account. *Not built yet:* videos. *Untested:* Claude Code and Jev in a routine, starting together with Windows, a computer that was really asleep.
+
+## 25. Videos
+
+Being built on `claude/video-maker` (a.56): a page **Videos** in the sidebar. Idea, shape and length; the script to read and
+change; a voice, a drawn page for each scene that Milo measures and has repaired; one picture of each scene to say yes to; then
+the film, watched right there. One scene or the whole can be changed in the user's own words, and only what changed is filmed again.
+docs/architecture/VIDEOS.md. Tests: `tests/unit/video.test.ts`, `tests/desktop/videos.spec.ts`.
 
 ## 23. Jev
 

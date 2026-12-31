@@ -1,11 +1,12 @@
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { Actor, Moods } from './moods';
 import { randomUUID } from 'node:crypto';
 import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/client';
 import type { Repository } from '../database';
 import type { PluginSecrets } from '../pluginSecrets';
-import { CLOUDFLARE_MOST, LANGUAGES, MEDIA, MEDIA_PARTS, MOST_EFFECT_SECONDS, MOST_MUSIC_SECONDS, MOST_SPOKEN, MOST_VIDEO_SECONDS, MEDIA_WORDS, MODEL_OF, PICTURE_SERVICES, VIDEO_SHAPES, VOICES, WAIT_TOOL, picturesIn, type LanguageId, type MediaPart, type MediaView, type PictureService, type VideoShape, type VoiceId } from '../../shared/media';
+import { MOODS, type MoodId, CLOUDFLARE_MOST, LANGUAGES, MEDIA, MEDIA_PARTS, MOST_EFFECT_SECONDS, MOST_MUSIC_SECONDS, MOST_SPOKEN, MOST_VIDEO_SECONDS, MEDIA_WORDS, MODEL_OF, PICTURE_SERVICES, VIDEO_SHAPES, VOICES, WAIT_TOOL, picturesIn, type LanguageId, type MediaPart, type MediaView, type PictureService, type VideoShape, type VoiceId } from '../../shared/media';
 import type { CloudflareDay } from '../voice/online';
 import { tooSmall, type Card } from './card';
 import { AUDIO, EDITS, PICTURE, VIDEO, edit, ffmpegVersion, type Edit } from './edit';
@@ -24,6 +25,7 @@ type Deps = {
   fetch: Fetch;
   speech: Speech;
   voices: Tongues;
+  moods: Moods;
   music: Music;
   effects: Music;
   painter: Painter;
@@ -84,6 +86,7 @@ export const MEDIA_TOOLS = [
       file: text('Where to save it, inside the project, such as assets/welcome.wav. Ends in .wav, or .mp3 and .ogg where FFmpeg is there.', { maxLength: 200 }),
       voice: { type: 'string', enum: VOICES.map((v) => v.id), description: VOICES.map((v) => `${v.id}: ${v.name.split(', ')[1]}`).join('; ') },
       speed: count('1 is normal.', 0.6, 1.6, 'number'), pitch: PITCH, volume: VOLUME,
+      mood: text('Only where the text has to be acted, such as a game or a story: directions for the voice, in English. Say how it is spoken (pitch, speed, breath, pauses, loudness), such as “Terrified, trembling, breathless, hushed and quick, gasping between the words”. The words themselves should carry the mood too. It has one woman and one man.', { maxLength: 400 }),
     }, ['text', 'file']),
   },
   {
@@ -194,7 +197,7 @@ export class MediaService {
     return (this.card ??= await this.deps.card().catch(() => null));
   }
   private model(part: MediaPart) {
-    return { speech: this.deps.speech.model, voices: this.deps.voices.model, music: this.deps.music.model, effects: this.deps.effects.model, drawing: this.deps.painter.drawing, video: this.deps.painter.video }[part];
+    return { speech: this.deps.speech.model, voices: this.deps.voices.model, moods: this.deps.moods.model, music: this.deps.music.model, effects: this.deps.effects.model, drawing: this.deps.painter.drawing, video: this.deps.painter.video }[part];
   }
   private blocked(part: MediaPart) {
     return this.card === undefined ? '' : tooSmall(part, this.card);
@@ -343,10 +346,30 @@ export class MediaService {
   }
   async remove(part: MediaPart) {
     if (part === 'speech') await this.deps.speech.remove();
+    else if (part === 'moods') await this.deps.moods.remove();
     else if (part === 'voices') await this.deps.voices.remove();
     else if (part === 'music' || part === 'effects') await this.deps[part].remove();
     else await this.deps.painter.remove(part);
     return this.view();
+  }
+  /** The voice of this computer for Milo's own videos. */
+  speaks() {
+    return this.can('speech') || this.can('voices');
+  }
+  say(text: string, voice: VoiceId, signal: AbortSignal) {
+    return this.can('speech') ? this.deps.speech.say(text, voice, 1, signal) : this.deps.voices.say(text, 'en', voice, 1, signal);
+  }
+  /** The voice that takes directions. `seed`: another try of the same words. */
+  acts() {
+    return this.can('moods');
+  }
+  actor(text: string, who: Actor, mood: string, signal: AbortSignal, seed?: number) {
+    return this.deps.moods.say(text, who, mood, signal, seed);
+  }
+  async act(who: Actor, mood: MoodId) {
+    const m = MOODS.find((x) => x.id === mood)!;
+    const { samples, rate } = await this.deps.moods.say(m.text, who, m.act, AbortSignal.timeout(120_000));
+    return new Uint8Array(wav(samples, rate));
   }
   async listen(voice: VoiceId, language?: LanguageId) {
     const end = AbortSignal.timeout(60_000);
@@ -694,9 +717,23 @@ export class MediaService {
     // The voice for other languages speaks English too, and stays on this computer.
     // Only that one can laugh or sigh.
     const marks = asides(words, false);
+    const mood = String(args.mood || '').trim().slice(0, 400);
+    if (mood && this.can('moods')) {
+      if (!/\.wav$/i.test(file)) this.editor();
+      const who: Actor = ['michael', 'fenrir', 'george'].includes(args.voice) ? 'man' : 'woman';
+      return this.slow(turn, file, String(args.file), async (stop) => {
+        const { samples, rate } = await this.deps.moods.say(asides(words, false).text, who, mood, stop);
+        const { pitch, volume } = voicing(args);
+        const acted = voiced(samples, { pitch, volume });
+        if (!acted.length) throw new Told('The voice found nothing to say in this text. Write it in English words.');
+        await this.sound(place.root, file, acted, rate, stop);
+        return [{ type: 'text', text: `Saved ${String(args.file)} (${(acted.length / rate).toFixed(1)} seconds, acted by a ${who}).` }];
+      });
+    }
     if (this.can('voices') && (marks.has || !this.can('speech'))) return this.tongue(turn, file, words, 'en', args);
     const how = voicing(args);
-    const without = marks.left.length ? ` Left out: ${marks.left.map((m) => `<${m}>`).join(', ')}.${marks.has ? ' Such sounds need the voices for other languages, which the user can download in Settings > AI & Agents.' : ''}` : '';
+    const plainly = mood ? ' It was spoken without the mood: the voice with moods is not on this computer. The user can download it in Settings > AI & Agents.' : '';
+    const without = plainly + (marks.left.length ? ` Left out: ${marks.left.map((m) => `<${m}>`).join(', ')}.${marks.has ? ' Such sounds need the voices for other languages, which the user can download in Settings > AI & Agents.' : ''}` : '');
     if (!this.can('speech') && this.cloudflare.connected()) {
       const far = await this.farVoice(turn, args, file, marks.text, without).catch((e: Error) => e);
       if (!(far instanceof Error)) return far;
@@ -832,6 +869,7 @@ export class MediaService {
     this.jobs.clear();
     this.deps.speech.close();
     this.deps.voices.close();
+    this.deps.moods.close();
     this.deps.music.close();
     this.deps.effects.close();
     this.deps.painter.close();

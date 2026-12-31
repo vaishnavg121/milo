@@ -67,11 +67,20 @@ export const LANGUAGES = [
   { id: 'vi', name: 'Vietnamese', hello: 'Xin chào. Giọng của tôi trong dự án của bạn nghe như thế này.' },
 ] as const;
 export type LanguageId = (typeof LANGUAGES)[number]['id'];
+/** Moods to hear in the settings. Agents write directions of their own: what helps is how it is acted, not the name of a mood. */
+export const MOODS = [
+  { id: 'friendly', name: 'Friendly', act: 'Warm and relaxed, smiling, like telling a good friend about your day. Medium pitch, easy speed.', text: 'Hey, good to see you. I made us some tea, so sit down and tell me everything.' },
+  { id: 'happy', name: 'Overjoyed', act: 'Overjoyed and laughing. Bright high pitch, fast, bursting with excitement, like someone who just won.', text: "Oh my god, we did it! We actually did it! I can't believe it, come here!" },
+  { id: 'sad', name: 'Sad', act: 'Heartbroken and close to tears. Very slow, low and weak voice, long pauses, voice breaking at the end.', text: "He's gone... He's really gone. I never even got to say goodbye." },
+  { id: 'angry', name: 'Angry', act: 'Furious, shouting at the top of the voice. Harsh, loud, every word hit hard.', text: 'No! Get out! Get out of my house, right now!' },
+  { id: 'whisper', name: 'Whisper', act: 'Whispering very softly right at the ear, only breath, no voice, secretive.', text: "Shh... don't move. If we stay very quiet, he won't find us here." },
+] as const;
+export type MoodId = (typeof MOODS)[number]['id'];
 /** Characters of one text. The model needs about as long as the speech is. */
 export const MOST_SPOKEN = 800;
 
 /** What runs on this computer after a download, each part on its own. */
-export const MEDIA_PARTS = ['speech', 'voices', 'music', 'effects', 'drawing', 'video'] as const;
+export const MEDIA_PARTS = ['speech', 'moods', 'voices', 'music', 'effects', 'drawing', 'video'] as const;
 export type MediaPart = (typeof MEDIA_PARTS)[number];
 export type PartView = { state: 'missing' | 'downloading' | 'checking' | 'ready'; done: number; total: number; error: string | null; /** Why this computer cannot do it, or nothing. */ blocked: string };
 export const VIDEO_SHAPES = ['wide', 'tall', 'square'] as const;
@@ -84,6 +93,7 @@ export const MODEL_OF: Record<string, MediaPart> = { speak: 'speech', speak_lang
 /** What a project gets with it, in the user's words. */
 export const MEDIA_WORDS: Record<MediaPart, { thing: string; model: string }> = {
   speech: { thing: 'a voice', model: 'Kokoro 82M' },
+  moods: { thing: 'a voice with moods', model: 'Qwen3-TTS 1.7B' },
   voices: { thing: 'a voice in another language', model: 'Supertonic 3' },
   music: { thing: 'music', model: 'Stable Audio 3 Small' },
   effects: { thing: 'sound effects', model: 'Stable Audio 3 Small SFX' },
@@ -137,4 +147,6 @@ export interface MediaOperations {
   'media.remove': { input: { part: MediaPart }; output: MediaView };
   /** A sentence to hear, as a WAV file. With a language it comes from the model for other languages. */
   'media.listen': { input: { voice: VoiceId; language?: LanguageId }; output: Uint8Array };
+  /** The voice with moods, in one of them. */
+  'media.act': { input: { who: 'man' | 'woman'; mood: MoodId }; output: Uint8Array };
 }

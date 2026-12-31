@@ -162,6 +162,9 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await phone.setViewportSize({ width: 320, height: 475 });
     await phone.getByLabel('Message to Codex').click();
     await expect(picker).toBeVisible();
+    // With both rings, which come as soon as the plan's usage is known.
+    await expect(phone.locator('.left-ring')).toHaveCount(2);
+    await shot(phone, 'phone-narrow');
     await expect.poll(() => picker.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
     // Exercise the same light theme that the phone receives from its computer.
     await page.evaluate(() => window.milo.invoke('preferences.update', {
@@ -254,7 +257,7 @@ test('The phone is added with the code, chats, approves a change and goes on aft
     await shot(phone, 'phone-work');
 
     // What only the computer may do is refused by the computer, not only hidden here.
-    const refused = await phone.evaluate(async () => Promise.all(['preferences.update', 'terminal.create', 'chat.remove', 'phone.invite', 'directory.choose'].map((op) => (window as any).milo.invoke(op, {}).then((r: any) => r.ok))));
+    const refused = await phone.evaluate(async () => Promise.all(['workspace.write', 'terminal.create', 'chat.remove', 'phone.invite', 'directory.choose'].map((op) => (window as any).milo.invoke(op, {}).then((r: any) => r.ok))));
     expect(refused).toEqual([false, false, false, false, false]);
 
     // Away and back: the app says so, and goes on by itself.
@@ -305,6 +308,93 @@ test('The phone is added with the code, chats, approves a change and goes on aft
       const asked = indexedDB.open('milo.seen');
       asked.onsuccess = () => (asked.result.transaction('seen').objectStore('seen').count().onsuccess = (e) => done((e.target as IDBRequest).result));
     }))).toBe(0);
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
+test('The settings of the computer on the phone: changed on one, seen on the other, and shut with one switch', async () => {
+  test.setTimeout(170_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.waitForTimeout(500), await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  const there = (op: string, input?: unknown) => page.evaluate(async ([op, input]) => (await (window as any).milo.invoke(op, input)).value, [op, input] as const);
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    phone.setDefaultTimeout(10_000);
+    const menu = phone.getByRole('complementary', { name: 'Menu' });
+    const settings = async (name: RegExp) => {
+      await phone.getByRole('button', { name: 'Open menu' }).click();
+      await menu.getByRole('button', { name: /^Settings/ }).click();
+      await phone.getByRole('main').getByRole('button', { name }).click();
+      await expect(phone.getByRole('heading', { name: 'Your computer', level: 1 })).toBeVisible();
+    };
+    /** What makes the page wider than the phone. */
+    const wide = () =>
+      phone.locator('main.phone-scroll').evaluate((main) =>
+        main.scrollWidth - main.clientWidth < 2 ? [] : [...main.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 6).map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`),
+      );
+    const home = async () => {
+      await phone.evaluate(() => history.go(-(history.state?.depth || 0)));
+      await expect(phone.getByRole('heading', { name: 'Build with Milo' })).toBeVisible();
+    };
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await shot('phone-menu');
+    await menu.getByRole('button', { name: /^Settings/ }).click();
+    await phone.getByRole('main').getByRole('button', { name: /^General/ }).scrollIntoViewIfNeeded();
+    await shot('phone-ways');
+    await home();
+
+    await settings(/^General/);
+    await shot('phone-computer-general');
+    await phone.getByRole('button', { name: /^Startup and defaults/ }).click();
+    const notifications = phone.getByRole('switch', { name: 'Notifications' });
+    await expect(notifications).toBeChecked();
+    await shot('phone-computer-startup');
+    // From here to there.
+    await notifications.click();
+    await expect.poll(async () => (await there('snapshot')).preferences.notifications).toBe(false);
+    // From there to here.
+    await there('preferences.update', { automaticChatNames: false });
+    await expect(phone.getByRole('switch', { name: 'Automatic chat naming' })).not.toBeChecked({ timeout: 15_000 });
+    await home();
+
+    for (const [name, file] of [[/^AI & Agents/, 'models'], [/^Accounts and keys/, 'accounts'], [/^Appearance/, 'appearance'], [/^Memory/, 'memory'], [/^Usage and limits/, 'usage'], [/^Data and privacy/, 'privacy'], [/^Advanced/, 'advanced'], [/^About/, 'about']] as const) {
+      await settings(name);
+      await phone.waitForTimeout(1200);
+      await shot(`phone-computer-${file}`);
+      expect.soft(await wide(), file).toEqual([]);
+      expect.soft(await layoutFaults(phone), file).toEqual([]);
+      if (file === 'models') {
+        // A sign-out is asked here, and happens there.
+        await phone.getByRole('button', { name: /^Codex/ }).first().click();
+        await shot('phone-computer-codex');
+        for (const [open, name] of [[/^Free models/, 'free'], [/^Pictures, voice/, 'media'], [/^Skills/, 'skills'], [/^Approvals/, 'approvals'], [/^OpenCode/, 'opencode'], [/^Claude Code/, 'claude']] as const) {
+          // Back leads out of the page, not out of the settings.
+          await phone.getByRole('button', { name: 'Back', exact: true }).click();
+          await phone.getByRole('main').getByRole('button', { name: open }).first().click();
+          await phone.waitForTimeout(900);
+          await shot(`phone-computer-${name}`);
+          expect.soft(await wide(), name).toEqual([]);
+        }
+      }
+      await home();
+    }
+    for (const name of ['Plugins', 'Videos', 'Skills']) {
+      await phone.getByRole('button', { name: 'Open menu' }).click();
+      await menu.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+      await expect(phone.getByRole('banner').getByRole('heading', { name, level: 1 })).toBeVisible();
+      await phone.waitForTimeout(1200);
+      await shot(`phone-page-${name}`);
+      expect.soft(await wide(), name).toEqual([]);
+      await home();
+    }
+    // The switch at the computer shuts it.
+    await page.getByRole('switch', { name: 'Phones may change settings' }).click();
+    const refused = await phone.evaluate(async () => (window as any).milo.invoke('preferences.update', { notifications: true }));
+    expect(refused).toMatchObject({ ok: false, error: expect.stringContaining('does not let phones change its settings') });
+    expect((await there('snapshot')).preferences.notifications).toBe(false);
     expect(faults).toEqual([]);
   } finally {
     await end(s);
@@ -415,11 +505,12 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     if (await plans.isVisible()) await plans.check();
     await shot(phone, 'phone-milo-ask');
     await ask.getByText('More settings').click();
-    // Installing packages, new folders and GitHub are decided on the computer.
+    // Installing packages can be allowed here too. New folders are chosen on the computer.
     await expect(ask.getByText('Save each step in Git')).toBeVisible();
-    await expect(ask.getByText(/npm packages|GitHub repository|Choose a folder/)).toHaveCount(0);
+    await expect(ask.getByText(/GitHub repository|Choose a folder/)).toHaveCount(0);
+    await expect(ask.getByRole('checkbox', { name: /npm packages/ })).not.toBeChecked();
     await expect(ask.getByLabel('Who picks the agents')).toHaveValue('milo');
-    await expect(ask.getByText(/approval levels/)).toBeVisible();
+    await expect(ask.getByText(/New folders and the terminal stay/)).toBeVisible();
     await shot(phone, 'phone-milo-more');
     await ask.getByRole('button', { name: 'Continue' }).click();
     await phone.getByLabel('Project statement').fill('A tip calculator for a table of friends.');
@@ -466,7 +557,7 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await expect(plan).toContainText('Tip calculation', { timeout: 25_000 });
     await shot(phone, 'phone-milo-plan');
     const plugins = plan.getByRole('group', { name: 'Plugins' });
-    await expect(plugins.getByText('Add it on your computer.')).toBeVisible();
+    await expect(plugins.getByRole('button', { name: 'Add Context7' })).toBeEnabled();
     await plugins.getByText('2 of 3 tools').click();
     await expect(plugins.getByRole('checkbox', { name: /^change\s*asks each time/ })).toBeChecked();
     await plugins.getByRole('switch', { name: 'Use Web search' }).click();
@@ -1133,7 +1224,7 @@ test('The real OpenCode program is started from the phone, and its free models c
   }
 });
 
-test('Skills on the phone: read and switched there, and one with a doubt is switched on only at the computer', async () => {
+test('Skills on the phone: read, switched and looked for there, as at the computer', async () => {
   test.setTimeout(80_000);
   const s = await setup('milo-phone-skills-');
   const { app, page, phone, web, project, faults } = s;
@@ -1151,10 +1242,9 @@ test('Skills on the phone: read and switched there, and one with a doubt is swit
     await phone.getByRole('button', { name: /^Skills/ }).click();
     const list = phone.getByRole('list', { name: 'Your skills' });
     await expect(list).toContainText('How our forms check what people enter.');
-    await expect(list.getByRole('switch', { name: 'Agents may use odd-one' })).toBeDisabled();
-    await expect(list).toContainText('This one can be switched on at your computer.');
-    // Nothing here to add, approve or remove, and no scripts to allow.
-    await expect(phone.getByRole('button', { name: /^(Find more|Remove|Look now|See what is new)/ })).toHaveCount(0);
+    // The one with a doubt starts off, here as there.
+    await expect(list.getByRole('switch', { name: 'Agents may use odd-one' })).not.toBeChecked();
+    await expect(phone.getByRole('tab', { name: 'Find more' })).toBeVisible();
     await shot(phone, 'phone-skills');
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await list.getByRole('button', { name: 'Read house-forms' }).click();

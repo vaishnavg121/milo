@@ -27,6 +27,18 @@ export function claudeSignInLink(output: string) {
   return null;
 }
 
+/** Cursor's own link, which it writes down when it is asked not to open a browser. It works on any device. */
+export function cursorSignInLink(output: string) {
+  const plain = output.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '');
+  const found = plain.match(/this link:\s*(https:\S+)(?=\s)/)?.[1];
+  try {
+    const url = new URL(found || '');
+    return url.protocol === 'https:' && !url.username && !url.port && /^(www\.)?cursor\.com$/.test(url.hostname) && url.pathname === '/loginDeepControl' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Ask until the CLI has its link. `read` throws when that sign-in has ended. */
 export async function waitForLink(read: () => string | null, timeoutMs = 20_000) {
   for (const end = Date.now() + timeoutMs; ; ) {

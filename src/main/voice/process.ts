@@ -8,11 +8,14 @@ export type VoiceJob =
   | { kind: 'open'; folder: string; threads: number; words?: string[] }
   | { kind: 'start'; id: string }
   | { kind: 'audio'; id: string; pcm: Uint8Array; cut: number }
-  | { kind: 'stop'; id: string };
-export type VoiceAnswer = { kind: 'text'; id: string; text: string; cut: number; last: boolean } | { kind: 'ready' } | { kind: 'failed'; error: string };
+  | { kind: 'stop'; id: string }
+  /** Which word is spoken when, in a sound that is there already. */
+  | { kind: 'times'; id: string; samples: Float32Array; rate: number };
+export type VoiceAnswer = { kind: 'text'; id: string; text: string; cut: number; last: boolean } | { kind: 'ready' } | { kind: 'times'; id: string; words: { text: string; at: number }[] } | { kind: 'failed'; error: string };
 
 const say = (answer: VoiceAnswer) => process.parentPort.postMessage(answer);
 let recognize: ((samples: Float32Array) => string) | null = null;
+let times: ((samples: Float32Array, rate: number) => { text: string; at: number }[]) | null = null;
 let talk: Talk | null = null;
 let id = '';
 let timer: NodeJS.Timeout | null = null;
@@ -37,6 +40,16 @@ function open(job: Extract<VoiceJob, { kind: 'open' }>) {
   });
   // A little silence at the end, or the last word can go missing.
   const rest = VOICE_RATE * 0.4;
+  times = (samples, rate) => {
+    const stream = model.createStream();
+    stream.acceptWaveform({ sampleRate: rate, samples });
+    model.decode(stream);
+    const { tokens = [], timestamps = [] } = model.getResult(stream) as { tokens?: string[]; timestamps?: number[] };
+    const words: { text: string; at: number }[] = [];
+    // A token that begins with a space begins a word.
+    tokens.forEach((t, i) => (/^[ ▁]/.test(t) || !words.length ? words.push({ text: t.replace(/^[ ▁]/, ''), at: timestamps[i] ?? 0 }) : (words.at(-1)!.text += t)));
+    return words;
+  };
   recognize = (samples) => {
     const stream = model.createStream();
     const whole = new Float32Array(samples.length + rest);
@@ -70,6 +83,7 @@ process.parentPort.on('message', ({ data: job }: { data: VoiceJob }) => {
       talk = new Talk((samples) => recognize!(samples));
       return;
     }
+    if (job.kind === 'times') return say({ kind: 'times', id: job.id, words: times?.(job.samples, job.rate) || [] });
     if (job.id !== id || !talk) return;
     if (job.kind === 'audio') {
       talk.add(new Int16Array(job.pcm.slice().buffer), job.cut);

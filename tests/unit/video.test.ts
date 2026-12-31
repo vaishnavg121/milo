@@ -1,0 +1,96 @@
+// The parts of the video maker that need no window: word times, captions, music, joining, and the steps with the user's yes.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { captions, srt, timed, understood } from '../../src/main/video/words';
+import { RATE, sounds, tune, TUNES, wav } from '../../src/main/video/tune';
+import { joinArgs } from '../../src/main/video/joinArgs';
+import { difference, plain } from '../../src/main/video/look';
+import { changeSchema, drawnSchema, drawRequest, scriptRequest, scriptSchema, wrongScript } from '../../src/main/video/maker';
+import type { Video } from '../../src/shared/videos';
+
+test('each word gets the moment at which it was heard, also where the model heard it differently', () => {
+  const said = timed('After fifty two minutes, I had this.', [{ text: 'After', at: 0.1 }, { text: '52', at: 0.5 }, { text: 'minutes,', at: 1.2 }, { text: 'I', at: 1.9 }, { text: 'had', at: 2 }, { text: 'this.', at: 2.2 }], 3);
+  assert.deepEqual(said.map((w) => w.text), ['After', 'fifty', 'two', 'minutes,', 'I', 'had', 'this.']);
+  assert.equal(said[1].from, 0.5);
+  assert.ok(said[2].from > 0.5 && said[2].from < 1.2);
+  assert.equal(said[3].from, 1.2);
+});
+test('without a model that listens, the words are spread over the voice in their order', () => {
+  const said = timed('One two three four', [], 4);
+  assert.equal(said[0].from, 0);
+  assert.ok(said.every((w, i) => !i || w.from > said[i - 1].from) && said[3].from < 4);
+  assert.deepEqual(timed('', [], 2), []);
+});
+test('captions are short, end with a thought, follow one another and never last longer than the scene', () => {
+  const text = 'Two minutes at eighty degrees. Any longer, and it turns bitter. So set a timer and enjoy the whole cup slowly.';
+  const lines = captions(timed(text, [], 9), 9);
+  assert.equal(lines.flatMap((l) => l.words.map((w) => w.text)).join(' '), text);
+  assert.ok(lines.every((l) => l.words.length <= 5 && l.words.map((w) => w.text).join(' ').length <= 30));
+  assert.ok(lines.every((l, i) => l.to > l.from && (!i || l.from >= lines[i - 1].to)) && lines.at(-1)!.to === 9);
+  assert.ok(lines.some((l) => l.words.at(-1)!.text === 'degrees.'));
+  assert.match(srt(lines), /^1\n00:00:00,000 --> 00:00:0\d,\d{3}\nTwo minutes/);
+});
+test('music has exactly the wished length, is never too loud, ends quietly and is the same each time', () => {
+  for (const t of TUNES) {
+    const m = tune(t, 6);
+    assert.equal(m.length, 6 * RATE * 2);
+    let most = 0;
+    for (const v of m) most = Math.max(most, Math.abs(v));
+    assert.ok(most > 0.05 && most < 1, `${t}: ${most}`);
+    assert.ok(Math.abs(m.at(-1)!) < 0.001);
+  }
+  assert.deepEqual(tune('calm', 2), tune('calm', 2));
+  const hit = sounds([{ cue: 'pop', at: 1 }], 2);
+  assert.ok(hit.subarray(0, RATE * 2 - 2).every((v) => v === 0) && hit.some((v) => v !== 0));
+  const file = wav(hit);
+  assert.equal(file.toString('latin1', 0, 4), 'RIFF');
+  assert.equal(file.length, 44 + hit.length * 2);
+});
+test('the voices stand at their places, the music steps back for them, and a video without sound has none', () => {
+  const args = joinArgs('l', { voices: [{ file: 'a.wav', at: 0.12 }, { file: 'b.wav', at: 5 }], music: 'm.wav', sounds: 's.wav', seconds: 9, out: 'o.mp4' }).join(' ');
+  assert.match(args, /adelay=120:all=1\[v0\].*adelay=5000:all=1\[v1\]/);
+  assert.match(args, /\[4:a\][^;]*\[m\].*sidechaincompress/);
+  assert.match(args, /-i a\.wav -i b\.wav -i s\.wav -i m\.wav/);
+  const only = joinArgs('l', { voices: [{ file: 'a.wav', at: 0 }], music: null, sounds: null, seconds: 4, out: 'o.mp4' }).join(' ');
+  assert.ok(!only.includes('asplit') && only.includes('[voice]'));
+  assert.ok(!joinArgs('l', { voices: [], music: null, sounds: null, seconds: 4, out: 'o.mp4' }).includes('-filter_complex'));
+});
+test('an empty picture and a picture that never changes are noticed', () => {
+  const one = Buffer.alloc(400_000, 20);
+  const two = Buffer.from(one);
+  two.fill(200, 0, 40_000);
+  assert.ok(plain(one) && !plain(two));
+  assert.equal(difference(one, one), 0);
+  assert.ok(difference(one, two) > 0.05);
+});
+
+const video = (more: Partial<Video> = {}): Video => ({
+  id: 'v', chatId: 'c', name: 'Tea', idea: 'How long tea needs', shape: 'tall', length: 20, models: { team: 'free', share: false, budget: 10 }, voice: 'heart', music: 'calm', captions: true, sounds: true, look: 'Green', description: '',
+  scenes: [{ id: 's1', title: 'A cup', say: 'Two minutes.', show: 'A cup', sounds: [], still: 0, seconds: 3 }], pictures: [], talk: [], state: 'script', work: null, problem: '', createdAt: '', ...more,
+});
+test('a script that does not fit the length is sent back', () => {
+  const say = (n: number) => [{ say: Array(n).fill('word').join(' ') }];
+  assert.equal(wrongScript(say(47), 20), '');
+  assert.match(wrongScript(say(90), 20), /too long/);
+  assert.match(wrongScript(say(8), 20), /too few/);
+});
+test('models are told the shape, the moments of the words, and what was wrong; their answers are read with care', () => {
+  assert.match(scriptRequest(video()), /upright \(1080 x 1920\)[\s\S]*How long tea needs/);
+  const v = video({ pictures: [{ file: 'cup.png', width: 800, height: 600 }] });
+  const first = drawRequest(v, v.scenes[0], [{ text: 'Two', from: 0.12 }], null, null, null, []);
+  assert.match(first, /You write look\.css too/);
+  assert.match(first, /0\.12 Two/);
+  assert.match(first, /pictures\/cup\.png \(800 x 600\)/);
+  const again = drawRequest(v, v.scenes[0], [], 'body{}', null, '<p>', ['The words “x” are cut off']);
+  assert.match(again, /Repair all of it:\n- The words “x”/);
+  assert.ok(!again.includes('You write look.css too'));
+  assert.equal(drawnSchema.parse({ html: `<p>${'x'.repeat(90)}</p>`, sounds: [{ cue: 'bang', at: 1 }, { cue: 'pop', at: 2 }] }).sounds.length, 1);
+  assert.equal(scriptSchema.parse({ name: 'n', look: 'l', music: 'rock', scenes: [{ title: 't', say: '', show: 's' }] }).music, 'steady');
+  assert.equal(changeSchema.safeParse({ scenes: [] }).success, false);
+});
+test('a voice that swallows words is noticed', () => {
+  const heard = (t: string) => t.split(' ').map((text, at) => ({ text, at }));
+  assert.equal(understood('Start small, start now.', heard('start small start now')), 1);
+  assert.equal(understood('Start small, start now.', heard('start small')), 0.5);
+  assert.equal(understood('Start small, start now.', []), 0);
+});

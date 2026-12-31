@@ -10,15 +10,15 @@ export const spokenUnits = (text: string) => (text.length / 1000) * 1363.64;
 export const SPEAKERS: Record<VoiceId, string> = { heart: 'asteria', bella: 'stella', nicole: 'luna', michael: 'orion', fenrir: 'zeus', emma: 'athena', george: 'helios' };
 
 /** The samples of a WAV file with one channel of 16 bits. A file that was sent while it was made does not know its length. */
-export function fromWav(data: Buffer): { samples: Float32Array; rate: number } {
-  if (data.length < 44 || data.toString('latin1', 0, 4) !== 'RIFF' || data.toString('latin1', 8, 12) !== 'WAVE') throw Error('Cloudflare sent something that is not a WAV file.');
+export function fromWav(data: Buffer, who = 'Cloudflare'): { samples: Float32Array; rate: number } {
+  if (data.length < 44 || data.toString('latin1', 0, 4) !== 'RIFF' || data.toString('latin1', 8, 12) !== 'WAVE') throw Error(`${who} sent something that is not a WAV file.`);
   let rate = 0;
   for (let at = 12; at + 8 <= data.length; ) {
     const name = data.toString('latin1', at, at + 4);
     const size = data.readUInt32LE(at + 4);
     const body = at + 8;
     if (name === 'fmt ' && body + 16 <= data.length) {
-      if (data.readUInt16LE(body) !== 1 || data.readUInt16LE(body + 2) !== 1 || data.readUInt16LE(body + 14) !== 16) throw Error('Cloudflare sent a kind of sound that Milo does not know.');
+      if (data.readUInt16LE(body) !== 1 || data.readUInt16LE(body + 2) !== 1 || data.readUInt16LE(body + 14) !== 16) throw Error(`${who} sent a kind of sound that Milo does not know.`);
       rate = data.readUInt32LE(body + 4);
     }
     if (name === 'data') {

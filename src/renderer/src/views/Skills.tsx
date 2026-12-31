@@ -21,7 +21,7 @@ export function SkillsPage() {
   }, []);
   useEffect(() => void act(request('skills.view', {})), [act]);
   // Newer versions are looked for once a day, when somebody opens this page.
-  useEffect(() => void (!onPhone && request('skills.look', { now: false }).then(setView).catch(() => {})), []);
+  useEffect(() => void (request('skills.look', { now: false }).then(setView).catch(() => {})), []);
   return (
     <div className="plugins-view skills-page">
       {!onPhone && (
@@ -30,13 +30,11 @@ export function SkillsPage() {
           <p className="muted">Guides that make agents better at one kind of work. Milo mode picks the ones that fit a project. In Work, you add them in the message box.</p>
         </header>
       )}
-      {!onPhone && (
-        <nav className="plugins-tabs" role="tablist" aria-label="Skills">
-          <button role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>Your skills{view && view.skills.length > 0 && <span className="hub-count">{view.skills.length}</span>}</button>
-          <button role="tab" aria-selected={tab === 'more'} onClick={() => setTab('more')}>Find more</button>
-        </nav>
-      )}
-      <div className="plugins-body" role={onPhone ? undefined : 'tabpanel'} aria-label={tab === 'mine' ? 'Your skills' : 'Find more'}>
+      <nav className="plugins-tabs" role="tablist" aria-label="Skills">
+        <button role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>Your skills{view && view.skills.length > 0 && <span className="hub-count">{view.skills.length}</span>}</button>
+        <button role="tab" aria-selected={tab === 'more'} onClick={() => setTab('more')}>Find more</button>
+      </nav>
+      <div className="plugins-body" role="tabpanel" aria-label={tab === 'mine' ? 'Your skills' : 'Find more'}>
         {error && <p role="alert" className="inline-error">{error}</p>}
         {tab === 'mine' ? view && <Mine view={view} act={act} more={() => setTab('more')} /> : <FindMore done={(v) => (setView(v), setTab('mine'))} />}
       </div>
@@ -66,14 +64,13 @@ function Mine({ view, act, more }: { view: SkillsView; act: (work: Promise<Skill
   if (!view.skills.length)
     return (
       <div className="skills-empty">
-        <p>No skills yet. {onPhone ? 'Add them on your computer.' : 'Find one on the internet, or add a folder with skills in Settings. Skills that you approve in a plan are kept here too.'}</p>
-        {!onPhone && <Button variant="primary" onClick={more}>Find more</Button>}
+        <p>No skills yet. Find one on the internet, or add a folder with skills in Settings. Skills that you approve in a plan are kept here too.</p>
+        <Button variant="primary" onClick={more}>Find more</Button>
       </div>
     );
   return (
     <>
-      {!onPhone && <News view={view} act={act} />}
-      {onPhone && view.news.some((n) => n.state === 'waiting') && <p className="muted" role="note">Newer versions wait for your yes on your computer.</p>}
+      <News view={view} act={act} />
       {doubtful.length > 0 && (
         <p role="note" className="skill-doubt"><TriangleAlert size={15} aria-hidden="true" /> <span>{doubtful.length === 1 ? 'One skill on your computer is off' : `${doubtful.length} skills on your computer are off`} in Milo, because something in {doubtful.length === 1 ? 'it' : 'them'} could be harmful. The reasons are below.</span></p>
       )}
@@ -89,11 +86,9 @@ function Mine({ view, act, more }: { view: SkillsView; act: (work: Promise<Skill
 }
 
 function Row({ skill: s, act, read }: { skill: Listed; act: (work: Promise<SkillsView>) => Promise<void>; read: () => void }) {
-  // Switching on one with a doubt needs a look at what was found, on the computer.
-  const there = onPhone && !s.on && Boolean(s.doubts?.length);
   return (
     <li>
-      <input type="checkbox" role="switch" aria-label={`Agents may use ${s.name}`} checked={s.on} disabled={there} onChange={(e) => void act(request('skills.set', { id: s.id, on: e.target.checked }))} />
+      <input type="checkbox" role="switch" aria-label={`Agents may use ${s.name}`} checked={s.on} onChange={(e) => void act(request('skills.set', { id: s.id, on: e.target.checked }))} />
       <div>
         <strong>{s.name}</strong>
         <span>{first(s.about)}</span>
@@ -101,12 +96,11 @@ function Row({ skill: s, act, read }: { skill: Listed; act: (work: Promise<Skill
         <Grade skill={s} />
         <Checks skill={s} />
         {s.doubts && <ul className="skill-notes is-risky">{s.doubts.map((d) => <li key={d}><TriangleAlert size={14} aria-hidden="true" />{d}</li>)}</ul>}
-        {there && <small>This one can be switched on at your computer.</small>}
         {s.places ? <Places skill={s} places={s.places} /> : <small>{helped(s) || 'Not used yet.'}</small>}
       </div>
       <span className="skill-actions">
         <Button variant="ghost" aria-label={`Read ${s.name}`} onClick={read}>Read</Button>
-        {s.origin === 'approved' && !onPhone && <Button variant="ghost" aria-label={`Remove ${s.name}`} onClick={() => void act(request('skills.remove', { id: s.id }))}>Remove</Button>}
+        {s.origin === 'approved' && <Button variant="ghost" aria-label={`Remove ${s.name}`} onClick={() => void act(request('skills.remove', { id: s.id }))}>Remove</Button>}
       </span>
     </li>
   );

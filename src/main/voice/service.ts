@@ -71,11 +71,30 @@ export class VoiceService {
       return this.failed();
     }
     if (a.kind === 'ready') return void (this.ready = true);
+    if (a.kind === 'times') return this.timing.get(a.id)?.(a.words);
     if (a.id !== this.now?.id) return;
     this.now.heard = { text: a.text, cut: a.cut };
     if (a.last) this.now.stopping?.(this.now.heard);
   }
+  private timing = new Map<string, (words: { text: string; at: number }[]) => void>();
+  /** Which word is spoken when, for captions. Nobody waits for it for long, and without the model there is no answer. */
+  async times(samples: Float32Array, rate: number): Promise<{ text: string; at: number }[]> {
+    if (!this.model.ready) return [];
+    const id = randomUUID();
+    this.open();
+    try {
+      return await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve([]), LAST_WORDS_MS);
+        this.timing.set(id, (words) => (clearTimeout(timer), resolve(words)));
+        this.tell({ kind: 'times', id, samples, rate });
+      });
+    } finally {
+      this.timing.delete(id);
+      if (!this.now) this.letGo();
+    }
+  }
   private failed() {
+    for (const done of this.timing.values()) done([]);
     if (!this.now) return;
     this.now.error = BROKEN;
     this.now.stopping?.(Error(BROKEN));

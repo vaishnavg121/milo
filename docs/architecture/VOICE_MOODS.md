@@ -1,7 +1,12 @@
 # Voices with moods
 
-Not built into Milo. The owner heard two samples on 2026-12-30: the first did not convince ("the model's emotion, nah, it doesn't come through"), the second is
-"much better than the previous one", and "we can focus on this later". So keep what made it, and go on from here when the owner wants to.
+Built in on 2026-12-31 (a.56), after the owner asked for "the sound thing". They heard two samples on 2026-12-30: the first did not convince ("the model's emotion, nah, it doesn't come through"),
+the second is "much better than the previous one". Milo uses the recipe of the second one.
+
+**In Milo:** `src/main/media/moods.ts` runs the program, one text after another; `program.ts` unpacks it; `models.ts` (`MOODS_MODEL`) names the files with their checksums. It is the part `moods` of the media models:
+2.3 GB, which come only after the user's click in Settings > AI & Agents, where five moods can be heard. Agents use it with `mood` in the tool `speak`; without the download the text is spoken plainly and the answer says so.
+In videos it is one of two voices, "a woman / a man who acts the words": the script holds directions for each scene (`act`), the model for voice typing listens to the result, and a scene that is understood badly gets up to three seeds.
+It needs a graphics card with 4 GB. On the owner's PC 7.5 s of speech took 5.7 s with loading (2026-12-31).
 
 **What made the second sample better:** sentences that carry the mood themselves, and directions that describe the acting (pitch, speed, breath, pauses) instead of naming a mood.
 
@@ -26,7 +31,6 @@ speech.exe tts <model> -o out.wav --device Vulkan1 --voice ryan --language en --
 
 The program, the model and both samples lie in `artifacts/local/moods` on the owner's PC (not in Git): do not delete them.
 
-## When it goes on
+## Not there yet
 
-Let a model write the directions from the scene (`voicing.ts` already turns wishes into pitch, speed and loudness), try several seeds and keep the one that speech recognition understands,
-and ask the owner before a 2.3 GB download becomes part of Milo. The licences of the program and the model must be read again then.
+Other languages (the model knows ten), more than two voices, the phone. Licences read again on 2026-12-31: speech.cpp MIT, the model and its GGUF form Apache 2.0.

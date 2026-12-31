@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.55**. Windows `v0.11.0-stage-a.55` and Android `phone-v0.1.209` are published and visible to the two update checks.
+Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**, not published yet. Windows `v0.11.0-stage-a.55` and Android `phone-v0.1.209` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
@@ -101,6 +101,29 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.55**. Wind
 | Phone app | Published as `phone-v0.1.209` from `dbd4975` on main (workflow 209). Milo-phone.apk, 8,996,837 bytes, SHA-256 `4aa1695b356e80c5ff91644a756534cbcac23c49b7a852305b76c454feb0ab5f`. Downloaded again. Verified package ID, version, signature, continuity with 204 and both update selectors. A physical update still needs a trial. |
 
 ### In progress
+
+**a.56** is on the branch `claude/video-maker`, from 2026-12-31, after the owner's go-ahead for all of it on that day. It holds:
+
+- **The video maker** (docs/architecture/VIDEOS.md): the whole way from the idea to the film. Two real videos were made without repair by hand
+  (Codex, the real voice). They showed doubled captions and a bare lower third; both are checked for now. The third was made with free models only: right and clear,
+  plainer drawings, about 50 minutes for them. It showed that free agents can only work one after another in a folder: a scene that fails beside others is now tried again alone.
+- **Voice moods** (VOICE_MOODS.md), a 2.3 GB download by the user's click. The real voice was heard through the new code; the button in Settings with the real model was not tried.
+- **The computer's settings, sign-ins, plugins, skills and videos on the phone**, in step both ways (PHONE.md, "The computer's settings on the phone"). Tested with stand-ins and a
+  small Chromium window. Real sign-ins from a phone and a physical phone are not tried.
+
+Checks: type checks, all unit tests, and the whole window suite on 2026-12-31 (191 tests: 183 passed, 6 skipped, 2 failed). Of the two, “several agents at once” passed alone,
+and the menu of the last conversation in a small window was a real fault of the new Videos entry: rows of the sidebar are now tighter in a low window. That test and the layout pass were run again and pass.
+The whole phone file passed again at the end (17). It had shown an older fault: at 320 px the thinking level was cut off once both usage rings are there; repaired in `phone.css`.
+**Installer:** `Milo-Setup-0.11.0-stage-a.56-x64.exe` (225,833,108 bytes, unsigned, SHA-256 `F83B79117F6912796200BB838678A43AE2A6970B6E30A9A58968CBDCC114D22D`), built from `5f9faa7`; after it only
+the phone's style file, tests and documents changed. All packaged checks passed, now with the filming of a video (`videos.spec.ts`).
+
+**Comparison of one sales dashboard** (2026-12-31, the same request and models, Codex; all three add up to the same right totals and work without the internet):
+
+| | Time | Turns | Tokens | Notes |
+| --- | --- | --- | --- | --- |
+| Plain | 44 min | 37 | 13.3 M | |
+| Skills | 52 min | 58 | 19.4 M | four skills, 15% of a week, "Built, with known problems" |
+| Skills and plugins | 47 min | 57 | 17.1 M | three skills, no plugin was needed, 16% of a week, stopped at its limit before the last whole test |
 
 **0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **a.42**, the new model window on the phone, is on `main` (PR 54) and published. **a.43**, Version 2 of the skill section, is on `main` (PR 55) and published. **a.44**, Version 3, "Every model", is on `main` (PR 56) and published. **a.45**, Version 4, the Skills page, is on `main` (PR 58) and published: the skill section is complete. **Now:** a.46 (`claude/context-a46`), what the chat window shows and what context goes along: see the branches below. Do not run the installer on the owner's PC.
 
@@ -162,7 +185,7 @@ one of three answers was wrong, and it fell silent. **Checks for a.50:** window 
 ### Voices (a.49)
 
 Pitch, loudness, laugh, sigh and breath: FEATURES.md 17. Tried with the real model outside of Milo: ten samples, every word understood by the speech recognizer, the pitch as asked. The owner got the
-samples on 2026-12-30 and finds the voices decent. **Moods** (Qwen3-TTS): a second sample is "much better than the previous one"; the owner wants to build on it later. Everything that made it: docs/architecture/VOICE_MOODS.md.
+samples on 2026-12-30 and finds the voices decent. **Moods** (Qwen3-TTS): a second sample is "much better than the previous one"; built into Milo with a.56: docs/architecture/VOICE_MOODS.md.
 
 ### What a.46 to a.48 hold
 
@@ -220,7 +243,7 @@ Next: with Jev (the owner has to enter a key in the test window: agents never do
 
 ### What is next
 
-Next: finish the sales dashboard comparison. The first trial stopped partway through, so report it separately. Check the plan and ask before any paid run. Then test more with free models, show the video plan before building, and return to voice moods later. Keep the second voice sample.
+The owner's order of 2026-12-31: the dashboard comparison, the video maker, voice moods (keep the second sample), then everything the computer can do also on the phone, kept in step both ways. See "In progress". Later: more real projects with free models.
 
 1. **The free models plan** is done with Version 5 (a.31 to a.35). The plan page is linked in `private-handover/`.
    Suggested, no yes yet: one more small real project with free models only, to see whether the stricter checks of a.33 hold.
@@ -238,7 +261,7 @@ Next: finish the sales dashboard comparison. The first trial stopped partway thr
 
 ### Waiting for the owner
 
-- Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.204`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
+- Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.209`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
 - Keep a safe backup copy of `Documents\Milo phone key\key.txt` (it already exists and is stored as `MILO_PHONE_KEY` in the `phone-release` GitHub environment).
 - For real pictures: a free Cloudflare account and key, entered in Settings > AI & Agents > Pictures, voice and video, never in a chat. NVIDIA is optional.
 - The relay is deployed ([relay/README.md](relay/README.md)). Whether the phone's test over mobile data passed is not known yet.

@@ -3,9 +3,10 @@ export type Push =
   /** The user clicked a notification, or a conversation in the menu by the clock. */
   | { type: 'open'; chatId: string; auto: boolean }
   /** The same, for something on a page of its own. */
-  | { type: 'page'; page: 'routines' }
+  | { type: 'page'; page: 'routines' | 'videos' }
   /** A routine changed: its plan, a run or a question. */
   | { type: 'routines' }
+  | { type: 'videos' }
   /** Waiting messages of this conversation changed; `sent`: one of them went to the agent. */
   | { type: 'next'; chatId: string; sent: boolean }
   /** What the vault gave to this conversation changed, or the vault itself. */
@@ -16,6 +17,8 @@ export type Push =
   | { type: 'project'; chatId: string }
   /** A newer Milo was found, or whether it is there changed. */
   | { type: 'update' }
+  /** A phone changed something in the settings, or the other way round. */
+  | { type: 'settings' }
   /** An agent asks for a model, or a download of one began or ended. */
   | { type: 'media' }
   /** The user chose to check for updates in the menu by the clock. */

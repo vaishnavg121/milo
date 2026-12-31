@@ -19,6 +19,7 @@ import { SettingsView } from './views/Settings';
 import { AgentProvider } from './agentState';
 import { AgentPanel } from './components/AgentPanel';
 import { RoutinesPage } from './views/Routines';
+import { VideosPage } from './views/Videos';
 import { SkillsPage } from './views/Skills';
 import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
@@ -28,6 +29,7 @@ function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
   // Other screens (composer, Workspace Hub, Settings) open the Plugins page at a tab or plugin.
+  const [fresh, setFresh] = useState(0);
   const [pluginsTarget, setPluginsTarget] = useState<{ tab?: PluginsTab; id?: string; at: number }>({ at: 0 });
   useEffect(() => {
     const open = (e: Event) => {
@@ -51,6 +53,8 @@ function Desktop() {
     () =>
       window.milo?.onPush((p) => {
         if (p.type === 'updates') window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: UPDATE_SETTINGS }));
+        // A phone changed something: these pages read it again.
+        if (p.type === 'settings') setFresh((n) => n + 1);
         if (p.type === 'page') setRoute({ page: p.page });
         if (p.type !== 'open') return;
         if (p.auto) void request('auto.open', { chatId: p.chatId, open: true }).catch(() => {});
@@ -416,7 +420,8 @@ function Desktop() {
             ))}
           {route.page === 'skills' && <SkillsPage />}
           {route.page === 'routines' && <RoutinesPage />}
-          {route.page === 'plugins' && <PluginsView key={pluginsTarget.at} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
+          {route.page === 'videos' && <VideosPage />}
+          {route.page === 'plugins' && <PluginsView key={`${pluginsTarget.at}/${fresh}`} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
           {route.page === 'settings' && (
             <SettingsView
               initialSection={settingsSection}

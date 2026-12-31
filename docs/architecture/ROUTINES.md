@@ -4,7 +4,7 @@ Work that Milo repeats at the times the user chose: news in the morning, practic
 they want, answers a few questions once, checks one page, tries it, and switches it on. This page says how it works and which rules hold.
 
 **Built so far: version 1, version 2 (the phone, a.51), and version 3 (posts on LinkedIn and X, for a.53), which was tried with stand-ins only.** The plan has two more versions:
-videos, and publishing videos. Do not start a version before the owner has seen the one before.
+videos, and publishing videos. On 2026-12-31 the owner told us to finish all of it without waiting for them in between.
 
 ## The parts
 
@@ -78,7 +78,7 @@ When the run is done, `PostService.take` makes a draft of it. A trial makes none
 - **Money:** X costs about 0.015 dollars a post and 0.20 with a link. `posts.money` is the most for a month, 0 at first, which means that Milo does not post there. It is counted before it is spent.
 - **Without an app or money** the button opens X with the text filled in, or copies the text and opens LinkedIn.
 - A text that is too long, may hold a key, or was written before never goes out by itself.
-- **On the phone:** reading, changing, dropping and saying yes, which asks for the fingerprint if the user wants that for approvals. Signing in and the money stay on the computer.
+- **On the phone:** reading, changing, dropping and saying yes, which asks for the fingerprint if the user wants that for approvals. Since a.56 also signing in and the money, through the computer's settings on the phone (PHONE.md).
 - **Not known:** whether LinkedIn takes `http://localhost` as the address to come back to (its page says HTTPS; other tools use localhost), and whether X takes `http://127.0.0.1`. No real post was made yet.
   LinkedIn wants people to look at AI-made posts first, and X wants the label "Automated" for accounts that post by themselves; the page says so when a rule goes against that.
 

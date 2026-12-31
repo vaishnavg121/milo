@@ -309,7 +309,7 @@ export class CliRuntimeService {
   // ---------- account status, pushed to every view ----------
 
   /** The Codex sign-in waiting in the browser, if any (one at a time). */
-  private signIn: { route: CliRoute; cancelled: boolean; link?: string; cancel?: () => void } | null = null;
+  private signIn: { route: CliRoute; cancelled: boolean; link?: string; code?: string; cancel?: () => void } | null = null;
   private accountBusy = new Map<string, AccountStatus['busy']>();
   private modelLoads = new Map<string, { status: 'loading' | 'ready' | 'error'; error: string; promise: Promise<void> }>();
 
@@ -847,7 +847,7 @@ export class CliRuntimeService {
   // ---------- account actions ----------
 
   /** Codex: its own ChatGPT browser sign-in. Claude Code signs in from a Work terminal tab. */
-  async login(runtime: CliRuntimeId, route: CliRoute = 'subscription', linkOnly = false) {
+  async login(runtime: CliRuntimeId, route: CliRoute = 'subscription', linkOnly = false, byCode = false) {
     if (runtime !== 'codex') throw Error('Claude Code signs in inside its own terminal.');
     this.namedAccount('codex', route);
     // Codex waits for the browser on one fixed local address, so accounts sign in one after another.
@@ -857,11 +857,12 @@ export class CliRuntimeService {
     try {
       const server = await this.codex(route);
       if (signIn.cancelled) return await server.readAccount();
-      const login = await server.startChatgptLogin();
+      const login: { url: string; loginId: string; done: Promise<{ ok: boolean; error: string }>; code?: string } = byCode ? await server.startCodeLogin() : await server.startChatgptLogin();
       signIn.cancel = () => void server.cancelLogin(login.loginId);
       signIn.link = login.url;
+      signIn.code = login.code;
       if (signIn.cancelled) signIn.cancel();
-      else if (!linkOnly) await this.deps.openUrl(login.url);
+      else if (!linkOnly && !byCode) await this.deps.openUrl(login.url);
       const timer = setTimeout(signIn.cancel, 10 * 60_000);
       const result = await login.done.finally(() => clearTimeout(timer));
       const account = await server.readAccount();
@@ -879,6 +880,18 @@ export class CliRuntimeService {
   signInLink(route: CliRoute = 'subscription') {
     if (this.signIn?.route !== route || this.signIn.cancelled) throw Error('This sign-in is no longer waiting. Start it again.');
     return this.signIn.link || null;
+  }
+
+  /** The sign-in with a code that waits, for a phone. `begin` starts one; it goes on after this answer. */
+  async codeLogin(route: CliRoute, begin: boolean) {
+    if (begin) {
+      let failed: Error | null = null;
+      const going = this.login('codex', route, true, true).catch((e: Error) => void (failed = e));
+      for (let i = 0; i < 100 && !failed && !this.signIn?.code; i++) await Promise.race([going, new Promise((r) => setTimeout(r, 200))]);
+      if (failed) throw failed;
+    }
+    const s = this.signIn;
+    return s?.route === route && !s.cancelled && s.link && s.code ? { url: s.link, code: s.code } : null;
   }
 
   /** Stop waiting for the browser, for example after its tab was closed. An account that did sign in stays signed in. */
