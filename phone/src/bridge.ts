@@ -199,6 +199,7 @@ const wide = (op: string, input: any) =>
   op === 'auto.start' ? Boolean(input.options?.installs || input.options?.github) : op === 'auto.plugin' ? Boolean(input.add || input.connect) : op === 'auto.skill' ? input.scripts !== undefined : op === 'skills.set' && (input.scripts !== undefined || input.on === true);
 const WATCHED = new Set(['snapshot', 'auto.state']);
 let touched = 0;
+let settle: ReturnType<typeof setTimeout> | undefined;
 function forget() {
   for (const k of kept.values()) k.end();
   kept.clear();
@@ -390,6 +391,12 @@ async function answer(op: string, input: any): Promise<unknown> {
   }
   if (link.state.at === 'ready' && Date.now() - touched < FRESH_MS) {
     void watched(op, input).catch(() => {});
+    // What is over before the computer looks again, such as an incognito chat that is closed at once, changes nothing
+    // in what is watched. So the page looks once more when that is known.
+    if (op === 'snapshot') {
+      clearTimeout(settle);
+      settle = setTimeout(() => changed.forEach((l) => l()), FRESH_MS + 2500);
+    }
     return link.ask(op, input);
   }
   if (op === 'snapshot' && !kept.get(JSON.stringify([op, input]))?.value) {

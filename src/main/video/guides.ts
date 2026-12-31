@@ -51,6 +51,24 @@ export const GUIDES: Record<VideoKind, { is: string; words: string; pictures: st
   },
 };
 
+/**
+ * How a director thinks, in Milo's words. The rules are adapted from cinetic (github.com/Leonxlnx/cinetic, MIT, Copyright (c) 2026
+ * Leonxlnx; the notice is in resources/cinetic.LICENSE.txt) and cut down to what a scene of Milo can do.
+ */
+export const DIRECTING = {
+  words: `- The whole video is one story that fits in a sentence with “until”, “then” and “so”: each scene happens because of the one before.
+- Something is carried from scene to scene: one object, one place or one word that comes back changed. The last picture answers the first.
+- Each scene is one change that a viewer could point at. A claim is shown by something that happens, never by a headline alone.
+- Scenes differ in length, distance and place: one very near, one wide, one quiet. Never three of one kind in a row.
+- No opening card with a title, no empty claims such as “seamless” or “the future is here”, no invented round figures, no exclamation marks.`,
+  pictures: `- One subject and one thing to read at a time. The eye has to know where to look within half a second; the rest supports it by size, place or a quieter tone.
+- At most six words at once, in one family of letters, without capitals for whole words, small lines above headlines, or widely spaced letters.
+- One accent colour with a meaning, on a tenth of the picture at most. Light comes from one side for everything.
+- What arrives goes most of its way at the start and settles long. What leaves is covered, pushed out or cut, never faded while it rises.
+- Do not let everything bounce, and do not use the same entrance three times. No shaking, no flashes, no glow on everything, no particles without a reason.
+- What is held long enough to be read still moves a little in one direction. Text stays for at least a third of a second for each word, and half a second more.`,
+};
+
 /** How things move, whatever the video is about. */
 export const MOTION = `- Decide first what the viewer looks at in each second. Only that moves with force; the rest is still or drifts.
 - One thing comes from the place it belongs to: it grows from its foot, slides from behind something, is drawn as a line. Not everything fades in from below.

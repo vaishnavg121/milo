@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0-stage-a.59
+
+- **Videos in real 3D.** Scenes have light, shadows, glass, reflections and a camera that moves. Your computer's own graphics draw them, and free models can make them too. Flat drawings are still there: choose under Pictures.
+- **Better sound.** The music is played with notes of real instruments, there are new small sounds, and the voice is clearer and always above the music.
+- **Change one part of a video in your words,** such as “music quieter”, “scene 2 darker”, “slower” or “in 3D”. Only what changes is made again, and one button takes the last change back.
+- **Teach Milo a look.** Give him a film, a picture, a website or a description. He keeps its colours, letters, movement and tempo as a look that you can choose for any video. Your picture or film itself is not copied into videos.
+- **Scenes are directed better:** one story from start to end, one subject at a time, few words, and movements with a reason.
+
 ## 0.11.0-stage-a.58
 
 - **Folders for your chats.** Make folders in the sidebar and put chats into them, by the menu or by dragging. Folders can be pinned like chats. On the phone, hold a chat to pin or move it. Both devices always show the same.

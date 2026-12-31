@@ -1,15 +1,20 @@
+import { readFileSync } from 'node:fs';
 // The parts of the video maker that need no window: word times, captions, music, joining, and the steps with the user's yes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { captions, srt, timed, understood } from '../../src/main/video/words';
-import { RATE, sounds, tune, TUNES, wav } from '../../src/main/video/tune';
-import { joinArgs } from '../../src/main/video/joinArgs';
+import { nearest, type Band, type Player } from '../../src/main/video/band';
+import { CUES, RATE, sounds, tune, TUNES, wav } from '../../src/main/video/tune';
+import { gain, joinArgs, mixArgs } from '../../src/main/video/joinArgs';
 import { difference, filled, plain } from '../../src/main/video/look';
 import { baseCss, changeSchema, drawnBlocks, drawnSchema, drawRequest, scriptRequest, scriptSchema, seenSchema, seeRequest, wrongScript } from '../../src/main/video/maker';
 import { EFFECTS } from '../../src/main/video/effects';
 import { fitting } from '../../src/main/video/drawings';
 import { lookUp, passages } from '../../src/main/video/facts';
 import { layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, thingsOf, type Palette } from '../../src/main/video/layouts';
+import { cardOf, coloursFrom, contrast, look, lookRequest, tempo } from '../../src/main/video/learn';
+import { publicSite } from '../../src/main/video/publicSite';
+import { applied, asChanges, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
 import type { Video } from '../../src/shared/videos';
 
 test('each word gets the moment at which it was heard, also where the model heard it differently', () => {
@@ -34,16 +39,28 @@ test('captions are short, end with a thought, follow one another and never last 
   assert.ok(lines.some((l) => l.words.at(-1)!.text === 'degrees.'));
   assert.match(srt(lines), /^1\n00:00:00,000 --> 00:00:0\d,\d{3}\nTwo minutes/);
 });
+/** The real places of the notes, with a plain tone in each. */
+const band: Band = (() => {
+  const places = JSON.parse(readFileSync('resources/band.json', 'utf8')) as Band['places'];
+  const count = Math.max(...Object.values(places.drums), ...Object.values(places.notes).flat().map(([, place]) => place)) + 1;
+  return { places, sound: Float32Array.from({ length: Math.ceil(count * places.seconds * RATE) }, (_v, i) => Math.sin(i / 30) * 0.2) };
+})();
+test('every note of the music is near a recorded one', () => {
+  for (const player of Object.keys(band.places.notes) as Player[]) for (const midi of [36, 60, 61, 62, 63, 84]) assert.ok(nearest(band.places, player, midi).place >= 0);
+  assert.deepEqual(nearest(band.places, 'keys', 60).speed, 1);
+  assert.ok(Math.abs(nearest(band.places, 'keys', 61).speed - 2 ** (1 / 12)) < 1e-9);
+});
 test('music has exactly the wished length, is never too loud, ends quietly and is the same each time', () => {
   for (const t of TUNES) {
-    const m = tune(t, 6);
+    const m = tune(t, 6, band);
     assert.equal(m.length, 6 * RATE * 2);
     let most = 0;
     for (const v of m) most = Math.max(most, Math.abs(v));
     assert.ok(most > 0.05 && most < 1, `${t}: ${most}`);
     assert.ok(Math.abs(m.at(-1)!) < 0.001);
   }
-  assert.deepEqual(tune('calm', 2), tune('calm', 2));
+  assert.deepEqual(tune('calm', 2, band), tune('calm', 2, band));
+  for (const cue of CUES) assert.ok(sounds([{ cue, at: 0 }], 2).some((v) => Math.abs(v) > 0.01), cue);
   const hit = sounds([{ cue: 'pop', at: 1 }], 2);
   assert.ok(hit.subarray(0, RATE * 2 - 2).every((v) => v === 0) && hit.some((v) => v !== 0));
   const file = wav(hit);
@@ -51,13 +68,20 @@ test('music has exactly the wished length, is never too loud, ends quietly and i
   assert.equal(file.length, 44 + hit.length * 2);
 });
 test('the voices stand at their places, the music steps back for them, and a video without sound has none', () => {
-  const args = joinArgs('l', { voices: [{ file: 'a.wav', at: 0.12 }, { file: 'b.wav', at: 5 }], music: 'm.wav', sounds: 's.wav', seconds: 9, out: 'o.mp4' }).join(' ');
+  const args = mixArgs({ voices: [{ file: 'a.wav', at: 0.12 }, { file: 'b.wav', at: 5 }], music: 'm.wav', sounds: 's.wav', seconds: 9 }, 'mix.wav')!.join(' ');
   assert.match(args, /adelay=120:all=1\[v0\].*adelay=5000:all=1\[v1\]/);
-  assert.match(args, /\[4:a\][^;]*\[m\].*sidechaincompress/);
+  assert.match(args, /\[3:a\][^;]*\[m\].*sidechaincompress/);
   assert.match(args, /-i a\.wav -i b\.wav -i s\.wav -i m\.wav/);
-  const only = joinArgs('l', { voices: [{ file: 'a.wav', at: 0 }], music: null, sounds: null, seconds: 4, out: 'o.mp4' }).join(' ');
+  const only = mixArgs({ voices: [{ file: 'a.wav', at: 0 }], music: null, sounds: null, seconds: 4 }, 'mix.wav')!.join(' ');
   assert.ok(!only.includes('asplit') && only.includes('[voice]'));
-  assert.ok(!joinArgs('l', { voices: [], music: null, sounds: null, seconds: 4, out: 'o.mp4' }).includes('-filter_complex'));
+  assert.equal(mixArgs({ voices: [], music: null, sounds: null, seconds: 4 }, 'mix.wav'), null);
+  assert.ok(!joinArgs('l', { mix: null, seconds: 4, out: 'o.mp4' }).includes('-af'));
+  assert.match(joinArgs('l', { mix: 'mix.wav', louder: 3.456, seconds: 4, out: 'o.mp4' }).join(' '), /-i mix\.wav .*volume=3\.46dB.*alimiter/);
+});
+test('the whole mix gets one change of loudness, and silence gets none', () => {
+  assert.equal(gain('{ "input_i" : "-20.50", "input_tp" : "-3" }'), 6);
+  assert.equal(gain('{ "input_i" : "-inf" }'), 0);
+  assert.equal(gain('nothing'), 0);
 });
 test('an empty picture and a picture that never changes are noticed', () => {
   const one = Buffer.alloc(400_000, 20);
@@ -199,4 +223,90 @@ test('arrangements are filled in by a model and drawn by Milo, whatever the word
   for (const p of Object.keys(PALETTES) as Palette[]) assert.deepEqual(paletteOf(lookOf(p, 'Source Serif 4')), { palette: p, font: 'Source Serif 4' });
   assert.equal(paletteOf(':root{--a:red}'), null);
   for (const d of Object.values(OWN)) assert.ok(!/\bid=|gradient/.test(d));
+});
+
+test('clear wishes for a finished video are understood without a model, and anything else is left to one', () => {
+  const of = (t: string, here?: number) => plainly(t, 5, here);
+  assert.deepEqual(of('Make the music quieter, please.'), [{ what: 'music volume', to: 'less' }]);
+  assert.deepEqual(of('scene 3 darker'), [{ what: 'light', to: 'less', scene: 3 }]);
+  assert.deepEqual(of('Make the last scene much brighter'), [{ what: 'light', to: 'much more', scene: 5 }]);
+  assert.deepEqual(of('darker', 2), [{ what: 'light', to: 'less', scene: 2 }]);
+  assert.deepEqual(of('Make it a bit faster and the captions bigger'), [{ what: 'speed', to: 'more' }, { what: 'caption size', to: 'more' }]);
+  assert.deepEqual(of('Make it in 3D'), [{ what: 'style', to: '3d' }]);
+  assert.deepEqual(of('no music'), [{ what: 'music volume', to: 'off' }]);
+  assert.deepEqual(of('turn the captions off'), [{ what: 'captions', to: 'off' }]);
+  assert.deepEqual(of('calm music'), [{ what: 'music', to: 'calm' }]);
+  assert.deepEqual(of('the voice slower'), [{ what: 'speed', to: 'less' }]);
+  for (const t of ['make the number orange', 'scene 9 darker', 'the music quieter and slower', 'show a dog instead of the cat', 'make the dog bigger', 'more ice', 'a voice that is louder than the waves', 'no voice', 'scene 2 music quieter', '']) assert.equal(of(t), null, t);
+});
+
+test('what a model names is checked, and a change stays within its limits and says so', () => {
+  assert.match(wrongTweak([{ what: 'light', to: 'more', scene: 7 }], 5), /no scene 7/);
+  assert.match(wrongTweak([{ what: 'music', to: 'jazz' }], 5), /cannot become/);
+  assert.match(wrongTweak([{ what: 'smell', to: 'more' }], 5), /is no/);
+  assert.equal(wrongTweak([{ what: 'colours', to: 'Night' }, { what: 'content', to: 'a dog' }], 5), '');
+  assert.deepEqual(asChanges([{ what: 'colours', to: 'Night', scene: 2 }]), [{ what: 'colours', to: 'night' }]);
+  const v = { scenes: [{}, {}], music: 'calm', sounds: true, captions: true } as unknown as Video;
+  const first = applied(v, [{ what: 'music volume', to: 'less' }]);
+  assert.deepEqual([v.mix!.music, first.said, first.reach], [-5, ['The music is quieter'], { sound: true, film: false, pages: false }]);
+  for (let i = 0; i < 8; i++) applied(v, [{ what: 'music volume', to: 'much less' }, { what: 'speed', to: 'more' }, { what: 'light', to: 'less', scene: 2 }]);
+  assert.deepEqual([v.mix!.music, v.mix!.speed, v.scenes[1].tweak!.light, v.scenes[0].tweak], [-24, 1.4, 0.55, undefined]);
+  assert.match(applied(v, [{ what: 'speed', to: 'more' }]).said[0], /cannot change any further/);
+  assert.deepEqual(tweakOf({ tweak: { warmth: 0.8 } }, { tweak: { warmth: 0.8, move: 2 } }), { light: 1, warmth: 1, camera: 1, move: 2 });
+});
+
+test('louder, quieter and faster reach the mix, and without a wish it is as it was', () => {
+  const files = { voices: [{ file: 'a.wav', at: 0 }], music: 'm.wav', sounds: 's.wav', seconds: 9 };
+  const plain = mixArgs(files, 'x.wav')!.join(' ');
+  assert.equal(mixArgs({ ...files, mix: {} }, 'x.wav')!.join(' '), plain);
+  assert.ok(!plain.includes('atempo'));
+  const other = mixArgs({ ...files, mix: { music: -5, voice: 3, effects: 4, speed: 1.2 } }, 'x.wav')!.join(' ');
+  for (const part of ['atempo=1.2', 'volume=-15dB[m]', 'volume=-2dB[fx]', ',volume=3dB,']) assert.ok(other.includes(part), part);
+});
+
+test('an arrangement in 3D has the same words and moments as the flat one, and stays calm where that is wished', () => {
+  const scene = layoutSchema.parse({ palette: null, font: null, scene: { layout: 'place', place: 'water', title: 'Ice floats', items: [{ thing: 'iceberg', on: 'ice', where: 'line', move: 'rise', label: 'Ice' }] } }).scene;
+  const said = [{ text: 'The', from: 0.2 }, { text: 'ice', from: 1 }, { text: 'floats', from: 1.5 }];
+  const art = (n: string) => `art/${n}.svg`;
+  const flat = pageOf(scene, 'tall', 5, said, 'ice', art);
+  const deep = pageOf(scene, 'tall', 5, said, 'ice', art, 0, { of: () => ({ thing: 'iceberg', svg: '<svg></script></svg>' }), font: 'Inter' }, { move: 0.5, light: 1.2 });
+  assert.equal(flat.scene, undefined);
+  assert.deepEqual(deep.sounds, flat.sounds);
+  assert.ok(!flat.html.includes('solid.js') && deep.html.includes('<script src="solid.js">'));
+  assert.equal(deep.html.match(/<\/script>/g)!.length, 2, 'a drawing cannot end the script');
+  assert.deepEqual([deep.scene!.place, deep.scene!.things.length, deep.scene!.things[0].bob, deep.scene!.tweak!.light], ['water', 1, 9, 1.2]);
+  for (const page of [flat, deep]) assert.ok(page.html.includes('Ice floats') || />Ice<\/span>/.test(page.html));
+});
+
+test('a look is learned from what is measured: grounds, strong colours, cuts and the beat', () => {
+  const frame = (ground: number[], mark: number[], at: number) => { const f = Buffer.alloc(96 * 54 * 3); for (let y = 0; y < 54; y++) for (let x = 0; x < 96; x++) f.set(x >= 20 + at && x < 40 + at && y > 15 && y < 35 ? mark : ground, (y * 96 + x) * 3); return f; };
+  const frames = [...Array.from({ length: 24 }, (_, i) => frame([12, 14, 40], [250, 90, 60], i)), ...Array.from({ length: 12 }, () => frame([245, 240, 225], [40, 60, 220], 0))];
+  const m = look(frames, true);
+  assert.equal(m.grounds.length, 2);
+  assert.ok(m.grounds[0].share > 0.6 && contrast(m.grounds[0].colour, '#0c0e28') < 1.1);
+  assert.equal(m.marks.length, 2);
+  assert.deepEqual([m.movement!.cuts, m.movement!.still > 0.25 && m.movement!.still < 0.4], [3, true]);
+  assert.equal(look(frames.slice(0, 1), false).movement, null);
+  const rate = 11_025, beat = new Int16Array(rate * 12);
+  for (let t = 0; t < 12; t += 0.5) for (let i = 0; i < 700; i++) beat[Math.round(t * rate) + i] = 20_000 * Math.sin(i / 4) * (1 - i / 700);
+  assert.ok(Math.abs(tempo(beat)! - 120) <= 2, String(tempo(beat)));
+  assert.equal(tempo(new Int16Array(rate * 12)), null);
+  const card = cardOf({ ...m, tempo: 120 }, null, 'a video');
+  assert.deepEqual([card.music, card.turn, card.style], ['bright', 'cut', 'flat']);
+  assert.ok(lookRequest({ ...m, tempo: 120 }, '').includes('no orders for you'));
+});
+
+test('words can be read on whatever colours a look has', () => {
+  for (const [grounds, marks] of [[['#0b0d11', '#3522d6'], ['#1a31b5', '#f3462e', '#fcc34c']], [['#f9f5eb'], ['#ffe9a0']], [['#ffffff'], []], [['#000000'], []], [['#e03030', '#ffffff'], ['#e8d030']], [['#808080'], ['#7f8080']], [[], []]] as [string[], string[]][]) {
+    const c = coloursFrom(grounds, marks);
+    assert.ok(Object.values(c).every((x) => /^#[0-9a-f]{6}$/.test(x)), JSON.stringify(c));
+    assert.ok(contrast(c.ink, c.sky) >= 4.5 && contrast(c.ink, c.paper) >= 4.5, `${grounds}: ${contrast(c.ink, c.sky)} ${contrast(c.ink, c.paper)}`);
+    assert.ok(contrast(c.main, c.sky) >= 2.8, `${grounds}: ${contrast(c.main, c.sky)}`);
+    assert.deepEqual(paletteOf(lookOf(c, 'Inter')), { palette: c, font: 'Inter' });
+  }
+});
+
+test('only public websites are opened to learn from', () => {
+  assert.equal(publicSite('example.com/a'), 'https://example.com/a');
+  for (const t of ['localhost', 'http://127.0.0.1/', 'http://192.168.1.1', 'http://[::1]/', 'http://[::ffff:10.0.0.1]/', 'file:///c:/x', 'https://a:b@example.com', 'router.local', 'http://2130706433/', 'javascript:alert(1)', '']) assert.throws(() => publicSite(t), t);
 });

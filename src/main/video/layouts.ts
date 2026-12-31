@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { VideoCue } from '../../shared/videos';
+import type { VideoCue, VideoTweak } from '../../shared/videos';
 import { SIZE, type Shape } from './shape';
+import type { SolidScene, SolidThing } from './solid';
 import type { Said } from './words';
 
 /**
@@ -16,6 +17,9 @@ export const PALETTES = {
   mint: { about: 'fresh, friendly, products, learning', sky: '#d3f1e2', back: '#a2dcc3', ground: '#50b28e', water: '#58b7cf', deep: '#2f86a0', main: '#12694c', accent: '#ff7a59', ink: '#0d382c', paper: '#ffffff' },
 } as const;
 export type Palette = keyof typeof PALETTES;
+const COLOURS = ['sky', 'back', 'ground', 'water', 'deep', 'main', 'accent', 'ink', 'paper'] as const;
+/** The same places for colours, filled from a look that was learned. */
+export type Colours = Record<(typeof COLOURS)[number], string>;
 const FONTS = ['Fredoka', 'Nunito', 'Quicksand', 'Inter', 'Source Serif 4', 'Lora'] as const;
 
 const word = (max: number) => z.string().trim().max(max).nullish().catch(null).transform((t) => t || '');
@@ -78,10 +82,10 @@ export const OWN: Record<string, string> = {
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const r = (n: number) => Math.round(n * 10) / 10;
 
-export const lookOf = (palette: Palette, font: string) => {
-  const p = PALETTES[palette];
-  return `/* Milo's palette: ${palette}, ${font} */
-:root{${Object.entries(p).filter(([k]) => k !== 'about').map(([k, v]) => `--${k}:${v}`).join(';')};--caption-key:${palette === 'clay' ? '#ffc58a' : p.accent}}
+export const lookOf = (palette: Palette | Colours, font: string) => {
+  const p = typeof palette === 'string' ? PALETTES[palette] : palette;
+  return `/* Milo's palette: ${typeof palette === 'string' ? palette : 'own'}, ${font} */
+:root{${COLOURS.map((k) => `--${k}:${p[k]}`).join(';')};--caption-key:${palette === 'clay' ? '#ffc58a' : p.accent}}
 body{background:var(--sky);color:var(--ink);font-family:'${font}',sans-serif;font-weight:700}
 .at{position:absolute}
 .at img{display:block;width:100%;height:100%;object-fit:contain}
@@ -99,8 +103,12 @@ body{background:var(--sky);color:var(--ink);font-family:'${font}',sans-serif;fon
 `;
 };
 /** The palette of a look.css that Milo wrote, or null when a model drew the first scene by hand. */
-export const paletteOf = (look: string | null) => {
+export const paletteOf = (look: string | null): { palette: Palette | Colours; font: string } | null => {
   const m = look?.match(/^\/\* Milo's palette: (\w+), ([\w ]+) \*\//);
+  if (m?.[1] === 'own') {
+    const own = Object.fromEntries(COLOURS.map((k) => [k, look!.match(new RegExp(`--${k}:(#[0-9a-f]{6})\\b`, 'i'))?.[1]]));
+    return COLOURS.every((k) => own[k]) ? { palette: own as Colours, font: m[2] } : null;
+  }
   return m && m[1] in PALETTES ? { palette: m[1] as Palette, font: m[2] } : null;
 };
 
@@ -119,12 +127,13 @@ export const thingsOf = (l: Layout): string[] => {
 export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout);
 
 /** The page of one scene. `art` gives the file of a thing, or null when there is no drawing of it. */
-export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0): { html: string; sounds: VideoCue[] } {
+export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette | Colours, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0, /** In 3D: gives what a thing is made of. The arrangement and its times are the same as in flat. */ solid?: { of: (file: string) => Pick<SolidThing, 'thing' | 'svg' | 'photo'>; font: string }, tweak: VideoTweak = {}): { html: string; sounds: VideoCue[]; scene?: SolidScene } {
   const { width: W, height: H } = SIZE[shape];
   const tall = shape === 'tall';
-  const c = PALETTES[palette];
+  const c = typeof palette === 'string' ? PALETTES[palette] : palette;
   const TOP = tall ? 150 : 84, END = tall ? 1080 : 880, SIDE = tall ? 90 : 120;
   const sounds: VideoCue[] = [];
+  const deep: SolidScene = { W, H, seconds, again, place: 'studio', line: tall ? 1010 : 800, top: TOP, c, things: [] };
   const last = Math.max(0.6, seconds - 1.8);
   const plainWord = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   let before = -1;
@@ -140,6 +149,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
   const cue = (at: number, name: VideoCue['cue'] = 'pop') => void (sounds.length < 5 && sounds.push({ cue: name, at }));
   const img = (name: string, x: number, y: number, size: number, at: number, inner = '', style = '') => {
     const file = art(name);
+    if (solid && file) return deep.things.push({ ...solid.of(file), x: r(x), y: r(y), size: r(size), at, bob: Number(/--y:(\d+)/.exec(style)?.[1] ?? 0) }), '';
     return file ? `<div class="at" style="left:${r(x - size / 2)}px;top:${r(y - size / 2)}px;width:${r(size)}px;height:${r(size)}px"><div class="fx-pop" style="--at:${at};--for:.55"><div class="${inner}" style="${style}"><img src="${file}" alt=""></div></div></div>` : '';
   };
   const letters = tall ? 54 : 44;
@@ -179,7 +189,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     const html = `<h1 class="title fx-words" style="--at:${at};left:${SIDE / 2}px;width:${W - SIDE}px;top:${r(y)}px;font-size:${r(size)}px">${rows.map((row) => row.split(' ').map((w) => `<span style="--i:${i++}">${marked.has(plainWord(w)) ? `<b class="fx-mark" style="--mark:var(--accent);--at:${at + 0.7};--for:.5">${esc(w)}</b>` : esc(w)}</span>`).join(' ')).join('<br>')}</h1>`;
     return { html, end: y + rows.length * size * 1.08 };
   };
-  const shapes = (inner: string, behind = false) => `<svg class="at" style="left:0;top:0${behind && again % 2 ? ';transform:scaleX(-1)' : ''}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${inner}</svg>`;
+  const shapes = (inner: string, behind = false) => solid ? '' : `<svg class="at" style="left:0;top:0${behind && again % 2 ? ';transform:scaleX(-1)' : ''}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${inner}</svg>`;
   const hill = (y: number, high: number, colour: string, shift = 0) => `<path fill="${colour}" d="M0 ${y}Q${W * (0.18 + shift)} ${y - high} ${W * (0.42 + shift)} ${y - high * 0.35}T${W * 0.8} ${y - high * 0.6}T${W} ${y - high * 0.3}V${H}H0Z"/>`;
   const wave = (y: number, colour: string, shift: number, extra = '') => {
     const step = W / 6;
@@ -205,8 +215,11 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     const line = wet ? (tall ? (dive ? 250 : swims ? 620 : 740) : dive ? 130 : swims ? 450 : 540) : l.place === 'room' ? (tall ? 960 : 770) : (tall ? 960 : 770);
     const head = headline(l.title, TOP, 2, tall ? 104 : 92, 0.1);
     const sun = c.sky === PALETTES.night.sky ? '#f4f0d8' : '#ffd25e';
+    // A sun or a moon that is told about takes the place of the one in the background.
+    const lit = l.items.some((i) => /^(sun|sunrise|sunset)$|moon$/.test(i.thing));
+    Object.assign(deep, { bare: lit, place: l.place, line: l.place === 'land' ? line - 20 : line, top: head.end });
     if (l.place === 'room') body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/><rect x="${W * 0.58}" y="${tall ? 420 : 170}" width="${tall ? 330 : 460}" height="${tall ? 400 : 420}" rx="24" fill="${c.paper}"/><rect x="${W * 0.58 + 24}" y="${(tall ? 420 : 170) + 24}" width="${(tall ? 330 : 460) - 48}" height="${(tall ? 400 : 420) - 48}" rx="10" fill="${c.water}" opacity=".45"/><path stroke="${c.paper}" stroke-width="18" d="M${W * 0.58 + (tall ? 165 : 230)} ${tall ? 420 : 170}v${tall ? 400 : 420}"/><rect y="${line - 6}" width="${W}" height="${H}" fill="${c.ground}"/><rect y="${line - 6}" width="${W}" height="26" fill="${c.main}"/><rect x="${W * 0.08}" y="${line + 20}" width="${W * 0.84}" height="${tall ? 200 : 90}" fill="${c.back}" opacity=".35"/>${tall ? [0.08, 0.52].map((x) => `<rect x="${W * x}" y="1330" width="${W * 0.4}" height="430" rx="20" fill="${c.back}" opacity=".55"/><circle cx="${W * (x + 0.2)}" cy="1430" r="24" fill="${c.main}"/>`).join('') : ''}`);
-    else body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/><circle cx="${W * 0.84}" cy="${Math.max(head.end + 70, tall ? 300 : 200)}" r="${tall ? 78 : 84}" fill="${sun}"/>${cloud(W * 0.06, Math.max(head.end + 40, tall ? 260 : 130), tall ? 1.1 : 1.3, 70)}${cloud(W * 0.5, Math.max(head.end + 90, tall ? 400 : 240), 0.8, -60)}${hill(line + 10, tall ? 210 : 190, c.back)}${wet ? hill(line + 10, tall ? 90 : 80, l.place === 'ice' ? c.ground : PALETTES.meadow.back, 0.2) : ''}`, true);
+    else body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/>${lit ? '' : `<circle cx="${W * 0.84}" cy="${Math.max(head.end + 70, tall ? 300 : 200)}" r="${tall ? 78 : 84}" fill="${sun}"/>`}${cloud(W * 0.06, Math.max(head.end + 40, tall ? 260 : 130), tall ? 1.1 : 1.3, 70)}${cloud(W * 0.5, Math.max(head.end + 90, tall ? 400 : 240), 0.8, -60)}${hill(line + 10, tall ? 210 : 190, c.back)}${wet ? hill(line + 10, tall ? 90 : 80, l.place === 'ice' ? c.ground : PALETTES.meadow.back, 0.2) : ''}`, true);
     let depth = '';
     if (wet) {
       const deep = tall ? 1500 : 960;
@@ -248,8 +261,10 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
         // Most of the flat drawings look to the left.
         const way = r(-Math.min(130, slot * 0.35));
         const file = art(i.thing)!;
-        front += `<div class="at" style="left:${r(x - size / 2)}px;top:${r(y - size / 2)}px;width:${r(size)}px;height:${r(size)}px"><div class="fx-pop" style="--at:${when};--for:.5"><div class="${go ? 'comes' : ''}" style="--at:${when};${go}"><div class="${drift}" style="${drift === 'fx-drift' ? `--x:${way}px;--for:${r(seconds)}` : `--y:${floats ? 18 : 12}px;--turn:${floats ? 4 : 2}deg`}"><img src="${file}" alt=""></div></div></div></div>`;
-        if (i.label && !i.k) words += tag(i.label, x, Math.max(from - 10, y - size / 2 - letters * 1.6), r(when + 0.25), slot * 1.1);
+        const from3 = i.move === 'rise' ? Math.max(200, END - y) : i.move === 'sink' ? -Math.max(180, y - line) : i.move === 'fall' ? -(y - from) * 0.7 - 80 : 0;
+        if (solid) deep.things.push({ ...solid.of(file), x: r(x), y: r(y), size: r(size), at: when, from: r(from3), way: drift === 'fx-drift' ? way : 0, bob: drift === 'fx-bob' ? (floats ? 18 : 12) : 0, turn: floats ? 4 : drift ? 2 : 0, z: r((where === 'top' ? 0.4 : 0.8) + (j % 2) * 0.9) });
+        else front += `<div class="at" style="left:${r(x - size / 2)}px;top:${r(y - size / 2)}px;width:${r(size)}px;height:${r(size)}px"><div class="fx-pop" style="--at:${when};--for:.5"><div class="${go ? 'comes' : ''}" style="--at:${when};${go}"><div class="${drift}" style="${drift === 'fx-drift' ? `--x:${way}px;--for:${r(seconds)}` : `--y:${floats ? 18 : 12}px;--turn:${floats ? 4 : 2}deg`}"><img src="${file}" alt=""></div></div></div></div>`;
+        if (i.label && !i.k) words += tag(i.label, x, Math.max(from - 10, y - size / 2 - letters * 1.6), r(when + 0.25), slot * (row.length > 1 ? 0.92 : 1.1));
       }
     }
     if (wet && l.place === 'ice') front += shapes(`<rect x="-10" y="${line - 14}" width="${W + 20}" height="${lid}" rx="18" fill="#eaf7fe"/><rect x="-10" y="${line + lid * 0.42}" width="${W + 20}" height="${lid * 0.4}" rx="14" fill="#b5dff5"/><path fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" d="M${W * 0.12} ${line + 8}h120M${W * 0.55} ${line + 6}h190M${W * 0.42} ${line + 14}h40"/>`);
@@ -276,6 +291,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
       const turn = r(Math.asin(tip / 2 / beam / 1.001 > 1 ? 1 : tip / 2 / beam) * 180 / Math.PI) * (l.heavier === 'left' ? -1 : 1);
       const size = Math.min(tall ? 300 : 270, foot - pivot - drop - tip / 2 - 60, half * 0.8);
       const plate = pivot + drop + size;
+      deep.balance = { pivot, foot, beam, tip, drop: drop + size, plate: Math.min(beam * 0.92, size * 0.75), at: swing, way: l.heavier === 'same' ? 0 : l.heavier === 'left' ? -1 : 1 };
       body += shapes(`<path fill="${c.ink}" d="M${cx - 13} ${pivot}h26v${foot - pivot}h-26z"/><path fill="${c.ink}" d="M${cx - 130} ${foot + 14}q0-54 60-54h140q60 0 60 54z"/><g class="tilt" style="--at:${swing};transform-box:view-box;transform-origin:${cx}px ${pivot}px;rotate:${turn}deg"><rect x="${cx - beam - 14}" y="${pivot - 14}" width="${beam * 2 + 28}" height="28" rx="14" fill="${c.main}"/></g><circle cx="${cx}" cy="${pivot}" r="30" fill="${c.accent}"/>`);
       for (const [i, s] of sides.entries()) {
         const x = i ? cx + beam : cx - beam;
@@ -283,7 +299,10 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
         const at = i ? t2 : t1;
         const w = Math.min(beam * 0.92, size * 0.75);
         cue(at);
-        body += `<div class="at hang" style="--at:${swing};left:0;top:0;width:${W}px;height:${H}px;translate:0 ${down}px">${shapes(`<path fill="none" stroke="${c.ink}" stroke-width="7" d="M${x} ${pivot}L${x - w} ${plate}M${x} ${pivot}L${x + w} ${plate}"/><path fill="${c.accent}" d="M${x - w - 20} ${plate}h${w * 2 + 40}q-10 46-70 46h${-(w * 2 - 100)}q-60 0-70-46z"/>`)}${s.thing && art(s.thing) ? img(s.thing, x, plate - size * 0.44, size * 0.92, at) : ''}${tag(s.label, x, plate + 62, r(at + 0.2), half * 0.94)}</div>`;
+        body += `<div class="at hang" style="--at:${swing};left:0;top:0;width:${W}px;height:${H}px;translate:0 ${down}px">${shapes(`<path fill="none" stroke="${c.ink}" stroke-width="7" d="M${x} ${pivot}L${x - w} ${plate}M${x} ${pivot}L${x + w} ${plate}"/><path fill="${c.accent}" d="M${x - w - 20} ${plate}h${w * 2 + 40}q-10 46-70 46h${-(w * 2 - 100)}q-60 0-70-46z"/>`)}${s.thing && art(s.thing) ? img(s.thing, x, plate - size * (solid ? 0.48 : 0.44), size * 0.92, at) : ''}${tag(s.label, x, plate + 62, r(at + 0.2), half * 0.94)}</div>`;
+        const own = deep.things.at(-1);
+        // It rides on its side of the scales.
+        if (solid && s.thing && art(s.thing) && own) Object.assign(own, { ride: r(-down) });
       }
       cue(swing, 'tick');
     } else if (l.layout === 'dots') {
@@ -296,11 +315,14 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
         cue(at);
         const n = counts[i], own = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / own), size = (box - 50) / cols * 0.66;
         const x0 = xs[i] - box / 2;
+        const spots: [number, number, number][] = [];
         const dots = Array.from({ length: n }, (_, k) => {
           const row = Math.floor(k / own), inRow = row === rows - 1 ? n - own * (rows - 1) : own;
           const x = x0 + 25 + (box - 50) * ((k % own) + 0.5) / inRow, y = top + 25 + (box - 50) * (row + 0.5) / rows;
+          spots.push([r(x), r(y), r(size / 2)]);
           return `<g class="fx-pop" style="--at:${r(at + 0.15 + k * 0.6 / n)};--for:.35"><circle class="fx-bob" style="--y:${6 + (k % 3) * 3}px;--for:${1.1 + (k % 4) * 0.2}" cx="${r(x)}" cy="${r(y)}" r="${r(size / 2)}" fill="${i ? c.accent : c.main}"/></g>`;
         }).join('');
+        (deep.boxes ??= []).push({ x: xs[i], y: top + box / 2, size: box, at, second: i > 0, dots: spots });
         body += shapes(`<rect x="${x0}" y="${top}" width="${box}" height="${box}" rx="34" fill="${c.paper}"/><rect x="${x0}" y="${top}" width="${box}" height="${box}" rx="34" fill="none" stroke="${c.ink}" stroke-width="9"/>${dots}`) + tag(s.label, xs[i], top - letters * 1.75, at, half);
       }
     } else if (l.layout === 'change') {
@@ -314,9 +336,11 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
       const right = x + w + 26;
       const room = W - SIDE / 2 - right;
       cue(at, 'whoosh');
+      deep.tank = { x: x + w / 2, foot, w, h: high, was: unit, now: unit * (1 + p), at };
+      deep.line = foot + 22;
       body += shapes(`<defs><clipPath id="in"><rect x="${x}" y="${foot - high}" width="${w}" height="${high}" rx="30"/></clipPath></defs><rect x="${x}" y="${foot - high}" width="${w}" height="${high}" rx="30" fill="${c.paper}" opacity=".8"/><g clip-path="url(#in)"><g class="level" style="--at:${at};--from:${r(was < now ? was - now : now < was ? was - now : 0)}px">${`<rect x="${x}" y="${now}" width="${w}" height="${high + 400}" fill="${c.water}"/><rect x="${x}" y="${now}" width="${w}" height="20" fill="${c.deep}" opacity=".5"/>`}</g><rect x="${x + 34}" y="${foot - high}" width="26" height="${high}" fill="#fff" opacity=".28"/></g><rect x="${x}" y="${foot - high}" width="${w}" height="${high}" rx="30" fill="none" stroke="${c.ink}" stroke-width="10"/><path d="M${x - 26} ${was}H${x + w + 26}" stroke="${c.ink}" stroke-width="8" stroke-dasharray="26 18" stroke-linecap="round"/>`);
       if (has) body += img(l.thing, x + w / 2, foot - Math.min(unit * (1 + Math.min(0, p)), w) * 0.5, Math.min(w * 0.72, unit * (1 + Math.min(0, p)) * 0.8), 0.15, 'fx-bob', '--y:16px');
-      const big = Math.min(tall ? 190 : 220, room / (`${Math.abs(l.percent)}`.length + 2) / 0.6);
+      const big = Math.min(tall ? 190 : 220, room / (`${Math.abs(l.percent)}`.length + 2) / 0.72);
       // The old amount stands at its line; what became of it stands below.
       const mid = Math.min(was + letters * 1.7, END - big - letters * 2);
       if (room > 200) body += `<div class="at" style="left:${r(right)}px;width:${r(room)}px;top:${r(mid)}px;text-align:center;font-size:${r(big)}px;line-height:1;color:${c.main}"><span class="fx-pop" style="display:inline-block;--at:${at}">${p > 0 ? '+' : '−'}<span class="fx-count" style="--from:0;--to:${Math.round(Math.abs(l.percent))};--at:${at};--for:1.3"></span>%</span></div>`;
@@ -334,7 +358,9 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
       const y = y0 + Math.max(0, (space - size - letters * 2.6 - Math.max(0, pic)) / 2);
       // Only whole numbers without a mark for thousands can count.
       const counts = Number.isInteger(l.number) && Math.abs(l.number) < 1000 && l.number >= 0;
-      body += (pic > 120 ? img(l.thing, W / 2, y + pic / 2, pic, 0.15, 'fx-bob', '--y:16px') : '') + `<div class="at" style="left:0;width:${W}px;top:${r(y + Math.max(0, pic))}px;text-align:center;font-size:${r(size)}px;line-height:1.05;color:${c.main}"><span class="fx-pop" style="display:inline-block;--at:${at}">${esc(l.sign)}${counts ? `<span class="fx-count" style="--from:0;--to:${l.number};--at:${at};--for:1.4"></span>` : esc(digits)}<small style="font-size:.6em">${esc(l.unit)}</small></span></div>` + tag(l.words, W / 2, y + Math.max(0, pic) + size * 1.1, r(at + 0.8));
+      deep.line = Math.min(END + 20, r(y + Math.max(0, pic) + size * 1.02));
+      if (solid) deep.number = { sign: l.sign, unit: l.unit, digits, value: l.number, counts, at, size: r(size), y: r(y + Math.max(0, pic) + size * 0.52), font: solid.font };
+      body += (pic > 120 ? img(l.thing, W / 2, y + pic / 2, pic, 0.15, 'fx-bob', '--y:16px') : '') + `<div class="at" style="left:0;width:${W}px;top:${r(y + Math.max(0, pic))}px;text-align:center;font-size:${r(size)}px;line-height:1.05;color:${c.main}${solid ? ';opacity:0' : ''}"><span class="fx-pop" style="display:inline-block;--at:${at}">${esc(l.sign)}${counts ? `<span class="fx-count" style="--from:0;--to:${l.number};--at:${at};--for:1.4"></span>` : esc(digits)}<small style="font-size:.6em">${esc(l.unit)}</small></span></div>` + tag(l.words, W / 2, y + Math.max(0, pic) + size * 1.1, r(at + 0.8));
     } else if (l.layout === 'bars') {
       const most = Math.max(...l.bars.map((b) => b.value)) || 1;
       const slot = (W - 2 * SIDE) / l.bars.length, w = Math.min(slot * 0.66, 240);
@@ -344,6 +370,8 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
         const at = time(b.on, i, l.bars.length), x = SIDE + slot * (i + 0.5), h = Math.max(6, high * b.value / most);
         const size = Math.min(tall ? 66 : 60, slot / ((`${b.value}${l.unit}`.length + 0.5) * 0.58));
         cue(at, 'tap');
+        (deep.bars ??= []).push({ x: r(x), foot, w: r(w), h: r(h), at, best: i === best });
+        deep.line = foot;
         body += shapes(`<rect class="fx-up" style="--at:${at};--for:.8" x="${r(x - w / 2)}" y="${r(foot - h)}" width="${r(w)}" height="${r(h)}" fill="${i === best ? c.accent : c.main}"/>`) + `<div class="at" style="left:${r(x - slot / 2)}px;width:${r(slot)}px;top:${r(foot - h - size * 1.3)}px;text-align:center;font-size:${r(size)}px;line-height:1.1"><span class="fx-in" style="display:inline-block;--at:${r(at + 0.5)};--y:20px">${esc(`${b.value.toLocaleString('en-US')}${l.unit}`)}</span></div>` + tag(b.label, x, foot + 20, at, slot * 0.98, tall ? 46 : 42);
       }
     } else {
@@ -360,12 +388,21 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
           const a = at(i - 1), dx = p.x - a.x, dy = p.y - a.y, far = Math.hypot(dx, dy), cut = size * (zig ? 0.42 : 0.56);
           const from = { x: a.x + dx * cut / far, y: a.y + dy * cut / far }, to = { x: p.x - dx * cut / far, y: p.y - dy * cut / far };
           const turn = Math.atan2(dy, dx) * 180 / Math.PI;
+          (deep.arrows ??= []).push({ x1: r(from.x), y1: r(from.y), x2: r(to.x), y2: r(to.y), at: t });
           body += shapes(`<path class="fx-draw" pathLength="1" style="--at:${r(Math.max(0.1, t - 0.3))};--for:.4" fill="none" stroke="${c.ink}" stroke-width="14" stroke-linecap="round" d="M${r(from.x)} ${r(from.y)}L${r(to.x)} ${r(to.y)}"/><g transform="translate(${r(to.x)} ${r(to.y)}) rotate(${r(turn)})"><path class="fx-pop" style="--at:${t};--for:.3" fill="none" stroke="${c.ink}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" d="M-30-28 4 0-30 28"/></g>`);
         }
         if (s.thing) body += img(s.thing, p.x, p.y, size, t, 'fx-bob', '--y:12px');
+        if (!zig) (deep.steps ??= []).push({ x: r(p.x), y: r(p.y + size / 2 + 14), w: r(size * 0.8) });
         body += zig ? tag(s.label, i % 2 ? W * 0.27 : W * 0.7, p.y - letters * (i % 2 ? 0.1 : 0.9), r(t + 0.2), W * 0.42) : tag(s.label, p.x, p.y + size / 2 + 26, r(t + 0.2), slot * 0.98);
       }
     }
   }
-  return { sounds, html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body>${body}</body></html>` };
+  // Calmer or livelier: how far things bob, drift and rock. When they arrive stays with the words.
+  const move = tweak.move ?? 1;
+  if (move !== 1) {
+    body = body.replace(/--(x|y|turn):(-?[\d.]+)(px|deg)/g, (_all, k: string, n: string, unit: string) => `--${k}:${r(Number(n) * move)}${unit}`);
+    for (const t of deep.things) for (const k of ['bob', 'way', 'turn'] as const) if (t[k]) t[k] = r(t[k]! * move);
+  }
+  if (solid) deep.tweak = { light: tweak.light ?? 1, camera: tweak.camera ?? 1 };
+  return { sounds, ...(solid ? { scene: deep } : {}), html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body>${body}${solid ? `<script>window.solid=${JSON.stringify(deep).replace(/</g, '\\u003c')}</script><script src="solid.js"></script>` : ''}</body></html>` };
 }

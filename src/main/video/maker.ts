@@ -4,7 +4,7 @@ import { SKILL_LIMITS } from '../../shared/skills';
 import { VIDEO_CUES, VIDEO_KINDS, VIDEO_LIMITS, VIDEO_TUNES, videoTurnSchema, sceneWordsSchema, type Video, type VideoKind, type VideoScene } from '../../shared/videos';
 import type { SkillOffer } from '../skillService';
 import type { Fact } from './facts';
-import { GUIDES, MOTION } from './guides';
+import { DIRECTING, GUIDES, MOTION } from './guides';
 import { LAYOUTS, PALETTES, type Layout } from './layouts';
 import { SIZE } from './shape';
 import type { Said } from './words';
@@ -106,16 +106,21 @@ ${v.kind ? `The video ${GUIDES[v.kind].is}. How such a video is told:
 ${GUIDES[v.kind].words}` : `First decide which kind of video this is, and then tell it that way:
 ${kinds.map((k) => `“${k}”: it ${GUIDES[k].is}.\n${GUIDES[k].words}`).join('\n')}`}
 
+How it is directed:
+${DIRECTING.words}
+
 ${VOICE}
 ${HONEST}
-${read(facts)}
+${read(facts)}${v.learned ? `
+Every scene is drawn in this look. Plan what is seen so that it suits it, and name no other colours or letters: ${v.learned.look}
+` : ''}
 Answer with one JSON object and nothing else:
 {
   "kind": "${v.kind || kinds.join(', ').replace(/, (\w+)$/, ' or $1')}",
   "findSkills": ["one or two kinds of work, each in two to four general English words, for which a written guide by experts would make the pictures of this video better, such as “motion design” or “data visualization”. Nothing about the person or their subject."],
   "message": "one or two plain sentences to the person: what the video does, and anything you had to assume",
   "name": "a short name for the video",
-  "look": "the look of all scenes, decided for this subject: background colour, two or three more colours as hex, letters (one or two of Inter, Nunito, Fredoka, Quicksand, Source Serif 4, Lora, Caveat, JetBrains Mono), kind of shapes, and how things move. Plain colours, one clear idea. The background has a colour of its own that suits the subject, dark or light, but never bare white, and shapes are large and filled, not thin outlines.",
+  "look": "${v.learned ? 'leave this empty: the look is decided already' : `the look of all scenes, decided for this subject: background colour, two or three more colours as hex, letters (one or two of Inter, Nunito, Fredoka, Quicksand, Source Serif 4, Lora, Caveat, JetBrains Mono), kind of shapes, and how things move. Plain colours, one clear idea. The background has a colour of its own that suits the subject, dark or light, but never bare white, and shapes are large and filled, not thin outlines.`}",
   "music": "bright, steady, calm, warm or none",
   "turn": "how one scene becomes the next, the same in the whole video: slide (the old picture slides away), wipe (a slanted edge goes across), open (a circle opens), fade (calm or thoughtful), or cut (quick)",
   "description": "a title and two or three sentences for the place where it is uploaded",
@@ -174,7 +179,10 @@ ${v.kind ? `
 This video ${GUIDES[v.kind].is}. What makes the pictures of such a video good:
 ${GUIDES[v.kind].pictures}
 
-` : ''}How things move:
+` : ''}How it is directed:
+${DIRECTING.pictures}
+
+How things move:
 ${MOTION}
 
 ${EFFECTS}
@@ -240,6 +248,7 @@ Judge only what you really see:
 - Is there one clear thing to look at, large enough, or is the picture empty, crowded, or a row of boxes?
 - Does it look made by a good designer: balance, room, colours that belong together, nothing that floats without a reason, collides or is cut off?
 - Does something meaningful change from the first moment to the last?
+- Is there one subject at a time, few words, one accent colour with a meaning, and no decoration without a reason?
 
 Points: 9 or 10 is what a professional would publish. 7 or 8 is good with small flaws. 5 or 6 works, but looks weak. 4 or less is confusing, ugly or broken. Be strict and fair.
 

@@ -46,6 +46,37 @@ So a change to one scene films one scene.
   drawings stay as measured, and Milo says so. When every free limit is used up, the video waits and goes on by itself (six hours at most, two and a half for a look, and after a vain one nobody is asked again for this drawing round).
 - A scene that was drawn but not looked at (`points: null`) is looked at when the user goes on.
 
+## Real 3D
+
+`Video.style` is `flat` or `solid` (“3D”, the default for a new video). In 3D the same arrangements of `layouts.ts` are used, but the page loads
+`resources/solid.js`, and `src/scene3d/kit.js` (three.js, MIT, bundled by `scripts/make-solid.mjs`) builds the picture: soft light with shadows, glass, water,
+mirrored floors, letters as bodies (`letters.json`, made by `scripts/make-letters.py`), and a camera that moves a little. Every drawing gets a thickness from its own SVG; fish, ice and a few more are
+real bodies. The plane where things stand lies exactly on the pixels of the picture, so labels and captions stay where the flat page puts them, and all checks work as before.
+
+- It is drawn by the graphics of the computer itself, 45 to 95 ms for each picture on an Intel UHD. Without WebGL the video is made flat, and Milo says so.
+- The picture depends only on the second, as everywhere: no chance, no clock.
+- A sun or a moon that is told about replaces the one in the background (`bare`).
+- Other models than free ones use the arrangements too when 3D is chosen.
+
+## Changing one part
+
+A wish on a video is first read without a model (`tweak.ts`, `plainly`): louder, quieter, slower, darker, warmer, calmer, larger captions, 3D or flat, for the whole
+video or “scene 2”. Only what is not plain goes to a model, which may choose from the same list of changes or send the wish on to the script. `Video.mix` is the sound,
+`Video.tweak` and `VideoScene.tweak` are the look. A change of sound joins the film again without filming; a change of look films only the scenes it touches.
+“Take back” restores the version before (`parts/before`, ten at most).
+
+## Learning a look
+
+`learn.ts`: Milo measures first (main colours, how often it cuts, how still it is, the beat of its music), then a model that sees gets one sheet of small pictures
+and the numbers, and fills in a card: name, colours, letters, tempo, movement, a few plain sentences. Without a model that sees, the measured card is kept. Colours are moved until text can be read on them; two opposite colours
+are never mixed for the ground, because that gives mud. A website (`publicSite.ts`, `site.ts`) must be public: addresses inside the home network are refused, also after a
+forwarding. Looks are kept in the settings (`videos.looks`, 40 at most). Pictures, texts and logos of the example never go into a video.
+
+## How it is directed
+
+`DIRECTING` in `guides.ts` holds eleven rules for words and pictures, adapted from [cinetic](https://github.com/Leonxlnx/cinetic) (MIT, the notice is in `resources/cinetic.LICENSE.txt`):
+one story, something carried from scene to scene, one subject at a time, one accent colour, no decoration without a reason. The model that looks at scenes asks for them too.
+
 ## How a page becomes a film
 
 `stage.ts` opens the page in a window that is never shown, in a session in memory that reaches nothing outside of the
@@ -56,14 +87,14 @@ raw picture to FFmpeg. So a slow computer makes the same film as a fast one. Abo
 Captions are laid over the page by Milo in a closed shadow root. On an upright video the lower third stays free, because
 the apps put their buttons there.
 
-Music and small sounds are worked out in `tune.ts`: no model, no download, nobody else's rights. FFmpeg puts the voice
-above the music and brings the whole to -15 LUFS.
+Milo writes the music and the small sounds in `tune.ts`: no model, no download. The notes come from recorded instruments (`resources/band.ogg`, FluidR3, MIT,
+made by `scripts/make-band.mjs`; `band.ts` reads them). `joinArgs.ts` cleans the voice, lets the music step back while somebody speaks, and brings the whole to an even loudness in three steps. It was measured, not judged by ear.
 
 ## Where things are
 
 `src/shared/videos.ts` types and operations · `src/main/video/service.ts` the steps and what is kept · `maker.ts` what models
 are asked · `stage.ts`, `film.ts`, `joinArgs.ts`, `shape.ts` filming · `measure.ts`, `look.ts` the checks · `words.ts` word times,
-captions, `.srt` · `tune.ts` music and sounds · `src/main/servedPart.ts` films and pictures for Milo's window ·
+captions, `.srt` · `tune.ts`, `band.ts` music and sounds · `solid.ts`, `src/scene3d/` 3D · `tweak.ts` changes · `learn.ts`, `publicSite.ts`, `site.ts` looks · `src/main/servedPart.ts` films and pictures for Milo's window ·
 `views/Videos.tsx` the page. Each video has a folder in `Documents\Milo Videos` with the film, `cover.jpg`, the captions,
 `description.txt`, and `parts`.
 
@@ -85,5 +116,5 @@ The same page. Films come in parts of 1 MB (`videos.file`), pictures from the ph
 
 ## Not there yet
 
-Both shapes from one script, the user's own colours and logo kept for every video, a routine that makes videos,
+Both shapes from one script, the user's own logo kept for every video, a routine that makes videos,
 other languages than English, publishing.

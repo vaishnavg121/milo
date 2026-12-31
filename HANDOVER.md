@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.58**. Windows `v0.11.0-stage-a.58` and Android `phone-v0.1.231` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.59**, being tested. Windows `v0.11.0-stage-a.58` and Android `phone-v0.1.231` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
@@ -104,6 +104,11 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.58**. Wind
 | Phone app | Published as `phone-v0.1.231` from `97b499b` on main. Milo-phone.apk, 9,140,197 bytes, SHA-256 `14ab9971febd71185e910417ad174947de4cecca27ee46a890bb0562d4861664`. Downloaded again: package ID, version and the same signing key as 225. A physical update still needs a trial. |
 
 ### In progress
+
+**a.59** (branch `claude/video-sound`, docs/architecture/VIDEOS.md): recorded instruments and a clearer voice, real 3D, changing one part of a video in the user's words with a way back,
+looks learned from a film, a picture, a website or words, and directing rules adapted from cinetic (MIT). A whole film, “Why the sea is salty”, was made in 3D with real free models on 1 January, without Groq and Cloudflare, in about 15 minutes.
+Open: learning a look with a real model and a real website was tried only with stand-ins; the sound was measured, not judged by ear; free models sometimes choose things that only nearly fit (salt shakers for salt in a river).
+**Checks:** 1,031 unit tests (1 skipped) and 188 window tests (6 skipped) passed. One failed and showed a real fault: when the computer closed an incognito chat within two seconds, the phone kept showing it (`phone/src/bridge.ts` looks once more now).
 
 **a.58** is published (PR 73, 2027-01-01). **Installer:** built from `d9b262f`, 226,416,180 bytes, unsigned, SHA-256 `10DCCD694E1BF0DD21173299C2BD44FCF65B61BAFD400389C12F3894CD58FF0A`, downloaded again and identical, never run by an agent. **Checks:** 1,022 unit tests (1 skipped), 187 window tests (6 skipped; 2 outdated ones were corrected and then passed alone) and 51 of the packaged program (5 skipped). Milo's nightly diary in the user's vault (docs/architecture/VAULT.md, “The diary”), which the owner put first on 2026-12-31. Built, with unit tests on a made-up vault. Since 1 January it runs in a window with real free models on made-up chats: Groq and Cloudflare wrote a day, a project page and subject pages. Seven models were compared (VAULT.md, “Models compared”); the free OpenCode models follow when their day begins again (about 5:30 in India). The owner's real vault stays untouched until they switch it on.
 

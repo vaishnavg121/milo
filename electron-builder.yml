@@ -30,6 +30,18 @@ extraResources:
     to: drawings.json
   - from: resources/drawings.LICENSE.txt
     to: drawings.LICENSE.txt
+  - from: resources/band.ogg
+    to: band.ogg
+  - from: resources/band.json
+    to: band.json
+  - from: resources/band.LICENSE.txt
+    to: band.LICENSE.txt
+  - from: resources/solid.js
+    to: solid.js
+  - from: resources/solid.LICENSE.txt
+    to: solid.LICENSE.txt
+  - from: resources/cinetic.LICENSE.txt
+    to: cinetic.LICENSE.txt
   - from: resources/brand/milo.ico
     to: milo.ico
 asar: true

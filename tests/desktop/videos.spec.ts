@@ -3,7 +3,7 @@
 import { expect, test, _electron as electron, type Page } from '@playwright/test';
 import { createCanvas } from '@napi-rs/canvas';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -16,13 +16,19 @@ const shots = process.env.MILO_SHOTS;
 
 test('a video is written, drawn, filmed and changed, each part after a yes', async () => {
   test.skip(!findFfmpeg(), 'FFmpeg is not on this computer');
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   const root = await mkdtemp(path.join(tmpdir(), 'milo-videos-'));
   const fakes = installFakeClis(root);
   writeFileSync(path.join(fakes.claudeDir, 'claude-state.json'), JSON.stringify({ loggedIn: true, log: [] }));
   writeFileSync(path.join(fakes.codexDir, 'codex-state.json'), JSON.stringify({ signedIn: true, log: [], autoDelay: 100 }));
   const picture = path.join(root, 'My cup.png');
-  writeFileSync(picture, createCanvas(400, 300).toBuffer('image/png'));
+  const canvas = createCanvas(400, 300);
+  const pen = canvas.getContext('2d');
+  pen.fillStyle = '#3a1140';
+  pen.fillRect(0, 0, 400, 300);
+  pen.fillStyle = '#b6e024';
+  pen.fillRect(120, 90, 140, 120);
+  writeFileSync(picture, canvas.toBuffer('image/png'));
   const env = { ...fakeCliEnvironment(environment(path.join(root, 'data')), [fakes.codexDir, fakes.claudeDir]), MILO_VERIFY_CLI_EXECUTION: '1' };
   const app = await electron.launch({ ...miloUnderTest(...(shots ? ['--force-device-scale-factor=2'] : [])), env });
   const page: Page = await app.firstWindow();
@@ -43,8 +49,20 @@ test('a video is written, drawn, filmed and changed, each part after a yes', asy
     await page.getByRole('button', { name: 'Videos', exact: true }).click();
     await expect(main.getByRole('heading', { name: 'Videos' })).toBeVisible();
     await shot('1-start');
+    // A look is learned from a picture: its colours are measured, a model says the rest.
+    await main.getByRole('combobox', { name: 'Models' }).selectOption('paid');
+    await main.getByRole('button', { name: 'Learn a look' }).click();
+    await main.getByRole('button', { name: 'Choose a video or a picture' }).click();
+    const look = main.getByRole('region', { name: 'The look “Plum and lime”' });
+    await expect(look).toContainText('One strong colour on a dark ground.', { timeout: 60_000 });
+    await expect(look).toContainText('A picture has no movement and no sound');
+    await look.scrollIntoViewIfNeeded();
+    await shot('1-look');
+    expect(readdirSync(path.join(root, 'data', 'Documents', 'Milo Videos'))).toEqual([]);
+    await main.getByRole('combobox', { name: 'Look' }).selectOption('');
     await main.getByLabel('What should the video be about?').fill('How long green tea needs, for people who always make it bitter');
     await main.getByRole('combobox', { name: 'Length' }).selectOption('20');
+    await main.getByRole('combobox', { name: 'Pictures' }).selectOption('flat');
     await main.getByRole('combobox', { name: 'Models' }).selectOption('paid');
     await main.getByRole('button', { name: 'Write the script' }).click();
 
@@ -106,6 +124,44 @@ test('a video is written, drawn, filmed and changed, each part after a yes', asy
     const after = films();
     expect(after[0]).toBe(before[0]);
     expect(after[1]).toBeGreaterThan(before[1]);
+
+    // Another sound needs no new pictures and no look at them, and it can be taken back.
+    const wish = async (text: string) => {
+      await main.getByLabel('What should be different?').fill(text);
+      await main.getByRole('button', { name: 'Change it' }).click();
+    };
+    const size = () => statSync(file).mtimeMs;
+    const loud = size();
+    await wish('Make the music quieter');
+    await expect(main.getByRole('region', { name: 'What was said' })).toContainText('The music is quieter.');
+    await expect.poll(size, { timeout: 60_000 }).toBeGreaterThan(loud);
+    await expect(film).toBeVisible({ timeout: 30_000 });
+    expect(films()).toEqual(after);
+    await main.getByRole('button', { name: 'Take back “Make the music quieter”' }).click();
+    await expect(main.getByRole('region', { name: 'What was said' })).toContainText('as it was before');
+    await expect(main.getByRole('combobox', { name: 'Loudness of the music' })).toHaveValue('0');
+
+    // The same video in real 3D: the scenes are arranged anew, and light changes without asking anybody.
+    await wish('In 3D');
+    await expect(main.getByRole('button', { name: 'Make the film again' })).toBeVisible({ timeout: 120_000 });
+    await expect(main).toContainText('In 3D');
+    const pages = () => readdirSync(path.join(own, 'parts')).filter((f) => /^[\w-]{36}\.html$/.test(f)).map((f) => readFileSync(path.join(own, 'parts', f), 'utf8'));
+    expect(pages().every((p) => p.includes('solid.js'))).toBe(true);
+    await expect(scenes).not.toContainText('Milo is not sure');
+    await shot('5-solid');
+    await wish('scene 2 darker');
+    await expect(main.getByRole('region', { name: 'What was said' })).toContainText('Scene 2 is darker.', { timeout: 60_000 });
+    await expect(main.getByRole('button', { name: 'Make the film again' })).toBeVisible({ timeout: 60_000 });
+    expect(pages().filter((p) => p.includes('"light":0.847')).length).toBe(1);
+    await main.getByRole('combobox', { name: 'Look' }).selectOption({ label: 'Plum and lime' });
+    const css = () => readFileSync(path.join(own, 'parts', 'look.css'), 'utf8');
+    await expect.poll(css, { timeout: 60_000 }).toContain("Milo's palette: own, Fredoka");
+    await expect(main.getByRole('button', { name: 'Make the film again' })).toBeVisible({ timeout: 60_000 });
+    expect(css()).toMatch(/--sky:#3[0-9a-f]1[0-9a-f]4[0-9a-f]/);
+    await expect(scenes).not.toContainText('Milo is not sure');
+    await main.getByRole('button', { name: 'Make the film again' }).click();
+    await expect(film).toBeVisible({ timeout: 180_000 });
+    await shot('6-solid-film');
 
     // Removed from the list, its folder stays.
     await main.getByRole('button', { name: 'Remove', exact: true }).click();

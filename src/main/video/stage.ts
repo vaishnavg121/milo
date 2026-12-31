@@ -12,6 +12,7 @@ import type { Line } from './words';
  * A page moves with CSS animations, with the Web Animations API, or with `window.draw = (seconds) => …`.
  */
 const ANSWER_MS = 20_000;
+export type Change = { pace?: number; light?: number; warmth?: number };
 export type Frame = { width: number; height: number; /** BGRA, row by row. */ pixels: Buffer };
 
 /** Runs before the page's own scripts: no clock, no chance, no internet. */
@@ -25,10 +26,11 @@ const BEFORE = `(() => {
   const frame = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => (waiting.set(next, f), next++);
   window.cancelAnimationFrame = (id) => waiting.delete(id);
-  let words = null, over = null;
+  let words = null, over = null, pace = 1;
   Object.defineProperty(window, '__milo', { value: {
     words(show) { words = show; },
     over(show) { over = show; },
+    pace(n) { pace = n; },
     async ready() {
       await document.fonts.ready;
       await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
@@ -37,10 +39,10 @@ const BEFORE = `(() => {
       await this.at(0);
     },
     async at(seconds) {
-      now = seconds * 1000;
+      now = seconds * pace * 1000;
       const due = [...waiting.values()]; waiting.clear();
       for (const f of due) f(now);
-      if (typeof window.draw === 'function') await window.draw(seconds);
+      if (typeof window.draw === 'function') await window.draw(seconds * pace);
       for (const a of document.getAnimations()) { a.pause(); a.currentTime = now; }
       if (words) words(seconds);
       if (over) over(seconds);
@@ -51,7 +53,7 @@ const BEFORE = `(() => {
 })()`;
 
 /** On an upright video the apps cover the lower third and the right edge, so the words stand above that. */
-const CAPTIONS = `(lines, shape) => {
+const CAPTIONS = `(lines, shape, big) => {
   const host = document.createElement('div');
   host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:' + getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
   const root = host.attachShadow({ mode: 'closed' });
@@ -66,7 +68,7 @@ const CAPTIONS = `(lines, shape) => {
   const light = () => rgb.map((c) => (c / 255) ** 2.2).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
   for (let i = 0; i < 12 && light() < 0.42; i++) rgb = rgb.map((c) => c + (255 - c) * 0.15);
   const key = 'rgb(' + rgb.map(Math.round).join(',') + ')';
-  root.innerHTML = '<style>p{position:absolute;margin:0;left:50%;transform:translateX(-50%);' + (tall ? 'top:1140px;font-size:58px;max-width:860px' : 'bottom:64px;font-size:50px;max-width:1400px')
+  root.innerHTML = '<style>p{position:absolute;margin:0;left:50%;transform:translateX(-50%);' + (tall ? 'top:1140px;font-size:' + 58 * big + 'px;max-width:900px' : 'bottom:64px;font-size:' + 50 * big + 'px;max-width:1500px')
     + ';width:max-content;padding:.24em .62em .3em;border-radius:.62em;background:#0a0f0ccc;color:#fff;font-weight:720;line-height:1.24;text-align:center;letter-spacing:-.01em}b{font-weight:inherit;color:' + key + '}</style><p hidden></p>';
   document.documentElement.append(host);
   const p = root.querySelector('p');
@@ -139,8 +141,14 @@ export class Stage {
     return { x: 0, y: 0, width: this.width, height: this.height };
   }
   /** Captions above the page, where the page's own styles do not reach them. The word that is spoken stands out. */
-  async captions(lines: Line[], shape: 'tall' | 'wide') {
-    if (lines.length) await this.ask(`(${CAPTIONS})(${JSON.stringify(lines)}, ${JSON.stringify(shape)})`);
+  async captions(lines: Line[], shape: 'tall' | 'wide', big = 1) {
+    if (lines.length) await this.ask(`(${CAPTIONS})(${JSON.stringify(lines)}, ${JSON.stringify(shape)}, ${big})`);
+  }
+  /** The page's own time runs so much faster than the film, and light and warmth lie over what it draws, below the captions. */
+  async change({ pace = 1, light = 1, warmth = 0 }: Change) {
+    if (pace !== 1) await this.ask(`window.__milo.pace(${Number(pace)})`);
+    const over = [...(light !== 1 ? [`backdrop-filter:brightness(${light})`] : []), ...(warmth ? [`mix-blend-mode:soft-light;background:${warmth > 0 ? '#ff9a2e' : '#2e8bff'};opacity:${Math.abs(warmth) * 0.6}`] : [])];
+    if (over.length) await this.ask(`(${JSON.stringify(over)}).forEach((css) => { const e = document.createElement('div'); e.style.cssText = 'all:initial;position:fixed;inset:0;pointer-events:none;z-index:2147483645;' + css; document.documentElement.append(e); })`);
   }
   /** The scene begins under the last picture of the one before. */
   async after(last: Buffer, turn: VideoTurn, shape: 'tall' | 'wide') {

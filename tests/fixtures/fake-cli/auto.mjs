@@ -51,6 +51,14 @@ function routineAnswer(text, cwd) {
     scenes.at(-1).show = 'A large number two in orange, and a clock hand that turns';
     return { files: [], text: json({ message: 'The number is orange now.', look: '', music: null, description: '', scenes }) };
   }
+  if (/You describe the look of a picture/.test(text)) {
+    if (!existsSync(path.join(cwd, 'look.jpg')) || !/#[0-9a-f]{6}/.test(text)) throw Error('There is nothing to look at');
+    return { files: [], text: json({ name: 'Plum and lime', look: 'Large round letters on a plum ground, one thing in lime.', lines: ['One strong colour on a dark ground.', 'Round letters.'], letters: 'Fredoka', depth: '3d', music: 'warm', cut: 'fade', movement: 'calm' }) };
+  }
+  if (/Milo draws its scenes: you choose the arrangement/.test(text)) {
+    const cup = /A cup in the middle/.test(text);
+    return { files: [], text: json({ palette: 'meadow', font: 'Fredoka', scene: cup ? { layout: 'place', place: 'room', title: 'Green tea?', items: [{ thing: 'teapot', on: 'tea', where: 'line', move: 'drop' }] } : { layout: 'number', number: 2, unit: ' min', words: 'at 80 degrees', on: 'Two' } }) };
+  }
   if (/You are the art director of a short/.test(text)) {
     // The second scene is weak when it is seen for the first time.
     const seen = path.join(cwd, 'parts', '.looked');
