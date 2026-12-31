@@ -33,6 +33,21 @@ export const VIDEO_MODEL: ModelSource = {
     { name: 'model.gguf', bytes: 4210247200, sha256: '416a87e30f2328dbefd7666ac90b395ead74f443748ff31c83483ac4ac6121cc', url: hug('Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF', '3e8fe5537b1200654868aa24ea8d0f4012fb3a1e', 'FastWan2.2-TI2V-5B-q6_k.gguf') },
   ],
 };
+/** speech.cpp (MIT), built by its own project. It runs on any graphics card with Vulkan. */
+export const SPEECH_ENGINE = {
+  name: 'speech-win-vulkan-x64.zip',
+  url: 'https://github.com/nyosegawa/speech.cpp/releases/download/v0.20.3/speech-0.20.3-windows-x64-vulkan.zip',
+  bytes: 21526457,
+  sha256: 'e4e7c6d9d8e4d136f0dd5227088a5bcbe2f360810c33c42697c047a409d72089',
+};
+/** Qwen3-TTS 1.7B with voices that take directions (Apache 2.0). */
+export const MOODS_MODEL: ModelSource = {
+  base: '',
+  files: [
+    SPEECH_ENGINE,
+    { name: 'model.gguf', bytes: 2287780352, sha256: '1bc0ef69547c003507b6536639a6080c8856382f4d0963b15d4475528330592d', url: hug('sakasegawa/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF', 'a72e6c6575d67652488cdffc1c863215a9899978', 'Qwen3-TTS-12Hz-1.7B-CustomVoice-Q8_0.gguf') },
+  ],
+};
 /** Stable Audio 3 Small Music (Stability AI Community License) in the small form that lsb prepared for ONNX. */
 const music = (name: string, bytes: number, sha256: string, folder = 'onnx') => ({ name, bytes, sha256, url: hug('lsb/stable-audio-3-small-music-onnx', 'd523962dc41a9c632a4928ff9e02538bb11f1806', `${folder}/${name}`) });
 export const MUSIC_MODEL: ModelSource = {

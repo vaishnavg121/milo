@@ -8,10 +8,12 @@ user's own pictures, with a voice, captions, music and small sounds. Everything 
 | Step | Who | The user |
 | --- | --- | --- |
 | Script: scenes with `say` (word for word) and `show` | a model, through `auto.think` | reads and changes it, then says yes |
-| Voice, and the moment of each word | `media.say`, then `voice.times` listens to it | |
+| Voice (with directions for each scene, if it is one that acts: VOICE_MOODS.md), and the moment of each word | `media.say` or `media.actor`, then `voice.times` listens to it | |
 | One HTML page for each scene, the first one with `look.css` for all | a model | |
-| Measuring: words cut off, under the captions, too small, on top of each other, an empty or a still picture | Milo (`measure.ts`), up to two repairs by a model | sees one picture of each scene, then says yes |
+| Measuring: words cut off, under the captions, too small, on top of each other, an empty or a still picture, an upright one that is bare below the captions | Milo (`measure.ts`), up to two repairs by a model | sees one picture of each scene, then says yes |
 | Film and joining | Milo (`film.ts`, FFmpeg) | watches it, changes one scene or all in their own words |
+
+The first scene is drawn alone, because it decides the look. Then up to three are drawn at once, each in a conversation of its own (`lanes`), while one hidden window at a time measures them.
 
 What is done is not done again: a voice is kept by its words, a filmed scene by its page, look, length and captions.
 So a change to one scene films one scene.

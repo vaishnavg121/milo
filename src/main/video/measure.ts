@@ -60,6 +60,8 @@ export async function measure(stage: Stage, shape: Shape, seconds: number, spoke
   }
   if (plain(seen[3])) faults.push('The picture is empty at the end of the scene.');
   else if (plain(seen[0])) faults.push('The first picture is empty. Something has to be there from the start.');
+  // An upright picture has a lot of room below its captions. Left bare, it looks unfinished.
+  if (shape === 'tall' && !plain(seen[3]) && plain(seen[3].subarray(Math.floor(seen[3].length * 0.7 / 4) * 4))) faults.push('Everything below the captions is empty, so the picture looks half finished. Let the scene go on down there: the ground, a table, a landscape, or the large lower part of the drawing.');
   if (![1, 2, 3].some((i) => difference(seen[i - 1], seen[i]) > 0.0008)) faults.push('Nothing moves in the whole scene.');
   // Words on their way in may stand anywhere for a moment. What is wrong at the end, or twice, is wrong.
   for (const f of new Set(said.flat())) if (said[3].includes(f) || said.filter((s) => s.includes(f)).length > 1) faults.push(f);

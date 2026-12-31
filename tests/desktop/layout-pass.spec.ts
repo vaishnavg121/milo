@@ -121,6 +121,9 @@ test('layout: the start pages, lists and plugins', async () => {
     await showLayout(app, page, wide);
     await page.getByRole('tab', { name: /^Updates/ }).click();
     await look('plugins: updates');
+    await button(page, 'Videos').click();
+    await look('videos');
+    await showLayout(app, page, wide);
     await button(page, 'Routines').click();
     await look('routines');
     await showLayout(app, page, wide);

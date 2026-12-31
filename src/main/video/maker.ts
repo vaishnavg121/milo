@@ -46,7 +46,7 @@ The person’s idea, in their own words:
 ${v.idea}
 """${v.pictures.length ? `\nTheir own pictures, which scenes can show: ${v.pictures.map((p) => `pictures/${p.file} (${p.width} x ${p.height})`).join(', ')}.` : ''}`;
 const HONEST = 'Use only facts that the person gave or that you are sure of. Never make up numbers, quotes, customers, reviews or results. When an example is needed, let it be seen that it is an example.';
-const VOICE = 'The words are spoken by a computer voice and stand as captions: short plain sentences, as somebody talks to a friend. Write numbers and short forms so that they are said rightly. No emojis, no “In this video”, no “Did you know”, no sales talk. The first sentence has to make somebody stop scrolling, by saying something true and concrete.';
+const VOICE = 'The words are spoken by a computer voice and stand as captions: short plain sentences, as somebody talks to a friend. Write numbers as figures with their sign or unit (€199,000, 6%, 22), because that reads faster and the voice says them rightly. No emojis, no “In this video”, no “Did you know”, no sales talk. The first sentence has to make somebody stop scrolling, by saying something true and concrete.';
 
 export const scriptRequest = (v: Video) => `You write the script of a short video that Milo then draws, speaks and films. Everything in it is drawn: moving letters, shapes, simple drawings, charts, and pictures that the person gave. There are no actors and no filmed clips.
 
@@ -64,7 +64,7 @@ Answer with one JSON object and nothing else:
   "look": "the look of all scenes, decided for this subject: background colour, two or three more colours as hex, letters (one or two of Inter, Nunito, Fredoka, Quicksand, Source Serif 4, Lora, Caveat, JetBrains Mono), kind of shapes, and how things move. Plain colours, one clear idea.",
   "music": "bright, steady, calm, warm or none",
   "description": "a title and two or three sentences for the place where it is uploaded",
-  "scenes": [{ "title": "two to four words", "say": "what the voice says, word for word", "show": "what is seen and how it moves while this is said, concrete enough that somebody can draw it without knowing the rest. Few words on the screen: the captions already show what is said." }]
+  "scenes": [{ "title": "two to four words", "say": "what the voice says, word for word", "act": "how a voice actor speaks it, in English: pitch, speed, breath, pauses, loudness, such as “Warm and low, unhurried, a small smile, a pause before the last word”", "show": "what is seen and how it moves while this is said, concrete enough that somebody can draw it without knowing the rest. Few words on the screen: the captions already show what is said." }]
 }`;
 
 export const changeRequest = (v: Video, wish: string, scene?: VideoScene) => `You change the script of a short video as the person asks.
@@ -73,7 +73,7 @@ ${about(v)}
 Its look: ${v.look}
 Music: ${v.music}. Description: ${v.description}
 The scenes now:
-${JSON.stringify(v.scenes.map(({ id, title, say, show }) => ({ id, title, say, show })), null, 1)}
+${JSON.stringify(v.scenes.map(({ id, title, say, act, show }) => ({ id, title, say, act, show })), null, 1)}
 
 The person says${scene ? ` about the scene “${scene.title}” (${scene.id})` : ''}:
 """
@@ -84,7 +84,7 @@ ${VOICE}
 ${HONEST}
 
 Answer with one JSON object and nothing else. List every scene that should be in the video, in its order; keep the id of each scene that stays, and leave the id out for a new one:
-{ "message": "one plain sentence: what is different now", "look": "" , "music": null, "description": "", "scenes": [{ "id": "…", "title": "…", "say": "…", "show": "…" }] }`;
+{ "message": "one plain sentence: what is different now", "look": "" , "music": null, "description": "", "scenes": [{ "id": "…", "title": "…", "say": "…", "act": "how a voice actor speaks it", "show": "…" }] }`;
 
 const FONTS = 'Inter, Nunito, Fredoka, Quicksand, Source Serif 4, Lora, Caveat and JetBrains Mono';
 export const drawRequest = (v: Video, scene: VideoScene, said: Said[], look: string | null, sample: string | null, now: string | null, problems: string[]) => {
@@ -106,8 +106,9 @@ How the page works:
 - Nothing from the internet. Fonts that are there: ${FONTS}.${v.pictures.length ? ` The person’s pictures: ${v.pictures.map((p) => `pictures/${p.file} (${p.width} x ${p.height})`).join(', ')}.` : ''} Draw everything else with HTML, CSS, SVG or canvas.
 
 How it has to look:
-- ${tall ? 'What matters stands between 140 and 1080 pixels from the top and 90 pixels from both sides. The captions stand from 1130 to 1260: no words and nothing important there. Below 1260 only background or a simple drawing, because the apps put their buttons there.' : 'What matters stands between 80 and 890 pixels from the top and 110 pixels from both sides. The captions stand from 910 to 1030: no words and nothing important there.'}
+- ${tall ? 'What matters stands between 140 and 1080 pixels from the top and 90 pixels from both sides. The captions stand from 1130 to 1260: no words and nothing important there. Below 1260 no words, because the apps put their buttons there. But do not leave it bare: the scene goes on down to the edge, with the ground, a table, a landscape, or the large lower part of the drawing.' : 'What matters stands between 80 and 890 pixels from the top and 110 pixels from both sides. The captions stand from 910 to 1030: no words and nothing important there.'}
 - It is seen small and for a short time. Few words, and large: headlines from ${tall ? 100 : 90} pixels, everything else from ${tall ? 40 : 34}. Strong contrast between letters and what is behind them.
+- Think of a place, not of a slide: things stand on something and belong together, and the drawing uses the whole width.
 - Fill the picture with one clear drawing, chart or arrangement, not with rows of small cards. No emojis, no gradients, no glow, no made-up logos.
 - The first picture already shows something. Things arrive one after the other with a soft end (cubic-bezier(.2,.9,.3,1)), about half a second each. Something always moves a little, and the last second rests so that it can be read. Nothing moves out before the end.
 - A number that is shown is one from the script. Nothing is made up.

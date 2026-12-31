@@ -42,6 +42,18 @@ export function timed(text: string, heard: Heard[], seconds: number): Said[] {
   return words.map((w, i) => ({ text: w, from: Math.round(at[i]! * 1000) / 1000 }));
 }
 
+/** How much of the text the model understood, from 0 to 1. A voice that acts sometimes swallows words. */
+export function understood(text: string, heard: Heard[]): number {
+  const left = heard.map((h) => plain(h.text));
+  const words = text.split(/\s+/).map(plain).filter(Boolean);
+  const found = words.filter((w) => {
+    const at = left.indexOf(w);
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0;
+  });
+  return words.length ? found.length / words.length : 1;
+}
+
 /** Short captions that end where a sentence or a thought ends. */
 export function captions(said: Said[], seconds: number): Line[] {
   const groups: Said[][] = [[]];

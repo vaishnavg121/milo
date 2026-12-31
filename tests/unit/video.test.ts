@@ -1,7 +1,7 @@
 // The parts of the video maker that need no window: word times, captions, music, joining, and the steps with the user's yes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { captions, srt, timed } from '../../src/main/video/words';
+import { captions, srt, timed, understood } from '../../src/main/video/words';
 import { RATE, sounds, tune, TUNES, wav } from '../../src/main/video/tune';
 import { joinArgs } from '../../src/main/video/joinArgs';
 import { difference, plain } from '../../src/main/video/look';
@@ -87,4 +87,10 @@ test('models are told the shape, the moments of the words, and what was wrong; t
   assert.equal(drawnSchema.parse({ html: `<p>${'x'.repeat(90)}</p>`, sounds: [{ cue: 'bang', at: 1 }, { cue: 'pop', at: 2 }] }).sounds.length, 1);
   assert.equal(scriptSchema.parse({ name: 'n', look: 'l', music: 'rock', scenes: [{ title: 't', say: '', show: 's' }] }).music, 'steady');
   assert.equal(changeSchema.safeParse({ scenes: [] }).success, false);
+});
+test('a voice that swallows words is noticed', () => {
+  const heard = (t: string) => t.split(' ').map((text, at) => ({ text, at }));
+  assert.equal(understood('Start small, start now.', heard('start small start now')), 1);
+  assert.equal(understood('Start small, start now.', heard('start small')), 0.5);
+  assert.equal(understood('Start small, start now.', []), 0);
 });

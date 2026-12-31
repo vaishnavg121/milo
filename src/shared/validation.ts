@@ -1,6 +1,6 @@
 import { REPO } from './github';
 import { WIDGETS } from './home';
-import { LANGUAGES, MEDIA_PARTS, VOICES } from './media';
+import { LANGUAGES, MEDIA_PARTS, MOODS, VOICES } from './media';
 import { PALETTE_IDS } from './appearance';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
@@ -720,6 +720,7 @@ export const schemas = {
   'media.download': z.strictObject({ part: z.enum(MEDIA_PARTS), action: z.enum(['start', 'cancel']) }),
   'media.answer': z.strictObject({ part: z.enum(MEDIA_PARTS), yes: z.boolean() }),
   'media.remove': z.strictObject({ part: z.enum(MEDIA_PARTS) }),
+  'media.act': z.strictObject({ who: z.enum(['man', 'woman']), mood: z.enum(MOODS.map((m) => m.id)) }),
   'media.listen': z.strictObject({ voice: z.enum(VOICES.map((v) => v.id)), language: z.enum(LANGUAGES.map((l) => l.id)).optional() }),
   'free.services': z.strictObject({}),
   'free.view': z.strictObject({}),

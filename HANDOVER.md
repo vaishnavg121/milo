@@ -104,7 +104,8 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.55**. Wind
 
 **The video maker (a.56)** is on the branch `claude/video-maker`, from 2026-12-31. The owner said yes to its plan on that day. Done: the
 whole way from the idea to the film, its page, and tests with stand-in agents (docs/architecture/VIDEOS.md). Open: three
-real videos with real models and the real voice, the full test run, then the version. After it: voice moods, then a full pass on
+real videos with real models and the real voice, the full test run, then the version. **Voice moods** are built in on the same branch
+(VOICE_MOODS.md), a 2.3 GB download by the user's click; the real voice was heard through the new code, the button in Settings with the real model was not. After it: a full pass on
 the phone app so that it can do what the computer can (the owner's order of 2026-12-31).
 
 **Comparison of one sales dashboard** (2026-12-31, the same request, the same models, Codex only). Without skills: 44 min, 37 turns.
@@ -170,7 +171,7 @@ one of three answers was wrong, and it fell silent. **Checks for a.50:** window 
 ### Voices (a.49)
 
 Pitch, loudness, laugh, sigh and breath: FEATURES.md 17. Tried with the real model outside of Milo: ten samples, every word understood by the speech recognizer, the pitch as asked. The owner got the
-samples on 2026-12-30 and finds the voices decent. **Moods** (Qwen3-TTS): a second sample is "much better than the previous one"; the owner wants to build on it later. Everything that made it: docs/architecture/VOICE_MOODS.md.
+samples on 2026-12-30 and finds the voices decent. **Moods** (Qwen3-TTS): a second sample is "much better than the previous one"; built into Milo with a.56: docs/architecture/VOICE_MOODS.md.
 
 ### What a.46 to a.48 hold
 

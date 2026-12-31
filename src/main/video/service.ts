@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { AutoOptions } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
 import type { VoiceId } from '../../shared/media';
-import { VIDEO_LIMITS, type Video, type VideoScene, type VideoShape, type VideosView, type VideoTune, type VideoWork } from '../../shared/videos';
+import { VIDEO_LIMITS, isActor, type Video, type VideoScene, type VideoShape, type VideosView, type VideoTune, type VideoVoice, type VideoWork } from '../../shared/videos';
 import type { RoutineModels } from '../../shared/routines';
 import type { AutoService } from '../autoService';
 import type { ConversationProjects } from '../conversationProjects';
@@ -16,7 +16,7 @@ import { baseCss, changeRequest, changeSchema, drawnSchema, drawRequest, PACE, s
 import { measure } from './measure';
 import { Stage } from './stage';
 import { sounds as mixed, tune, wav, type Cue } from './tune';
-import { captions, srt, timed, type Heard, type Line, type Said } from './words';
+import { captions, srt, timed, understood, type Heard, type Line, type Said } from './words';
 
 export type Spoken = { samples: Float32Array; rate: number };
 type Deps = {
@@ -28,7 +28,7 @@ type Deps = {
   fonts: () => string;
   editor: () => string | null;
   /** The voice of this computer, or null when it is not here. */
-  speak: { ready: () => boolean; say: (text: string, voice: VoiceId, signal: AbortSignal) => Promise<Spoken> };
+  speak: { ready: () => boolean; say: (text: string, voice: VoiceId, signal: AbortSignal) => Promise<Spoken>; /** The voice that takes directions. */ acts: () => boolean; act: (text: string, who: 'woman' | 'man', how: string, signal: AbortSignal, seed: number) => Promise<Spoken> };
   /** Which word is spoken when, from a model that listens. Null when it is not here. */
   hear: { ready: () => boolean; words: (sound: Spoken) => Promise<Heard[]> };
   /** The size of a picture, or null when it is none. */
@@ -44,12 +44,17 @@ const ONE = (id: string) => `video/${id}`;
 const LEAD = 0.12, REST = 0.35, END = 1.4;
 const ROOM = 700_000_000;
 const TRIES = 2;
+/** Tries of a voice that acts, and how much of the words has to be understood. */
+const SEEDS = [11, 23, 42];
+const CLEAR = 0.85;
+/** Scenes that are drawn at once. */
+const LANES = 3;
 const round = (s: number) => Math.round(s * FPS) / FPS;
 const first = (e: unknown) => ((e as Error).message || String(e)).split('\n')[0].slice(0, 300);
 const hash = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 20);
 /** What Milo keeps about a scene besides what the page shows. */
 type Kept = { voice?: string; long?: number; words?: Said[]; film?: string };
-type Own = Video & { kept: Record<string, Kept>; lookRev: number };
+type Own = Video & { kept: Record<string, Kept>; lookRev: number; lanes?: string[] };
 
 /**
  * Makes short videos: a script, the user's yes, a voice, a drawn page for each scene, the user's yes again, and the
@@ -76,8 +81,8 @@ export class VideoService {
   }
   view(): VideosView {
     return {
-      videos: [...this.all.values()].map(({ chatId: _chat, kept: _kept, lookRev: _look, ...v }) => ({ ...v, folder: this.folder(this.all.get(v.id)!), old: Boolean(v.film) && v.state !== 'done' })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-      editor: Boolean(this.deps.editor()), speech: this.deps.speak.ready(), listens: this.deps.hear.ready(),
+      videos: [...this.all.values()].map(({ chatId: _chat, kept: _kept, lookRev: _look, lanes: _lanes, ...v }) => ({ ...v, folder: this.folder(this.all.get(v.id)!), old: Boolean(v.film) && v.state !== 'done' })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      editor: Boolean(this.deps.editor()), speech: this.deps.speak.ready(), acts: this.deps.speak.acts(), listens: this.deps.hear.ready(),
     };
   }
   /** A file that the page shows: only pictures of scenes and the finished film. */
@@ -148,9 +153,7 @@ export class VideoService {
     const last = [...this.all.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const { id: chatId } = this.repo.createChat('Video');
     // It is shown on the page of videos, not among the conversations.
-    this.repo.db.prepare('DELETE FROM activity WHERE itemId=?').run(chatId);
-    this.repo.saveSetting('auto.all', [...this.repo.setting<string[]>('auto.all', []), chatId]);
-    this.repo.saveSetting(`chat.autoTitle/${chatId}`, false);
+    this.hide(chatId);
     const v: Own = {
       id: randomUUID(), chatId, name: idea.split('\n')[0].slice(0, 48), idea, shape, length, models,
       voice: last?.voice || 'michael', music: 'steady', captions: last?.captions ?? true, sounds: last?.sounds ?? true,
@@ -182,7 +185,7 @@ export class VideoService {
     v.talk.push({ by: 'user', text: one ? `${one.title}: ${text}` : text });
     return this.work(v, { kind: 'script', text: 'Works in what you said', done: 0, all: 1 }, (signal) => this.change(v, text, one, signal));
   }
-  set(id: string, { name, ...change }: { name?: string; voice?: VoiceId | 'none'; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels }): VideosView {
+  set(id: string, { name, ...change }: { name?: string; voice?: VideoVoice; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels }): VideosView {
     const v = this.idle(id);
     Object.assign(v, change);
     if (name) v.name = name;
@@ -260,7 +263,7 @@ export class VideoService {
     this.all.delete(id);
     this.repo.saveSetting(ALL, [...this.all.keys()]);
     this.repo.saveSetting(ONE(id), null);
-    this.deps.forget?.(v.chatId);
+    for (const c of [v.chatId, ...(v.lanes || [])]) this.deps.forget?.(c);
     this.deps.changed();
     return this.view();
   }
@@ -295,9 +298,9 @@ export class VideoService {
       if (was) old.delete(was.id);
       // “Only this scene” holds, whatever the answer says about the others.
       if (was && one && was !== one) return was;
-      if (!was) return one ? null : { title: n.title, say: n.say, show: n.show, id: randomUUID(), sounds: [], still: 0 };
+      if (!was) return one ? null : { title: n.title, say: n.say, act: n.act, show: n.show, id: randomUUID(), sounds: [], still: 0 };
       const other = n.show !== was.show || was === one;
-      return { ...was, title: n.title, say: n.say, show: n.show, ...(other && was.still ? { wish } : {}) };
+      return { ...was, title: n.title, say: n.say, act: n.act || was.act, show: n.show, ...(other && was.still ? { wish } : {}) };
     }).filter((s): s is VideoScene => s !== null);
     if (one && !next.some((s) => s.id === one.id)) throw Error('The answer left this scene out, so nothing was changed. Say it in other words.');
     // A scene that was only forgotten in the answer stays where the user asked about another one.
@@ -321,26 +324,46 @@ export class VideoService {
   // ---------- voice and scenes ----------
 
   private undrawn = (v: Own) => v.scenes.filter((s) => !s.still || s.wish);
+  /** The voice that is wished for, or the nearest one that is on this computer. */
+  private voice(v: Own): VideoVoice {
+    const { ready, acts } = this.deps.speak;
+    if (isActor(v.voice)) return acts() ? v.voice : ready() ? (v.voice === 'man' ? 'michael' : 'heart') : 'none';
+    return v.voice !== 'none' && ready() ? v.voice : 'none';
+  }
+  /** One scene in words. A voice that acts gets more than one try, and the one that is understood best stays. */
+  private async spoken(s: VideoScene, voice: Exclude<VideoVoice, 'none'>, signal: AbortSignal): Promise<{ sound: Spoken; heard: Heard[] }> {
+    const hears = this.deps.hear.ready();
+    let best: { sound: Spoken; heard: Heard[]; clear: number } | null = null;
+    for (const seed of isActor(voice) && hears ? SEEDS : SEEDS.slice(0, 1)) {
+      signal.throwIfAborted();
+      const sound = isActor(voice) ? await this.deps.speak.act(s.say, voice, s.act || '', signal, seed) : await this.deps.speak.say(s.say, voice, signal);
+      const heard = hears && sound.samples.length ? await this.deps.hear.words(sound).catch(() => []) : [];
+      const clear = understood(s.say, heard);
+      if (!best || clear > best.clear) best = { sound, heard, clear };
+      if (clear >= CLEAR) break;
+    }
+    return best!;
+  }
   /** Speaks what is new, and says how long each scene is. */
   private async speak(v: Own, signal: AbortSignal) {
     const parts = path.join(this.root(v), 'parts');
-    const mute = v.voice === 'none' || !this.deps.speak.ready();
+    const voice = this.voice(v);
+    const mute = voice === 'none';
     for (const [i, s] of v.scenes.entries()) {
       signal.throwIfAborted();
       this.step(v, { kind: 'voice', text: mute ? 'Measures the words' : 'Speaks the words', done: i, all: v.scenes.length });
       const kept = (v.kept[s.id] ??= {});
-      const wanted = hash(s.say, mute ? 'none' : v.voice, this.deps.hear.ready());
+      const wanted = hash(s.say, voice, this.deps.hear.ready(), ...(isActor(voice) ? [s.act || ''] : []));
       const file = path.join(parts, `${s.id}.wav`);
       if (kept.voice !== wanted || (!mute && s.say && !existsSync(file))) {
         await rm(file, { force: true });
         let long = Math.max(2.6, wordsIn(s.say) / PACE);
         let words: Said[] = timed(s.say, [], long);
         if (!mute && s.say) {
-          const sound = await this.deps.speak.say(s.say, v.voice as VoiceId, signal);
+          const { sound, heard } = await this.spoken(s, voice, signal);
           if (!sound.samples.length) throw Error(`The voice found nothing to say in “${s.title}”.`);
           await writeFile(file, wav(sound.samples, sound.rate, 1));
           long = sound.samples.length / sound.rate;
-          const heard = this.deps.hear.ready() ? await this.deps.hear.words(sound).catch(() => []) : [];
           words = timed(s.say, heard, long);
         }
         Object.assign(kept, { voice: wanted, long, words: words.map((w) => ({ text: w.text, from: w.from + LEAD })) });
@@ -354,57 +377,105 @@ export class VideoService {
     const parts = path.join(this.root(v), 'parts');
     const lookFile = path.join(parts, 'look.css');
     const all = this.undrawn(v);
-    for (const [i, s] of all.entries()) {
-      signal.throwIfAborted();
-      const page = path.join(parts, `${s.id}.html`);
-      const read = (f: string) => readFile(f, 'utf8').catch(() => null);
-      let now = s.still ? await read(page) : null;
-      let look = await read(lookFile);
-      const other = v.scenes.find((x) => x !== s && x.still && !x.wish);
-      const sample = other && !now ? await read(path.join(parts, `${other.id}.html`)) : null;
-      let problems: string[] = [];
-      let best: { html: string; look: string | null; faults: string[]; sounds: VideoScene['sounds'] } | null = null;
-      for (let tries = 0; tries <= TRIES; tries++) {
-        this.step(v, { kind: 'scenes', text: tries ? `Repairs “${s.title}”` : `Draws “${s.title}”`, done: i, all: all.length });
-        let got;
-        try {
-          got = await this.deps.auto.think(v.chatId, this.options(v), `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, sample, now, problems), drawnSchema, (a) => (look === null && !a.look ? 'look.css is missing. Give it in “look”.' : ''), signal);
-        } catch (e) {
-          // A drawing with small faults is better than none.
-          if (best && !signal.aborted) break;
-          throw e;
-        }
-        const given = look ?? got.look ?? '';
-        const trial = path.join(parts, `.${s.id}.html`);
-        await writeFile(trial, got.html);
-        if (look === null) await writeFile(lookFile, given);
-        this.step(v, { kind: 'scenes', text: `Checks “${s.title}”`, done: i, all: all.length });
-        let faults: string[];
-        try {
-          faults = await this.check(v, s, trial, parts);
-        } catch (e) {
-          faults = [first(e)];
-        }
-        signal.throwIfAborted();
-        const drawn = { html: got.html, look: look === null ? given : null, faults, sounds: got.sounds.filter((x) => x.at < s.seconds! - 0.1) };
-        if (!best || faults.length <= best.faults.length) best = drawn;
-        await rm(trial, { force: true });
-        if (!faults.length) break;
-        problems = faults;
-        now = got.html;
-        look = given;
+    const lanes = await this.lanes(v);
+    // The first scene decides the look, so the others wait for it. Then several are drawn at once.
+    const wait = [...all];
+    const at = new Set<string>();
+    const ended = new AbortController();
+    const until = AbortSignal.any([signal, ended.signal]);
+    const show = (text: string) => this.step(v, { kind: 'scenes', text, done: all.length - wait.length - at.size, all: all.length });
+    const lane = async (chatId: string) => {
+      for (let s = wait.shift(); s; s = wait.shift()) {
+        at.add(s.title);
+        await this.scenery(v, s, chatId, parts, lookFile, until, (doing) => show(at.size > 1 ? `Draws ${at.size} scenes` : `${doing} “${s!.title}”`));
+        at.delete(s.title);
       }
-      const { html, faults, sounds } = best!;
-      if (faults.some((f) => /stopped answering|did not load|empty at the end/.test(f))) throw Error(`“${s.title}” could not be drawn: ${faults[0]} Say what it should show in other words, or go on with another model.`);
-      await writeFile(page, html);
-      await this.still(v, s, page, parts);
-      Object.assign(s, { faults, sounds, still: s.still + 1, wish: null });
-      this.save(v);
-    }
+    };
+    if (!existsSync(lookFile) && wait.length) await (async () => {
+      const one = wait.shift()!;
+      at.add(one.title);
+      await this.scenery(v, one, v.chatId, parts, lookFile, until, (doing) => show(`${doing} “${one.title}”`));
+      at.clear();
+    })();
+    const results = await Promise.allSettled([v.chatId, ...lanes].slice(0, wait.length).map((c) => lane(c).catch((e) => (ended.abort(), Promise.reject(e)))));
+    const wrong = results.filter((r) => r.status === 'rejected').map((r) => r.reason as Error);
+    if (wrong.length) throw wrong.find((e) => !/abort/i.test(e.name + e.message)) || wrong[0];
     v.state = 'stills';
     this.deps.tell('The pictures are ready', `Look at the scenes of “${v.name}”. After your yes, Milo films them.`);
   }
-  private async on<T>(v: Own, s: VideoScene, page: string, parts: string, work: (stage: Stage) => Promise<T>) {
+  /** Conversations for models that draw at the same time. They work in the same folder and are never shown. */
+  private async lanes(v: Own) {
+    v.lanes ??= [];
+    while (v.lanes.length < LANES - 1) {
+      const { id } = this.repo.createChat('Video');
+      this.hide(id);
+      v.lanes.push(id);
+    }
+    const root = this.root(v);
+    for (const id of v.lanes) if (this.deps.projects.get(id).kind !== 'folder') this.deps.projects.set(id, { kind: 'path', path: root });
+    return v.lanes;
+  }
+  private hide(chatId: string) {
+    this.repo.db.prepare('DELETE FROM activity WHERE itemId=?').run(chatId);
+    this.repo.saveSetting('auto.all', [...this.repo.setting<string[]>('auto.all', []), chatId]);
+    this.repo.saveSetting(`chat.autoTitle/${chatId}`, false);
+  }
+  /** Draws one scene, measures it, and has it repaired. */
+  private async scenery(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, signal: AbortSignal, doing: (what: string) => void) {
+    signal.throwIfAborted();
+    const page = path.join(parts, `${s.id}.html`);
+    const read = (f: string) => readFile(f, 'utf8').catch(() => null);
+    let now = s.still ? await read(page) : null;
+    let look = await read(lookFile);
+    const other = v.scenes.find((x) => x !== s && x.still && !x.wish);
+    const sample = other && !now ? await read(path.join(parts, `${other.id}.html`)) : null;
+    let problems: string[] = [];
+    let best: { html: string; look: string | null; faults: string[]; sounds: VideoScene['sounds'] } | null = null;
+    for (let tries = 0; tries <= TRIES; tries++) {
+      doing(tries ? 'Repairs' : 'Draws');
+      let got;
+      try {
+        got = await this.deps.auto.think(chatId, this.options(v), `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, sample, now, problems), drawnSchema, (a) => (look === null && !a.look ? 'look.css is missing. Give it in “look”.' : ''), signal);
+      } catch (e) {
+        // A drawing with small faults is better than none.
+        if (best && !signal.aborted) break;
+        throw e;
+      }
+      const given = look ?? got.look ?? '';
+      const trial = path.join(parts, `.${s.id}.html`);
+      await writeFile(trial, got.html);
+      if (look === null) await writeFile(lookFile, given);
+      doing('Checks');
+      let faults: string[];
+      try {
+        faults = await this.check(v, s, trial, parts);
+      } catch (e) {
+        faults = [first(e)];
+      }
+      signal.throwIfAborted();
+      const drawn = { html: got.html, look: look === null ? given : null, faults, sounds: got.sounds.filter((x) => x.at < s.seconds! - 0.1) };
+      if (!best || faults.length <= best.faults.length) best = drawn;
+      await rm(trial, { force: true });
+      if (!faults.length) break;
+      problems = faults;
+      now = got.html;
+      look = given;
+    }
+    const { html, faults, sounds } = best!;
+    if (faults.some((f) => /stopped answering|did not load|empty at the end/.test(f))) throw Error(`“${s.title}” could not be drawn: ${faults[0]} Say what it should show in other words, or go on with another model.`);
+    await writeFile(page, html);
+    await this.still(v, s, page, parts);
+    Object.assign(s, { faults, sounds, still: s.still + 1, wish: null });
+    this.save(v);
+  }
+  /** One hidden window at a time: each takes much memory. */
+  private stage: Promise<unknown> = Promise.resolve();
+  private on<T>(v: Own, s: VideoScene, page: string, parts: string, work: (stage: Stage) => Promise<T>): Promise<T> {
+    const next = this.stage.catch(() => {}).then(() => this.staged(v, s, page, parts, work));
+    this.stage = next;
+    return next;
+  }
+  private async staged<T>(v: Own, s: VideoScene, page: string, parts: string, work: (stage: Stage) => Promise<T>) {
     const { width, height } = SIZE[v.shape];
     const stage = await Stage.open(page, parts, width, height);
     try {
@@ -433,7 +504,7 @@ export class VideoService {
       const voices: { file: string; at: number }[] = [];
       const cues: { cue: Cue; at: number }[] = [];
       const all: Line[] = [];
-      const mute = v.voice === 'none' || !this.deps.speak.ready();
+      const mute = this.voice(v) === 'none';
       let at = 0;
       for (const [i, s] of v.scenes.entries()) {
         const page = path.join(parts, `${s.id}.html`);

@@ -1,13 +1,13 @@
 import { spawn } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { constants, setPriority, tmpdir } from 'node:os';
 import path from 'node:path';
 import type { VideoShape } from '../../shared/media';
-import { inspectZip, unzipSelected } from '../files/archive';
 import type { VoiceModel } from '../voice/model';
 import { ENGINE } from './models';
+import { unpacked } from './program';
 
 const MINUTE = 60_000;
 /** The model may name files in a prompt with this. No prompt of an agent may. */
@@ -43,20 +43,7 @@ export class Painter {
   /** The program from its archive. It gets its name only when it is whole. */
   private async engine(model: VoiceModel): Promise<string[]> {
     if (this.test) return this.test;
-    const folder = path.join(model.folder, 'program');
-    const program = path.join(folder, 'sd-cli.exe');
-    if (existsSync(program)) return [program];
-    const part = `${folder}.part`;
-    await rm(part, { recursive: true, force: true });
-    await mkdir(part, { recursive: true });
-    const data = await readFile(path.join(model.folder, ENGINE.name));
-    for (const entry of inspectZip(data)) {
-      const name = path.posix.basename(entry.name);
-      if (/^(sd-cli\.exe|[\w.-]+\.(dll|txt))$/i.test(name)) await writeFile(path.join(part, name), unzipSelected(data, entry));
-    }
-    await rm(folder, { recursive: true, force: true });
-    await rename(part, folder);
-    return [program];
+    return [await unpacked(model.folder, ENGINE.name, 'sd-cli.exe')];
   }
   /** Makes one file and lets `take` have it before it is deleted. */
   private make<T>(model: VoiceModel, type: string, limit: number, args: (out: string, folder: string) => Promise<string[]> | string[], take: (file: string) => Promise<T>, signal: AbortSignal): Promise<T> {

@@ -12,11 +12,18 @@ export type VideoTune = keyof typeof VIDEO_TUNES;
 export const VIDEO_CUES = ['tap', 'pop', 'whoosh', 'tick', 'chime', 'wrong'] as const;
 export type VideoCue = { cue: (typeof VIDEO_CUES)[number]; at: number };
 
+/** Two of the voices take directions: how each scene is spoken. They are a download of their own. */
+export const VIDEO_ACTORS = { woman: 'A woman who acts the words', man: 'A man who acts the words' } as const;
+export type VideoVoice = VoiceId | keyof typeof VIDEO_ACTORS | 'none';
+export const isActor = (v: VideoVoice): v is keyof typeof VIDEO_ACTORS => v in VIDEO_ACTORS;
+
 export type VideoScene = {
   id: string;
   title: string;
   /** What the voice says, word for word. */
   say: string;
+  /** How it is spoken, for a voice that takes directions. */
+  act?: string;
   /** What is seen, in words. */
   show: string;
   /** How long it is, once it is spoken. */
@@ -42,7 +49,7 @@ export type Video = {
   /** The wish. How long it really is comes from the voice. */
   length: number;
   models: RoutineModels;
-  voice: VoiceId | 'none';
+  voice: VideoVoice;
   music: VideoTune;
   captions: boolean;
   sounds: boolean;
@@ -60,12 +67,12 @@ export type Video = {
   createdAt: string;
 };
 export type VideoShown = Omit<Video, 'chatId'> & { folder: string | null; /** Something was changed after the film was made. */ old: boolean };
-export type VideosView = { videos: VideoShown[]; /** FFmpeg joins picture and sound. */ editor: boolean; /** The speaking voice is on this computer. */ speech: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
+export type VideosView = { videos: VideoShown[]; /** FFmpeg joins picture and sound. */ editor: boolean; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
 
 const line = (max: number) => z.string().trim().min(1).max(max);
-export const videoVoiceSchema = z.enum(['none', ...VOICES.map((v) => v.id)] as [string, ...string[]]) as unknown as z.ZodType<VoiceId | 'none'>;
+export const videoVoiceSchema = z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]) as unknown as z.ZodType<VideoVoice>;
 export const videoTuneSchema = z.enum(Object.keys(VIDEO_TUNES) as [VideoTune, ...VideoTune[]]);
-export const sceneWordsSchema = z.object({ title: line(80), say: z.string().trim().max(700), show: line(2500) });
+export const sceneWordsSchema = z.object({ title: line(80), say: z.string().trim().max(700), act: z.string().trim().max(400).nullish().catch(null).transform((a) => a || undefined), show: line(2500) });
 
 export type VideoOperations = {
   'videos.view': { input: undefined; output: VideosView };
@@ -74,7 +81,7 @@ export type VideoOperations = {
   'videos.go': { input: { id: string }; output: VideosView };
   /** A change in the user's own words, for one scene or for all. */
   'videos.say': { input: { id: string; text: string; scene?: string }; output: VideosView };
-  'videos.set': { input: { id: string; name?: string; voice?: VoiceId | 'none'; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels }; output: VideosView };
+  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels }; output: VideosView };
   'videos.scene': { input: { id: string; scene: string; say?: string; show?: string; move?: -1 | 1; remove?: boolean }; output: VideosView };
   /** Opens a dialog for pictures, or takes one out again. */
   'videos.pictures': { input: { id: string; remove?: string }; output: VideosView };

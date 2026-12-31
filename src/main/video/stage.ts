@@ -53,7 +53,15 @@ const CAPTIONS = `(lines, shape) => {
   const root = host.attachShadow({ mode: 'closed' });
   const tall = shape === 'tall';
   const look = getComputedStyle(document.documentElement);
-  const key = look.getPropertyValue('--caption-key').trim() || '#ffd84d';
+  // The colour of the spoken word has to stand out on the dark box, whatever the look chose.
+  const dot = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  dot.fillStyle = '#ffd84d';
+  dot.fillStyle = look.getPropertyValue('--caption-key').trim() || '#ffd84d';
+  dot.fillRect(0, 0, 1, 1);
+  let rgb = [...dot.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  const light = () => rgb.map((c) => (c / 255) ** 2.2).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
+  for (let i = 0; i < 12 && light() < 0.42; i++) rgb = rgb.map((c) => c + (255 - c) * 0.15);
+  const key = 'rgb(' + rgb.map(Math.round).join(',') + ')';
   root.innerHTML = '<style>p{position:absolute;margin:0;left:50%;transform:translateX(-50%);' + (tall ? 'top:1140px;font-size:58px;max-width:860px' : 'bottom:64px;font-size:50px;max-width:1400px')
     + ';width:max-content;padding:.24em .62em .3em;border-radius:.62em;background:#0a0f0ccc;color:#fff;font-weight:720;line-height:1.24;text-align:center;letter-spacing:-.01em}b{font-weight:inherit;color:' + key + '}</style><p hidden></p>';
   document.documentElement.append(host);

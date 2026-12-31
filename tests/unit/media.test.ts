@@ -20,6 +20,7 @@ import { MediaService, MEDIA_TOOLS } from '../../src/main/media/service';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav } from '../../src/main/media/sounds';
 import { largestCard, tooSmall, type Card } from '../../src/main/media/card';
 import { DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
+import { Moods, actArgs, fastCard } from '../../src/main/media/moods';
 import { EFFECTS, Music } from '../../src/main/media/music';
 import { Painter, frames, localSize, videoArgs } from '../../src/main/media/painter';
 import { finish, latents, reader, schedule, strike } from '../../src/main/media/score';
@@ -68,7 +69,7 @@ async function setup({ editor = null as string | null, speech = true, models = '
   const repo = new Repository(path.join(base, 'milo.sqlite3'));
   const asked: Asked[] = [];
   const s = {
-    base, root, repo, asked, free: 100e9, changes: 0, voice: pretend(base, speech ? 'ready' : 'missing'), tongues: pretend(base, models), effects: pretend(base, models), music: pretend(base, models), drawing: pretend(base, models), video: pretend(base, models), now: Date.parse('2026-12-28T10:00:00Z'), editor,
+    base, root, repo, asked, free: 100e9, changes: 0, voice: pretend(base, speech ? 'ready' : 'missing'), tongues: pretend(base, models), moods: pretend(base, models), effects: pretend(base, models), music: pretend(base, models), drawing: pretend(base, models), video: pretend(base, models), now: Date.parse('2026-12-28T10:00:00Z'), editor,
     /** What the services say next. */
     cloudflare: () => Response.json({ success: true, result: { image: drawn(1024, 1024).toString('base64') } }),
     agnes: (_url: string, _body: string): Response => Response.json({}, { status: 500 }),
@@ -79,6 +80,7 @@ async function setup({ editor = null as string | null, speech = true, models = '
   const media = new MediaService({
     repo, secrets: new PluginSecrets(path.join(base, 'keys'), plain), now: () => s.now, editor: () => s.editor,
     speech: new Speech(s.voice as never, () => { throw Error('no process in tests'); }, (text) => ({ samples: new Float32Array(text.length * 100).fill(0.2), rate: 24_000, guessed: text.includes('Zyn') ? ['Zyn'] : [] })),
+    moods: new Moods(s.moods as never, (text, mood) => (said.push(`${mood}: ${text}`), { samples: new Float32Array(text.length * 100).fill(0.2), rate: 24_000 })),
     music: new Music(s.music as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 })),
     voices: new Tongues(s.tongues as never, () => { throw Error('no process in tests'); }, (text, language) => (said.push(`${language}: ${text}`), { samples: new Float32Array(/\p{L}/u.test(text) ? 4410 : 0).fill(0.2), rate: 44_100 })),
     effects: new Music(s.effects as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 }), EFFECTS),
@@ -755,4 +757,28 @@ test('with FFmpeg a video of Agnes gets the length and kind that was asked for',
   } finally {
     await s.done();
   }
+});
+
+test('a voice with moods acts a text only where directions are given, and says so when it is not there', async () => {
+  const s = await setup({ models: 'ready' });
+  try {
+    const r = await s.use('speak', { text: 'He is gone.', file: 'voice/sad.wav', voice: 'michael', mood: 'Very slow, close to tears' });
+    assert.match(r.text, /Saved voice\/sad\.wav .*acted by a man/);
+    assert.deepEqual(s.said, ['Very slow, close to tears: He is gone.']);
+    assert.match((await s.use('speak', { text: 'Hello.', file: 'voice/plain.wav' })).text, /voice “heart”/);
+    assert.equal(s.said.length, 1);
+    s.moods.state = 'missing';
+    assert.match((await s.use('speak', { text: 'He is gone.', file: 'voice/without.wav', mood: 'sad' })).text, /Saved .*without the mood/s);
+    assert.ok((await s.media.act('woman', 'sad').catch((e: Error) => e)) instanceof Error);
+  } finally {
+    await s.done();
+  }
+});
+test('the voice with moods runs on the card with its own memory, and gets the text as it is', () => {
+  assert.equal(fastCard('Vulkan0    igpu  Intel(R) UHD Graphics 770, 8.4 GB\nVulkan1    gpu   NVIDIA GeForce RTX 4060, 8.3 GB\nCPU        cpu   13th Gen'), 'Vulkan1');
+  assert.equal(fastCard('CPU        cpu   13th Gen'), 'auto');
+  const args = actArgs('m.gguf', 'o.wav', 'Vulkan1', 'woman', '-o x.wav', '', 11);
+  assert.deepEqual(args.slice(-2), ['--', '-o x.wav'], 'a text is never an option');
+  assert.equal(args[args.indexOf('--voice') + 1], 'serena');
+  assert.ok(args[args.indexOf('--instructions') + 1].length > 20);
 });
