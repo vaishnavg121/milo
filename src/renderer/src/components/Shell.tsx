@@ -22,6 +22,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { Milo } from '../mascot/Milo';
+import { IncognitoButton, useIncognito } from './Incognito';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from './ChatKind';
 import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from './ChatFolders';
 import type { ChatFolder } from '../../../shared/folders';
@@ -42,6 +43,7 @@ type Props = {
 };
 const CHAT_DRAG = 'application/x-milo-chat';
 export function Shell({ route, navigate, newChat, search, openSidebarSettings, news }: Props) {
+  const incognito = useIncognito((id) => navigate({ page: 'chat', id }));
   const { data, info, refresh, attempt } = useMilo(),
     mode =
       data.preferences.sidebarMode ||
@@ -454,16 +456,19 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
         )}
       </div>
       <nav className="primary-nav" aria-label="Main navigation">
-        <button
-          className="nav-item new-chat-action"
-          aria-label="New chat"
-          title="New chat · Ctrl+N"
-          onClick={newChat}
-        >
-          <MessageSquarePlus size={18} />
-          <span>New chat</span>
-          <kbd>Ctrl N</kbd>
-        </button>
+        <div className="new-chat-line">
+          <button
+            className="nav-item new-chat-action"
+            aria-label="New chat"
+            title="New chat · Ctrl+N"
+            onClick={newChat}
+          >
+            <MessageSquarePlus size={18} />
+            <span>New chat</span>
+            <kbd>Ctrl N</kbd>
+          </button>
+          {incognito && <IncognitoButton incognito={incognito} here={route.page === 'chat' && route.id === incognito.id} size={24} />}
+        </div>
         <div className="nav-group">
           <button
             className={`nav-item ${route.page === 'projects' ? 'active' : ''}`}

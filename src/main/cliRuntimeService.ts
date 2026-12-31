@@ -436,6 +436,11 @@ export class CliRuntimeService {
     return (this.deps.claudeStatus || claudeAccount)(detection.path, credential);
   }
 
+  /** Where an agent's program keeps the files of its sessions for one account. */
+  sessionHome({ runtime, route }: { runtime: string; route: string }) {
+    if (runtime === 'claude-code' && route !== 'subscription' && route !== 'api-key') return this.accountHome(runtime, route as CliRoute);
+    return path.join(os.homedir(), runtime === 'cursor' ? '.cursor' : '.claude');
+  }
   private accountHome(runtime: CliRuntimeId, route: CliRoute) {
     if (!isAccountRoute(route) || !hasAccounts(runtime)) throw Error('Unknown account.');
     return path.join(this.deps.dataRoot, `${runtime}-accounts`, route);
@@ -1427,7 +1432,7 @@ export class CliRuntimeService {
     }
     if (!threadId) text = await this.continued(run, text);
     if (!this.canPrepare(run, dispatch)) return;
-    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers, search, this.shows(run));
+    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers, search, this.shows(run), this.repo.isIncognito(s.chatId));
     if (!this.canPrepare(run, dispatch)) return;
     this.codexPlugins.set(threadId, signature);
     this.pluginNotice(run, plugins?.included || []);

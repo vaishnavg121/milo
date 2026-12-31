@@ -2484,6 +2484,14 @@ export class AgentService {
     this.changes = [];
     this.bump();
   }
+  /** Deletes a session in OpenCode itself. False: OpenCode does not run. */
+  async eraseSession(sessionID: string) {
+    const client = this.client;
+    if (!client || !this.connection.connected) return false;
+    await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
+    await client.session.remove({ sessionID });
+    return true;
+  }
   async disconnect() {
     this.batchCancelled = true;
     this.testAbort?.abort();

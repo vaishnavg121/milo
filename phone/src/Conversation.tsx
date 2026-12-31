@@ -1,6 +1,6 @@
 import { plainly } from '../../src/shared/doing';
 import { withoutSent } from '../../src/shared/sentText';
-import { FolderInput, FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
+import { FolderInput, FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { normalizeToolEvent } from '../../src/shared/agentEvents';
 import type { Message } from '../../src/shared/contracts';
@@ -25,6 +25,7 @@ import { MoreMenu } from '../../src/renderer/src/components/MoreMenu';
 import { NextMessages, useNextMessages } from '../../src/renderer/src/components/NextMessages';
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
 import { QuestionCard } from '../../src/renderer/src/components/QuestionCard';
+import { IncognitoIcon, IncognitoNote } from '../../src/renderer/src/components/Incognito';
 import { MoveToFolder } from '../../src/renderer/src/components/ChatFolders';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
@@ -77,6 +78,13 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   const [moving, setMoving] = useState(false);
   // An older Milo on the computer has no folders.
   const listed = data.folders && data.chats.find((c) => c.id === id);
+  const secret = data.incognito?.id === id;
+  const wasSecret = useRef(false);
+  useEffect(() => {
+    // Closed, here or on the computer.
+    if (wasSecret.current && !secret) go(NEW_CHAT);
+    wasSecret.current = secret;
+  }, [secret]);
   const milo = !start && (auto.open || chat?.kind === 'milo');
   const away = usePlace().link.at !== 'ready';
   const switchTo = (to: 'chat' | 'work') =>
@@ -104,9 +112,10 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   return (
     <ChatScope.Provider value={id}>
     <div className="chat-layout clean-conversation phone-chat">
-      <div className="chat-view">
+      <div className={`chat-view${secret ? ' is-incognito' : ''}`}>
         <header className="phone-top">
           <MenuButton open={menu} />
+          {secret && <span className="incognito-mark"><IncognitoIcon size={21} /></span>}
           <div>
             <h1>{name}</h1>
             <div className="chat-context-line">
@@ -115,8 +124,9 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
           </div>
           {start && <Host go={go} />}
           {milo && <IconButton label="Milo projects" onClick={() => go({ page: 'milo' })}><Milo face size={2} /></IconButton>}
-          {!start && <IconButton label="New chat" onClick={() => go(NEW_CHAT)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
-          {chat && !start && !away && (
+          {!start && !secret && <IconButton label="New chat" onClick={() => go(NEW_CHAT)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
+          {secret && !away && <IconButton label="Close and delete" onClick={() => void attempt(async () => { await request('incognito.close', { id }); await refresh(); })}><X size={20} aria-hidden="true" /></IconButton>}
+          {chat && !start && !away && !secret && (
             <MoreMenu
               label="Chat actions"
               items={[
@@ -139,7 +149,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
         ) : milo ? (
           <AutoPanel chatId={id} auto={auto} messages={chat.messages || NO_MESSAGES} openChat={(agentId) => go({ page: 'chat', id: agentId, fromProject: true })} reload={async () => {}} />
         ) : (
-          <Talk id={id} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} begun={begun} />
+          <Talk id={id} secret={secret} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} begun={begun} />
         )}
       </div>
       {moving && listed && <MoveToFolder chat={listed} close={() => setMoving(false)} />}
@@ -171,7 +181,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   );
 }
 
-function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: (() => void) | null; begun: () => void; }) {
+function Talk({ id, secret, chat, more, begun }: { id: string; /** Nothing of it stays on this phone. */ secret: boolean; chat: PhoneChat; more: (() => void) | null; begun: () => void; }) {
   const { agent, mode } = chat;
   const { link } = usePlace();
   const away = link.at !== 'ready';
@@ -198,7 +208,7 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
   /** Sent, and not yet back from the computer. */
   const [sent, setSent] = useState<{ text: string; after: number } | null>(null);
   useEffect(() => {
-    if (text) localStorage.setItem(draftOf(id), text);
+    if (text && !secret) localStorage.setItem(draftOf(id), text);
     else localStorage.removeItem(draftOf(id));
   }, [id, text]);
   const own = chat.messages.filter((m) => m.role === 'user').length + chat.earlier;
@@ -280,7 +290,7 @@ function Talk({ id, chat, more, begun }: { id: string; chat: PhoneChat; more: ((
         {!chat.messages.length && !agent.live && !sent && (
           <div className="conversation-welcome">
             <Sitter chatId={id} size={7} className="milo-host" />
-            <h2>Build with Milo</h2>
+            {secret ? <IncognitoNote /> : <h2>Build with Milo</h2>}
             <span className="welcome-runtime">{agent.name} · {mode === 'work' ? 'Work mode' : 'Chat mode'}</span>
             <p>{mode === 'work' ? 'It can change files and run commands in your project, and asks for your approval first.' : 'It reads and answers. Switch to Work to let it change files.'}</p>
           </div>

@@ -68,6 +68,7 @@ if (args[0] === '--version') {
         const id = `thread-${process.pid}-${Date.now().toString(36)}-${threads.size + 1}`;
         threads.set(id, m.params);
         log(`thread/start:${m.params.sandbox}:${m.params.approvalPolicy}:${JSON.stringify(m.params.config)}`);
+        if (m.params.ephemeral) log('ephemeral');
         log(`cwd:${m.params.cwd}`);
         return reply({ thread: { id } });
       }

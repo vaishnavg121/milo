@@ -139,6 +139,8 @@ export type Snapshot = {
   chats: ListedChat[];
   /** An older Milo has none. */
   folders?: ChatFolder[];
+  /** The open incognito conversation, which is in none of the lists. An older Milo has none. */
+  incognito?: Pick<ListedChat, 'id' | 'updatedAt' | 'agentSessionId' | 'messageCount' | 'kind'> | null;
   activity: Activity[];
   preferences: Preferences;
 };
@@ -199,6 +201,10 @@ export interface Operations
     output: Chat;
   };
   'chat.remove': { input: { id: string }; output: boolean };
+  /** The incognito conversation, a new one if none is open. */
+  'incognito.open': { input: undefined; output: Chat };
+  /** Closing it deletes it. */
+  'incognito.close': { input: { id: string }; output: boolean };
   'chat.get': { input: { id: string }; output: ChatDetail };
   'message.save': {
     input: { chatId: string; content: string; attachments?: string[] };

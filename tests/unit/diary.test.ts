@@ -217,3 +217,13 @@ test('a promise is not told as done', () => {
   assert.equal(tooEarly(page, 'I promised Ravi the beta by Sunday.').length, 2);
   assert.equal(tooEarly({ inShort: ['Released version 0.4.0'] }, 'I released it today').length, 0);
 });
+
+test('copied passages go back to the model, and names of messages do not stand in a page', () => {
+  const said = 'You can open the system page with that setting, and the shop allows the direct request only for a few kinds of apps, so the settings page is safer for you.';
+  const chat = [{ id: 'a', you: true, text: 'What about the battery?' }, { id: 'b', you: false, text: said }];
+  const day = (p: string) => ({ parts: [{ heading: 'Battery', blocks: [{ p, from: ['b'] }] }] });
+  assert.match(checkFacts(day(`I read: ${said}`), chat).problems.join('\n'), /copied from the chat/);
+  assert.deepEqual(checkFacts(day('Claude told me to open the settings page, because the shop allows the direct request only for a few kinds of apps.'), chat).problems, []);
+  const messages = chat.map((m, i) => ({ ...m, at: `2026-12-30T10:0${i}:00Z` })) as unknown as Parameters<typeof named>[1];
+  assert.equal(named({ p: 'Claude suggested it (m2, m4).' }, messages).p, 'Claude suggested it.');
+});

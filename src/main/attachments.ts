@@ -284,6 +284,23 @@ export class AttachmentService {
     );
     return true;
   }
+  /** The files of a conversation that leaves nothing behind. What another conversation also has stays. */
+  async erase(ids: string[]) {
+    const all = this.repo.settingsOf<Row>('attachment');
+    const mine = ids.flatMap((id) => all.get(id) || []);
+    for (const id of ids) all.delete(id);
+    const others = [...all.values()];
+    for (const row of mine) {
+      if (!others.some((o) => o.blob === row.blob)) {
+        await rm(this.file(row), { force: true });
+        await rm(path.join(this.directory, `${row.blob}.${READING}`), { recursive: true, force: true });
+      }
+      if (row.made && !others.some((o) => o.made?.folder === row.made!.folder)) await rm(path.join(this.directory, row.made.folder), { recursive: true, force: true });
+      this.repo.dropSetting(this.key(row.id));
+    }
+    // Texts put together for single messages are made again when they are needed.
+    if (mine.length) await rm(path.join(this.directory, 'messages'), { recursive: true, force: true });
+  }
   /** Files of a message that waits: out of the message box, but not gone. */
   setAside(chatId: string, ids: string[]): Attachment[] {
     const refs = this.selected(chatId, ids).map(publicly);

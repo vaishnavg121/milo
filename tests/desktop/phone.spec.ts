@@ -314,6 +314,73 @@ test('The phone is added with the code, chats, approves a change and goes on aft
   }
 });
 
+test('An incognito chat, opened on the computer or the phone, is nowhere else and is gone when it is closed', async () => {
+  test.setTimeout(120_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, faults, fakes } = s;
+  s.delay(400);
+  const shot = async (p: Page, name: string) => void (shots && (await p.waitForTimeout(500), await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  const ask = (op: string, input?: unknown) => page.evaluate(async ([op, input]) => { const r = await (window as any).milo.invoke(op, input); if (r.ok === false) throw Error(JSON.stringify(r)); return r.value; }, [op, input] as const);
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    phone.setDefaultTimeout(8000);
+    await ask('chat.create', { title: 'Why ice floats' });
+    const sidebar = page.locator('.sidebar');
+    await sidebar.getByRole('button', { name: 'New incognito chat' }).click();
+    await expect(page.getByRole('heading', { name: 'Incognito chat' })).toBeVisible();
+    await expect(page.getByText('Closing it, or closing Milo, deletes it')).toBeVisible();
+    await expect(page.locator('.interface-mode').getByRole('button', { name: 'Milo' })).toHaveCount(0);
+    const { incognito } = await ask('snapshot');
+    await shot(page, 'incognito-new');
+    await ask('runtime.select', { chatId: incognito.id, runtime: 'codex' });
+    await ask('cliRuntime.send', { runtime: 'codex', chatId: incognito.id, text: 'LEARN: a gift for my sister about zebrafish' });
+    await expect.poll(async () => (await ask('chat.get', { id: incognito.id })).messages.filter((m: { role: string; state: string }) => m.role === 'assistant' && m.state === 'complete').length, { timeout: 20_000 }).toBe(1);
+    expect(fakes.codexState().log).toContain('ephemeral');
+    await sidebar.locator('.recent-item').click();
+    await sidebar.getByRole('button', { name: 'Back to your incognito chat' }).click();
+    await expect(page.locator('.chat-view')).toContainText('zebrafish');
+    await shot(page, 'incognito-talk');
+    if (shots) {
+      await ask('preferences.update', { sidebarMode: 'collapsed' });
+      await page.reload();
+      await shot(page, 'incognito-narrow');
+      await ask('preferences.update', { sidebarMode: 'expanded' });
+      await page.reload();
+    }
+
+    // Nowhere but here: not in the list, the search or the memory.
+    await expect(sidebar.locator('.recent-item')).toHaveCount(1);
+    expect(await ask('search', { query: 'zebrafish' })).toEqual([]);
+    expect(JSON.stringify(await ask('memory.page'))).not.toMatch(/zebrafish|SQLite|Port 3000/);
+
+    // The phone has the same one.
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    const menu = phone.getByRole('complementary', { name: 'Menu' });
+    await expect(menu.locator('.recent-item')).toHaveCount(1);
+    await shot(phone, 'incognito-phone-menu');
+    await menu.getByRole('button', { name: 'Back to your incognito chat' }).click();
+    await expect(phone.locator('.chat-view')).toContainText('zebrafish');
+    await shot(phone, 'incognito-phone-talk');
+    await phone.getByRole('button', { name: 'Close and delete' }).click();
+    await expect(phone.getByRole('heading', { name: 'New chat' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Incognito chat' })).toHaveCount(0);
+    expect((await ask('snapshot')).incognito).toBeNull();
+    await expect(ask('chat.get', { id: incognito.id })).rejects.toThrow();
+
+    // Opened on the phone, closed on the computer.
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await menu.getByRole('button', { name: 'New incognito chat' }).click();
+    await expect(phone.getByRole('heading', { name: 'Incognito chat' })).toBeVisible();
+    await shot(phone, 'incognito-phone-new');
+    await sidebar.getByRole('button', { name: 'Back to your incognito chat' }).click();
+    await page.getByRole('button', { name: 'Close and delete' }).click();
+    await expect(phone.getByRole('heading', { name: 'New chat' })).toBeVisible();
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
 test('Folders and pins on the phone, in step with the computer, above the row with New chat and Settings', async () => {
   test.setTimeout(90_000);
   const s = await setup('milo-phone-');

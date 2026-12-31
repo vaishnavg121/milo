@@ -1583,3 +1583,11 @@ html,
 #root :is(.phone-same, .phone-skills) .plugins-tabs button { flex: none; min-height: 40px; }
 #root .phone-same .free-actions { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 #root .phone-same .free-part-head { flex-wrap: wrap; }
+.phone-bottom > .incognito-button {
+  width: 58px;
+  height: 58px;
+}
+.phone-chat .chat-view.is-incognito {
+  height: 100%;
+  margin: 0;
+}

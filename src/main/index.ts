@@ -107,6 +107,7 @@ import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
 import { ChatFolders } from './chatFolders';
+import { Incognito } from './incognito';
 import { Tells, type Telling } from './telling';
 import { tellsOn } from '../shared/tells';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
@@ -472,7 +473,8 @@ function turnEnded(n: AgentNewsItem) {
   const chatId = mainConversation(n.chatId);
   if (!chatId) return;
   const title = titleOf(chatId);
-  const text = brief(n.text);
+  // A notification stays in Windows' own list, so it says nothing about an incognito conversation.
+  const text = repository.isIncognito(chatId) ? '' : brief(n.text);
   teamNews = [...teamNews.slice(-30), { chatId, title, team: true, items: [{ id: n.id, at: n.at, kind: n.kind === 'finished' ? 'finished' : 'needs-you', title: n.title, text: text || title }] }];
   notify(n.kind === 'asks' ? 'asks' : 'finished', n.title, [title, text].filter(Boolean).join('\n'), { chatId, asks: n.kind === 'asks', failed: n.kind === 'failed' });
   void tellLimits();
@@ -538,6 +540,7 @@ function mediaMoved() {
 }
 let conversationProjects: ConversationProjects;
 let folders: ChatFolders;
+let incognito: Incognito;
 let tells: Tells;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
@@ -996,6 +999,20 @@ function createPhone() {
   });
 }
 /** Deletes a conversation and everything that belongs to it. `learnedToo`: also what the memory took from it. */
+async function removeIncognito(id: string) {
+  const files = [
+    ...repository.chat(id).messages.flatMap((m) => m.contextRefs as unknown[]),
+    ...repository.setting<unknown[]>(`attachments.draft/${id}`, []),
+    ...repository.incognitoChildren(id).flatMap((c) => repository.chat(c).messages.flatMap((m) => m.contextRefs as unknown[])),
+  ].flatMap((r) => (typeof (r as { id?: unknown })?.id === 'string' ? [(r as { id: string }).id] : []));
+  // OpenCode deletes its session while it is still connected.
+  for (const remote of repository.openCodeSessions(id)) await agents?.eraseSession(remote).catch(() => {});
+  await cliRuntimes.stop(id, 'You closed this incognito chat.').catch(() => {});
+  for (let i = 0; i < 40 && cliRuntimes.activeRuns().some((r) => r.running && r.chatId === id); i++) await new Promise((r) => setTimeout(r, 100));
+  await conversationProjects.erase(id).catch(() => {});
+  await removeChat(id, true);
+  await attachments?.erase(files).catch((e: Error) => console.warn('Milo:', e.message));
+}
 async function removeChat(id: string, learnedToo: boolean) {
   // Its side conversations go with it; a side conversation is unlinked from its parent.
   for (const child of [...sideChats.childrenOf(id), ...(await auto.forget(id)), ...(await team.forget(id))]) {
@@ -1431,6 +1448,8 @@ async function dispatch(operation: Operation, input: any) {
     case 'snapshot':
       return repository.snapshot();
     case 'ui.route':
+      // After a restart nothing points to a conversation that is gone.
+      if (input.page === 'chat' && repository.isIncognito(input.id)) return true;
       if (input.page === 'chat') {
         repository.chat(input.id);
         repository.saveSetting('ui.lastConversation', input.id);
@@ -1577,6 +1596,8 @@ async function dispatch(operation: Operation, input: any) {
       writeFileSync(target.filePath, content, 'utf8');
       return true;
     }
+    case 'incognito.open': return incognito.open();
+    case 'incognito.close': return incognito.close(input.id);
     case 'chat.create': {
       const chat = input.draft
         ? repository.beginChat(input.projectId, input.fresh)
@@ -2575,7 +2596,7 @@ if (ownInstance)
           const root = projectRoot(chatId);
           return root ? ProjectIntelService.key(root) : '';
         },
-        own: (chatId) => !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)),
+        own: (chatId) => !repository.isIncognito(chatId) && !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)),
       });
       const projectName = (root: string) => repository.projectFolders().find((p) => sameDirectory(p.directory, root))?.name || path.basename(root);
       recipes = new Recipes(repository, {
@@ -2619,6 +2640,8 @@ if (ownInstance)
         const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
         // It could open what another agent of this conversation was given.
         if (reach !== 'all') await records.drop(chatId, ['memory', 'notebook'], repository);
+        // Neither the memory nor the vault says anything here, and neither hears of it.
+        if (repository.isIncognito(chatId)) return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach)));
         const known = vault.during(chatId, runtime, () => memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach), asked, reach));
         return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, vault.remind(chatId, runtime, known, asked, smallShare(runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens : null))));
       };
@@ -2645,12 +2668,13 @@ if (ownInstance)
           const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
           const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
           if (!own && !main) return null;
-          return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', repository.isIncognito(chatId) ? null : memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
         guard: (chatId, runtime) => vault.guard(chatId, runtime),
         remind,
         learn: (chatId, runtime, report, files) => {
+          if (repository.isIncognito(chatId)) return;
           memory.learn(chatId, runtimeLabel[runtime], report, files);
           notebook.learn(chatId, report);
           vault.learn(chatId, runtimeLabel[runtime], report?.vault);
@@ -2725,6 +2749,11 @@ if (ownInstance)
         writeRecord: (file, text) => records.write(file, text),
       });
       folders = new ChatFolders(repository);
+      incognito = new Incognito(repository, {
+        remove: removeIncognito,
+        openCode: async (id) => (await agents?.eraseSession(id)) ?? false,
+        home: (s) => cliRuntimes.sessionHome(s),
+      });
       tells = new Tells(repository, {
         watching: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()),
         idle: () => (process.env.MILO_TEST_DATA ? 0 : powerMonitor.getSystemIdleTime()),
@@ -2989,6 +3018,7 @@ if (ownInstance)
         (chatId, workspaceId, queued, asked, learns) => remind(chatId, workspaceId, 'opencode', queued, asked, learns),
         undefined,
         (chatId, report, files) => {
+          if (repository.isIncognito(chatId)) return;
           memory.learn(chatId, 'OpenCode', report, files);
           notebook.learn(chatId, report);
           vault.learn(chatId, 'OpenCode', report?.vault);
@@ -2999,6 +3029,7 @@ if (ownInstance)
       agents.card = cardInUse();
       agents.guard = guardOpenCode;
       vault.begin();
+      void incognito.tidy();
       posts = new PostService(repository, {
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'posts')),
         open: (url) => shell.openExternal(url), loopback,
@@ -3300,7 +3331,9 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData();
   // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
-  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), cardInUse()?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
+  const secret = repository?.incognitoId();
+  const closed = secret && incognito ? incognito.close(secret).catch(() => {}) : Promise.resolve();
+  void Promise.race([Promise.allSettled([closed.then(() => agents?.disconnect()), autoOpenCode?.close(), cardInUse()?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;

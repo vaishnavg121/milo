@@ -113,7 +113,7 @@ ${frame(talk(today, aliases(today)), mark)}`;
 // Small models often write a paragraph as bare words.
 const block = z.preprocess((b) => (typeof b === 'string' ? { p: b } : b), z.record(z.string(), z.any()));
 const texts = (most: number) => z.array(z.union([z.string(), z.object({ text: z.string() }).transform((o) => o.text)])).catch([]).default([]).transform((a) => a.map((t) => t.trim()).filter(Boolean).slice(0, most));
-const links = z.array(z.object({ group: z.string().optional().catch(undefined), name: z.string(), url: z.string(), state: z.string().nullish().transform((s) => s || undefined).catch(undefined) })).catch([]).default([]);
+const links = z.array(z.object({ group: z.string().optional().catch(undefined), name: z.string(), url: z.string(), state: z.string().nullish().transform((s) => (/^(open|merged|closed)$/i.test(s || '') ? s!.toLowerCase() : undefined)).catch(undefined) })).catch([]).default([]);
 export const daySchema = z.object({
   inShort: texts(3).refine((a) => a.length > 0, 'inShort needs a point'),
   parts: z.array(z.object({ heading: z.string().trim().min(1), learned: texts(3), blocks: z.array(block).min(1) })).min(1).max(5),
@@ -142,7 +142,11 @@ export function named<T>(value: T, messages: Source[]): T {
   const real = (x: unknown) => ids.get(String(x).toLowerCase().replace(/[^m\d]/g, '')) ?? String(x);
   const walk = (v: any, inChart: boolean): any => {
     if (Array.isArray(v)) return v.map((x) => walk(x, inChart));
-    if (typeof v === 'string') return guessed ? they(v) : v;
+    if (typeof v === 'string') {
+      // The short names of messages are for "from" only.
+      const text = v.replace(/\s*\((?:message )?m\d+(?:,\s*m\d+)*\)/gi, '');
+      return guessed ? they(text) : text;
+    }
     if (!v || typeof v !== 'object') return v;
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'code' || k === 'url' ? x : k === 'from' && !inChart ? (Array.isArray(x) ? x : [x]).map(real) : walk(x, inChart || k === 'chart' || k === 'arrows')]));
   };

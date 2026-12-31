@@ -55,7 +55,8 @@ found by its id. Keys and passwords are taken out. Notes of a project that keeps
    messages that each rests on. Then the pages about subjects and projects.
 3. `notes.mjs` draws the pages from the forms and checks them: numbers and details from the chat, first person, deeds that the user really did, addresses.
    A form with a fault goes back to a model with the fault named. So the look never depends on the model.
-   Small slips are repaired without asking again: a guessed “he” becomes “they” where the chat never says so, and brackets that changed places are put right. A summary that calls something delivered or released that no message speaks of is refused.
+   Passages of 20 copied words go back too: some small models copy the chat and put Claude's words into the user's mouth.
+   Small slips are repaired without asking again: a paragraph given as bare words, names of messages in the text, a guessed “he” becomes “they” where the chat never says so, and brackets that changed places are put right. A summary that calls something delivered or released that no message speaks of is refused.
 4. When no model has room, the day is kept as waiting with a time, and goes on where it stopped (`diary.day/<date>`). After three vain tries only the copy stays, and the page says so.
 
 **Who may read:** the owner's decision of 2026-12-31 is "only services that don't learn from chats, plus the model on this computer": `neverLearns` in
@@ -65,6 +66,17 @@ found by its id. Keys and passwords are taken out. Notes of a project that keeps
 that was moved inside "Milo" is found again, and links follow it. Milo leaves a page alone when it has nothing new to say.
 
 `notes.mjs` is the same file that the import of old chats uses. Change it only together with that. *Not tried:* a real vault.
+
+**Models compared** (1 January 2027, two made-up chats, about 200 seconds each, one model at a time):
+
+| Model | Pages in the time | How good |
+| --- | --- | --- |
+| Groq qwen3.8-27b | the first day | the best: deep, right, clear about who said what, 1 of 2 answers sent back |
+| Groq and Cloudflare gpt-oss-120b | the first day | good and right, half of the answers sent back for small slips |
+| Cloudflare gemma-4-26b | the first day | right but short; names of messages in the text, now taken out |
+| Cloudflare glm-4.7-flash | the first day | copied the chat word for word; now sent back |
+| Groq gpt-oss-20b | the second day and one subject | gave up on the technical chat: details missing and invented times |
+| Cloudflare qwen3.8-27b | none | no answer in the time |
 
 ## Known limits
 

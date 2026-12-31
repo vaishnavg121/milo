@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.57**. Windows `v0.11.0-stage-a.57` and Android `phone-v0.1.225` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.57**. Windows `v0.11.0-stage-a.57` and Android `phone-v0.1.225` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
@@ -104,7 +104,10 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.57**. Wind
 
 ### In progress
 
-**On the branch `claude/obsidian-diary`, not published:** Milo's nightly diary in the user's vault (docs/architecture/VAULT.md, “The diary”), which the owner put first on 2026-12-31. Built, with unit tests on a made-up vault. Since 1 January it runs in a window with real free models on made-up chats: Groq and Cloudflare wrote a day, a project page and subject pages. Each model on its own is being compared, and the free OpenCode models follow when their day begins again. Then pictures of the settings for the owner. The owner's real vault stays untouched until they switch it on.
+**On the branch `claude/obsidian-diary`, not published:** Milo's nightly diary in the user's vault (docs/architecture/VAULT.md, “The diary”), which the owner put first on 2026-12-31. Built, with unit tests on a made-up vault. Since 1 January it runs in a window with real free models on made-up chats: Groq and Cloudflare wrote a day, a project page and subject pages. Seven models were compared (VAULT.md, “Models compared”); the free OpenCode models follow when their day begins again (about 5:30 in India). Then pictures of the settings for the owner. The owner's real vault stays untouched until they switch it on.
+
+On the same branch, for the same version (FEATURES.md 3 and 22): folders for chats, the phone's new bottom row, Usage & Limits, Notifications, and incognito chats with the symbol the owner chose (hat and glasses, 1 January). All are tried in Milo's window with stand-in agents.
+Still to do: the whole unit and window suites, real pictures for the owner before publishing, then the version. **After it, in the owner's order:** video styles, anime, real 3D (Blender is on the PC), sound and the skill finder; then sharing chats, folders and projects with other Milo users.
 
 **a.57** is published (PR 72, 2026-12-31). It holds the videos, plugin and sidebar work, with the owner's yes of 2026-12-31 after pictures and an old and new film:
 

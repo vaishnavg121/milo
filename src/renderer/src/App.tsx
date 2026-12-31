@@ -3,6 +3,7 @@ import { watchComposers } from './composerGlide';
 import { watchGroups } from './highlightGlide';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Maximize2, Minimize2, X } from 'lucide-react';
+import { useIncognito } from './components/Incognito';
 import { MiloProvider, request, useMilo, type Route } from './state';
 import { ErrorBoundary, Brand, Button } from './components/ui';
 import { Shell, TitleBar } from './components/Shell';
@@ -215,6 +216,7 @@ function Desktop() {
     },
     [attempt, refresh, data.projects, data.preferences.defaultProjectId],
   );
+  const incognito = useIncognito((id) => setRoute({ page: 'chat', id }));
   const openConversation = () => {
     const id = lastConversation.current || data.lastConversationId;
     const chat =
@@ -284,7 +286,8 @@ function Desktop() {
         setSearch(true);
       } else if (letter === 'n' && !document.querySelector('dialog[open]')) {
         event.preventDefault();
-        newChat();
+        if (event.shiftKey) incognito?.open();
+        else newChat();
       } else if (letter === ',') {
         event.preventDefault();
         setRoute({ page: 'settings' });
@@ -390,6 +393,7 @@ function Desktop() {
               key={route.id}
               id={route.id}
               removed={() => setRoute({ page: 'chats' })}
+              closed={() => newChat()}
               opened={(id) => setRoute({ page: 'chat', id })}
               openTool={setTool}
               activeTool={tool}

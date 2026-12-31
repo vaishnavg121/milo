@@ -221,14 +221,18 @@ export class Repository {
   readonly db: DatabaseSync;
   // Bounded temporary composers, outside the chats table and history.
   private drafts = new Map<string, Chat>();
-  beginChat(projectId: string | null = null, fresh = false): Chat {
+  private readDrafts() {
     if (!this.drafts.size)
       for (const c of this.setting<Chat[]>('chat.unsent', []).slice(0, 32)) {
         if (!this.get('SELECT id FROM chats WHERE id=?', c.id)) this.drafts.set(c.id, c);
       }
+  }
+  beginChat(projectId: string | null = null, fresh = false): Chat {
+    this.readDrafts();
     if (projectId) this.project(projectId);
     const preferences = this.preferences();
-    const existing = [...this.drafts.values()].reverse().find((c) => c.projectId === projectId);
+    const secret = this.incognitoId();
+    const existing = [...this.drafts.values()].reverse().find((c) => c.projectId === projectId && c.id !== secret);
     if (
       existing &&
       !(
@@ -257,6 +261,55 @@ export class Repository {
     if (preferences.defaultChatMode === 'work') this.saveSetting(`chat.mode/${chat.id}`, 'work');
     if (preferences.automaticChatNames === false) this.saveSetting(`chat.autoTitle/${chat.id}`, false);
     return chat;
+  }
+  /** The one incognito conversation there is, if it is open. */
+  incognitoId() {
+    const id = this.setting<string | null>('incognito.chat', null);
+    // Right after a start the unsent conversations are not read yet.
+    if (id && !this.drafts.has(id)) this.readDrafts();
+    return id;
+  }
+  /** Whether a conversation, or the one that a side conversation or an agent's copy belongs to, is incognito. */
+  isIncognito(chatId: string) {
+    const secret = this.incognitoId();
+    return Boolean(secret) && (chatId === secret || ['sidechat', 'team', 'auto'].some((k) => this.setting<string | null>(`${k}.parent/${chatId}`, null) === secret));
+  }
+  incognitoChildren(id: string) {
+    return ['sidechat', 'team', 'auto'].flatMap((k) => [...this.settingsOf<string | null>(`${k}.parent`)].filter(([, parent]) => parent === id).map(([child]) => child));
+  }
+  openCodeSessions(chatId: string) {
+    return this.all<{ remoteId: string }>('SELECT remoteId FROM agent_sessions WHERE chatId=?', chatId).map((s) => s.remoteId);
+  }
+  beginIncognito(): Chat {
+    this.readDrafts();
+    const at = new Date().toISOString();
+    const chat = { id: randomUUID(), title: 'Incognito chat', projectId: null, pinned: false, createdAt: at, updatedAt: at, messageCount: 0 };
+    this.saveSetting('incognito.chat', chat.id);
+    this.drafts.set(chat.id, chat);
+    this.saveSetting('chat.unsent', [...this.drafts.values()]);
+    // Its name says nothing about what is in it, wherever a name is shown.
+    this.saveSetting(`chat.autoTitle/${chat.id}`, false);
+    return chat;
+  }
+  /** Settings and news that hold on to a deleted incognito conversation, and what the database file still has of it. */
+  forgetIncognito(ids: string[]) {
+    this.transaction(() => {
+      for (const id of ids) {
+        this.drafts.delete(id);
+        this.run("DELETE FROM settings WHERE substr(key, -length(?1)-1) = '/' || ?1", id);
+        this.run('DELETE FROM activity WHERE itemId=?', id);
+      }
+      this.saveSetting('chat.unsent', [...this.drafts.values()]);
+      const last = this.setting<string | null>('ui.lastConversation', null);
+      if (last && ids.includes(last)) this.saveSetting('ui.lastConversation', null);
+      const news = this.setting<{ chatId?: string }[]>('tells.phone', []);
+      if (news.some((n) => n.chatId && ids.includes(n.chatId))) this.saveSetting('tells.phone', news.filter((n) => !n.chatId || !ids.includes(n.chatId)));
+      this.saveSetting('incognito.chat', null);
+      this.saveSetting('incognito.sessions', []);
+    });
+    try {
+      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch {}
   }
   retainDraft(id:string) {
     const draft=this.drafts.get(id);if(!draft)return;
@@ -311,7 +364,7 @@ export class Repository {
   }
   constructor(filename: string) {
     this.db = new DatabaseSync(filename);
-    this.db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
+    this.db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
     if (version > 9) {
       this.db.close();
@@ -408,6 +461,7 @@ export class Repository {
     }
   }
   private activity(kind: string, itemId: string, label: string, projectId: string | null) {
+    if (this.isIncognito(itemId)) return;
     this.run(
       'INSERT INTO activity(kind,itemId,label,projectId,at) VALUES(?,?,?,?,?)',
       kind,
@@ -611,6 +665,11 @@ export class Repository {
   }
   saveRuntimeSession(row: Omit<RuntimeSessionRow, 'createdAt' | 'updatedAt'>) {
     const at = new Date().toISOString();
+    if (row.nativeId && this.isIncognito(row.chatId)) {
+      // Also those that the conversation leaves behind when its project or agent changes.
+      const known = this.setting<{ nativeId: string | null }[]>('incognito.sessions', []);
+      if (!known.some((s) => s.nativeId === row.nativeId)) this.saveSetting('incognito.sessions', [...known, { runtime: row.runtime, route: row.route, nativeId: row.nativeId }]);
+    }
     this.run(
       `INSERT INTO runtime_sessions(chatId,runtime,route,nativeId,workspaceId,directory,model,effort,syncedAt,createdAt,updatedAt)
        VALUES(?,?,?,?,?,?,?,?,?,?,?)
@@ -696,6 +755,9 @@ export class Repository {
       JSON.stringify(value),
     );
   }
+  dropSetting(key: string) {
+    this.run('DELETE FROM settings WHERE key=?', key);
+  }
   preferences(): Preferences {
     return { ...defaults, ...this.setting<Partial<Preferences>>('preferences', {}) };
   }
@@ -725,9 +787,11 @@ export class Repository {
     // A conversation with a Milo project stays one, whatever mode it is looked at in.
     const projects = new Set(this.setting<string[]>('auto.runs', []));
     const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
+    const secret = this.incognitoId();
     const folders = this.setting<ChatFolder[]>('ui.folders', []);
     const places = this.setting<Record<string, string>>('ui.folderOf', {});
     const known = new Set(folders.map((f) => f.id));
+    const hidden = secret ? (({ id, updatedAt, agentSessionId, messageCount }: Chat) => ({ id, updatedAt, agentSessionId, messageCount, kind: modes.get(id) || ('chat' as const) }))(this.chatRow(secret)) : null;
     let route = this.setting<SavedRoute>('ui.route', { page: 'home' });
     if (
       (route.page === 'chat' && !this.get('SELECT id FROM chats WHERE id=?', route.id)) ||
@@ -747,9 +811,10 @@ export class Repository {
       chats: this.all<Chat>(
         'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
       )
-        .filter((c) => !side.has(c.id))
+        .filter((c) => !side.has(c.id) && c.id !== secret)
         .map((c) => ({ ...c, pinned: Boolean(c.pinned), kind: projects.has(c.id) || open.get(c.id) ? 'milo' : modes.get(c.id) || (c.agentSessionId ? 'work' : 'chat'), folder: known.has(places[c.id]) ? places[c.id] : null })),
       folders,
+      incognito: hidden,
       activity: this.all<Activity>('SELECT * FROM activity ORDER BY id DESC LIMIT 30'),
       preferences: this.preferences(),
     };
@@ -762,8 +827,8 @@ export class Repository {
       pattern,
       pattern,
     );
-    // Side conversations are found through their main conversation, not in search.
-    const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
+    // Side conversations are found through their main conversation, not in search. An incognito one is never found.
+    const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', []), this.incognitoId()]);
     const chats = this.all<Chat>(
       "SELECT * FROM chats WHERE title LIKE ? ESCAPE '!' ORDER BY updatedAt DESC LIMIT 24",
       pattern,

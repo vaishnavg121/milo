@@ -4,6 +4,7 @@ import type { ListedChat } from '../../src/shared/contracts';
 import type { ChatFolder } from '../../src/shared/folders';
 import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from '../../src/renderer/src/components/ChatFolders';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from '../../src/renderer/src/components/ChatKind';
+import { IncognitoButton, useIncognito } from '../../src/renderer/src/components/Incognito';
 import { Button, Dialog } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { request, useMilo } from '../../src/renderer/src/state';
@@ -135,6 +136,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
   // The pill grows only when it has something to say, and "New chat" makes room for it.
   const wide = newer.state !== 'none' || Boolean(host && link.at === 'away');
   const states = new Map((ready && working ? working : []).map((w) => [w.chatId, w.state]));
+  const incognito = useIncognito((id) => to({ page: 'chat', id }));
   // The same page again only closes the sidebar.
   const to = (page: Page) => (close(), go(page));
   const row = (chat: ListedChat) => {
@@ -198,6 +200,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
         </div>
         <div className={`phone-bottom${wide ? ' is-wide' : ''}`}>
           <Button variant="primary" aria-label="New chat" onClick={() => to({ page: 'start' })}><SquarePen size={20} aria-hidden="true" /> <span>New chat</span></Button>
+          {ready && incognito && <IncognitoButton incognito={incognito} here={at.page === 'chat' && at.id === incognito.id} size={28} />}
           <button type="button" className="phone-me" aria-label={`Settings, ${told}`} onClick={() => to({ page: 'settings' })}>
             <Gear size={21} aria-hidden="true" />
             <span>

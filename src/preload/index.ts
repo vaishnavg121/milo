@@ -112,6 +112,8 @@ const operations: Operation[] = [
   'project.remove',
   'directory.choose',
   'chat.create',
+  'incognito.open',
+  'incognito.close',
   'chat.update',
   'folder.save',
   'folder.pin',

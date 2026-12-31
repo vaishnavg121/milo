@@ -167,8 +167,11 @@ export function checkFacts(json, messages, kind = 'day') {
     if ((from || []).some(id => !known.has(id))) problems.push('This passage points to a message that is not in these chats: ' + text.slice(0, 80))
     if (did.test(text) && !(from || []).some(id => mine.has(id))) problems.push('No message by me says I did this. Write "suggested" or name my message: ' + text.slice(0, 80))
   }
+  // A diary tells it in its own words. Copied passages also put Claude's words into my mouth.
+  const words = t => flat(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), said = ' ' + messages.map(m => words(m.text)).join(' | ') + ' '
+  const copied = text => { const w = words(text).split(' '); for (let i = 0; i + 20 <= w.length; i++) if (said.includes(' ' + w.slice(i, i + 20).join(' ') + ' ')) return problems.push('This passage is copied from the chat. Tell it in your own words, and say who said it: ' + text.slice(0, 80)) }
   const walk = v => { if (Array.isArray(v)) return v.forEach(walk); if (!v || typeof v !== 'object') return
-    if (typeof v.p === 'string') rests(v.p, v.from)
+    if (typeof v.p === 'string') { rests(v.p, v.from); copied(v.p) }
     if (Array.isArray(v.list || v.steps)) rests((v.list || v.steps).join(' '), v.from)
     if (v.box) rests(String(v.box.text), v.box.from)
     Object.values(v).forEach(walk) }

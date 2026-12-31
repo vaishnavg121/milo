@@ -503,6 +503,8 @@ export const schemas = {
   'chat.mode': z.strictObject({ id, mode: z.enum(['chat', 'work']) }),
   'chat.draft': z.strictObject({ id, text: z.string().max(100000) }),
   'chat.export': z.strictObject({ id, format: z.enum(['markdown', 'json']) }),
+  'incognito.open': empty,
+  'incognito.close': z.strictObject({ id }),
   'chat.create': z.strictObject({
     title: name.optional(),
     projectId: projectId.optional(),
