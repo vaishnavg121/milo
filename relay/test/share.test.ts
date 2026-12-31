@@ -1,0 +1,213 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { build } from 'esbuild';
+import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
+import type { Message } from '../../src/shared/contracts';
+import { readShareLink } from '../../src/shared/share';
+import { ShareService } from '../../src/main/share/shareService';
+
+// The real box in Cloudflare's own runtime, and three Milos of three people.
+let relay: Miniflare;
+let url = '';
+let folder = '';
+const services: ShareService[] = [];
+const options = async () => {
+  const out = await build({ entryPoints: [path.join(import.meta.dirname, '../src/worker.next.ts')], bundle: true, write: false, format: 'esm', target: 'es2023' });
+  return { ...convertV4MiniflareOptions({ modules: true, script: out.outputFiles[0].text, compatibilityDate: '2026-12-01', durableObjects: { ROOMS: { className: 'Room', useSQLite: true }, SHARES: { className: 'Share', useSQLite: true } } }), resourcePersistencePath: path.join(folder, 'cloud') };
+};
+before(async () => {
+  folder = await mkdtemp(path.join(tmpdir(), 'milo-share-'));
+  relay = new Miniflare(await options());
+  url = (await relay.ready).href.replace(/\/$/, '');
+});
+after(async () => {
+  for (const s of services) s.close();
+  await relay.dispose();
+  await rm(folder, { recursive: true, force: true, maxRetries: 5 });
+});
+const until = async (what: () => unknown, ms = 8000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 15))) if (await what()) return;
+  assert.fail(`Did not happen: ${what}`);
+};
+const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let nr = 0;
+const message = (role: 'user' | 'assistant', content: string, extra: Partial<Message> = {}): Message => ({
+  id: `m${++nr}`, chatId: 'c', content, role, agentId: role === 'assistant' ? 'codex' : null, modelId: null, accountId: null, state: 'complete', toolEvents: [], contextRefs: [], createdAt: new Date(1_800_000_000_000 + nr).toISOString(), ...extra,
+});
+type Chat = { title: string; updatedAt: string; messages: Message[]; folder: string | null };
+function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<string, unknown>()) {
+  const asked: string[] = [];
+  const service = new ShareService({
+    store: { get: (k, f) => structuredClone(kept.has(k) ? (kept.get(k) as typeof f) : f), set: (k, v) => void kept.set(k, structuredClone(v)) },
+    file: path.join(folder, `${name}.key`), protect: { seal: async (t) => Buffer.from(t), open: async (b) => b.toString() }, folder: path.join(folder, name),
+    chat: (id) => chats[id] || null, refuse: (id) => (chats[id] ? null : 'This chat is gone.'), clean: (t) => t.replace(/hunter2/g, '[redacted]'), label: () => 'Codex',
+    relay: () => url.replace(/^http/, 'ws'), changed: () => {}, asked: (who) => asked.push(who), lookMs: 40, firstPauseMs: 50,
+  });
+  if (!kept.size) service.set({ name });
+  services.push(service);
+  return { service, asked, kept, chats };
+}
+const say = (chat: Chat, ...m: Message[]) => {
+  chat.messages.push(...m);
+  chat.updatedAt = new Date(1_800_000_000_000 + ++nr).toISOString();
+};
+/** The whole way in: link, six digits on both sides, yes. */
+async function letIn(owner: ReturnType<typeof milo>, friend: ReturnType<typeof milo>, box: string) {
+  const mine = () => owner.service.view().mine.find((m) => m.box === box)!;
+  const open = mine().invites.find((i) => i.link)!;
+  await friend.service.join(`Read this: ${open.link}`);
+  const theirs = () => friend.service.view().theirs.find((t) => t.box === box)!;
+  await until(() => theirs().digits && mine().invites.find((i) => i.token === open.token)?.guest?.digits);
+  assert.match(theirs().digits!, /^\d{6}$/);
+  assert.equal(mine().invites.find((i) => i.token === open.token)!.guest!.digits, theirs().digits);
+  assert.equal(theirs().phase, 'asking');
+  await owner.service.decide(box, open.token, true);
+  await until(() => theirs().phase === 'reading');
+}
+const texts = async (m: ReturnType<typeof milo>, box: string) => (await m.service.read(box)).messages.map((x) => x.text);
+
+test('a chat is read by those the owner lets in, follows along, and leaves Cloudflare when sharing ends', async () => {
+  const chat: Chat = { title: 'A bakery', updatedAt: '1', folder: 'C:\\Work\\bakery', messages: [
+    message('user', 'My password: hunter2. Look at C:\\Work\\bakery\\src\\a.ts', { contextRefs: [{ id: 'x' }] }),
+    message('assistant', 'Done.', { toolEvents: [{ id: '1', name: 'npm test', status: 'completed', target: '', detail: '', kind: 'command', command: 'npm test', exitCode: 0 }] }),
+  ] };
+  const owner = milo('Asha', { c: chat });
+  const riya = milo('Riya');
+  const ben = milo('Ben');
+  const started = await owner.service.share('c');
+  const { box } = started.mine[0];
+  await until(() => owner.service.view().mine[0].state === 'ready' && owner.service.view().mine[0].waiting === 0);
+  await letIn(owner, riya, box);
+  assert.deepEqual(owner.asked, ['Riya']);
+  await until(async () => (await texts(riya, box)).length === 2);
+  const got = await riya.service.read(box);
+  assert.equal(got.share.title, 'A bakery');
+  assert.equal(got.share.by, 'Asha');
+  assert.equal(got.messages[0].text, 'My password: [redacted]. Look at .\\src\\a.ts');
+  assert.equal(got.messages[0].kept, 1);
+  assert.deepEqual(got.messages[1].did, { commands: ['npm test'], files: [] });
+
+  // New, changed and taken out: the copy follows. An answer that still runs is not there yet.
+  const running = message('assistant', 'Half', { state: 'streaming' });
+  say(chat, message('user', 'And bread?'), running);
+  await until(async () => (await texts(riya, box)).includes('And bread?'));
+  assert.ok(!(await texts(riya, box)).includes('Half'));
+  Object.assign(running, { state: 'complete', content: 'Whole' });
+  say(chat);
+  await until(async () => (await texts(riya, box)).includes('Whole'));
+  chat.messages.splice(0, 1);
+  say(chat);
+  await until(async () => (await texts(riya, box)).length === 3);
+
+  // A second one gets the history too. The first is removed and hears nothing new.
+  await owner.service.invite(box);
+  await letIn(owner, ben, box);
+  await until(async () => (await texts(ben, box)).length === 3);
+  const key = owner.service.view().mine[0].people.find((p) => p.name === 'Riya')!.key;
+  await owner.service.remove(box, key);
+  await until(() => riya.service.view().theirs[0].phase === 'removed');
+  say(chat, message('user', 'Only for Ben'));
+  await until(async () => (await texts(ben, box)).includes('Only for Ben'));
+  assert.ok(!(await texts(riya, box)).includes('Only for Ben'));
+
+  // Nothing readable lies online or in the settings: no word, no name.
+  const files = (await readdir(path.join(folder, 'cloud'), { recursive: true, withFileTypes: true })).filter((f) => f.isFile());
+  assert.ok(files.length);
+  const online = Buffer.concat(await Promise.all(files.map((f) => readFile(path.join(f.parentPath, f.name))))).toString('latin1');
+  for (const word of ['bakery', 'Riya', 'Asha', 'npm test', 'bread']) assert.ok(!online.includes(word), word);
+  assert.ok(online.includes(owner.service.view().mine[0].people[0].key), 'the box itself is what was looked at');
+
+  assert.equal((await owner.service.stop(box)).mine.length, 0);
+  await until(() => ben.service.view().theirs[0].phase === 'ended');
+  assert.equal((await texts(ben, box)).length, 4);
+  const again = milo('Asha', { c: chat }, owner.kept);
+  await again.service.start();
+  assert.equal(again.service.view().mine.length, 0);
+});
+
+test('an invitation lets in one person, once, and only after a yes', async () => {
+  const chat: Chat = { title: 'T', updatedAt: '1', folder: null, messages: [message('user', 'secret words')] };
+  const owner = milo('Omar', { c: chat });
+  const [first, second, late] = [milo('First'), milo('Second'), milo('Late')];
+  const { box, invites } = (await owner.service.share('c')).mine[0];
+  const { link, token } = invites[0];
+  assert.equal(readShareLink(link!)!.box, box);
+  await until(() => owner.service.view().mine[0].waiting === 0);
+  await assert.rejects(owner.service.join(link!), /your own invitation/);
+  await first.service.join(link!);
+  await until(() => first.service.view().theirs[0].digits);
+  await second.service.join(link!);
+  await until(() => second.service.view().theirs[0].phase === 'declined');
+  assert.match(second.service.view().theirs[0].error, /used this invitation/);
+  await until(() => owner.service.view().mine[0].invites[0].guest?.digits);
+  await owner.service.decide(box, token, false);
+  await until(() => first.service.view().theirs[0].phase === 'declined');
+  assert.deepEqual(await texts(first, box), []);
+  assert.equal(owner.service.view().mine[0].people.length, 0);
+  await late.service.join(link!);
+  await until(() => late.service.view().theirs[0].phase === 'declined');
+  // Taken back before anybody came.
+  const open = (await owner.service.invite(box)).mine[0].invites[0];
+  await until(() => owner.service.view().mine[0].state === 'ready');
+  await rest(100);
+  await owner.service.uninvite(box, open.token);
+  await late.service.leave(box);
+  await late.service.join(open.link!);
+  await until(() => late.service.view().theirs[0].phase === 'declined');
+  await owner.service.stop(box);
+});
+
+test('both Milos may be closed and opened again, and turning off without a connection is done later', async () => {
+  const chat: Chat = { title: 'T', updatedAt: '1', folder: null, messages: [message('user', 'one')] };
+  const owner = milo('Oda', { c: chat });
+  const friend = milo('Finn');
+  const { box } = (await owner.service.share('c')).mine[0];
+  await until(() => owner.service.view().mine[0].waiting === 0);
+  await letIn(owner, friend, box);
+  await until(async () => (await texts(friend, box)).length === 1);
+  friend.service.close();
+  say(chat, message('assistant', 'two'));
+  await until(() => owner.service.view().mine[0].waiting === 0);
+  owner.service.close();
+  say(chat, message('user', 'three'));
+  const back = milo('Finn', {}, friend.kept);
+  await back.service.start();
+  await until(async () => (await texts(back, box)).length === 2);
+  assert.equal(back.service.view().theirs[0].news, false);
+  const again = milo('Oda', { c: chat }, owner.kept);
+  await again.service.start();
+  await until(async () => (await texts(back, box)).length === 3);
+  assert.deepEqual(await texts(back, box), ['one', 'two', 'three']);
+
+  // Cloudflare cannot be reached: it stays on the list until the copy is really gone.
+  const port = Number(new URL(url).port);
+  await relay.dispose();
+  await until(() => again.service.view().mine[0].state === 'away');
+  const view = await again.service.stop(box);
+  assert.equal(view.mine[0].ending, true);
+  relay = new Miniflare({ ...(await options()), port });
+  await relay.ready;
+  await until(() => again.service.view().mine.length === 0, 15_000);
+  await until(() => back.service.view().theirs[0].phase === 'ended', 15_000);
+});
+
+test('the box refuses strangers, and what is not the writer’s own', async () => {
+  const owner = milo('Ola', { c: { title: 'T', updatedAt: '1', folder: null, messages: [message('user', 'x')] } });
+  const { box } = (await owner.service.share('c')).mine[0];
+  await until(() => owner.service.view().mine[0].waiting === 0);
+  const { newBoxCaller } = await import('./shareCaller');
+  const stranger = newBoxCaller(url, box);
+  assert.equal(await stranger.enter({ as: 'owner', salt: 'x' }), 4403);
+  assert.equal(await stranger.enter({ as: 'member' }), 4401);
+  assert.equal(await stranger.enter({ as: 'guest', token: 'guess' }), 4410);
+  assert.equal(await stranger.enter({ as: 'member', wrong: true }), 4403);
+  assert.equal(await newBoxCaller(url, 'a'.repeat(40)).enter({ as: 'member' }), 4404);
+  const link = readShareLink(owner.service.view().mine[0].invites[0].link!)!;
+  // Before a yes, somebody with the link reads and writes nothing.
+  for (const t of ['since', 'put', 'members', 'end', 'invite']) assert.match(await stranger.tries(link.code, { t, id: 1, n: 0 }), /Not allowed/);
+  assert.equal((await fetch(`${url}/share`)).status, 200);
+  assert.deepEqual(await (await fetch(`${url}/share`)).json(), { milo: 'share', version: 1 });
+});
