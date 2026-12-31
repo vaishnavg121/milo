@@ -6,10 +6,12 @@ import { test, type TestContext } from 'node:test';
 import type { ZodType } from 'zod';
 import { Repository } from '../../src/main/database';
 import { Wait } from '../../src/main/autoService';
-import { Diary } from '../../src/main/vault/diary';
-import { named, partsOf } from '../../src/main/vault/diaryAsk';
+import { Diary, tooEarly } from '../../src/main/vault/diary';
+import { named, partsOf, they } from '../../src/main/vault/diaryAsk';
+import { checkFacts } from '../../src/main/vault/notes.mjs';
 import { VaultService } from '../../src/main/vault/service';
 import { handmade, type ChatPage, type ProjectPage } from '../../src/main/vault/vaultWriter';
+import { mendJson } from '../../src/shared/auto';
 import { neverLearns } from '../../src/shared/workModels';
 import { madeUpVault, outsideMilo } from '../support/madeUpVault';
 
@@ -194,4 +196,24 @@ test('pieces, names of messages and what counts as the user’s hand', () => {
   assert.deepEqual(named({ from: 'M2', chart: { arrows: [{ from: 'm1', to: 'b' }] }, x: [{ from: ['[m1]', 'm9'] }] }, [{ id: 'aa', you: true, text: '' }, { id: 'bb', you: false, text: '' }]), { from: ['bb'], chart: { arrows: [{ from: 'm1', to: 'b' }] }, x: [{ from: ['aa', 'm9'] }] });
   assert.deepEqual(handmade('> - [x] a\nb\nmine', '> - [ ] a\nb', '> - [ ] a\nc'), { body: '> - [x] a\nc', own: ['mine'] });
   assert.deepEqual(['groq/x', 'opencode/deepseek-v4.1-flash-free', 'opencode/mimo-v2.6-flash-free', 'zai/glm-4.7-flash', 'nvidia/x', 'opencode/big-pickle'].map(neverLearns), [true, true, false, false, false, false]);
+});
+
+test('a guessed “he” becomes “they”, and a chat about an app may speak of its users', () => {
+  assert.equal(they('He also recommended it, and he was sure. I told him that his plan, he’s calm, is what she has.'), 'They also recommended it, and they were sure. I told them that their plan, they’re calm, is what they have.');
+  assert.equal(they('The other theme, here and there.'), 'The other theme, here and there.');
+  const said = [{ id: 'a', you: true, text: 'my app asks for location' }, { id: 'b', you: false, text: 'Ask after the user opens the map.' }];
+  const wrong = (p: string) => checkFacts({ parts: [{ blocks: [{ p, from: ['a'] }] }] }, said).problems.filter((x) => x.startsWith('Never write'));
+  assert.equal(wrong('Claude suggested asking me first, before the user opens the map.').length, 0);
+  assert.equal(wrong('The user asked about my app.').length, 1);
+});
+
+test('two brackets that changed places are put right', () => {
+  const row = '{"blocks":[{"table":{"head":["Way","Good"],"rows":[["a","b"],["c","d"]}],"from":["m2"]},{"p":"x","from":["m1"]}]}';
+  assert.deepEqual(JSON.parse(mendJson(row)), { blocks: [{ table: { head: ['Way', 'Good'], rows: [['a', 'b'], ['c', 'd']] }, from: ['m2'] }, { p: 'x', from: ['m1'] }] });
+});
+
+test('a promise is not told as done', () => {
+  const page = { state: 'It works, meeting the beta deadline.', inShort: ['Beta delivered'] };
+  assert.equal(tooEarly(page, 'I promised Ravi the beta by Sunday.').length, 2);
+  assert.equal(tooEarly({ inShort: ['Released version 0.4.0'] }, 'I released it today').length, 0);
 });

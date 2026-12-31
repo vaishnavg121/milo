@@ -672,6 +672,14 @@ export function mendJson(text: string) {
       if (c === '{' || c === '[') open.push(c === '{' ? '}' : ']');
       if (c === '}' || c === ']') {
         if (!open.includes(c)) continue;
+        // "}]" where only "]}" can stand: two brackets changed places.
+        const next = c === '}' && open.at(-1) === ']' && open.at(-2) === '}' && open.at(-3) === '}' && /^\s*\]/.exec(text.slice(i + 1, i + 200));
+        if (next) {
+          out += ']}';
+          open.splice(-2);
+          i += next[0].length;
+          continue;
+        }
         while (open.at(-1) !== c) out += open.pop();
         open.pop();
       }

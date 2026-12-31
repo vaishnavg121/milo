@@ -13,16 +13,23 @@ export const isBusy = (message: string) => /\b50[23]\b|overloaded|high demand|te
 /** Nobody was there to answer, such as a local program that is switched off, or a model that the service does not give out now. That says nothing about the model either. */
 export const isAway = (message: string) => /connection ?refused|unable to connect|econn(?:refused|reset)|enotfound|fetch failed|network error|provider returned error|not found for account|no (?:allowed )?(?:endpoints|providers) (?:found|available)/i.test(message);
 
+/** The service offers this model only to those who pay. Its other models still work. */
+export const needsPlan = (message: string) => /not available on the [\w ]*free plan/i.test(message);
+
 export function limitIssue(message: string, limit: Limit): ConnectionIssue {
   return { kind: limit.kind, title: limit.kind === 'rate-limit' ? 'Request rate limited' : 'Free limit reached', message, status: null, retryAfterSeconds: null, resetAt: limit.until ? new Date(limit.until).toISOString() : null };
 }
 
 type Rest = { until: string; at: number; times: number; kind: Limit['kind']; /** When it would have ended, had the user not asked for another try. */ due?: string };
 const KEY = 'free.rests';
+/** Services that count for each model on its own (console.groq.com/docs/rate-limits, read on 2026-12-31). */
+const BY_MODEL = ['groq'];
+const serviceOf = (model: string) => model.split('/')[0];
+const counts = (model: string) => (BY_MODEL.includes(serviceOf(model)) ? model : serviceOf(model));
 
 /**
- * Free services that rest because their limit is used up. A limit counts for the whole service, so all of its models
- * rest, and everything else goes on. It is kept over a restart, for every project.
+ * Free services that rest because their limit is used up. A limit mostly counts for the whole service, so all of its
+ * models rest, and everything else goes on. It is kept over a restart, for every project.
  */
 export class FreeRests {
   constructor(private repo: Pick<Repository, 'setting' | 'saveSetting'>) {}
@@ -31,12 +38,12 @@ export class FreeRests {
   }
   /** `model` is “service/model”. */
   until(model: string, now = Date.now()): string | null {
-    const rest = this.all()[model.split('/')[0]];
+    const rest = this.all()[counts(model)];
     return rest && Date.parse(rest.until) > now ? rest.until : null;
   }
   /** Rests the service of this model. Without a time from the service, each refusal in a row makes the rest longer. */
   rest(model: string, issue: Pick<ConnectionIssue, 'kind' | 'resetAt'>, now = Date.now()): string {
-    const provider = model.split('/')[0];
+    const provider = counts(model);
     const all = this.all();
     const kind = issue.kind as Limit['kind'];
     // Several agents hear of the same limit at once: that is one refusal. So is a try before its time.
@@ -45,7 +52,7 @@ export class FreeRests {
     // OpenCode's own service gave more after about twenty minutes, so the first rest is short.
     const grown = kind === 'billing' ? 6 * HOUR : kind === 'quota' ? Math.min(6 * HOUR, 20 * MINUTE * 3 ** (times - 1)) : Math.min(30, 2 ** times) * MINUTE;
     // A plan that counts by the day is open again when the day changes, whatever the growing rest says.
-    const until = issue.resetAt ? Math.max(Date.parse(issue.resetAt), now + 5000) : kind === 'quota' ? Math.min(now + grown, nextDay(now, provider)) : now + grown;
+    const until = issue.resetAt ? Math.max(Date.parse(issue.resetAt), now + 5000) : kind === 'quota' ? Math.min(now + grown, nextDay(now, serviceOf(model))) : now + grown;
     all[provider] = { until: new Date(until).toISOString(), at: now, times, kind };
     this.repo.saveSetting(KEY, all);
     return all[provider].until;
@@ -59,7 +66,7 @@ export class FreeRests {
   /** It answered a turn that began then: the next refusal is a first one again. Another agent may have met the limit since. */
   works(model: string, began = Date.now()) {
     const all = this.all();
-    const provider = model.split('/')[0];
+    const provider = counts(model);
     if (!all[provider] || all[provider].at >= began) return;
     delete all[provider];
     this.repo.saveSetting(KEY, all);
@@ -68,4 +75,4 @@ export class FreeRests {
     return Object.entries(this.all()).filter(([, r]) => Date.parse(r.until) > now).map(([id, r]) => ({ id, name: serviceName(id), until: r.until, why: r.kind === 'billing' ? 'It asks for credit' : r.kind === 'quota' ? 'Free limit used up' : 'Too many requests' }));
   }
 }
-export const serviceName = (id: string) => (id === 'opencode' ? 'OpenCode' : ONLINE_SOURCES.find((s) => s.id === id)?.name || id);
+export const serviceName = (id: string): string => (id === 'opencode' ? 'OpenCode' : ONLINE_SOURCES.find((s) => s.id === id)?.name || (id.includes('/') ? `${serviceName(id.split('/')[0])} (${id.split('/').at(-1)})` : id));

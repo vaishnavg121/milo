@@ -3,6 +3,7 @@
 ## Next
 
 - **A diary in your Obsidian vault.** Every night Milo saves a copy of each conversation, and free models that don't learn from it write a diary page, with pages for projects and for what you learned. At a limit the day waits and is written later. What you add or tick stays. Off until you turn it on under Settings, Memory, Your vault.
+- **Free services are used better.** Groq counts for each model on its own, so its other models go on when one rests. Milo waits through limits that end within a minute, and skips models that a service gives only to paying accounts.
 
 ## 0.11.0-stage-a.57
 

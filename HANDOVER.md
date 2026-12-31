@@ -104,7 +104,7 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.57**. Wind
 
 ### In progress
 
-**On the branch `claude/obsidian-diary`, not published:** Milo's nightly diary in the user's vault (docs/architecture/VAULT.md, “The diary”), which the owner put first on 2026-12-31. Built, with unit tests on a made-up vault. Next: a window test, real free models with made-up chats (style and facts), pictures of the settings for the owner. The owner's real vault stays untouched until they switch it on.
+**On the branch `claude/obsidian-diary`, not published:** Milo's nightly diary in the user's vault (docs/architecture/VAULT.md, “The diary”), which the owner put first on 2026-12-31. Built, with unit tests on a made-up vault. Since 1 January it runs in a window with real free models on made-up chats: Groq and Cloudflare wrote a day, a project page and subject pages. Each model on its own is being compared, and the free OpenCode models follow when their day begins again. Then pictures of the settings for the owner. The owner's real vault stays untouched until they switch it on.
 
 **a.57** is published (PR 72, 2026-12-31). It holds the videos, plugin and sidebar work, with the owner's yes of 2026-12-31 after pictures and an old and new film:
 

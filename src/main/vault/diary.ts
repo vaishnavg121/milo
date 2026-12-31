@@ -254,6 +254,8 @@ export class Diary {
         day.pieces[key] = { answer: named(answer, part.messages), project: page.project && page.projectId ? { id: page.projectId, name: page.project } : null, chatId: page.id };
       });
     }
+    // The day itself does not wait for the pages about its subjects.
+    if (Object.keys(day.pieces).length) await this.draw(date);
     await this.deeper(date, day, parts.filter((p) => day.pieces[p.key]).map((p) => ({ key: p.key, part: p.part, piece: day.pieces[p.key] })), attempt, ask);
     day.waits = [...new Map(parts.filter((p) => !day.pieces[p.key]).map((p) => [p.page.id, { chatId: p.page.id, title: p.part.title }])).values()];
     const wait = rest as Wait | null;
@@ -393,12 +395,19 @@ export class Diary {
 }
 const mark = () => `~~~ ${randomBytes(6).toString('hex')} ~~~`;
 /** Everything that is wrong with an answer, in words for the model. `around`: what Milo itself told it beside the chat. */
+/** The short summary calls something finished that no message speaks of: a promise is easily told as done. */
+export function tooEarly(json: unknown, source: string): string[] {
+  const { state, inShort } = (json || {}) as { state?: unknown; inShort?: unknown };
+  const said = [state, ...(Array.isArray(inShort) ? inShort : [])].filter((x) => typeof x === 'string').join('\n');
+  const done = [...said.matchAll(/\b(?:deliver|releas|shipp|publish|launch|deploy|complet)ed\b|\bmeeting (?:the|my) (?:\w+ )?deadline\b/gi)].map((m) => m[0]);
+  return [...new Set(done)].filter((w) => !source.toLowerCase().includes(w.toLowerCase().replace(/ed$/, ''))).map((w) => `Nothing in the text says “${w}”. What was only promised or planned is still open.`);
+}
 function problems(shape: () => string[], json: unknown, messages: Source[], around: string, kind: 'day' | 'project' | 'learned') {
   try {
     const numbers = (p: string) => p.startsWith('These numbers do not stand');
     const facts = checkFacts(json, messages, kind).problems.filter((p) => !numbers(p));
     const wide = checkFacts(json, [...messages, { id: randomUUID(), you: false, text: around }], kind).problems.filter(numbers);
-    return [...new Set([...shape(), ...facts, ...wide])].slice(0, 12).join('\n');
+    return [...new Set([...shape(), ...facts, ...wide, ...tooEarly(json, `${messages.map((m) => m.text).join('\n')}\n${around}`)])].slice(0, 12).join('\n');
   } catch (e) {
     return `The answer has a wrong shape: ${first(e)}`;
   }

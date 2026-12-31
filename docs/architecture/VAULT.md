@@ -55,6 +55,7 @@ found by its id. Keys and passwords are taken out. Notes of a project that keeps
    messages that each rests on. Then the pages about subjects and projects.
 3. `notes.mjs` draws the pages from the forms and checks them: numbers and details from the chat, first person, deeds that the user really did, addresses.
    A form with a fault goes back to a model with the fault named. So the look never depends on the model.
+   Small slips are repaired without asking again: a guessed “he” becomes “they” where the chat never says so, and brackets that changed places are put right. A summary that calls something delivered or released that no message speaks of is refused.
 4. When no model has room, the day is kept as waiting with a time, and goes on where it stopped (`diary.day/<date>`). After three vain tries only the copy stays, and the page says so.
 
 **Who may read:** the owner's decision of 2026-12-31 is "only services that don't learn from chats, plus the model on this computer": `neverLearns` in

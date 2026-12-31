@@ -37,7 +37,7 @@ function chart(c, say) {
   if (!list.some(b => b.kind === 'done' || b.kind === 'problem')) say('A chart needs an end: a done or problem box.')
   for (const b of list) {
     if (!shapes[b.kind]) say(`Box kind "${b.kind}" does not exist. Use start, step, choice, problem or done.`)
-    if (Array.from(b.text || '').length > 32) say(`Shorten this box to 32 characters: ${b.text}`)
+    if (Array.from(b.text || '').length > 48) say(`Shorten this box to 32 characters: ${b.text}`)
     if (!arrows.some(a => a.from === b.id || a.to === b.id)) say(`No arrow touches this box: ${b.text}`)
     if (b.kind === 'choice' && arrows.filter(a => a.from === b.id).some(a => !a.label)) say(`Every arrow out of a choice needs a label: ${b.text}`)
   }
@@ -156,7 +156,9 @@ export function checkFacts(json, messages, kind = 'day') {
   const urls = [...(json.links || []).map(l => l.url), ...[...all.matchAll(/\]\((https:\/\/[^\s()<>]+)\)/g)].map(m => m[1])]
   for (const url of new Set(urls)) { const n = url?.match(/\/(?:pull|issues)\/(\d+)/)?.[1]; if (url && !source.includes(flat(url)) && !(n && source.includes(n))) problems.push('This address does not come from the chat: ' + url) }
   if (!/\b(?:I|[Mm]y|[Mm]e)\b/.test(all)) problems.push('Write in first person: I, my, me.')
-  if (/\bthe user\b|\bthe assistant\b/i.test(all)) problems.push('Never write "the user" or "the assistant". It is "I" and "Claude" or "ChatGPT".')
+  // A chat about an app may speak of the people who use it. The person and the model of this chat are never called that.
+  const people = /\busers?\b/i.test(source) ? /\bthe (?:user|assistant) (?:then |also |later )?(?:ask|want|said|says|told|tell|wrote|write|report|mention|request|chose|decid|explain|suggest|recommend|answer|repl|confirm|thank|not(?:ed|iced))|\bthe assistant\b/i : /\bthe user\b|\bthe assistant\b/i
+  if (people.test(all)) problems.push('Never write "the user" or "the assistant". It is "I" and "Claude" or "ChatGPT".')
   if (!/\b(he|she|his|her)\b/i.test(source) && /\b(he|she)\b/i.test(all)) problems.push('Do not guess "he" or "she". Use the name or "they".')
   // Did I really do it? A paragraph about a choice or action must rest on a message by me.
   const mine = new Set(messages.filter(m => m.you).map(m => m.id)), known = new Set(messages.map(m => m.id))

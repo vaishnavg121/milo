@@ -36,7 +36,7 @@ const operations: Operation[] = [
   'videos.view', 'videos.create', 'videos.go', 'videos.say', 'videos.set', 'videos.skill', 'videos.scene', 'videos.pictures', 'videos.stop', 'videos.open', 'videos.remove', 'videos.file', 'videos.addPicture',
   'routines.view', 'routines.create', 'routines.say', 'routines.answer', 'routines.set', 'routines.source', 'routines.deliver', 'routines.approve', 'routines.switch', 'routines.run', 'routines.again', 'routines.stop', 'routines.decide', 'routines.open', 'routines.read', 'routines.skill', 'routines.remove', 'routines.windows',
   'posts.save', 'posts.send', 'posts.set', 'posts.picture', 'posts.page', 'posts.connect', 'posts.cancel', 'posts.disconnect', 'posts.money', 'posts.console',
-  'vault.view', 'vault.choose', 'vault.forget', 'vault.read', 'vault.write', 'vault.account', 'vault.suggestion', 'vault.chat', 'vault.open',
+  'vault.view', 'vault.choose', 'vault.forget', 'vault.read', 'vault.write', 'vault.account', 'vault.diary', 'vault.diaryNow', 'vault.suggestion', 'vault.chat', 'vault.open',
   'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.main', 'memory.project', 'memory.answer', 'memory.saved',
   'notebook.page', 'notebook.notes', 'notebook.change', 'notebook.keep',
   'recipe.make', 'recipe.list', 'recipe.change',

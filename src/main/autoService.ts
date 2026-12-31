@@ -981,9 +981,29 @@ export class AutoService {
   async think<T>(chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, /** Only a model that sees pictures answers. */ pictures: string[] = [], /** For an answer that is not one JSON object. Null: it is read as JSON after all. */ taken?: (text: string) => object | null): Promise<T> {
     const run = this.aside(chatId, options, text);
     let why = 'no agent is free.';
+    // Some services count by the minute: what is over in a moment is waited for, and no answer is lost.
+    let patience = 6;
+    const soonOver = async (until: string | null) => {
+      const ms = until ? Date.parse(until) - Date.now() : Infinity;
+      if (ms > 90_000 || patience-- <= 0) return false;
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, Math.max(1000, ms + 1000));
+        signal.addEventListener('abort', () => (clearTimeout(timer), done()), { once: true });
+      });
+      if (signal.aborted) throw new Ended();
+      return true;
+    };
     try {
       for (let tries = 0; tries < 4; tries++) {
-        const all = (await this.candidates(run, null, true, pictures.length > 0)).filter((c) => !run.excluded.includes(`lead/${key(c)}`));
+        let there: AutoCandidate[];
+        for (;;)
+          try {
+            there = await this.candidates(run, null, true, pictures.length > 0);
+            break;
+          } catch (e) {
+            if (!(e instanceof Wait) || !(await soonOver(e.until))) throw e;
+          }
+        const all = there.filter((c) => !run.excluded.includes(`lead/${key(c)}`));
         if (signal.aborted) throw new Ended();
         if (!all.length) break;
         const pick = await this.router.pick({ role: 'lead', title, detail: text.slice(0, 4000), difficulty: 'normal', problems: [], builtBy: [], small: true }, all, this.jevPicks(options));
@@ -992,7 +1012,11 @@ export class AutoService {
           const chat = this.child(run, pick, title, 'chat');
           let message = text;
           for (let i = 0; i < 2; i++) {
-            const { result } = await this.turn(run, signal, pick, chat, message, 'talk', '', null, i ? [] : pictures);
+            const { result } = await this.turn(run, signal, pick, chat, message, 'talk', '', null, i ? [] : pictures).catch(async (e) => {
+              // The same model knows its first answer, so its second one is worth a short wait.
+              if (!i || !(e instanceof Again) || e.why !== 'limit' || !(await soonOver(this.rests.until(pick.model)))) throw e;
+              return this.turn(run, signal, pick, chat, message, 'talk');
+            });
             if (result.outcome !== 'complete') throw new Again(result.issue?.message || 'it was stopped.');
             const other = taken?.(result.text);
             const read = readAnswer(other ? JSON.stringify(other) : result.text, schema);

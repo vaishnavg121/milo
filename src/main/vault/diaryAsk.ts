@@ -124,14 +124,26 @@ export type DayAnswer = z.infer<typeof daySchema>;
 export type LearnedAnswer = z.infer<typeof learnedSchema>;
 export type ProjectAnswer = z.infer<typeof projectSchema>;
 
+const THEY: Record<string, string> = { he: 'they', she: 'they', him: 'them', his: 'their', her: 'their', himself: 'themselves', herself: 'themselves' };
+const ARE: Record<string, string> = { is: 'are', was: 'were', has: 'have', "'s": "'re", '’s': '’re', does: 'do' };
+/** Many models guess “he” for Claude or a friend. Where the chat never says so, it becomes “they”. */
+export const they = (text: string) => text.replace(/\b(he|she|him|his|her|himself|herself)\b(?:( )(is|was|has|does)\b|('s|’s)(?!\w))?/gi, (all, word: string, gap?: string, verb?: string, short?: string) => {
+  const to = THEY[word.toLowerCase()];
+  const said = word[0] === word[0].toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to;
+  const subject = to === 'they';
+  return said + (verb ? gap + (subject ? ARE[verb.toLowerCase()] : verb) : short ? (subject ? ARE[short.toLowerCase()] : short) : '');
+});
+
 /** The short names of the messages become their real ids again. A name that does not exist stays, and the check finds it. */
 export function named<T>(value: T, messages: Source[]): T {
+  const guessed = !messages.some((m) => /\b(?:he|she|him|his|her)\b/i.test(m.text));
   const ids = new Map([...aliases(messages)].map(([id, name]) => [name, id]));
   const real = (x: unknown) => ids.get(String(x).toLowerCase().replace(/[^m\d]/g, '')) ?? String(x);
   const walk = (v: any, inChart: boolean): any => {
     if (Array.isArray(v)) return v.map((x) => walk(x, inChart));
+    if (typeof v === 'string') return guessed ? they(v) : v;
     if (!v || typeof v !== 'object') return v;
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'from' && !inChart ? (Array.isArray(x) ? x : [x]).map(real) : walk(x, inChart || k === 'chart' || k === 'arrows')]));
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'code' || k === 'url' ? x : k === 'from' && !inChart ? (Array.isArray(x) ? x : [x]).map(real) : walk(x, inChart || k === 'chart' || k === 'arrows')]));
   };
   return walk(value, false);
 }
