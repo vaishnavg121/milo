@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.55**. Windows `v0.11.0-stage-a.55` and Android `phone-v0.1.209` are published and visible to the two update checks.
+Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**, not published yet. Windows `v0.11.0-stage-a.55` and Android `phone-v0.1.209` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
@@ -105,15 +105,15 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.55**. Wind
 **a.56** is on the branch `claude/video-maker`, from 2026-12-31, after the owner's go-ahead for all of it on that day. It holds:
 
 - **The video maker** (docs/architecture/VIDEOS.md): the whole way from the idea to the film. Two real videos were made without repair by hand
-  (Codex, the real voice). They showed doubled captions and a bare lower third; both are checked for now. The third, with free models only, is
-  being made. It showed that free agents can only work one after another in a folder: a scene that fails beside others is now tried again alone.
+  (Codex, the real voice). They showed doubled captions and a bare lower third; both are checked for now. The third was made with free models only: right and clear,
+  plainer drawings, about 50 minutes for them. It showed that free agents can only work one after another in a folder: a scene that fails beside others is now tried again alone.
 - **Voice moods** (VOICE_MOODS.md), a 2.3 GB download by the user's click. The real voice was heard through the new code; the button in Settings with the real model was not tried.
 - **The computer's settings, sign-ins, plugins, skills and videos on the phone**, in step both ways (PHONE.md, "The computer's settings on the phone"). Tested with stand-ins and a
   small Chromium window. Real sign-ins from a phone and a physical phone are not tried.
 
-Checks so far: type checks, all unit tests but one at the first run (a real fault: two operations of the Videos page were missing in the preload script; repaired, that test passes),
-every test of `phone.spec.ts` (two need the real programs and are skipped) and `videos.spec.ts`. The whole window suite was started on 2026-12-31 at about 17:20 IST; its result is not here yet.
-Next: that result, pictures to the owner before anything is published, then the version, its installer and the phone app.
+Checks: type checks, all unit tests, and the whole window suite on 2026-12-31 (191 tests: 183 passed, 6 skipped, 2 failed). Of the two, “several agents at once” passed alone,
+and the menu of the last conversation in a small window was a real fault of the new Videos entry: rows of the sidebar are now tighter in a low window. That test and the layout pass were run again and pass.
+Next: installer, packaged checks, merge, release for Windows and the phone.
 
 **Comparison of one sales dashboard** (2026-12-31, the same request and models, Codex; all three add up to the same right totals and work without the internet):
 
