@@ -32,7 +32,7 @@ const all = {
   telemetry: ['clear', 'configure', 'summary'],
   update: ['act', 'automatic', 'view'],
   vault: ['account', 'chat', 'diary', 'diaryNow', 'forget', 'read', 'suggestion', 'view', 'write'],
-  videos: ['addPicture', 'create', 'file', 'go', 'pictures', 'remove', 'say', 'scene', 'set', 'skill', 'stop', 'view'],
+  videos: ['addPicture', 'back', 'create', 'file', 'forget', 'go', 'learn', 'learnPicture', 'pictures', 'remove', 'say', 'scene', 'set', 'skill', 'stop', 'view'],
   voice: ['download', 'groq', 'online', 'remove', 'view'],
   workspace: ['state'],
 } as const;
