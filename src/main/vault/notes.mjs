@@ -157,7 +157,7 @@ export function checkFacts(json, messages, kind = 'day') {
   for (const url of new Set(urls)) { const n = url?.match(/\/(?:pull|issues)\/(\d+)/)?.[1]; if (url && !source.includes(flat(url)) && !(n && source.includes(n))) problems.push('This address does not come from the chat: ' + url) }
   if (!/\b(?:I|[Mm]y|[Mm]e)\b/.test(all)) problems.push('Write in first person: I, my, me.')
   // A chat about an app may speak of the people who use it. The person and the model of this chat are never called that.
-  const people = /\busers?\b/i.test(source) ? /\bthe (?:user|assistant) (?:then |also |later )?(?:ask|want|said|says|told|tell|wrote|write|report|mention|request|chose|decid|explain|suggest|recommend|answer|repl|confirm|thank|not(?:ed|iced))|\bthe assistant\b/i : /\bthe user\b|\bthe assistant\b/i
+  const people = /\busers?\b/i.test(source) ? /\bthe (?:user|assistant) (?:then |also |later )?(?:ask|want|said|says|told|tell|wrote|write|report|mention|request|chose|decid|explain|suggest|recommend|answer(?!\w* the (?:permission|system|dialog|prompt))|repl|confirm|thank|not(?:ed|iced))|\bthe assistant\b/i : /\bthe user\b|\bthe assistant\b/i
   if (people.test(all)) problems.push('Never write "the user" or "the assistant". It is "I" and "Claude" or "ChatGPT".')
   if (!/\b(he|she|his|her)\b/i.test(source) && /\b(he|she)\b/i.test(all)) problems.push('Do not guess "he" or "she". Use the name or "they".')
   // Did I really do it? A paragraph about a choice or action must rest on a message by me.

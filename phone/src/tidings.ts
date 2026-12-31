@@ -1,8 +1,9 @@
 import type { RoutineNews, RoutinesForPhone } from '../../src/shared/routines';
+import type { PhoneTell } from '../../src/shared/tells';
 import { placeOf } from './homeScreen';
 
 /**
- * What the phone tells of the routines while Milo is closed. Android starts widgetPage.ts about every half hour; that asks
+ * What the phone tells of agents, videos and routines while Milo is closed. Android starts widgetPage.ts about every half hour; that asks
  * the computer, and this decides what is new. Nobody else is in between. MiloNews.java only shows it.
  */
 export type NewsKept = {
@@ -15,7 +16,7 @@ export type NewsKept = {
   /** The user was told that the computer stays silent. Once is enough until it answers again. */
   silent: boolean;
 };
-export type Notice = { id: string; title: string; text: string; go: string };
+export type Notice = { id: string; title: string; text: string; go: string; silent?: boolean };
 export type Told = { kept: NewsKept; show: Notice[]; /** Notifications that are over. */ gone: string[] };
 
 /** A result that comes a little late is no reason to worry anybody. */
@@ -31,6 +32,10 @@ export function readKept(text: string | null | undefined): NewsKept | null {
     return null;
   }
 }
+const PLAIN_TELL = { ready: 'Milo has news for you', failed: 'Something did not work', asks: 'Milo needs you' } as const;
+export function tellNotice(n: PhoneTell, words: boolean): Notice {
+  return { id: n.id, title: words ? n.title : PLAIN_TELL[n.kind], text: words ? n.text : 'Tap to open Milo.', go: n.chatId ? placeOf.chat(n.chatId) : placeOf.page(n.page || 'home') };
+}
 /** `words`: what it is about may stand on the lock screen too. Without them anybody may read it. */
 export function notice(n: RoutineNews, words: boolean): Notice {
   return { id: n.id, title: words ? n.title : PLAIN[n.kind], text: words ? n.text : 'Tap to open Milo.', go: placeOf.routine(n.routineId) };
@@ -39,15 +44,16 @@ export function notice(n: RoutineNews, words: boolean): Notice {
 export function take(kept: NewsKept | null, got: RoutinesForPhone, words: boolean): Told {
   const known = new Set(kept?.told);
   const open = new Set(got.asks);
-  const fresh = kept ? got.news.filter((n) => !known.has(n.id)) : [];
+  const all: (RoutineNews | PhoneTell)[] = [...got.news, ...(got.more || [])];
+  const fresh = kept ? all.filter((n) => !known.has(n.id)) : [];
   const over = (kept?.asks || []).filter((a) => !open.has(a.ask));
   return {
     kept: {
-      told: [...(kept?.told || []), ...got.news.filter((n) => !known.has(n.id)).map((n) => n.id)].slice(-80),
+      told: [...(kept?.told || []), ...all.filter((n) => !known.has(n.id)).map((n) => n.id)].slice(-80),
       asks: [...(kept?.asks || []).filter((a) => open.has(a.ask)), ...fresh.flatMap((n) => (n.ask ? [{ id: n.id, ask: n.ask }] : []))],
       due: got.due, silent: false,
     },
-    show: fresh.map((n) => notice(n, words)),
+    show: fresh.map((n) => ({ ...('tell' in n ? tellNotice(n, words) : notice(n, words)), ...(got.silent ? { silent: true } : {}) })),
     gone: [...over.map((a) => a.id), ...(kept?.silent ? [SILENT] : [])],
   };
 }

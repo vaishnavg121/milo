@@ -112,7 +112,7 @@ export type RoutineAsk = { id: string; routineId: string; runId?: string; slot?:
 /** What a routine told its user: Windows shows it at once, a phone asks for it later. */
 export type RoutineNews = { id: string; at: string; kind: 'ready' | 'failed' | 'asks'; routineId?: string; /** The question it is about. Once that is answered, nobody needs to hear of it. */ ask?: string; title: string; text: string };
 /** `due`: when a phone should have heard of the next result, so that it can say if the computer stays silent. */
-export type RoutinesForPhone = { news: RoutineNews[]; asks: string[]; due: { id: string; at: string }[] };
+export type RoutinesForPhone = { news: RoutineNews[]; asks: string[]; due: { id: string; at: string }[]; /** Everything else that the user wants to hear of on the phone. */ more?: import('./tells').PhoneTell[]; /** Without a sound. */ silent?: boolean };
 export type RoutineChange = { message: string; name?: string; about?: string; time?: RoutineTime; rules?: Partial<RoutineRules>; steps?: RoutineStep[]; style?: string };
 export type RoutineState = 'planning' | 'asking' | 'summary' | 'off' | 'on';
 export type Routine = {

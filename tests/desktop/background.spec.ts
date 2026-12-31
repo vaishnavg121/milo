@@ -166,7 +166,6 @@ test('after Stop the next message stays, can be edited, and goes when the user s
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'general', target: '[aria-label="Keep running when closed"]' } })));
     const keep = page.getByRole('switch', { name: 'Keep running when closed' });
     await expect(keep).toBeChecked();
-    await expect(page.getByRole('switch', { name: 'Notifications' })).toBeChecked();
     await page.screenshot({ path: `${out}/settings.png` });
     await keep.click();
     await expect(keep).not.toBeChecked();

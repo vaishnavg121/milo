@@ -19,7 +19,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Notifications about routines. What is new, and how much of it is said, comes ready from phone/src/tidings.ts; here it is
+ * Notifications about agents, videos and routines. What is new, and how much of it is said, comes ready from phone/src/tidings.ts; here it is
  * only shown. While Milo is closed WidgetJob asks the computer now and then.
  */
 @CapacitorPlugin(name = "MiloNews", permissions = @Permission(alias = MiloNews.TELL, strings = { "android.permission.POST_NOTIFICATIONS" }))
@@ -27,6 +27,7 @@ public class MiloNews extends Plugin {
 
     static final String TELL = "tell";
     private static final String CHANNEL = "routines";
+    private static final String SILENT = "silent";
 
     @PluginMethod
     public void state(PluginCall call) {
@@ -108,11 +109,12 @@ public class MiloNews extends Plugin {
         for (int i = 0; i < gone.length(); i++) notes.cancel(gone.getString(i), 1);
         if (show.length() == 0) return;
         notes.createNotificationChannel(new NotificationChannel(CHANNEL, context.getString(R.string.news_routines), NotificationManager.IMPORTANCE_DEFAULT));
+        notes.createNotificationChannel(new NotificationChannel(SILENT, context.getString(R.string.news_silent), NotificationManager.IMPORTANCE_LOW));
         for (int i = 0; i < show.length(); i++) {
             JSONObject one = show.getJSONObject(i);
             String text = one.optString("text");
             // The words are already as plain as the user wants them, so the lock screen may show them.
-            Notification note = new Notification.Builder(context, CHANNEL)
+            Notification note = new Notification.Builder(context, one.optBoolean("silent") ? SILENT : CHANNEL)
                 .setSmallIcon(R.drawable.milo_one_colour).setContentTitle(one.optString("title")).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text)).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(HomeWidget.open(context, one.optString("go"))).setAutoCancel(true).setOnlyAlertOnce(true).build();

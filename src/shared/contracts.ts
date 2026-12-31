@@ -81,7 +81,7 @@ export type Preferences = {
   browserZoom?: number;
   sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
-  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'phone' | 'about';
+  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'phone' | 'about' | 'notifications';
   antigravityFavorites?: string[];
   antigravityRecent?: { id: string; at: string }[];
   startup?: 'restore' | 'new-chat';
@@ -92,6 +92,8 @@ export type Preferences = {
   keepRunning?: boolean;
   /** Windows tells the user when an agent finishes or needs them while Milo is not in front (on unless switched off). */
   notifications?: boolean;
+  /** What is told where, and when it is quiet. */
+  tells?: import('./tells').TellSettings;
   openCodeDefaults?: { providerId: string; modelId: string; agentId: string; variantId: string | null } | null;
   zoomFactor?: number;
   fontFamily?: 'system' | 'segoe' | 'arial';

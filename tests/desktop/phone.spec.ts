@@ -422,12 +422,12 @@ test('The settings of the computer on the phone: changed on one, seen on the oth
     await settings(/^General/);
     await shot('phone-computer-general');
     await phone.getByRole('button', { name: /^Startup and defaults/ }).click();
-    const notifications = phone.getByRole('switch', { name: 'Notifications' });
-    await expect(notifications).toBeChecked();
+    const running = phone.getByRole('switch', { name: 'Keep running when closed' });
+    await expect(running).toBeChecked();
     await shot('phone-computer-startup');
     // From here to there.
-    await notifications.click();
-    await expect.poll(async () => (await there('snapshot')).preferences.notifications).toBe(false);
+    await running.click();
+    await expect.poll(async () => (await there('snapshot')).preferences.keepRunning).toBe(false);
     // From there to here.
     await there('preferences.update', { automaticChatNames: false });
     await expect(phone.getByRole('switch', { name: 'Automatic chat naming' })).not.toBeChecked({ timeout: 15_000 });
@@ -465,9 +465,9 @@ test('The settings of the computer on the phone: changed on one, seen on the oth
     }
     // The switch at the computer shuts it.
     await page.getByRole('switch', { name: 'Phones may change settings' }).click();
-    const refused = await phone.evaluate(async () => (window as any).milo.invoke('preferences.update', { notifications: true }));
+    const refused = await phone.evaluate(async () => (window as any).milo.invoke('preferences.update', { keepRunning: true }));
     expect(refused).toMatchObject({ ok: false, error: expect.stringContaining('does not let phones change its settings') });
-    expect((await there('snapshot')).preferences.notifications).toBe(false);
+    expect((await there('snapshot')).preferences.keepRunning).toBe(false);
     expect(faults).toEqual([]);
   } finally {
     await end(s);
@@ -1378,7 +1378,7 @@ test('Routines on the phone: planned, tried and read there, with folders only on
     await phone.getByRole('button', { name: 'Back' }).click();
     await phone.getByRole('button', { name: /^Open menu/ }).click();
     await phone.getByRole('button', { name: /^Settings/ }).click();
-    const tell = phone.getByRole('switch', { name: 'Tell me about my routines' });
+    const tell = phone.getByRole('switch', { name: 'Notifications on this phone' });
     await expect(tell).not.toBeChecked();
     await expect(phone.getByRole('switch', { name: 'Say what it is about' })).toHaveCount(0);
     await tell.click();

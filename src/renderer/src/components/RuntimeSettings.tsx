@@ -157,7 +157,7 @@ export function UsageSettings({ chatId }: { chatId?: string }) {
       <SettingsGroup
         icon={<ChartPie size={20} />}
         title="Conversation usage"
-        id="provider-usage"
+        id="conversation-usage"
         description="Usage appears when reported by the connected provider."
       >
         <SettingsRow

@@ -110,7 +110,8 @@ ${frame(talk(today, aliases(today)), mark)}`;
 
 // ---------- reading the answers ----------
 
-const block = z.record(z.string(), z.any());
+// Small models often write a paragraph as bare words.
+const block = z.preprocess((b) => (typeof b === 'string' ? { p: b } : b), z.record(z.string(), z.any()));
 const texts = (most: number) => z.array(z.union([z.string(), z.object({ text: z.string() }).transform((o) => o.text)])).catch([]).default([]).transform((a) => a.map((t) => t.trim()).filter(Boolean).slice(0, most));
 const links = z.array(z.object({ group: z.string().optional().catch(undefined), name: z.string(), url: z.string(), state: z.string().nullish().transform((s) => s || undefined).catch(undefined) })).catch([]).default([]);
 export const daySchema = z.object({

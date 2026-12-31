@@ -21,7 +21,7 @@ const operations: Operation[] = [
   'auto.state', 'auto.open', 'auto.start', 'auto.say', 'auto.next', 'auto.skill', 'auto.plugin', 'auto.click', 'auto.preview', 'auto.looks', 'auto.pause', 'auto.resume', 'auto.stop', 'auto.budget', 'auto.choices', 'auto.picker', 'auto.news', 'auto.guide', 'auto.step', 'auto.models', 'auto.model', 'auto.login', 'auto.account',
   'hub.state',
   'project.forChat', 'project.remember', 'project.choices', 'project.setForChat', 'project.chooseFolder', 'project.showInTools', 'project.image',
-  'home.agents', 'home.usage', 'github.graph',
+  'home.agents', 'home.usage', 'usage.view', 'github.graph',
   'github.account', 'github.signIn', 'github.signOut', 'github.repos', 'github.repo', 'github.list', 'github.item', 'github.project', 'github.save', 'github.publish', 'github.push',
   'hub.switchBranch', 'hub.openWorktree', 'hub.diff',
   'cliRuntime.favorite', 'cliRuntime.catalog', 'cliRuntime.offer',

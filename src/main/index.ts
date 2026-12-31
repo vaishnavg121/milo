@@ -107,6 +107,8 @@ import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
 import { ChatFolders } from './chatFolders';
+import { Tells, type Telling } from './telling';
+import { tellsOn } from '../shared/tells';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
 import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
@@ -364,7 +366,7 @@ type Note = Pick<Notification, 'show'> & { on(event: 'click', does: () => void):
  * entry with this program's name to the program that runs. A test copy would take the place of the installed Milo there,
  * so tests bring a stand-in (`globalThis.miloTestNote`) and without one nothing is shown.
  */
-const newNote = (options: { title: string; body: string; icon: string }): Note | null => {
+const newNote = (options: { title: string; body: string; icon: string; silent: boolean }): Note | null => {
   if (process.env.MILO_TEST_DATA) return (globalThis as { miloTestNote?: (o: typeof options) => Note }).miloTestNote?.(options) ?? null;
   return Notification.isSupported() ? new Notification(options) : null;
 };
@@ -432,10 +434,9 @@ const startup = {
   },
 };
 /** A Windows notification, when the user does not have Milo in front of them. */
-function notify(title: string, text: string, chatId?: string, inAuto = false, page?: 'routines' | 'videos') {
-  if (repository.preferences().notifications === false) return;
-  if (mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()) return;
-  const note = newNote({ title, body: text, icon: miloIcon() });
+function notify(kind: Telling['kind'], title: string, text: string, { chatId, inAuto = false, page, ...how }: { chatId?: string; inAuto?: boolean; page?: 'routines' | 'videos'; asks?: boolean; failed?: boolean } = {}) {
+  if (!tells.take({ kind, title, text, chatId, ...how, ...(page === 'videos' ? { page } : {}) })) return;
+  const note = newNote({ title, body: text, icon: miloIcon(), silent: repository.preferences().tells?.sound === false });
   if (!note) return;
   shownNotes.add(note);
   // Windows keeps old ones in its notification centre: enough stay clickable, without keeping all of them forever.
@@ -473,7 +474,16 @@ function turnEnded(n: AgentNewsItem) {
   const title = titleOf(chatId);
   const text = brief(n.text);
   teamNews = [...teamNews.slice(-30), { chatId, title, team: true, items: [{ id: n.id, at: n.at, kind: n.kind === 'finished' ? 'finished' : 'needs-you', title: n.title, text: text || title }] }];
-  notify(n.title, [title, text].filter(Boolean).join('\n'), chatId);
+  notify(n.kind === 'asks' ? 'asks' : 'finished', n.title, [title, text].filter(Boolean).join('\n'), { chatId, asks: n.kind === 'asks', failed: n.kind === 'failed' });
+  void tellLimits();
+}
+/** After an agent's turn, and now and then: whether a plan is nearly used up, or is back. */
+let limitsAt = 0;
+async function tellLimits() {
+  if (!tells.wantsLimits || Date.now() - limitsAt < 5 * 60_000) return;
+  limitsAt = Date.now();
+  const accounts = await home.usage().catch(() => []);
+  for (const n of tells.limits(accounts, (a) => [runtimeLabel[a.runtime], a.name].filter(Boolean).join(', '))) notify('limits', n.title, n.text);
 }
 /** The installer that starts when Milo has ended, because the user chose to update. */
 let installer: string | null = null;
@@ -528,6 +538,7 @@ function mediaMoved() {
 }
 let conversationProjects: ConversationProjects;
 let folders: ChatFolders;
+let tells: Tells;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -946,7 +957,7 @@ function createPhone() {
     pushes: () => ({ ...pushed }),
     // Only the window: a phone knows what it changed itself.
     managed: () => void (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('milo:push', { type: 'settings' } satisfies Push)),
-    routines: () => routines?.forPhone() || { news: [], asks: [], due: [] },
+    routines: () => tells.forPhone(routines?.forPhone() || { news: [], asks: [], due: [] }),
     working: () => {
       const { chats } = repository.snapshot();
       const listed = new Map(chats.map((c) => [c.id, c]));
@@ -980,7 +991,7 @@ function createPhone() {
     relay: (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
     ...(test ? { port: 0 } : {}),
     ...(process.env.MILO_TEST_DATA ? (process.env.MILO_TEST_NETWORK ? { windows: async () => JSON.parse(process.env.MILO_TEST_NETWORK!) } : {}) : process.platform === 'win32' ? { windows: lookAtWindows } : {}),
-    asked: (name) => notify('Add this phone to Milo?', `${name} wants to connect. Compare the number in Settings, Phone.`),
+    asked: (name) => notify('always', 'Add this phone to Milo?', `${name} wants to connect. Compare the number in Settings, Phone.`),
     moved: stayAwake,
   });
 }
@@ -1626,7 +1637,9 @@ async function dispatch(operation: Operation, input: any) {
     case 'search':
       return repository.search(input.query);
     case 'preferences.update': {
+      const heard = tellsOn(repository.preferences(), 'phone', 'routines');
       const result = repository.updatePreferences(input as Partial<Preferences>);
+      if (input.tells) tells.changed(heard);
       if (input.zoomFactor !== undefined) mainWindow?.webContents.setZoomFactor(result.zoomFactor!);
       if (input.keepRunning !== undefined) background.show(input.keepRunning);
       if (input.themeStudio !== undefined) appIcon?.soon(iconTheme);
@@ -2157,6 +2170,10 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'home.agents': return home.agents();
     case 'home.usage': return home.usage();
+    case 'usage.view': {
+      const rests = new FreeRests(repository).list();
+      return { plans: await home.plans(), free: freeServices().services.map((s) => ({ ...s, rests: rests.filter((r) => r.id === s.id || r.id.startsWith(`${s.id}/`)) })) };
+    }
     case 'github.graph': return github.graph();
     case 'github.account': return github.account();
     case 'github.signIn': return github.signIn(input.token);
@@ -2365,7 +2382,7 @@ function createWindow() {
       push({ type: 'hidden' });
       if (!repository.setting('background.told', false)) {
         repository.saveSetting('background.told', true);
-        notify('Milo keeps running', 'Your agents go on with their work. Click Milo’s icon by the clock to open it again or to quit.');
+        notify('always', 'Milo keeps running', 'Your agents go on with their work. Click Milo’s icon by the clock to open it again or to quit.');
       }
       return;
     }
@@ -2708,6 +2725,12 @@ if (ownInstance)
         writeRecord: (file, text) => records.write(file, text),
       });
       folders = new ChatFolders(repository);
+      tells = new Tells(repository, {
+        watching: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()),
+        idle: () => (process.env.MILO_TEST_DATA ? 0 : powerMonitor.getSystemIdleTime()),
+        waiting: () => home.agents().filter((a) => a.asks).map((a) => a.chatId),
+      });
+      setInterval(() => void tellLimits(), 10 * 60_000).unref();
       conversationProjects = new ConversationProjects(repository, {
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
         // Milo's own copies of a project are never offered to another conversation.
@@ -2857,7 +2880,7 @@ if (ownInstance)
           if (auto.run(chatId)?.options.routine) return routines?.nudge();
           if (!['login', 'plugin', 'needs-you', 'finished'].includes(n.kind)) return;
           agentNews.tell({ chatId, runtime: 'milo', kind: n.kind === 'finished' ? 'finished' : 'asks', title: n.title, text: n.text });
-          notify(n.title, n.text, chatId, true);
+          notify('project', n.title, n.text, { chatId, inAuto: true, asks: n.kind !== 'finished' });
         },
         // Made later than this service, so it is looked up when it is used.
         attachments: { copyInto: (...a) => attachments.copyInto(...a), read: (...a) => attachments.read(...a), sentWith: (...a) => attachments.sentWith(...a) },
@@ -2987,7 +3010,7 @@ if (ownInstance)
         place: () => join(ownFolders(), '..', 'Milo Routines'),
         keptOut: () => [vault.place()].flatMap((f) => f || []),
         plans: () => (['codex', 'claude-code'] as const).some((r) => cliRuntimes.namedAccounts(r).length > 0),
-        tell: (title, text) => notify(title, text, undefined, false, 'routines'),
+        tell: (title, text) => notify('routines', title, text, { page: 'routines' }),
         watched: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()),
         changed: () => push({ type: 'routines' }),
         forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
@@ -3019,7 +3042,7 @@ if (ownInstance)
           const image = nativeImage.createFromPath(file);
           return image.isEmpty() ? null : image.getSize();
         },
-        tell: (title, text) => notify(title, text, undefined, false, 'videos'),
+        tell: (title, text) => notify('videos', title, text, { page: 'videos' }),
         changed: () => push({ type: 'videos' }),
         forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
       });
@@ -3074,21 +3097,21 @@ if (ownInstance)
           await handoffs.approve(preview.id, undefined, why);
         },
         changed: (chatId, moved) => push({ type: 'limits', chatId, moved }),
-        told: (chatId, title, text) => notify(title, [titleOf(chatId), text].join('\n'), chatId),
+        told: (chatId, title, text) => notify('finished', title, [titleOf(chatId), text].join('\n'), { chatId }),
       });
       freeWatch = new FreeWatch(repository, {
         list: () => officialModels(process.env.MILO_TEST_MODELS ? async () => new Response(await readFile(process.env.MILO_TEST_MODELS!)) : (url, init) => net.fetch(String(url), init)),
-        tell: (news) => notify(news.length === 1 ? 'A free model changed' : `${news.length} free models changed`, news.slice(0, 4).map((n) => `${n.name} (${n.service}) ${n.what === 'gone' ? 'is gone' : 'costs money now'}`).join('\n')),
+        tell: (news) => notify('version', news.length === 1 ? 'A free model changed' : `${news.length} free models changed`, news.slice(0, 4).map((n) => `${n.name} (${n.service}) ${n.what === 'gone' ? 'is gone' : 'costs money now'}`).join('\n')),
       });
       keyDates = new KeyDates(repository, {
         fetch: (url, init) => fetch(url, init),
-        tell: (words) => notify(words.length === 1 ? words[0] : `${words.length} keys need you`, words.length === 1 ? 'Open Milo to put in a new one.' : words.join('\n')),
+        tell: (words) => notify('version', words.length === 1 ? words[0] : `${words.length} keys need you`, words.length === 1 ? 'Open Milo to put in a new one.' : words.join('\n')),
       });
       agents.keyNews = (provider, works) => (works ? keyDates.works(provider) : keyDates.refused(provider));
       termsWatch = new TermsWatch(repository, {
         fetch: (url, init) => net.fetch(url, init),
         used: () => [...new Set([...Object.keys(repository.setting<Record<string, unknown>>('free.known', {})).map((m) => m.split('/')[0]), ...keyDates.all().map((k) => k.service)])],
-        tell: (news) => notify(news.length === 1 ? termsWords(news[0]) : 'Free services changed their rules', news.length === 1 ? 'Open Milo to read them.' : news.map(termsWords).join('\n')),
+        tell: (news) => notify('version', news.length === 1 ? termsWords(news[0]) : 'Free services changed their rules', news.length === 1 ? 'Open Milo to read them.' : news.map(termsWords).join('\n')),
       });
       keyDates.start();
       if (app.isPackaged && !process.env.MILO_TEST_DATA) freeWatch.start(() => termsWatch.look());
@@ -3099,7 +3122,7 @@ if (ownInstance)
         changed: (chatId, sent) => push({ type: 'next', chatId, sent }),
         failed: (chatId, why) => {
           const main = mainConversation(chatId);
-          if (main) notify('Your next message is still waiting', [titleOf(main), brief(why)].join('\n'), main);
+          if (main) notify('asks', 'Your next message is still waiting', [titleOf(main), brief(why)].join('\n'), { chatId: main });
         },
       });
       updater = new Updater({
@@ -3112,7 +3135,7 @@ if (ownInstance)
         changed: () => {
           push({ type: 'update' });
           const { asks, version } = updater.view();
-          if (asks) notify('A new Milo is available', `Milo ${version} is ready to download. Click to open Milo.`);
+          if (asks) notify('version', 'A new Milo is available', `Milo ${version} is ready to download. Click to open Milo.`);
         },
       });
       // Tests and copies run from the source never look by themselves, unless a test brings its own page.

@@ -1,3 +1,4 @@
+import { TELLS, type TellKind } from './tells';
 import { REPO } from './github';
 import { WIDGETS } from './home';
 import { LANGUAGES, MEDIA_PARTS, MOODS, VOICES } from './media';
@@ -91,6 +92,8 @@ const empty = z.undefined();
 const previewId = z.string().max(60).regex(/^browser(?::(?:project-)?[a-f0-9-]{36})?$/);
 const projectId = id.nullable();
 const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const tellSwitches = z.partialRecord(z.enum(TELLS.map((t) => t.id) as [TellKind, ...TellKind[]]), z.boolean());
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const themeStudioSchema = z.strictObject({
   version: z.literal(4),
   base: z.enum(['dark', 'light', 'black', 'system']),
@@ -530,7 +533,7 @@ export const schemas = {
     browserZoom: z.number().min(.5).max(2.5).optional(),
     layoutResetRevision: z.number().int().min(0).max(2147483647).optional(),
     settingsSection: z
-      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'phone', 'about'])
+      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'phone', 'about', 'notifications'])
       .optional(),
     antigravityFavorites: z.array(acpValue).max(100).optional(),
     startup: z.enum(['restore', 'new-chat']).optional(),
@@ -539,6 +542,10 @@ export const schemas = {
     automaticChatNames: z.boolean().optional(),
     keepRunning: z.boolean().optional(),
     notifications: z.boolean().optional(),
+    tells: z.strictObject({
+      computer: tellSwitches.optional(), phone: tellSwitches.optional(),
+      quiet: z.strictObject({ from: clockTime, to: clockTime }).nullable().optional(), sound: z.boolean().optional(),
+    }).optional(),
     openCodeDefaults: z.strictObject({
       providerId: acpValue, modelId: acpValue, agentId: acpValue, variantId: acpValue.nullable(),
     }).nullable().optional(),
@@ -898,6 +905,7 @@ export const schemas = {
   'auto.account': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code']), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').nullable() }),
   'home.agents': empty,
   'home.usage': empty,
+  'usage.view': empty,
   'github.graph': z.strictObject({}),
   'github.account': z.strictObject({}),
   'github.signIn': z.strictObject({ token: z.string().max(400).optional() }),

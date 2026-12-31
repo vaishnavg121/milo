@@ -23,6 +23,7 @@ import './styles/routines.css';
 import './styles/videos.css';
 import './styles/material.css';
 import './styles/folders.css';
+import './styles/usage.css';
 import './styles/voice.css';
 import './styles/phone.css';
 import './styles/github.css';
