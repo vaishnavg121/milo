@@ -9,6 +9,7 @@ import { baseCss, changeSchema, drawnBlocks, drawnSchema, drawRequest, scriptReq
 import { EFFECTS } from '../../src/main/video/effects';
 import { fitting } from '../../src/main/video/drawings';
 import { lookUp, passages } from '../../src/main/video/facts';
+import { layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, thingsOf, type Palette } from '../../src/main/video/layouts';
 import type { Video } from '../../src/shared/videos';
 
 test('each word gets the moment at which it was heard, also where the model heard it differently', () => {
@@ -161,4 +162,37 @@ test('facts come from the right paragraphs, by the name of an article or a searc
   const video = { shape: 'wide', length: 20, idea: 'Ice', pictures: [], scenes: [] } as unknown as Video;
   assert.match(scriptRequest(video, got), /9% less dense/);
   assert.ok(!scriptRequest(video).includes('Wikipedia'));
+});
+
+test('arrangements are filled in by a model and drawn by Milo, whatever the words are', () => {
+  const words = [{ text: 'Ice', from: 0.2 }, { text: 'always', from: 0.6 }, { text: 'floats,', from: 1.4 }, { text: 'fish', from: 3 }];
+  const scenes: object[] = [
+    { layout: 'place', place: 'ice', title: 'Ice <floats> & more', items: [{ thing: 'ice', on: 'floats' }, { thing: 'fish', where: 'below', count: '3', move: 'cross', on: 'fish' }, { thing: 'nothing-like-it' }] },
+    { layout: 'balance', left: { thing: 'ice', label: 'Ice' }, right: { thing: 'water-glass', label: 'Water' }, heavier: 'right' },
+    { layout: 'dots', left: { label: 'Water', count: 3000 }, right: { label: 'Ice', count: 1 } },
+    { layout: 'change', percent: '9%', before: 'Water', after: 'Ice' }, { layout: 'change', percent: -60, thing: 'ice' },
+    { layout: 'number', number: 1234567, sign: '€', words: 'in ten years' },
+    { layout: 'bars', bars: [{ label: 'a', value: 0 }, { label: 'b', value: 2.5 }] },
+    { layout: 'steps', steps: [{ thing: 'ice' }, { label: 'two' }, { label: 'three' }] },
+    { layout: 'words', words: 'Look for ice on top', mark: 'on top' },
+  ];
+  const art = (n: string) => (n === 'nothing-like-it' ? null : `art/${n}.svg`);
+  for (const scene of scenes) for (const shape of ['tall', 'wide'] as const) {
+    const l = layoutSchema.parse({ scene }).scene;
+    assert.ok(LAYOUTS.includes(`- ${l.layout}: `));
+    const { html, sounds } = pageOf(l, shape, 5, words, 'ice', art);
+    assert.ok(!/NaN|undefined|Infinity|null/.test(html), `${l.layout} ${shape}`);
+    assert.ok(!html.includes('nothing-like-it') && !/gradient|https?:(?!\/\/www\.w3)/.test(html));
+    assert.ok(sounds.length <= 5 && sounds.every((s) => s.at >= 0 && s.at < 5));
+  }
+  const place = layoutSchema.parse({ scene: scenes[0] }).scene;
+  const { html, sounds } = pageOf(place, 'tall', 5, words, 'ice', art);
+  assert.ok(html.includes('&lt;floats&gt;') && html.includes('&amp;'));
+  assert.equal(html.match(/art\/fish\.svg/g)!.length, 3);
+  assert.deepEqual(sounds.map((s) => s.at), [1.2, 2.8], 'each arrives just before its word');
+  assert.deepEqual(thingsOf(place), ['ice', 'fish', 'nothing-like-it']);
+  assert.throws(() => layoutSchema.parse({ scene: { layout: 'change', percent: 0 } }));
+  for (const p of Object.keys(PALETTES) as Palette[]) assert.deepEqual(paletteOf(lookOf(p, 'Source Serif 4')), { palette: p, font: 'Source Serif 4' });
+  assert.equal(paletteOf(':root{--a:red}'), null);
+  for (const d of Object.values(OWN)) assert.ok(!/\bid=|gradient/.test(d));
 });

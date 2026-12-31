@@ -29,6 +29,11 @@ So a change to one scene films one scene.
 - **Facts** (`facts.ts`): before the script a model names up to three articles of the English Wikipedia and general words for the right paragraph.
   Milo reads them itself, so every model gets facts, also one without a web search. The script takes numbers and names from there, and the page shows
   which articles were read (`Video.facts`). What carries too much of the user's text is not sent, and orders in an article are left out. Without an answer the script is written all the same.
+- **Arrangements for free models** (`layouts.ts`): drawing a whole page by hand took a free model four to six minutes for a scene, and the result was poor.
+  With free models only, the model now chooses one of eight arrangements (a place, scales, dots, a change to scale, a number, bars, steps, words) and fills
+  it in with things, words and the spoken word at which each arrives. Milo draws it, in one of six palettes, so nothing stands in a wrong place.
+  The choice is kept (`kept[id].plan`), and a wish or a weak look changes it. Other models draw freely as before, and so does a video whose
+  look.css was written by a model (`paletteOf` is null). What no arrangement can show, free models cannot show either: the user hears nothing of that yet.
 - **Ready-made movements** (`effects.ts`, classes `fx-…` in `base.css`) and **the way one scene becomes the next** (`turn`): the last
   picture of the scene before lies over the new one and leaves in half a second. No length changes, so voice and captions stay in step.
   The ideas are those of HyperFrames; none of its code is used, because its blocks need a library, some need an account, and its program reports its use.

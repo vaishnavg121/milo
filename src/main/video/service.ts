@@ -19,9 +19,10 @@ import type { Repository } from '../database';
 import { tellsTooMuch } from '../../shared/miloPlugins';
 import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
+import { layoutSchema, lookOf, OWN, pageOf, paletteOf, thingsOf, type Layout } from './layouts';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
-import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
+import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, layoutRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
 import { measure } from './measure';
 import { Stage } from './stage';
 import { sounds as mixed, tune, wav, type Cue } from './tune';
@@ -75,8 +76,8 @@ const round = (s: number) => Math.round(s * FPS) / FPS;
 const first = (e: unknown) => ((e as Error).message || 'It ended without a reason. Go on to try again.').split('\n')[0].slice(0, 300);
 const hash = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 20);
 /** What Milo keeps about a scene besides what the page shows. */
-type Kept = { voice?: string; long?: number; words?: Said[]; film?: string };
-type Drawn = { html: string; faults: string[]; sounds: VideoScene['sounds'] };
+type Kept = { voice?: string; long?: number; words?: Said[]; film?: string; /** How a free model filled in an arrangement. */ plan?: Layout };
+type Drawn = { plan?: Layout; html: string; faults: string[]; sounds: VideoScene['sounds'] };
 /** What came of the looks at the scenes: which were drawn anew, and whether nobody could look. */
 type Looks = { again: Set<string>; blind: boolean };
 type Own = Video & { kept: Record<string, Kept>; lookRev: number; lanes?: string[] };
@@ -570,12 +571,13 @@ export class VideoService {
     const sample = other && !now ? await read(path.join(parts, `${other.id}.html`)) : null;
     const keep = async (d: Drawn, points: number | null) => {
       await writeFile(page, d.html);
+      v.kept[s.id].plan = d.plan;
       await this.still(v, s, page, parts);
       Object.assign(s, { faults: d.faults, sounds: d.sounds, still: s.still + 1, wish: null, points });
       this.save(v);
     };
     const there = now && !s.wish && s.points === null;
-    let best: Drawn = there ? { html: now, faults: s.faults || [], sounds: s.sounds } : await this.drawing(v, s, chatId, parts, lookFile, signal, { now, sample }, doing);
+    let best: Drawn = there ? { plan: v.kept[s.id]?.plan, html: now, faults: s.faults || [], sounds: s.sounds } : await this.drawing(v, s, chatId, parts, lookFile, signal, { now, sample }, doing);
     // It is there from now on, whatever becomes of the look at it.
     if (!there) await keep(best, null);
     let points = -1;
@@ -645,6 +647,8 @@ export class VideoService {
   private async drawing(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, signal: AbortSignal, from: { now: string | null; sample: string | null; seen?: string[] }, doing: (what: string) => void): Promise<Drawn> {
     let { now } = from;
     let look = await readFile(lookFile, 'utf8').catch(() => null);
+    // Free models arrange a scene well and draw it badly. A video whose look they drew by hand stays as it is.
+    if (v.models.team === 'free' && (look === null || paletteOf(look))) return this.arranged(v, s, chatId, parts, lookFile, look, signal, from.seen, doing);
     const guides = this.taught(v);
     const things = await this.things(s, parts);
     let problems: string[] = [];
@@ -681,6 +685,56 @@ export class VideoService {
     }
     const { faults } = best!;
     if (faults.some((f) => /stopped answering|did not load|empty at the end/.test(f))) throw Error(`“${s.title}” could not be drawn: ${faults[0]} Say what it should show in other words, or go on with another model.`);
+    return best!;
+  }
+  /** A model chooses one of Milo's arrangements and fills it in, and Milo draws it. */
+  private async arranged(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, look: string | null, signal: AbortSignal, seen: string[] | undefined, doing: (what: string) => void): Promise<Drawn> {
+    const all: Record<string, string> = { ...(await drawings(this.deps.drawings())), ...OWN };
+    const names = Object.keys(all);
+    const things = [...v.pictures.map((p) => `pictures/${p.file}`), ...fitting(names, `${s.title} ${s.show} ${s.say} ${s.wish || ''}`, 24)];
+    const known = (thing: string) => {
+      if (things.includes(thing)) return thing;
+      const name = thing.toLowerCase().replace(/^art\/|\.svg$/g, '').trim().replace(/[^a-z0-9]+/g, '-');
+      return all[name] ? name : fitting(names, name.replace(/-/g, ' '), 1)[0] || null;
+    };
+    await mkdir(path.join(parts, 'art'), { recursive: true });
+    const missing = (l: Layout) => {
+      const none = thingsOf(l).filter((t) => !known(t));
+      return none.length ? `there is no drawing of ${none.map((t) => `“${t}”`).join(', ')}. Take another thing from the list, or leave it out.` : '';
+    };
+    let now = v.kept[s.id].plan || null;
+    let best: Drawn | null = null;
+    let problems: string[] = [];
+    for (let tries = 0; tries <= TRIES; tries++) {
+      doing(tries ? 'Repairs' : seen ? 'Improves' : 'Draws');
+      const used = v.scenes.flatMap((x) => (x !== s && v.kept[x.id]?.plan ? [v.kept[x.id].plan!.layout] : []));
+      let got;
+      try {
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, v.kept[s.id].words || [], { look: look !== null, things, used, now, seen: tries ? [] : seen, problems, guides: this.taught(v) }), layoutSchema, (a) => missing(a.scene), signal);
+      } catch (e) {
+        if (best && !signal.aborted) break;
+        throw e;
+      }
+      if (look === null) await writeFile(lookFile, (look = lookOf(got.palette || 'mint', got.font || 'Nunito')));
+      for (const t of thingsOf(got.scene)) {
+        const name = known(t)!;
+        if (all[name]) await writeFile(path.join(parts, 'art', `${name}.svg`), svgOf(all[name]));
+      }
+      const page = pageOf(got.scene, v.shape, s.seconds!, v.kept[s.id].words || [], paletteOf(look)!.palette, (t) => {
+        const name = known(t);
+        return name && (all[name] ? `art/${name}.svg` : name);
+      });
+      const trial = path.join(parts, `.${s.id}.html`);
+      await writeFile(trial, page.html);
+      doing('Checks');
+      const faults = await this.check(v, s, trial, parts).catch((e) => [first(e)]);
+      await rm(trial, { force: true });
+      signal.throwIfAborted();
+      if (!best || faults.length < best.faults.length) best = { plan: got.scene, html: page.html, faults, sounds: page.sounds.filter((x) => x.at < s.seconds! - 0.1) };
+      if (!faults.length) break;
+      problems = faults;
+      now = got.scene;
+    }
     return best!;
   }
   /** One hidden window at a time: each takes much memory. */
