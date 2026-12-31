@@ -38,7 +38,9 @@ function teamAnswer(text, cwd) {
 }
 /** Routines: the planning, a change by words, and each part of a run. */
 function routineAnswer(text, cwd) {
+  if (/the English Wikipedia before the script is written/.test(text)) return { files: [], text: json({ look: [{ article: 'Green tea', about: 'steeping minutes bitter' }] }) };
   if (/You write the script of a short video/.test(text)) {
+    if (!/GREEN TEA FACT/.test(text)) throw Error('The facts are missing');
     return { files: [], text: json({ kind: 'explain', findSkills: ['receipt design'], message: 'It shows two things about tea.', name: 'Tea in two scenes', look: 'Dark green background, cream letters in Fredoka', music: 'calm', description: 'Tea in two scenes\n\nHow long to wait.', scenes: [
       { title: 'The question', say: 'How long does green tea need? Less than you think, and here is why that matters.', show: 'A cup in the middle and the question above it' },
       { title: 'The answer', say: 'Two minutes at eighty degrees. Any longer, and it turns bitter. So set a timer, and enjoy the cup.', show: 'A large number two and a clock hand that turns' },

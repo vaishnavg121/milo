@@ -1,5 +1,14 @@
 # Changelog
 
+## Next
+
+- **Better videos.** A model looks at the picture of every scene, and weak ones are drawn again. There are rules for each kind of video, skills by experts, ready-made movements, ways from one scene to the next, and 1,102 flat drawings that scenes can use.
+- **Videos check their facts.** Before the script, Milo reads up to three articles in Wikipedia and shows you which. Only general words are sent.
+- **When all free models are at their limits,** a video waits and goes on by itself.
+- **Milo uses plugins where they help.** It goes through your plugins for each step, and the plan says which close ones it does without and why.
+- **Quick projects may look things up.** Web search, and plugins that only read and need no account, are on for them. One switch on the Plugins page turns that off, and so does each plugin's own.
+- **On the phone,** Skills, Plugins, Videos and Routines stand at the top of the sidebar.
+
 ## 0.11.0-stage-a.56
 
 - **Milo makes videos.** On the new Videos page you say what a short video should be about, for example an explainer or a look at your app. Milo writes the words, you change them, he draws each scene, you look at it, and after your yes he films it on your computer, with a voice, captions, music and small sounds. Every part waits for your yes, and one scene can be changed without making the rest again.

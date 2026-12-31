@@ -59,6 +59,8 @@ export type Video = {
   kind?: VideoKind;
   /** Guides that show the models how such a video is made well. */
   skills?: PlanSkill[];
+  /** What Milo read before the script was written. */
+  facts?: { title: string; url: string }[];
   /** The wish. How long it really is comes from the voice. */
   length: number;
   models: RoutineModels;

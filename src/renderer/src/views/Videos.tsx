@@ -186,6 +186,9 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
         </section>
       )}
       {last && <section className="routine-talk" aria-label="What was said"><ul>{v.talk.slice(-2).map((t, i) => <li key={i} className={`is-${t.by}`}>{t.text}</li>)}</ul></section>}
+      {Boolean(v.facts?.length) && (
+        <p className="muted video-facts">Milo looked facts up before it wrote this: {v.facts!.map((f, i) => <span key={f.url}>{i > 0 && ', '}<a href={f.url} onClick={(e) => (e.preventDefault(), void request('link.open', { url: f.url, external: true }).catch(() => {}))}>{f.title}</a></span>)}, all in Wikipedia.</p>
+      )}
       {Boolean(v.skills?.length) && <Skills v={v} act={act} />}
       {v.scenes.length > 0 && <Say v={v} act={act} />}
       {v.scenes.length > 0 && (

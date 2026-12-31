@@ -154,6 +154,8 @@ export const autoPlanSchema = tidy(z.object({
   findPlugins: words,
   /** Why each plugin that a step names is needed, and which of its tools. */
   plugins: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default(''), tools: z.array(line(120)).max(60).nullish().catch(null) })).nullish().catch(null),
+  /** Those that come close to this work, and why the plan does without them. */
+  pluginsLeft: z.array(z.object({ name: line(100), why: z.string().trim().min(1).max(300) })).max(20).nullish().catch(null),
   /** What the user said about themselves or wants in every project. They are asked before Milo keeps it. */
   aboutUser: z.array(line(240)).max(5).nullish().catch(null),
   /** The full prompt for the first step. */
@@ -460,6 +462,8 @@ export type AutoRun = {
   /** What Milo looked for among plugins on the internet, and those it did not take. */
   pluginWords?: string[];
   droppedPlugins?: DroppedPlugin[];
+  /** Plugins that were there and that the plan does without. */
+  leftPlugins?: { name: string; why: string }[];
   /** Changes outside the project that agents asked for. Each waits for the user's click. */
   clicks?: PluginClick[];
   /** What Milo looked for among skills on the internet. */

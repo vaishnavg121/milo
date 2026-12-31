@@ -16,10 +16,12 @@ import { Wait, type AutoService } from '../autoService';
 import type { ConversationProjects } from '../conversationProjects';
 import { takeSkill } from '../autoSkills';
 import type { Repository } from '../database';
+import { tellsTooMuch } from '../../shared/miloPlugins';
 import type { SkillService } from '../skillService';
+import { lookUp, type Fact } from './facts';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
-import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
+import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
 import { measure } from './measure';
 import { Stage } from './stage';
 import { sounds as mixed, tune, wav, type Cue } from './tune';
@@ -37,6 +39,8 @@ type Deps = {
   /** Flat drawings of things, for scenes. */
   drawings: () => string;
   editor: () => string | null;
+  /** For looking facts up. */
+  fetch?: Parameters<typeof lookUp>[1];
   /** The voice of this computer, or null when it is not here. */
   speak: { ready: () => boolean; say: (text: string, voice: VoiceId, signal: AbortSignal) => Promise<Spoken>; /** The voice that takes directions. */ acts: () => boolean; act: (text: string, who: 'woman' | 'man', how: string, signal: AbortSignal, seed: number) => Promise<Spoken> };
   /** Which word is spoken when, from a model that listens. Null when it is not here. */
@@ -332,8 +336,9 @@ export class VideoService {
     this.deps.projects.set(v.chatId, { kind: 'path', path: folder });
   }
   private async write(v: Own, signal: AbortSignal) {
-    const p = await this.ask(v, v.chatId, 'Writes the script of a video', scriptRequest(v), scriptSchema, (a) => wrongScript(a.scenes, v.length), signal);
-    Object.assign(v, { name: p.name, look: p.look, music: p.music, description: p.description, turn: p.turn || TURN_OF[v.kind || p.kind || 'explain'], state: 'script' });
+    const facts = await this.facts(v, signal);
+    const p = await this.ask(v, v.chatId, 'Writes the script of a video', scriptRequest(v, facts), scriptSchema, (a) => wrongScript(a.scenes, v.length), signal);
+    Object.assign(v, { name: p.name, look: p.look, music: p.music, description: p.description, turn: p.turn || TURN_OF[v.kind || p.kind || 'explain'], state: 'script', facts: facts.map(({ title, url }) => ({ title, url })) });
     v.scenes = p.scenes.map((s) => ({ ...s, id: randomUUID(), sounds: [], still: 0 }));
     v.kind ??= p.kind;
     if (p.message) v.talk.push({ by: 'milo', text: p.message });
@@ -342,6 +347,21 @@ export class VideoService {
       await this.guides(v, p.findSkills, signal);
     }
     this.deps.tell('The script is ready', `“${v.name}” waits for your look at its words.`);
+  }
+  /** A script with a wrong number helps nobody, but one that could not be checked is still a script. */
+  private async facts(v: Own, signal: AbortSignal): Promise<Fact[]> {
+    if (!this.deps.fetch) return [];
+    try {
+      this.step(v, { kind: 'script', text: 'Looks up the facts', done: 0, all: 1 });
+      const { look } = await this.ask(v, v.chatId, 'Decides which facts to look up for a video', factsRequest(v), factsSchema, () => '', signal, [], PATIENCE_LOOK);
+      return await lookUp(look.filter((t) => !tellsTooMuch(t.article) && !tellsTooMuch(t.about)), this.deps.fetch, signal);
+    } catch (e) {
+      signal.throwIfAborted();
+      console.warn('Milo: no facts for a video:', first(e));
+      return [];
+    } finally {
+      if (!signal.aborted) this.step(v, { kind: 'script', text: 'Writes the script', done: 0, all: 1 });
+    }
   }
   /** One question. When every model that may answer has reached its limit, it is asked again as soon as one is back. */
   private async ask<T>(v: Own, chatId: string, title: string, text: string, schema: ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, pictures: string[] = [], patience = PATIENCE, taken?: (text: string) => object | null): Promise<T> {

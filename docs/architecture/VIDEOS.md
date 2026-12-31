@@ -26,6 +26,9 @@ So a change to one scene films one scene.
 - **Skills**, the way Auto mode takes them: the script names the kinds of work, Milo searches with those general words only,
   checks what it finds, a model chooses, and the user sees each one beside the script with a switch and its text. Their yes to the script is the yes to
   the skills that are on. A drawing gets at most 7,000 characters of each. Scripts of a skill never run: the models that draw have no tools.
+- **Facts** (`facts.ts`): before the script a model names up to three articles of the English Wikipedia and general words for the right paragraph.
+  Milo reads them itself, so every model gets facts, also one without a web search. The script takes numbers and names from there, and the page shows
+  which articles were read (`Video.facts`). What carries too much of the user's text is not sent, and orders in an article are left out. Without an answer the script is written all the same.
 - **Ready-made movements** (`effects.ts`, classes `fx-…` in `base.css`) and **the way one scene becomes the next** (`turn`): the last
   picture of the scene before lies over the new one and leaves in half a second. No length changes, so voice and captions stay in step.
   The ideas are those of HyperFrames; none of its code is used, because its blocks need a library, some need an account, and its program reports its use.

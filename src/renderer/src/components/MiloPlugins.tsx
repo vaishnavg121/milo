@@ -94,7 +94,8 @@ export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: 
   const steps = run.steps.filter((s) => s.status === 'waiting');
   const plugins = (run.plugins || []).filter((p) => steps.some((s) => s.plugins?.includes(p.id)));
   const dropped = run.droppedPlugins?.map((d) => ({ ...d, source: d.source.replace(/^registry:/, '') }));
-  if (!plugins.length) return dropped?.length ? <div className="plan-skills plan-plugins" role="group" aria-label="Plugins"><h4>Plugins</h4><p>None for this plan.</p><Dropped skills={dropped} what="plugin" /></div> : null;
+  const left = run.leftPlugins?.length ? <ul className="plan-plugins-left" aria-label="Plugins this plan does without">{run.leftPlugins.map((l) => <li key={l.name}><small><strong>Without {l.name}:</strong> {l.why}</small></li>)}</ul> : null;
+  if (!plugins.length) return dropped?.length || left ? <div className="plan-skills plan-plugins" role="group" aria-label="Plugins"><h4>Plugins</h4><p>None for this plan.</p>{left}<Dropped skills={dropped} what="plugin" /></div> : null;
   const change = (id: string, to: { on?: boolean; add?: boolean; tool?: { name: string; on: boolean }; get?: { tool: string; yes: boolean }; connect?: PlanConnect }) => void act(() => request('auto.plugin', { chatId, id, ...to }));
   return (
     <div className="plan-skills plan-plugins" role="group" aria-label="Plugins">
@@ -121,6 +122,7 @@ export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: 
           </li>
         ))}
       </ul>
+      {left}
       <Dropped skills={dropped} what="plugin" />
     </div>
   );

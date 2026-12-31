@@ -2983,6 +2983,7 @@ if (ownInstance)
         fonts: () => (app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts')),
         drawings: () => (app.isPackaged ? join(process.resourcesPath, 'drawings.json') : join(app.getAppPath(), 'resources', 'drawings.json')),
         editor: () => findFfmpeg(),
+        fetch: (url, init) => net.fetch(url, init),
         skills,
         speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal), acts: () => media.acts(), act: (text, who, how, signal, seed) => media.actor(text, who, how, signal, seed) },
         hear: { ready: () => voice.model.ready, words: ({ samples, rate }) => voice.times(samples, rate) },

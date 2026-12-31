@@ -35,6 +35,10 @@ test('a video is written, drawn, filmed and changed, each part after a yes', asy
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
     }, picture);
     await standIn(app);
+    await app.evaluate(({ net }) => {
+      const real = net.fetch;
+      net.fetch = (async (url: string, init: RequestInit) => String(url).startsWith('https://en.wikipedia.org/') ? Response.json({ query: { pages: [{ title: 'Green tea', extract: `Green tea is a drink. ${'It has a long history in many places. '.repeat(12)}\n\nGREEN TEA FACT: steeping takes two minutes, and more makes it bitter. ${'So say many people who drink it. '.repeat(3)}` }] } }) : real(url, init)) as typeof net.fetch;
+    });
     const main = page.locator('.videos-page');
     await page.getByRole('button', { name: 'Videos', exact: true }).click();
     await expect(main.getByRole('heading', { name: 'Videos' })).toBeVisible();
@@ -47,6 +51,7 @@ test('a video is written, drawn, filmed and changed, each part after a yes', asy
     // The words first. Nothing is drawn before the yes.
     await expect(main.getByRole('heading', { name: 'Tea in two scenes' })).toBeVisible({ timeout: 60_000 });
     await expect(main).toContainText('Explains something');
+    await expect(main).toContainText('Milo looked facts up before it wrote this: Green tea, all in Wikipedia.');
     // A guide that was found online is read here, and used only after the yes to the words.
     const skills = main.getByRole('region', { name: 'Skills' });
     await expect(skills).toContainText('The numbers line up.');

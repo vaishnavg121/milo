@@ -83,6 +83,12 @@ export class AutoPlugins {
     const talking = this.hooks.talking(run);
     const offers = this.offers(run);
     const wanted = [...new Set(plan.steps.flatMap((s) => (s.plugins || []).slice(0, PLUGIN_LIMITS.perStep).map(known)))].slice(0, PLUGIN_LIMITS.perPlan);
+    const left = (plan.pluginsLeft || []).flatMap((l) => {
+      const offer = offers.find((o) => o.id === known(l.name) || known(o.name) === known(l.name));
+      return offer && !wanted.includes(offer.id) ? [{ name: offer.name, why: l.why }] : [];
+    }).slice(0, 3);
+    run.leftPlugins = left;
+    if (left.length) this.hooks.log(run, `Plugins that the plan does without: ${left.map((l) => `${l.name} (${l.why.replace(/[.\s]+$/, '')})`).join('; ')}.`);
     const chosen: PlanPlugin[] = [];
     for (const id of wanted) {
       const was = before.find((p) => p.id === id);

@@ -43,6 +43,8 @@ export function pluginGroup(p: Pick<PluginRecord, 'catalogId' | 'transport' | 'c
   if (!entry) return 'outside';
   return entry.capabilities.includes('execute-commands') ? 'work' : LOOK.has(entry.id) ? 'look' : INSIDE.has(entry.id) ? 'inside' : 'outside';
 }
+/** Reviewed, needs no account, and only looks up what is public: quick projects may use it without being asked, until the user says no. */
+export const readsOnly = (p: Pick<PluginRecord, 'catalogId' | 'transport' | 'command' | 'args' | 'url' | 'capabilities'>) => pluginGroup(p) === 'look' && catalogOf(p)?.auth === 'none';
 /** Whether this use changes something outside the project, so each one waits for the user's click. */
 export function asksEachTime(p: PluginRecord, group: PluginGroup, tool: DiscoveredTool) {
   if (group === 'inside') return false;
