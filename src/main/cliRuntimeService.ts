@@ -436,6 +436,11 @@ export class CliRuntimeService {
     return (this.deps.claudeStatus || claudeAccount)(detection.path, credential);
   }
 
+  /** Where an agent's program keeps the files of its sessions for one account. */
+  sessionHome({ runtime, route }: { runtime: string; route: string }) {
+    if (runtime === 'claude-code' && route !== 'subscription' && route !== 'api-key') return this.accountHome(runtime, route as CliRoute);
+    return path.join(os.homedir(), runtime === 'cursor' ? '.cursor' : '.claude');
+  }
   private accountHome(runtime: CliRuntimeId, route: CliRoute) {
     if (!isAccountRoute(route) || !hasAccounts(runtime)) throw Error('Unknown account.');
     return path.join(this.deps.dataRoot, `${runtime}-accounts`, route);
@@ -733,9 +738,15 @@ export class CliRuntimeService {
   }
 
   /** Plan limits Claude Code reported during its turns, per account; one whose reset has passed is dropped. */
-  private claudeLimits = new Map<CliRoute, Map<string, CliRateLimit>>();
+  private claudeLimits = {
+    // Kept over a restart: Claude Code says them only with an answer.
+    all: () => this.repo.setting<Partial<Record<CliRoute, CliRateLimit[]>>>('cliRuntime.claudeLimits', {}),
+    get: (route: CliRoute) => this.claudeLimits.all()[route] || [],
+    set: (route: CliRoute, limit: CliRateLimit) => this.repo.saveSetting('cliRuntime.claudeLimits', { ...this.claudeLimits.all(), [route]: [...this.claudeLimits.get(route).filter((l) => l.label !== limit.label), limit] }),
+    delete: (route: CliRoute) => this.repo.saveSetting('cliRuntime.claudeLimits', { ...this.claudeLimits.all(), [route]: [] }),
+  };
   private claudeLimitsOf(route: CliRoute) {
-    return [...(this.claudeLimits.get(route)?.values() || [])].filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > Date.now());
+    return this.claudeLimits.get(route).filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > Date.now());
   }
 
   async models(runtime: CliRuntimeId, route: CliRoute): Promise<CliModel[]> {
@@ -1421,7 +1432,7 @@ export class CliRuntimeService {
     }
     if (!threadId) text = await this.continued(run, text);
     if (!this.canPrepare(run, dispatch)) return;
-    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers, search, this.shows(run));
+    if (!threadId) threadId = await server.startThread(root, s.mode, s.model, events, pluginServers, search, this.shows(run), this.repo.isIncognito(s.chatId));
     if (!this.canPrepare(run, dispatch)) return;
     this.codexPlugins.set(threadId, signature);
     this.pluginNotice(run, plugins?.included || []);
@@ -1875,10 +1886,9 @@ export class CliRuntimeService {
             break;
           }
           case 'limit': {
-            const limits = this.claudeLimits.get(s.route) || new Map<string, CliRateLimit>();
             // Without a reset time, a reached limit is believed for half an hour, then tried again.
             const until = event.limit.resetsAt || (event.limit.reached ? new Date(Date.now() + 30 * 60_000).toISOString() : null);
-            this.claudeLimits.set(s.route, limits.set(event.limit.label, { ...event.limit, resetsAt: until }));
+            this.claudeLimits.set(s.route, { ...event.limit, resetsAt: until, readAt: new Date().toISOString() });
             // Past the plan's limit Claude Code may go on as paid extra usage: never without the user.
             if (event.limit.reached && this.unattended(run)) void this.stop(s.chatId, 'Milo stopped this turn: the plan’s limit is reached.');
             break;

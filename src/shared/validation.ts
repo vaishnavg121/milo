@@ -1,3 +1,4 @@
+import { TELLS, type TellKind } from './tells';
 import { REPO } from './github';
 import { WIDGETS } from './home';
 import { LANGUAGES, MEDIA_PARTS, MOODS, VOICES } from './media';
@@ -91,6 +92,8 @@ const empty = z.undefined();
 const previewId = z.string().max(60).regex(/^browser(?::(?:project-)?[a-f0-9-]{36})?$/);
 const projectId = id.nullable();
 const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const tellSwitches = z.partialRecord(z.enum(TELLS.map((t) => t.id) as [TellKind, ...TellKind[]]), z.boolean());
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const themeStudioSchema = z.strictObject({
   version: z.literal(4),
   base: z.enum(['dark', 'light', 'black', 'system']),
@@ -500,6 +503,8 @@ export const schemas = {
   'chat.mode': z.strictObject({ id, mode: z.enum(['chat', 'work']) }),
   'chat.draft': z.strictObject({ id, text: z.string().max(100000) }),
   'chat.export': z.strictObject({ id, format: z.enum(['markdown', 'json']) }),
+  'incognito.open': empty,
+  'incognito.close': z.strictObject({ id }),
   'chat.create': z.strictObject({
     title: name.optional(),
     projectId: projectId.optional(),
@@ -512,6 +517,10 @@ export const schemas = {
     pinned: z.boolean().optional(),
     projectId: projectId.optional(),
   }),
+  'folder.save': z.strictObject({ id: id.optional(), name: z.string().trim().min(1).max(60), chatId: id.optional() }),
+  'folder.pin': z.strictObject({ id, pinned: z.boolean() }),
+  'folder.move': z.strictObject({ chatId: id, folder: id.nullable() }),
+  'folder.remove': z.strictObject({ id }),
   'chat.remove': z.strictObject({ id }),
   'chat.get': z.strictObject({ id }),
   'message.save': z.strictObject({
@@ -526,7 +535,7 @@ export const schemas = {
     browserZoom: z.number().min(.5).max(2.5).optional(),
     layoutResetRevision: z.number().int().min(0).max(2147483647).optional(),
     settingsSection: z
-      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'phone', 'about'])
+      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'phone', 'about', 'notifications'])
       .optional(),
     antigravityFavorites: z.array(acpValue).max(100).optional(),
     startup: z.enum(['restore', 'new-chat']).optional(),
@@ -535,6 +544,10 @@ export const schemas = {
     automaticChatNames: z.boolean().optional(),
     keepRunning: z.boolean().optional(),
     notifications: z.boolean().optional(),
+    tells: z.strictObject({
+      computer: tellSwitches.optional(), phone: tellSwitches.optional(),
+      quiet: z.strictObject({ from: clockTime, to: clockTime }).nullable().optional(), sound: z.boolean().optional(),
+    }).optional(),
     openCodeDefaults: z.strictObject({
       providerId: acpValue, modelId: acpValue, agentId: acpValue, variantId: acpValue.nullable(),
     }).nullable().optional(),
@@ -787,6 +800,8 @@ export const schemas = {
   'vault.forget': z.undefined(),
   'vault.read': z.strictObject({ path: z.string().min(1).max(400), on: z.boolean() }),
   'vault.write': z.strictObject({ projects: z.boolean().optional(), chats: z.boolean().optional() }),
+  'vault.diary': z.strictObject({ on: z.boolean().optional(), time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(), writer: z.enum(['free', 'here']).optional() }),
+  'vault.diaryNow': z.undefined(),
   'vault.account': z.strictObject({ key: z.string().regex(/^(?:claude-code|codex|opencode):[\w.:-]{1,80}$/), answer: z.enum(['ask', 'yes', 'no']), chatId: id.optional() }),
   'vault.suggestion': z.strictObject({ id }),
   'vault.chat': z.strictObject({ chatId: id }),
@@ -892,6 +907,7 @@ export const schemas = {
   'auto.account': z.strictObject({ chatId: id, runtime: z.enum(['codex', 'claude-code']), route: z.string().max(40).refine((r) => r === 'subscription' || isAccountRoute(r), 'Unknown account.').nullable() }),
   'home.agents': empty,
   'home.usage': empty,
+  'usage.view': empty,
   'github.graph': z.strictObject({}),
   'github.account': z.strictObject({}),
   'github.signIn': z.strictObject({ token: z.string().max(400).optional() }),

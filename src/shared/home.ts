@@ -1,4 +1,5 @@
 import type { AutoRuntime } from './auto';
+import type { FreeServiceRow, RestingService } from './freeSources';
 import type { CliRateLimit, CliRuntimeId } from './runtimes';
 
 /** What the user can put on Milo's home, the first screen of a new conversation. */
@@ -22,6 +23,13 @@ export type HomeAgent = {
 /** One signed-in account and what is used of its plan, as the service itself reports it. */
 export type HomeUsage = { runtime: 'codex' | 'claude-code'; route: string; /** Only when there are several. */ name: string | null; plan: string | null; limits: CliRateLimit[] };
 
+/** Settings, Usage & Limits: every connected account, with a number only where the service gives one. */
+export type UsageView = {
+  plans: { runtime: 'codex' | 'claude-code' | 'cursor'; route: string; name: string | null; plan: string | null; limits: CliRateLimit[]; /** When the service said so. */ readAt: string | null }[];
+  /** `rests`: what is at its limit now, the whole service or single models. */
+  free: (Omit<FreeServiceRow, 'rests'> & { rests: RestingService[] })[];
+};
+
 /** The user's own contributions on GitHub, day by day. */
 export type GitHubDay = { date: string; count: number; /** 0 to 4, as GitHub sorts them. */ level: number };
 export type GitHubGraph = { login: string; total: number; /** Oldest first. A week starts on Sunday. */ weeks: GitHubDay[][] };
@@ -29,6 +37,7 @@ export type GitHubGraph = { login: string; total: number; /** Oldest first. A we
 export type HomeOperations = {
   'home.agents': { input: undefined; output: HomeAgent[] };
   'home.usage': { input: undefined; output: HomeUsage[] };
+  'usage.view': { input: undefined; output: UsageView };
   'github.graph': { input: Record<string, never>; output: GitHubGraph };
 };
 

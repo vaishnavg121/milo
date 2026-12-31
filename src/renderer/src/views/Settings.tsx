@@ -18,6 +18,8 @@ import { MediaSettings } from '../components/MediaSettings';
 import { LimitSettings } from '../components/LimitControl';
 import { PluginSettings } from '../components/PluginSettings';
 import { ConnectionManager } from '../components/ConnectionManager';
+import { TellSettings } from '../components/TellSettings';
+import { UsagePage } from '../components/UsagePage';
 import {
   ActiveConnection,
   ProviderInformation,
@@ -314,9 +316,12 @@ export function SettingsView({
           )}
           {section === 'usage' && (
             <div>
+              {!path.length && <UsagePage />}
+              <h3 className="page-list-title" hidden={path.length > 0}>More</h3>
               <UsageSettings chatId={chatId} />
             </div>
           )}
+          {section === 'notifications' && <TellSettings preferences={preferences} save={save} />}
           {section === 'about' && (
             <div>
               <ProviderInformation />
@@ -567,15 +572,6 @@ export function SettingsView({
                   aria-label="Keep running when closed"
                   checked={preferences.keepRunning !== false}
                   onChange={(event) => save({ keepRunning: event.target.checked })}
-                />
-              </SettingsRow>
-              <SettingsRow title="Notifications" description="When an agent finishes or needs you while you are not looking at Milo.">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  aria-label="Notifications"
-                  checked={preferences.notifications !== false}
-                  onChange={(event) => save({ notifications: event.target.checked })}
                 />
               </SettingsRow>
               <SettingsRow title="Automatic chat naming">

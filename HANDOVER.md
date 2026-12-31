@@ -61,12 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.57**. Windows `v0.11.0-stage-a.57` and Android `phone-v0.1.225` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.58**. Windows `v0.11.0-stage-a.57` and Android `phone-v0.1.225` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.57 (PR 72, merge `0eaa10b`). |
 | Working branch | `claude/obsidian-diary` (the nightly diary, on top of `main`). PR 72 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
+| a.58 | The nightly diary, folders, incognito, Usage & Limits, Notifications, the phone's bottom row. See “a.58” below. |
 | a.57 | Better videos, plugins where they help, the phone's sidebar. See “a.57” below. |
 | a.56 | Videos, a voice that acts, the computer's settings on the phone. See “a.56” below. |
 | a.55 | The planner reads design guides before choosing a look. Steps that make screens get the chosen guide. Skills are ranked by fit. Built from `751c5ef`. Windows preview: `Milo-Setup-0.11.0-stage-a.55-x64.exe`, 225,803,573 bytes, unsigned, SHA-256 `3500F91C00859DE652E2B73987FA5FC54D55EDE9CC1F627E59ECB267DC32DEA3`. See checks below. |
@@ -103,6 +104,13 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.57**. Wind
 | Phone app | Published as `phone-v0.1.217` from `f6ae820` on main. Milo-phone.apk, 9,132,005 bytes, SHA-256 `c63fdfad21fd6a69958bef574a30096b6eb365c5b0cfac6be49ca2509f113559`. Downloaded again: package ID, version and the same signing key as 209. A physical update still needs a trial. |
 
 ### In progress
+
+**a.58** (branch `claude/obsidian-diary`). Milo's nightly diary in the user's vault (docs/architecture/VAULT.md, “The diary”), which the owner put first on 2026-12-31. Built, with unit tests on a made-up vault. Since 1 January it runs in a window with real free models on made-up chats: Groq and Cloudflare wrote a day, a project page and subject pages. Seven models were compared (VAULT.md, “Models compared”); the free OpenCode models follow when their day begins again (about 5:30 in India). The owner's real vault stays untouched until they switch it on.
+
+On the same branch, for the same version (FEATURES.md 3 and 22): folders for chats, the phone's new bottom row, Usage & Limits, Notifications, and incognito chats with the symbol the owner chose (hat and glasses, 1 January). All are tried in Milo's window with stand-in agents.
+The owner saw the pictures on 1 January and said to go ahead. **Checks:** 1,022 unit tests passed, 1 skipped; 187 window tests passed, 6 skipped, and 2 that counted buttons were corrected and pass.
+
+**After it, in the owner's order, as several versions:** videos (sound first, then 3D, changing one part, learning a style, Blender, the catalogue from the owner's reels), editing the owner's own videos and sound, “Ask Milo”, then sharing chats, folders and projects with other Milo users. For the night of 1 January the owner allowed: publishing tested versions without pictures first, ten test runs of video editing (about 1% of the Codex week), downloads up to 10 GB with 15 GB kept free.
 
 **a.57** is published (PR 72, 2026-12-31). It holds the videos, plugin and sidebar work, with the owner's yes of 2026-12-31 after pictures and an old and new film:
 

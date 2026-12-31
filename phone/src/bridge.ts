@@ -254,7 +254,7 @@ function lastLook(): Snapshot {
   } catch {
     /* Milo's own look. */
   }
-  return { chats: seen?.chats || [], projects: seen?.projects || [], activity: [], preferences };
+  return { chats: seen?.chats || [], folders: seen?.folders, projects: seen?.projects || [], activity: [], preferences };
 }
 
 /** A picture from the camera or the gallery, small enough to send, as the PNG that the computer takes. */

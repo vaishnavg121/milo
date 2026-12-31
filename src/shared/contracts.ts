@@ -38,6 +38,7 @@ import type { AttachmentOperations, Attachment } from './attachments';
 import type { PreviewOperations } from './browser';
 import type { WorkspaceOperations } from './workspace';
 import type { AgentOperations, RunConfiguration } from './agent';
+import type { ChatFolder, FolderOperations } from './folders';
 export type Project = {
   pinned?: boolean;
   id: string;
@@ -59,7 +60,7 @@ export type Chat = {
 };
 /** What a conversation is: Chat, Work, or a project in Milo mode. */
 export type ChatKind = 'chat' | 'work' | 'milo';
-export type ListedChat = Chat & { kind: ChatKind };
+export type ListedChat = Chat & { kind: ChatKind; /** The folder of the sidebar it is in. */ folder?: string | null };
 export type Message = {
   execution?: RunConfiguration | null;
   id: string;
@@ -80,7 +81,7 @@ export type Preferences = {
   browserZoom?: number;
   sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
-  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'phone' | 'about';
+  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'phone' | 'about' | 'notifications';
   antigravityFavorites?: string[];
   antigravityRecent?: { id: string; at: string }[];
   startup?: 'restore' | 'new-chat';
@@ -91,6 +92,8 @@ export type Preferences = {
   keepRunning?: boolean;
   /** Windows tells the user when an agent finishes or needs them while Milo is not in front (on unless switched off). */
   notifications?: boolean;
+  /** What is told where, and when it is quiet. */
+  tells?: import('./tells').TellSettings;
   openCodeDefaults?: { providerId: string; modelId: string; agentId: string; variantId: string | null } | null;
   zoomFactor?: number;
   fontFamily?: 'system' | 'segoe' | 'arial';
@@ -134,6 +137,10 @@ export type Snapshot = {
   lastConversationId?: string | null;
   projects: Project[];
   chats: ListedChat[];
+  /** An older Milo has none. */
+  folders?: ChatFolder[];
+  /** The open incognito conversation, which is in none of the lists. An older Milo has none. */
+  incognito?: Pick<ListedChat, 'id' | 'updatedAt' | 'agentSessionId' | 'messageCount' | 'kind'> | null;
   activity: Activity[];
   preferences: Preferences;
 };
@@ -168,7 +175,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends RoutineOperations, VideoOperations, VaultOperations, MediaOperations, RecoveryOperations, NextOperations, LimitOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, UpdateOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
+  extends FolderOperations, RoutineOperations, VideoOperations, VaultOperations, MediaOperations, RecoveryOperations, NextOperations, LimitOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, UpdateOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };
@@ -194,6 +201,10 @@ export interface Operations
     output: Chat;
   };
   'chat.remove': { input: { id: string }; output: boolean };
+  /** The incognito conversation, a new one if none is open. */
+  'incognito.open': { input: undefined; output: Chat };
+  /** Closing it deletes it. */
+  'incognito.close': { input: { id: string }; output: boolean };
   'chat.get': { input: { id: string }; output: ChatDetail };
   'message.save': {
     input: { chatId: string; content: string; attachments?: string[] };

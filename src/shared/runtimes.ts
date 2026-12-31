@@ -114,7 +114,7 @@ export type CliUsage = {
   contextWindow: number | null;
 };
 
-export type CliRateLimit = { label: string; usedPercent: number | null; resetsAt: string | null; /** The provider refuses more use, or would bill it as extra usage. */ reached?: boolean };
+export type CliRateLimit = { label: string; usedPercent: number | null; resetsAt: string | null; /** The provider refuses more use, or would bill it as extra usage. */ reached?: boolean; /** When it was said, where that is not just now. */ readAt?: string };
 
 export type CliGate = {
   executionEnabled: boolean;

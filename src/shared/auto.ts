@@ -372,6 +372,8 @@ export type AutoOptions = {
   findSkills?: boolean;
   /** Free services that may learn from what they are given may work here too. Missing: this project is private. */
   share?: boolean;
+  /** For the user's own chats. `strict`: only services whose terms rule out learning from them. `here`: only models on this computer. */
+  reads?: 'strict' | 'here';
   /** Who picks the agents of this project. Missing: as chosen in Settings. */
   picker?: Picker;
   /** While Codex and Claude rest, a free model may also plan and take the final look. */
@@ -670,6 +672,14 @@ export function mendJson(text: string) {
       if (c === '{' || c === '[') open.push(c === '{' ? '}' : ']');
       if (c === '}' || c === ']') {
         if (!open.includes(c)) continue;
+        // "}]" where only "]}" can stand: two brackets changed places.
+        const next = c === '}' && open.at(-1) === ']' && open.at(-2) === '}' && open.at(-3) === '}' && /^\s*\]/.exec(text.slice(i + 1, i + 200));
+        if (next) {
+          out += ']}';
+          open.splice(-2);
+          i += next[0].length;
+          continue;
+        }
         while (open.at(-1) !== c) out += open.pop();
         open.pop();
       }

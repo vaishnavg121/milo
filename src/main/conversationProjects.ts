@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, rmdirSync, statSync } from 'node:fs';
+import { rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Repository } from './database';
 import { selectedDirectory } from './policy';
@@ -173,7 +174,8 @@ export class ConversationProjects {
     this.changeable(chatId);
     const place = this.deps.ownPlace();
     mkdirSync(place, { recursive: true });
-    const title = (name || this.repo.chat(chatId).chat.title || '').replace(/(^|\s)@[\w-]+/g, ' ').trim();
+    // A folder's name would tell what an incognito conversation is about.
+    const title = (this.repo.isIncognito(chatId) ? '' : name || this.repo.chat(chatId).chat.title || '').replace(/(^|\s)@[\w-]+/g, ' ').trim();
     const base = (/^(new|untitled) (chat|conversation)$/i.test(title) ? '' : projectFolderName(title.split('\n')[0].slice(0, 48))) || `Chat ${new Date().toLocaleDateString('en-CA')}`;
     const root = selectedDirectory(place);
     let folder = path.join(root, base);
@@ -272,6 +274,13 @@ export class ConversationProjects {
     return { root, project, isolated: true };
   }
 
+  /** What a closed incognito conversation leaves: its private working folder, and one of its own if nothing is in it. */
+  async erase(chatId: string) {
+    const project = this.get(chatId);
+    await rm(path.join(this.deps.dataRoot, 'sessions', chatId.replace(/[^a-f0-9-]/gi, '')), { recursive: true, force: true, maxRetries: 3 });
+    const place = this.deps.ownPlace?.();
+    if (project.kind === 'folder' && place && same(path.dirname(project.path), place)) await rmdir(project.path).catch(() => {});
+  }
   toolsPath() {
     return this.deps.toolsPath();
   }

@@ -31,7 +31,7 @@ const all = {
   skills: ['chat', 'fetch', 'find', 'keep', 'look', 'news', 'quick', 'remove', 'removeFolder', 'search', 'set', 'text', 'unuse', 'update', 'use', 'view'],
   telemetry: ['clear', 'configure', 'summary'],
   update: ['act', 'automatic', 'view'],
-  vault: ['account', 'chat', 'forget', 'read', 'suggestion', 'view', 'write'],
+  vault: ['account', 'chat', 'diary', 'diaryNow', 'forget', 'read', 'suggestion', 'view', 'write'],
   videos: ['addPicture', 'create', 'file', 'go', 'pictures', 'remove', 'say', 'scene', 'set', 'skill', 'stop', 'view'],
   voice: ['download', 'groq', 'online', 'remove', 'view'],
   workspace: ['state'],

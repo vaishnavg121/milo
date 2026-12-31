@@ -1,4 +1,4 @@
-import type { HomeAgent, HomeUsage } from '../shared/home';
+import type { HomeAgent, HomeUsage, UsageView } from '../shared/home';
 import { hasAccounts, isPlanRoute, runtimeLabel } from '../shared/runtimes';
 import { nowDoing } from './autoOpenCode';
 import type { AgentService } from './agentService';
@@ -57,5 +57,18 @@ export class HomeService {
       }),
     );
     return rows.filter((r): r is HomeUsage => Boolean(r));
+  }
+
+  /** The same with Cursor, which gives no number, and with the time of each reading. */
+  async plans(): Promise<UsageView['plans']> {
+    const [rows, cursor] = await Promise.all([
+      this.usage(),
+      this.deps.cli.lastSignedIn('cursor', 'subscription') ? this.deps.cli.status('cursor', false, 'subscription').catch(() => null) : null,
+    ]);
+    const now = new Date().toISOString();
+    return [
+      ...rows.map((r) => ({ ...r, readAt: r.limits.length ? r.limits.map((l) => l.readAt || now).sort().at(-1)! : null })),
+      ...(cursor?.account.signedIn && !cursor.account.expired ? [{ runtime: 'cursor' as const, route: 'subscription', name: null, plan: cursor.account.plan, limits: [], readAt: null }] : []),
+    ];
   }
 }

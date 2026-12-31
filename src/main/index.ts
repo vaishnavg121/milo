@@ -83,7 +83,9 @@ import { AgentService, holdsNotes } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory, smallShare } from './projectMemory';
+import { Diary } from './vault/diary';
 import { VaultService, type VaultReader } from './vault/service';
+import type { ChatPage } from './vault/vaultWriter';
 import { Notebook } from './notebook';
 import { Recipes } from './recipes';
 import { redactSecrets } from './secretRedaction';
@@ -104,6 +106,10 @@ import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
 import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
+import { ChatFolders } from './chatFolders';
+import { Incognito } from './incognito';
+import { Tells, type Telling } from './telling';
+import { tellsOn } from '../shared/tells';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
 import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
@@ -361,7 +367,7 @@ type Note = Pick<Notification, 'show'> & { on(event: 'click', does: () => void):
  * entry with this program's name to the program that runs. A test copy would take the place of the installed Milo there,
  * so tests bring a stand-in (`globalThis.miloTestNote`) and without one nothing is shown.
  */
-const newNote = (options: { title: string; body: string; icon: string }): Note | null => {
+const newNote = (options: { title: string; body: string; icon: string; silent: boolean }): Note | null => {
   if (process.env.MILO_TEST_DATA) return (globalThis as { miloTestNote?: (o: typeof options) => Note }).miloTestNote?.(options) ?? null;
   return Notification.isSupported() ? new Notification(options) : null;
 };
@@ -429,10 +435,9 @@ const startup = {
   },
 };
 /** A Windows notification, when the user does not have Milo in front of them. */
-function notify(title: string, text: string, chatId?: string, inAuto = false, page?: 'routines' | 'videos') {
-  if (repository.preferences().notifications === false) return;
-  if (mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()) return;
-  const note = newNote({ title, body: text, icon: miloIcon() });
+function notify(kind: Telling['kind'], title: string, text: string, { chatId, inAuto = false, page, ...how }: { chatId?: string; inAuto?: boolean; page?: 'routines' | 'videos'; asks?: boolean; failed?: boolean } = {}) {
+  if (!tells.take({ kind, title, text, chatId, ...how, ...(page === 'videos' ? { page } : {}) })) return;
+  const note = newNote({ title, body: text, icon: miloIcon(), silent: repository.preferences().tells?.sound === false });
   if (!note) return;
   shownNotes.add(note);
   // Windows keeps old ones in its notification centre: enough stay clickable, without keeping all of them forever.
@@ -468,9 +473,19 @@ function turnEnded(n: AgentNewsItem) {
   const chatId = mainConversation(n.chatId);
   if (!chatId) return;
   const title = titleOf(chatId);
-  const text = brief(n.text);
+  // A notification stays in Windows' own list, so it says nothing about an incognito conversation.
+  const text = repository.isIncognito(chatId) ? '' : brief(n.text);
   teamNews = [...teamNews.slice(-30), { chatId, title, team: true, items: [{ id: n.id, at: n.at, kind: n.kind === 'finished' ? 'finished' : 'needs-you', title: n.title, text: text || title }] }];
-  notify(n.title, [title, text].filter(Boolean).join('\n'), chatId);
+  notify(n.kind === 'asks' ? 'asks' : 'finished', n.title, [title, text].filter(Boolean).join('\n'), { chatId, asks: n.kind === 'asks', failed: n.kind === 'failed' });
+  void tellLimits();
+}
+/** After an agent's turn, and now and then: whether a plan is nearly used up, or is back. */
+let limitsAt = 0;
+async function tellLimits() {
+  if (!tells.wantsLimits || Date.now() - limitsAt < 5 * 60_000) return;
+  limitsAt = Date.now();
+  const accounts = await home.usage().catch(() => []);
+  for (const n of tells.limits(accounts, (a) => [runtimeLabel[a.runtime], a.name].filter(Boolean).join(', '))) notify('limits', n.title, n.text);
 }
 /** The installer that starts when Milo has ended, because the user chose to update. */
 let installer: string | null = null;
@@ -524,6 +539,9 @@ function mediaMoved() {
   void mediaChanged(Promise.resolve());
 }
 let conversationProjects: ConversationProjects;
+let folders: ChatFolders;
+let incognito: Incognito;
+let tells: Tells;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -942,7 +960,7 @@ function createPhone() {
     pushes: () => ({ ...pushed }),
     // Only the window: a phone knows what it changed itself.
     managed: () => void (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('milo:push', { type: 'settings' } satisfies Push)),
-    routines: () => routines?.forPhone() || { news: [], asks: [], due: [] },
+    routines: () => tells.forPhone(routines?.forPhone() || { news: [], asks: [], due: [] }),
     working: () => {
       const { chats } = repository.snapshot();
       const listed = new Map(chats.map((c) => [c.id, c]));
@@ -976,11 +994,25 @@ function createPhone() {
     relay: (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
     ...(test ? { port: 0 } : {}),
     ...(process.env.MILO_TEST_DATA ? (process.env.MILO_TEST_NETWORK ? { windows: async () => JSON.parse(process.env.MILO_TEST_NETWORK!) } : {}) : process.platform === 'win32' ? { windows: lookAtWindows } : {}),
-    asked: (name) => notify('Add this phone to Milo?', `${name} wants to connect. Compare the number in Settings, Phone.`),
+    asked: (name) => notify('always', 'Add this phone to Milo?', `${name} wants to connect. Compare the number in Settings, Phone.`),
     moved: stayAwake,
   });
 }
 /** Deletes a conversation and everything that belongs to it. `learnedToo`: also what the memory took from it. */
+async function removeIncognito(id: string) {
+  const files = [
+    ...repository.chat(id).messages.flatMap((m) => m.contextRefs as unknown[]),
+    ...repository.setting<unknown[]>(`attachments.draft/${id}`, []),
+    ...repository.incognitoChildren(id).flatMap((c) => repository.chat(c).messages.flatMap((m) => m.contextRefs as unknown[])),
+  ].flatMap((r) => (typeof (r as { id?: unknown })?.id === 'string' ? [(r as { id: string }).id] : []));
+  // OpenCode deletes its session while it is still connected.
+  for (const remote of repository.openCodeSessions(id)) await agents?.eraseSession(remote).catch(() => {});
+  await cliRuntimes.stop(id, 'You closed this incognito chat.').catch(() => {});
+  for (let i = 0; i < 40 && cliRuntimes.activeRuns().some((r) => r.running && r.chatId === id); i++) await new Promise((r) => setTimeout(r, 100));
+  await conversationProjects.erase(id).catch(() => {});
+  await removeChat(id, true);
+  await attachments?.erase(files).catch((e: Error) => console.warn('Milo:', e.message));
+}
 async function removeChat(id: string, learnedToo: boolean) {
   // Its side conversations go with it; a side conversation is unlinked from its parent.
   for (const child of [...sideChats.childrenOf(id), ...(await auto.forget(id)), ...(await team.forget(id))]) {
@@ -1004,6 +1036,7 @@ async function removeChat(id: string, learnedToo: boolean) {
   // Other conversations' copies of the notes hold those of this one.
   await records.dropAll('notebook', repository);
   const removed = repository.removeChat(id);
+  folders.forget(id);
   if (learnedToo) {
     memory.forgetFrom(id);
     await memory.revoke();
@@ -1415,6 +1448,8 @@ async function dispatch(operation: Operation, input: any) {
     case 'snapshot':
       return repository.snapshot();
     case 'ui.route':
+      // After a restart nothing points to a conversation that is gone.
+      if (input.page === 'chat' && repository.isIncognito(input.id)) return true;
       if (input.page === 'chat') {
         repository.chat(input.id);
         repository.saveSetting('ui.lastConversation', input.id);
@@ -1561,6 +1596,8 @@ async function dispatch(operation: Operation, input: any) {
       writeFileSync(target.filePath, content, 'utf8');
       return true;
     }
+    case 'incognito.open': return incognito.open();
+    case 'incognito.close': return incognito.close(input.id);
     case 'chat.create': {
       const chat = input.draft
         ? repository.beginChat(input.projectId, input.fresh)
@@ -1570,6 +1607,14 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'chat.update':
       return repository.updateChat(input);
+    case 'folder.save':
+      return folders.save(input);
+    case 'folder.pin':
+      return folders.pin(input.id, input.pinned);
+    case 'folder.move':
+      return folders.move(input.chatId, input.folder);
+    case 'folder.remove':
+      return folders.remove(input.id);
     case 'chat.remove': {
       const chat = repository.chat(input.id).chat;
       const learned = memory.countFrom(input.id);
@@ -1613,7 +1658,9 @@ async function dispatch(operation: Operation, input: any) {
     case 'search':
       return repository.search(input.query);
     case 'preferences.update': {
+      const heard = tellsOn(repository.preferences(), 'phone', 'routines');
       const result = repository.updatePreferences(input as Partial<Preferences>);
+      if (input.tells) tells.changed(heard);
       if (input.zoomFactor !== undefined) mainWindow?.webContents.setZoomFactor(result.zoomFactor!);
       if (input.keepRunning !== undefined) background.show(input.keepRunning);
       if (input.themeStudio !== undefined) appIcon?.soon(iconTheme);
@@ -2051,6 +2098,8 @@ async function dispatch(operation: Operation, input: any) {
     case 'vault.forget': return vault.forget();
     case 'vault.read': return vault.read(input.path, input.on);
     case 'vault.write': return vault.write(input);
+    case 'vault.diary': vault.diary!.set(input); return vault.view();
+    case 'vault.diaryNow': vault.diary!.writeNow(); return vault.view();
     case 'vault.account': return vault.account(input.key, input.answer, input.chatId);
     case 'vault.suggestion': return vault.away(input.id);
     case 'vault.chat': return vault.chat(input.chatId);
@@ -2142,6 +2191,10 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'home.agents': return home.agents();
     case 'home.usage': return home.usage();
+    case 'usage.view': {
+      const rests = new FreeRests(repository).list();
+      return { plans: await home.plans(), free: freeServices().services.map((s) => ({ ...s, rests: rests.filter((r) => r.id === s.id || r.id.startsWith(`${s.id}/`)) })) };
+    }
     case 'github.graph': return github.graph();
     case 'github.account': return github.account();
     case 'github.signIn': return github.signIn(input.token);
@@ -2350,7 +2403,7 @@ function createWindow() {
       push({ type: 'hidden' });
       if (!repository.setting('background.told', false)) {
         repository.saveSetting('background.told', true);
-        notify('Milo keeps running', 'Your agents go on with their work. Click Milo’s icon by the clock to open it again or to quit.');
+        notify('always', 'Milo keeps running', 'Your agents go on with their work. Click Milo’s icon by the clock to open it again or to quit.');
       }
       return;
     }
@@ -2509,6 +2562,13 @@ if (ownInstance)
         // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
         return project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
       };
+      const vaultChats = (since: string, until: string): ChatPage[] => repository.snapshot().chats.filter((c) => c.updatedAt > since && mainConversation(c.id) === c.id).flatMap((c) => {
+          const { messages } = repository.chat(c.id);
+          const last = messages.at(-1)?.createdAt || '';
+          if (last <= since || last > until) return [];
+          const root = projectRoot(c.id);
+          return [{ id: c.id, title: c.title, project: root ? projectName(root) : null, projectId: root ? ProjectIntelService.key(root) : null, apart: Boolean(root && memory.apart(ProjectIntelService.key(root))), messages }];
+        });
       vault = new VaultService(repository, {
         file: join(app.getPath('userData'), 'vault-index.sqlite3'),
         main: (chatId) => ['auto', 'team', 'sidechat'].map((k) => repository.setting<string | null>(`${k}.parent/${chatId}`, null)).find(Boolean) || chatId,
@@ -2524,13 +2584,7 @@ if (ownInstance)
         clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
         label: (runtime) => runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode'),
         projects: () => memory.page().projects.map((p) => ({ id: p.id, name: p.name, apart: !p.shared, rules: p.rules.map((r) => r.text), entries: p.entries })),
-        chats: (since, until) => repository.snapshot().chats.filter((c) => c.updatedAt > since && mainConversation(c.id) === c.id).flatMap((c) => {
-          const { messages } = repository.chat(c.id);
-          const last = messages.at(-1)?.createdAt || '';
-          if (last <= since || last > until) return [];
-          const root = projectRoot(c.id);
-          return [{ id: c.id, title: c.title, project: root ? projectName(root) : null, apart: Boolean(root && memory.apart(ProjectIntelService.key(root))), messages }];
-        }),
+        chats: vaultChats,
         open: (url) => shell.openExternal(url),
         changed: (chatId) => push({ type: 'vault', chatId }),
         ...(process.env.MILO_TEST_DATA ? { writeMs: 300 } : {}),
@@ -2542,7 +2596,7 @@ if (ownInstance)
           const root = projectRoot(chatId);
           return root ? ProjectIntelService.key(root) : '';
         },
-        own: (chatId) => !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)),
+        own: (chatId) => !repository.isIncognito(chatId) && !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)),
       });
       const projectName = (root: string) => repository.projectFolders().find((p) => sameDirectory(p.directory, root))?.name || path.basename(root);
       recipes = new Recipes(repository, {
@@ -2586,6 +2640,8 @@ if (ownInstance)
         const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
         // It could open what another agent of this conversation was given.
         if (reach !== 'all') await records.drop(chatId, ['memory', 'notebook'], repository);
+        // Neither the memory nor the vault says anything here, and neither hears of it.
+        if (repository.isIncognito(chatId)) return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach)));
         const known = vault.during(chatId, runtime, () => memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach), asked, reach));
         return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, vault.remind(chatId, runtime, known, asked, smallShare(runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens : null))));
       };
@@ -2612,12 +2668,13 @@ if (ownInstance)
           const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
           const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
           if (!own && !main) return null;
-          return { text: [own?.text || '[Milo context recovery: this is a new session.]', memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', repository.isIncognito(chatId) ? null : memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
         guard: (chatId, runtime) => vault.guard(chatId, runtime),
         remind,
         learn: (chatId, runtime, report, files) => {
+          if (repository.isIncognito(chatId)) return;
           memory.learn(chatId, runtimeLabel[runtime], report, files);
           notebook.learn(chatId, report);
           vault.learn(chatId, runtimeLabel[runtime], report?.vault);
@@ -2691,6 +2748,18 @@ if (ownInstance)
         live: (chatId) => cliRuntimes.live(chatId) || agents?.live(chatId) || null,
         writeRecord: (file, text) => records.write(file, text),
       });
+      folders = new ChatFolders(repository);
+      incognito = new Incognito(repository, {
+        remove: removeIncognito,
+        openCode: async (id) => (await agents?.eraseSession(id)) ?? false,
+        home: (s) => cliRuntimes.sessionHome(s),
+      });
+      tells = new Tells(repository, {
+        watching: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()),
+        idle: () => (process.env.MILO_TEST_DATA ? 0 : powerMonitor.getSystemIdleTime()),
+        waiting: () => home.agents().filter((a) => a.asks).map((a) => a.chatId),
+      });
+      setInterval(() => void tellLimits(), 10 * 60_000).unref();
       conversationProjects = new ConversationProjects(repository, {
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
         // Milo's own copies of a project are never offered to another conversation.
@@ -2840,7 +2909,7 @@ if (ownInstance)
           if (auto.run(chatId)?.options.routine) return routines?.nudge();
           if (!['login', 'plugin', 'needs-you', 'finished'].includes(n.kind)) return;
           agentNews.tell({ chatId, runtime: 'milo', kind: n.kind === 'finished' ? 'finished' : 'asks', title: n.title, text: n.text });
-          notify(n.title, n.text, chatId, true);
+          notify('project', n.title, n.text, { chatId, inAuto: true, asks: n.kind !== 'finished' });
         },
         // Made later than this service, so it is looked up when it is used.
         attachments: { copyInto: (...a) => attachments.copyInto(...a), read: (...a) => attachments.read(...a), sentWith: (...a) => attachments.sentWith(...a) },
@@ -2949,6 +3018,7 @@ if (ownInstance)
         (chatId, workspaceId, queued, asked, learns) => remind(chatId, workspaceId, 'opencode', queued, asked, learns),
         undefined,
         (chatId, report, files) => {
+          if (repository.isIncognito(chatId)) return;
           memory.learn(chatId, 'OpenCode', report, files);
           notebook.learn(chatId, report);
           vault.learn(chatId, 'OpenCode', report?.vault);
@@ -2959,6 +3029,7 @@ if (ownInstance)
       agents.card = cardInUse();
       agents.guard = guardOpenCode;
       vault.begin();
+      void incognito.tidy();
       posts = new PostService(repository, {
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'posts')),
         open: (url) => shell.openExternal(url), loopback,
@@ -2970,13 +3041,24 @@ if (ownInstance)
         place: () => join(ownFolders(), '..', 'Milo Routines'),
         keptOut: () => [vault.place()].flatMap((f) => f || []),
         plans: () => (['codex', 'claude-code'] as const).some((r) => cliRuntimes.namedAccounts(r).length > 0),
-        tell: (title, text) => notify(title, text, undefined, false, 'routines'),
+        tell: (title, text) => notify('routines', title, text, { page: 'routines' }),
         watched: () => Boolean(mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()),
         changed: () => push({ type: 'routines' }),
         forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
         windows: startup,
       });
       routines.begin();
+      vault.diary = new Diary(repository, {
+        vault, chats: vaultChats,
+        clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
+        label: (runtime) => ({ codex: 'ChatGPT', 'claude-code': 'Claude' } as Record<string, string>)[runtime || ''] || runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode'),
+        think: (...a) => auto.think(...a),
+        room: join(app.getPath('userData'), 'diary'),
+        projects: conversationProjects,
+        forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
+        changed: () => push({ type: 'vault' }),
+      });
+      vault.diary.begin();
       videos = new VideoService(repository, {
         auto, projects: conversationProjects,
         place: () => join(ownFolders(), '..', 'Milo Videos'),
@@ -2991,7 +3073,7 @@ if (ownInstance)
           const image = nativeImage.createFromPath(file);
           return image.isEmpty() ? null : image.getSize();
         },
-        tell: (title, text) => notify(title, text, undefined, false, 'videos'),
+        tell: (title, text) => notify('videos', title, text, { page: 'videos' }),
         changed: () => push({ type: 'videos' }),
         forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
       });
@@ -3046,21 +3128,21 @@ if (ownInstance)
           await handoffs.approve(preview.id, undefined, why);
         },
         changed: (chatId, moved) => push({ type: 'limits', chatId, moved }),
-        told: (chatId, title, text) => notify(title, [titleOf(chatId), text].join('\n'), chatId),
+        told: (chatId, title, text) => notify('finished', title, [titleOf(chatId), text].join('\n'), { chatId }),
       });
       freeWatch = new FreeWatch(repository, {
         list: () => officialModels(process.env.MILO_TEST_MODELS ? async () => new Response(await readFile(process.env.MILO_TEST_MODELS!)) : (url, init) => net.fetch(String(url), init)),
-        tell: (news) => notify(news.length === 1 ? 'A free model changed' : `${news.length} free models changed`, news.slice(0, 4).map((n) => `${n.name} (${n.service}) ${n.what === 'gone' ? 'is gone' : 'costs money now'}`).join('\n')),
+        tell: (news) => notify('version', news.length === 1 ? 'A free model changed' : `${news.length} free models changed`, news.slice(0, 4).map((n) => `${n.name} (${n.service}) ${n.what === 'gone' ? 'is gone' : 'costs money now'}`).join('\n')),
       });
       keyDates = new KeyDates(repository, {
         fetch: (url, init) => fetch(url, init),
-        tell: (words) => notify(words.length === 1 ? words[0] : `${words.length} keys need you`, words.length === 1 ? 'Open Milo to put in a new one.' : words.join('\n')),
+        tell: (words) => notify('version', words.length === 1 ? words[0] : `${words.length} keys need you`, words.length === 1 ? 'Open Milo to put in a new one.' : words.join('\n')),
       });
       agents.keyNews = (provider, works) => (works ? keyDates.works(provider) : keyDates.refused(provider));
       termsWatch = new TermsWatch(repository, {
         fetch: (url, init) => net.fetch(url, init),
         used: () => [...new Set([...Object.keys(repository.setting<Record<string, unknown>>('free.known', {})).map((m) => m.split('/')[0]), ...keyDates.all().map((k) => k.service)])],
-        tell: (news) => notify(news.length === 1 ? termsWords(news[0]) : 'Free services changed their rules', news.length === 1 ? 'Open Milo to read them.' : news.map(termsWords).join('\n')),
+        tell: (news) => notify('version', news.length === 1 ? termsWords(news[0]) : 'Free services changed their rules', news.length === 1 ? 'Open Milo to read them.' : news.map(termsWords).join('\n')),
       });
       keyDates.start();
       if (app.isPackaged && !process.env.MILO_TEST_DATA) freeWatch.start(() => termsWatch.look());
@@ -3071,7 +3153,7 @@ if (ownInstance)
         changed: (chatId, sent) => push({ type: 'next', chatId, sent }),
         failed: (chatId, why) => {
           const main = mainConversation(chatId);
-          if (main) notify('Your next message is still waiting', [titleOf(main), brief(why)].join('\n'), main);
+          if (main) notify('asks', 'Your next message is still waiting', [titleOf(main), brief(why)].join('\n'), { chatId: main });
         },
       });
       updater = new Updater({
@@ -3084,7 +3166,7 @@ if (ownInstance)
         changed: () => {
           push({ type: 'update' });
           const { asks, version } = updater.view();
-          if (asks) notify('A new Milo is available', `Milo ${version} is ready to download. Click to open Milo.`);
+          if (asks) notify('version', 'A new Milo is available', `Milo ${version} is ready to download. Click to open Milo.`);
         },
       });
       // Tests and copies run from the source never look by themselves, unless a test brings its own page.
@@ -3107,6 +3189,7 @@ if (ownInstance)
       powerMonitor.on('resume', () => {
         phone.awake();
         routines?.nudge();
+        void vault.diary?.tick();
       });
       protocol.handle('milo', async (request) => {
         try {
@@ -3248,7 +3331,9 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData();
   // Stopping services gets a limited time, so closing always goes on.
   const limit = new Promise((resolve) => setTimeout(resolve, SHUTDOWN_LIMIT_MS, 'late'));
-  void Promise.race([Promise.allSettled([agents?.disconnect(), autoOpenCode?.close(), cardInUse()?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
+  const secret = repository?.incognitoId();
+  const closed = secret && incognito ? incognito.close(secret).catch(() => {}) : Promise.resolve();
+  void Promise.race([Promise.allSettled([closed.then(() => agents?.disconnect()), autoOpenCode?.close(), cardInUse()?.close(), antigravitySetup?.shutdown(), preview.flush()]), limit])
     .then((result) => {
       if (result === 'late') console.warn('Milo: services did not stop in time; closing anyway.');
       shutdownFinished = true;
@@ -3276,6 +3361,7 @@ app.on('will-quit', () => {
   preview.close();
   terminals.closeAll();
   notebook?.close();
+  void vault?.diary?.close();
   void vault?.close();
   repository?.close();
 });

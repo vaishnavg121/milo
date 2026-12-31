@@ -27,17 +27,17 @@ export function News() {
     <section className="control-group">
       <h2>Notifications</h2>
       <div className="control-card">
-        <SettingsRow title="Tell me about my routines" description="Also while Milo is closed. The phone asks your computer about every half hour, less often while it sleeps, and nobody else is in between.">
-          <input type="checkbox" role="switch" aria-label="Tell me about my routines" checked={on} onChange={(e) => change(e.target.checked, now.words)} />
+        <SettingsRow title="Notifications on this phone" description="Also while Milo is closed. The phone asks your computer about every half hour, less often while it sleeps, and nobody else is in between.">
+          <input type="checkbox" role="switch" aria-label="Notifications on this phone" checked={on} onChange={(e) => change(e.target.checked, now.words)} />
         </SettingsRow>
         {on && (
-          <SettingsRow title="Say what it is about" description="Off: only “Milo needs you” or “Your routine is done”, so nobody can read more on your locked phone.">
+          <SettingsRow title="Say what it is about" description="Off: only “Milo needs you” or “Milo has news for you”, so nobody can read more on your locked phone.">
             <input type="checkbox" role="switch" aria-label="Say what it is about" checked={now.words} onChange={(e) => change(true, e.target.checked)} />
           </SettingsRow>
         )}
         {error && <p className="inline-error" role="alert">{error}</p>}
       </div>
-      <p className="group-description">What each routine tells you, and whether it is quiet at night, is in its plan under Rules.</p>
+      <p className="group-description">What you hear of, and when it is quiet, is under Notifications above. Each routine has its own rules in its plan.</p>
     </section>
   );
 }

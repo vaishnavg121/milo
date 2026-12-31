@@ -60,13 +60,14 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `projectMemory.ts`, `userMemory.ts`, `mainMemory.ts`, `memoryMatch.ts` memory · `notebook.ts` notes and search
 - `routines/`: `service.ts` planning, clock, runs and questions of routines · `schedule.ts` the times and missed ones · `planner.ts` what the models are asked · `views/Routines.tsx` (window) its page (docs/architecture/ROUTINES.md)
 - `posts/`: `places.ts` how LinkedIn and X take a post, `service.ts` the drafts, sign-ins and money · `src/shared/posts.ts` lengths and names · `components/Posts.tsx` (window) the draft and where Milo may post
-- `vault/`: `service.ts` the user's Obsidian vault: rules, questions, the mark · `noteFormat.ts` reads a note · `vaultIndex.ts` the search · `vaultWriter.ts` Milo's own notes there (docs/architecture/VAULT.md)
+- `vault/`: `service.ts` the user's Obsidian vault: rules, questions, the mark · `noteFormat.ts` reads a note · `vaultIndex.ts` the search · `vaultWriter.ts` Milo's own notes there · `diary.ts` the nightly diary, `diaryAsk.ts` what models are asked, `notes.mjs` the page template it shares with the import of old chats (docs/architecture/VAULT.md)
 - `chatRecord.ts` decisions and open work · `recipes.ts` recipes · `projectIntelService.ts` facts about a folder
 
 **Several agents and work ownership**
 - `teamService.ts` helpers called with @ · `teamCopy.ts` their copies · `sideChatService.ts` Side Chat
 - `executionLeases.ts` one writer for each folder · `worktrees.ts` prepared, not used by any screen · `nextMessages.ts` waiting messages
 - `conversationProjects.ts` the project of each conversation
+- `chatFolders.ts` folders for chats (`src/shared/folders.ts`, `components/ChatFolders.tsx`) · `incognito.ts` the incognito chat and deleting it (`components/Incognito.tsx`)
 
 **Milo mode**
 - `autoService.ts` the state machine · `autoPrompts.ts` what agents are told · `autoRouter.ts` choosing models · `autoScores.ts` tests and points
@@ -80,7 +81,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `githubService.ts`, `githubGit.ts` GitHub · `homeService.ts` widgets · `hubService.ts` Workspace Hub · `telemetryService.ts` local numbers
 - `pluginService.ts`, `pluginRegistry.ts`, `pluginCheck.ts` (the fixed rules for plugins that nobody reviewed), `pluginPackage.ts` (takes packages for coding agents apart), `pluginOAuth.ts`, `pluginSecrets.ts`, `pluginImport.ts` plugins
 - `workspace.ts` files · `terminal.ts` terminals · `browserPreview.ts` browser tabs · `attachments.ts` attached files
-- `background.ts` icon by the clock · `appIcon.ts` the icon in the theme's colours · `logo.ts` draws it · `agentNews.ts` notifications · `updater.ts` Milo's updates
+- `background.ts` icon by the clock · `appIcon.ts` the icon in the theme's colours · `logo.ts` draws it · `agentNews.ts` what agents do · `telling.ts` who hears of it, the computer or the phone (`src/shared/tells.ts`, `components/TellSettings.tsx`) · `updater.ts` Milo's updates
 - `files/`: `process.ts` and `reader.ts` (own process), `read.ts`, `kinds.ts`, `types.ts`, `programs.ts` (looks at programs from the outside), `archive.ts`, `markup.ts`, `office.ts`, `older.ts`, `pdf.ts`,
   `pictures.ts`, `sheets.ts`, `words.ts`, `untyped.d.ts`
 - `media/`: `service.ts` Milo's own plugin (tools, slow jobs, asking for a download), `pictures.ts` Cloudflare and NVIDIA, `aura.ts` the voice at Cloudflare, `agnes.ts` videos at Agnes, `models.ts` what can be downloaded, `card.ts` the graphics card and
@@ -130,7 +131,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Tools: `DockWorkspace.tsx`, `WorkToolMenu.tsx`, `FileExplorer.tsx`, `CodeEditor.tsx`, `WorkspaceTerminal.tsx`, `BrowserPreview.tsx`, `WorkspaceHub.tsx`,
   `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`
 - `PluginOffers.tsx`: a plugin that fits, offered under the message box and in the list of skills
-- Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx`
+- Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx` · `UsagePage.tsx` Usage & Limits
 - The user's vault: `VaultSettings.tsx`, `VaultCard.tsx` (the question and the notes used, in the conversation)
 - Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window, `KeyEnds.tsx` when a key runs out, `FreeNotices.tsx` the reminders in the sidebar.
   `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,
@@ -139,7 +140,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 **styles/** (imported in order; later files settle what earlier ones say)
 - Present look: `material.css`, `moonlight.css` one light, `fit.css` last, for short room, `tokens.css` sizes and colours, `fonts.css`
-- One feature each: `mentions.css`, `github.css`, `widgets.css`, `skills.css`, `routines.css`, `voice.css`, `phone.css`, `plugins.css`, `projects.css`, `panels.css`, `auto.css`,
+- One feature each: `mentions.css`, `github.css`, `widgets.css`, `folders.css`, `incognito.css`, `usage.css`, `skills.css`, `routines.css`, `voice.css`, `phone.css`, `plugins.css`, `projects.css`, `panels.css`, `auto.css`,
   `accounts.css`, `agent.css`, `studio.css`, `typography.css`
 - Grown over the versions: `app.css`, `shell.css`, `home.css`, `chat.css`, `conversation.css`, `components.css`, `workspace.css`, `development.css`, `library.css`,
   `preferences.css`, `settings.css`, `settings-system.css`, `interaction.css`, `stability.css`, `daily.css`, `simplified.css`, `refinement.css`, `polish.css`

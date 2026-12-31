@@ -185,6 +185,100 @@ html,
 .phone-drawer > footer {
   padding: 8px 12px 12px;
 }
+.phone-foot > .phone-find {
+  padding: 0 0 10px;
+}
+/* "New chat" and the pill of the settings. Whoever has something to say gets the room. */
+.phone-bottom {
+  display: flex;
+  gap: 8px;
+}
+#root .phone-bottom > .button {
+  flex: 1 1 0;
+  min-width: 58px;
+  min-height: 58px;
+  overflow: hidden;
+  border-radius: 29px;
+  font-size: 16px;
+  font-weight: 640;
+  white-space: nowrap;
+  transition: flex-grow 0.32s var(--ease);
+}
+.phone-bottom > .phone-me {
+  position: relative;
+  display: flex;
+  flex: 0 0 76px;
+  justify-content: center;
+  gap: 0;
+  min-height: 58px;
+  padding: 8px 12px;
+  overflow: hidden;
+  transition: flex-grow 0.32s var(--ease);
+}
+.phone-bottom:not(.is-wide) > .phone-me > span {
+  display: none;
+}
+.phone-bottom > .phone-me > i {
+  position: absolute;
+  top: 14px;
+  left: calc(50% + 7px);
+  width: 9px;
+  height: 9px;
+  box-sizing: content-box;
+  border: 2px solid var(--raised);
+  border-radius: 50%;
+  background: var(--warning);
+}
+.phone-bottom > .phone-me > i.is-on {
+  background: var(--success);
+}
+#root .phone-bottom.is-wide > .button {
+  flex: 0 0 58px;
+  padding: 0;
+}
+.phone-bottom.is-wide > .button > span {
+  display: none;
+}
+.phone-bottom.is-wide > .phone-me {
+  flex: 1 1 0;
+  justify-content: flex-start;
+  gap: 13px;
+  min-width: 0;
+  padding-inline: 18px 9px;
+}
+.phone-bottom.is-wide > .phone-me > span {
+  flex: 1;
+  min-width: 0;
+}
+.phone-bottom.is-wide > .phone-me > i {
+  position: static;
+  margin-inline-end: 10px;
+}
+.phone-folder-more {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+/* The dots stand where the laptop has its arrow: the open folder shows itself. */
+#root .phone-drawer .folder-item {
+  padding-inline-end: 50px;
+}
+#root .phone-drawer .folder-item > svg:last-child {
+  display: none;
+}
+#root .phone-drawer .folders-label > button {
+  width: 40px;
+  height: 40px;
+  margin-block: -12px;
+}
 .phone-me {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -455,13 +549,6 @@ html,
   gap: 10px;
   align-items: center;
   padding: 0 14px 8px;
-}
-#root .phone-find > .button {
-  grid-column: 1 / -1;
-  min-height: 48px;
-  border-radius: 24px;
-  font-size: 15px;
-  font-weight: 600;
 }
 .phone-search {
   position: relative;
@@ -1496,3 +1583,11 @@ html,
 #root :is(.phone-same, .phone-skills) .plugins-tabs button { flex: none; min-height: 40px; }
 #root .phone-same .free-actions { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 #root .phone-same .free-part-head { flex-wrap: wrap; }
+.phone-bottom > .incognito-button {
+  width: 58px;
+  height: 58px;
+}
+.phone-chat .chat-view.is-incognito {
+  height: 100%;
+  margin: 0;
+}

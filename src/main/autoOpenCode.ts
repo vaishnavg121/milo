@@ -22,7 +22,7 @@ import { localModels } from './localModels';
 import { OpenCodeConnection } from './opencodeConnection';
 import { ProjectIntelService } from './projectIntelService';
 import { WorkspaceService } from './workspace';
-import { FreeRests, limitIssue, limitOf } from './freeRests';
+import { FreeRests, limitIssue, limitOf, needsPlan } from './freeRests';
 import { isListed, privacyOf, talks } from '../shared/workModels';
 
 /** A turn in which nothing happens for this long is over: OpenCode repeats a refused request for ever. */
@@ -73,6 +73,9 @@ const MOST_ASKED = 40;
 const MOST_MODELS = 24;
 /** When every model was silent, they are asked again this much later. */
 const SILENCE_MS = 10 * 60_000;
+/** Models that their service gives only to paying accounts, with the time it said so. They are asked again after a week. */
+const PAID = 'free.paid';
+const PAID_MS = 7 * 24 * 60 * 60_000;
 /** A service that refuses the same request so often because of its limit per minute gets a rest. */
 const REFUSALS = 3;
 /** So many models are asked for a sign of life at once: more run into the limits of a free service. */
@@ -195,10 +198,12 @@ export class AutoOpenCode {
   }
 
   private free(models: AgentModel[], allow?: Allow) {
-    return freeModels(models, this.repo.setting<string[]>(FREE_PLANS, []), allow, this.repo.setting<FreeOn>(FREE_ON, {}));
+    const paid = this.repo.setting<Record<string, number>>(PAID, {});
+    return freeModels(models.filter((m) => !(Date.now() - (paid[id(m)] ?? 0) < PAID_MS)), this.repo.setting<string[]>(FREE_PLANS, []), allow, this.repo.setting<FreeOn>(FREE_ON, {}));
   }
   /** The service of this model refused. Returns whether that was because of a limit. */
   private refused(model: string, message: string) {
+    if (needsPlan(message)) this.repo.saveSetting(PAID, { ...this.repo.setting<Record<string, number>>(PAID, {}), [model]: Date.now() });
     const limit = limitOf(message, Date.now(), model.split('/')[0]);
     if (limit) this.rests.rest(model, limitIssue(message, limit));
     return Boolean(limit);
@@ -322,15 +327,22 @@ export class AutoOpenCode {
         // Whoever cannot wait for the slow ones takes one of those that have answered so far.
         const lists = () => (this.listed = { at: Date.now(), models: catalogue.models, providers: new Map(catalogue.providers.map((p) => [p.id, p.name])) });
         lists();
-        const unknown = free.filter((m) => !fresh(m) && !m.local);
-        if (best) unknown.sort((a, b) => best(key(b)) - best(key(a)));
-        for (let i = 0; i < unknown.length && !enough(); i += AT_ONCE) {
-          // Another model of the same service may just have heard that its limit is used up.
-          const some = unknown.slice(i, i + AT_ONCE).filter((m) => !allow || allow(key(m), false, sees(m)));
-          const limited = new Set<string>();
-          const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS, (model, message) => void (this.refused(model, message) && limited.add(model)), (model) => void this.asked.set(model, { at: Date.now(), answers: true }));
-          // One at its limit has said nothing about itself: it is asked again when its service goes on.
-          for (const m of some) this.asked.set(key(m), { at: limited.has(key(m)) ? 0 : Date.now(), answers: quick.has(key(m)) });
+        const met = new Set<string>();
+        for (let round = 0; round < 3; round++) {
+          const unknown = free.filter((m) => !fresh(m) && !m.local && !met.has(key(m)));
+          if (!unknown.length) break;
+          if (best) unknown.sort((a, b) => best(key(b)) - best(key(a)));
+          for (const m of unknown) met.add(key(m));
+          for (let i = 0; i < unknown.length && !enough(); i += AT_ONCE) {
+            // Another model of the same service may just have heard that its limit is used up.
+            const some = unknown.slice(i, i + AT_ONCE).filter((m) => !allow || allow(key(m), false, sees(m)));
+            const limited = new Set<string>();
+            const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS, (model, message) => void (this.refused(model, message) && limited.add(model)), (model) => void this.asked.set(model, { at: Date.now(), answers: true }));
+            // One at its limit has said nothing about itself: it is asked again when its service goes on.
+            for (const m of some) this.asked.set(key(m), { at: limited.has(key(m)) ? 0 : Date.now(), answers: quick.has(key(m)) });
+          }
+          // Where some of a service's models turned out to cost money, its next ones take their places.
+          free = this.free(catalogue.models, allow);
         }
         for (const m of free.filter((m) => m.local && !settled(m))) {
           if (enough()) break;

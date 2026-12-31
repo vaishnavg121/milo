@@ -207,9 +207,9 @@ export class CodexAppServer {
     return String(result?.status || 'unknown');
   }
 
-  async startThread(root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}, search?: WebSearch, plan = false) {
+  async startThread(root: string, mode: CodexMode, model: string | null, events: CodexThreadEvents, plugins: Record<string, unknown> = {}, search?: WebSearch, plan = false, /** Codex keeps no file of it. */ secret = false) {
     const { thread } = codexPolicies(mode, root);
-    const result: any = await this.peer().request('thread/start', { ...thread, model, config: this.threadConfig(plugins, search, plan), ...(await this.instructions(root, plan)) }, 60000);
+    const result: any = await this.peer().request('thread/start', { ...thread, ...(secret ? { ephemeral: true } : {}), model, config: this.threadConfig(plugins, search, plan), ...(await this.instructions(root, plan)) }, 60000);
     const id = String(result.thread.id);
     this.threads.set(id, { root, events, files: new Map() });
     return id;

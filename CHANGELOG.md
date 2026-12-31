@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0-stage-a.58
+
+- **Folders for your chats.** Make folders in the sidebar and put chats into them, by the menu or by dragging. Folders can be pinned like chats. On the phone, hold a chat to pin or move it. Both devices always show the same.
+- **On the phone, New chat and Settings stand at the bottom of the sidebar,** with the search above them. The settings pill grows when there is an update or your computer is not connected.
+- **Incognito chats.** The round button with Milo in hat and glasses, beside New chat, opens a chat that is not in your chats, search, memory or diary. Closing it, or closing Milo, deletes it from your computer. It works on the phone too. The AI service still gets your messages under its own rules.
+- **Usage & Limits** shows every signed-in account with its bars and when they start again, and which free services rest and until when.
+- **Notifications** has its own page in Settings: choose for each kind of news whether your computer, your phone, both or neither tells you, and set quiet hours.
+- Pinning a chat no longer moves it to Today.
+- **A diary in your Obsidian vault.** Every night Milo saves a copy of each conversation, and free models that don't learn from it write a diary page, with pages for projects and for what you learned. At a limit the day waits and is written later. What you add or tick stays. Off until you turn it on under Settings, Memory, Your vault.
+- **Free services are used better.** Groq counts for each model on its own, so its other models go on when one rests. Milo waits through limits that end within a minute, and skips models that a service gives only to paying accounts.
+
 ## 0.11.0-stage-a.57
 
 - **Better videos.** A model looks at the picture of every scene, and weak ones are drawn again. There are rules for each kind of video, skills by experts, ready-made movements, ways from one scene to the next, and 1,102 flat drawings that scenes can use.

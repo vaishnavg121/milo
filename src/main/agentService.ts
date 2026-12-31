@@ -27,7 +27,7 @@ import { pluginRules, providerError, readableRules, safeDetail, sessionRules } f
 import { redactArgs, redactPluginText, type PluginService } from './pluginService';
 import { noPermission, refusesWeb, sitesIn } from '../shared/miloPlugins';
 import { ModelCatalogue, loadModelSeed, classifyProviderError } from './modelCatalogue';
-import { limitIssue, limitOf, serviceName } from './freeRests';
+import { limitIssue, limitOf, needsPlan, serviceName } from './freeRests';
 import { FREE_ON, FREE_PLANS, ONLINE_SOURCES, freeKind, serviceOn, type FreeOn } from '../shared/freeSources';
 import { privacyOf } from '../shared/workModels';
 import { modelTitle } from '../shared/modelNames';
@@ -2349,7 +2349,7 @@ export class AgentService {
               return void heard?.(`${m.providerId}/${m.id}`);
             }
             const why = this.refusals.get(sessionID) || (said.find((x) => x.error) ? providerError(said.find((x) => x.error)!.error) : '');
-            if (why && limitOf(why, Date.now(), m.providerId)) return void refused?.(`${m.providerId}/${m.id}`, why);
+            if (why && (limitOf(why, Date.now(), m.providerId) || needsPlan(why))) return void refused?.(`${m.providerId}/${m.id}`, why);
             // Nobody is there, such as a program on this computer that is off. OpenCode tries for almost a minute and a half more.
             if (/connection ?refused|econnrefused/i.test(why)) return;
             if (said.some((x) => x.error || x.time.completed)) return;
@@ -2483,6 +2483,14 @@ export class AgentService {
     this.activity = [];
     this.changes = [];
     this.bump();
+  }
+  /** Deletes a session in OpenCode itself. False: OpenCode does not run. */
+  async eraseSession(sessionID: string) {
+    const client = this.client;
+    if (!client || !this.connection.connected) return false;
+    await client.session.interrupt({ sessionID, resume: false }).catch(() => {});
+    await client.session.remove({ sessionID });
+    return true;
   }
   async disconnect() {
     this.batchCancelled = true;

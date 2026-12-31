@@ -17,10 +17,11 @@ import type { Page } from './pages';
 const WAYS = [
   ['models', 'AI & Agents', 'Agents, sign-ins, free models, approvals, skills'],
   ['accounts', 'Accounts and keys', 'Google AI keys and connections'],
-  ['general', 'General', 'Startup, notifications, voice, updates'],
+  ['general', 'General', 'Startup, voice, updates'],
   ['appearance', 'Appearance', 'Colours, fonts and Milo’s landscape'],
   ['memory', 'Memory', 'What agents remember, recipes and your vault'],
   ['usage', 'Usage and limits', 'What your plans have left'],
+  ['notifications', 'Notifications', 'What Milo tells you, where and when'],
   ['privacy', 'Data and privacy', 'What is kept, and where'],
   ['advanced', 'Advanced', 'Diagnostics'],
   ['about', 'About', 'Licences and policies'],

@@ -1,6 +1,6 @@
 import { withoutSent } from '../../../shared/sentText';
 import { useEffect, useState, useRef } from 'react';
-import { ArrowLeft, AtSign, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2 } from 'lucide-react';
+import { ArrowLeft, AtSign, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2, X } from 'lucide-react';
 import { useWork } from '../work';
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
@@ -11,6 +11,7 @@ import { AnchoredPopover } from '../components/AnchoredPopover';
 import { ComposerProject, PROJECT_CHANGED, ProjectChip } from '../components/ProjectPicker';
 import { runtimeLabel } from '../../../shared/runtimes';
 import type { ChatDetail } from '../../../shared/contracts';
+import { IncognitoIcon, IncognitoNote } from '../components/Incognito';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { AttachmentTray, attachmentsChanged, takesFiles } from '../components/AttachmentTray';
 import { AutoTextarea } from '../components/AutoTextarea';
@@ -30,6 +31,7 @@ import { request, useMilo } from '../state';
 export function ChatView({
   id,
   removed,
+  closed,
   opened,
   openTool,
   openSettings,
@@ -38,6 +40,8 @@ export function ChatView({
 }: {
   id: string;
   removed: () => void;
+  /** The incognito conversation is closed, here or on the phone. */
+  closed: () => void;
   opened: (id: string) => void;
   openTool?: (tool: string | null) => void;
   openSettings?: RuntimeControl['setup'];
@@ -146,8 +150,15 @@ export function ChatView({
   });
   const draftInitialized = useRef(false);
   const submitting = useRef(false);
-  const updatedAt = data.chats.find((c) => c.id === id)?.updatedAt;
-  const mapping = data.chats.find((c) => c.id === id)?.agentSessionId;
+  const secret = data.incognito?.id === id;
+  const wasSecret = useRef(false);
+  useEffect(() => {
+    if (wasSecret.current && !secret) closed();
+    wasSecret.current = secret;
+  }, [secret]);
+  const listedChat = secret ? data.incognito : data.chats.find((c) => c.id === id);
+  const updatedAt = listedChat?.updatedAt;
+  const mapping = listedChat?.agentSessionId;
   useEffect(() => {
     let live = true;
     void request('chat.get', { id })
@@ -273,7 +284,7 @@ export function ChatView({
       className={`chat-layout clean-conversation${panel.open ? ` has-right-dock${fold.on ? ' is-folded' : ''}` : ''}`}
       {...(useAI || chat.agentSessionId ? { onDragOver: (e: React.DragEvent) => e.preventDefault() } : takesFiles(id))}
     >
-      <div className="chat-view" ref={setViewEl}>
+      <div className={`chat-view${secret ? ' is-incognito' : ''}`} ref={setViewEl}>
         <AskSideSelection
           root={viewEl}
           onAsk={(excerpt, source) => {
@@ -283,7 +294,9 @@ export function ChatView({
           }}
         />
         <header className="chat-header">
-          <div>
+          <div className={secret ? 'incognito-title' : undefined}>
+            {secret && <span className="incognito-mark"><IncognitoIcon size={21} /></span>}
+            <div>
             <h1 title={chat.title}>
               {chat.title === 'Untitled chat'
                 ? chat.agentSessionId
@@ -307,6 +320,7 @@ export function ChatView({
                 </Button>
               )}
             </div>
+            </div>
           </div>
           <div className="interface-mode" role="group" aria-label="Milo interface mode">
             <Button
@@ -329,7 +343,7 @@ export function ChatView({
               <Button aria-pressed={false} title="Back to Milo and the whole project" onClick={() => opened(auto.view!.parent!)}>
                 Milo
               </Button>
-            ) : (
+            ) : !secret && (
               <Button
                 disabled={busy}
                 aria-pressed={auto.open}
@@ -397,7 +411,7 @@ export function ChatView({
                         <NotebookPen size={16} aria-hidden="true" /> {agentChat ? 'Write a note' : 'Local notes'}
                       </button>
                     )}
-                    {agentChat && (
+                    {agentChat && !secret && (
                       <>
                         <button role="menuitem" onClick={() => { setMenu(false); setRecord(true); }}>
                           <ListChecks size={16} aria-hidden="true" /> Decisions and open work
@@ -436,6 +450,7 @@ export function ChatView({
                     >
                       <Download size={16} aria-hidden="true" /> Export conversation
                     </button>
+                    {!secret && <>
                     <button
                       role="menuitem"
                       onClick={() => {
@@ -469,12 +484,19 @@ export function ChatView({
                     >
                       <Trash2 size={16} aria-hidden="true" /> Delete chat
                     </button>
+                    </>}
                   </div>
                 </>
               )}
             </div>
+            {secret && (
+              <IconButton label="Close and delete" title="Close this incognito chat and delete it" disabled={busy} onClick={() => { setBusy(true); void attempt(async () => { await request('incognito.close', { id }); await refresh(); }).finally(() => setBusy(false)); }}>
+                <X size={18} aria-hidden="true" />
+              </IconButton>
+            )}
           </div>
         </header>
+        {secret && !messages.length && <IncognitoNote />}
         {error && (
           <p className="inline-error" role="alert">
             {error}

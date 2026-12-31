@@ -85,6 +85,11 @@ Contents: [1 Foundation](#1-foundation) · [2 Agents](#2-agents-and-accounts) ·
 - **Next message** (`nextMessages.ts`): up to ten can wait while an agent works, with their files. They go by themselves after a finished
   answer. After Stop, an error or a restart they wait for "Send now". OpenCode and the CLI agents use the same queue.
 - **Titles** are made on this computer from the first message. Export to Markdown or JSON, pin, search and delete exist.
+- **Folders** (`chatFolders.ts`): a chat is in one folder at most, by the menu or by dragging; folders can be pinned. On the phone a chat is held to pin or move it. Both show the same. Removing a folder keeps its chats.
+- **Incognito** (`incognito.ts`, `Repository.isIncognito`): one chat, shared by the computer and the phone, opened with the round button beside New chat or Ctrl+Shift+N. It is not in the lists, search, activity, memory, notebook,
+  recipes or the diary, agents get nothing of the memory or the vault, notifications don't quote it, and Milo mode is not offered in it. The X, or closing Milo, deletes it with its side chats, files, settings and drafts; `secure_delete` overwrites it in the database.
+  After a crash the next start does it. The agents' own copies: Codex starts it as `ephemeral`; Claude Code's and Cursor's files are deleted by the exact session id (`deleteSessionFiles`); OpenCode removes its session itself, later if it isn't running (`incognito.later`).
+  *Known:* Codex starts again from Milo's messages when its server restarts, because it keeps no file. Not tried with real Claude Code or Cursor.
 - **Restart:** a turn that was running when Milo closed is marked as interrupted, and the conversation says so.
 - Files: `cliRuntimeService.ts`, `agentService.ts`; screens `views/Chat.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`,
   `ConversationFrame.tsx`, `ConversationMessage.tsx`.
@@ -474,8 +479,10 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
 
 ## 22. Settings, home and the rest
 
-- Settings: General, Appearance, AI & Agents, Memory, Account Management, Usage & Limits, Workspace, Phone, Data & Privacy, Advanced, About & Legal. A row opens a
+- Settings: General, Appearance, AI & Agents, Memory, Account Management, Usage & Limits, Notifications, Workspace, Phone, Data & Privacy, Advanced, About & Legal. A row opens a
   page of its own. Every setting has an entry in `settingsRegistry.ts`, so search finds it.
+- **Usage & Limits** (`UsagePage.tsx`, `usage.view`): each signed-in plan with what the service itself reports and when it was read, then free services with what rests and until when, then models of this computer. Claude Code reports only after a turn, so its last numbers are kept over a restart.
+- **Notifications** (`telling.ts`, `src/shared/tells.ts`): for seven kinds of news, whether the computer, the phone, both or neither tells of it, with quiet hours and sound. Questions that stop an agent come through quiet hours. A phone hears only when nobody is at the computer (away for 2 minutes, or Milo is not in front).
 - Data & Privacy shows how much room Milo takes, by kind, and OpenCode's own history apart (`storage.ts`). It only looks.
 - Home is the first screen of a new conversation. Widgets (`HomeWidgets.tsx`, `homeService.ts`): GitHub contributions, recent projects, plan usage, agents at work.
   None until added.

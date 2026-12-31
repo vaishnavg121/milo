@@ -1,0 +1,17 @@
+.new-chat-line { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+#root .sidebar .new-chat-line > .new-chat-action { flex: 1; min-width: 0; margin-bottom: 0; }
+#root .sidebar.collapsed .new-chat-line { flex-direction: column; }
+#root .sidebar.collapsed .new-chat-line > .new-chat-action { flex: none; }
+.incognito-button { display: grid; place-items: center; flex: none; width: 46px; height: 46px; padding: 0; border: 1px solid var(--border-control); border-radius: 50%; background: var(--raised); color: var(--secondary); box-shadow: var(--raised-part); cursor: pointer; }
+.incognito-button:active { box-shadow: none; }
+.incognito-button.is-on, .incognito-mark { border-color: var(--text); background: var(--text); color: var(--canvas, var(--surface)); }
+.incognito-mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.chat-header > div.incognito-title { display: flex; align-items: center; gap: 12px; }
+.incognito-title > div { min-width: 0; }
+.clean-conversation .chat-view.is-incognito { height: calc(100% - 16px); margin: 0 8px 16px; border: 2px dashed var(--muted); border-radius: 22px; overflow: hidden; }
+.incognito-note { width: min(100% - 40px, 720px); margin: 4px auto 0; padding: 13px 18px; border-radius: 16px; background: var(--raised); color: var(--secondary); font-size: 13.5px; line-height: 1.5; }
+.incognito-note p { margin: 0; }
+.incognito-note p + p { margin-top: 6px; color: var(--muted); }
+/* Beside the round button the name needs the room; the keys stand in its tip. */
+.sidebar .new-chat-line kbd { display: none; }
+#root .is-incognito > .chat-header { padding-top: 18px; }
