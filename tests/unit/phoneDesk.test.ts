@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PhoneDesk } from '../../src/main/phone/desk';
+import { away, forPhone } from '../../src/main/phone/away';
+import { cursorSignInLink } from '../../src/main/signInLink';
 import { older } from '../../phone/src/older';
 
 const CHAT = '11111111-1111-4111-8111-111111111111';
-function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknown> = {}) {
-  const kept = new Map<string, unknown>();
+function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknown> = {}, settings: Record<string, unknown> = {}) {
+  const kept = new Map<string, unknown>(Object.entries(settings));
   const calls: [string, any][] = [];
   const told = { times: 0, moved: [] as string[] };
   const phone = new PhoneDesk({
@@ -29,13 +31,68 @@ function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknow
   return { phone, calls, told };
 }
 
-test('a phone cannot reach the terminal, settings, sign-ins or GitHub', async () => {
+test('a phone cannot reach the terminal or GitHub, and settings only by their own way', async () => {
   for (const op of ['terminal.create', 'preferences.save', 'project.chooseFolder', 'cliRuntime.login', 'project.remove', 'github.push', 'auto.preview', 'phone.remove', 'chat.remove', 'workspace.read', 'workspace.write', 'constructor', '__proto__', '']) {
     const { phone, calls } = desk();
     await assert.rejects(phone.answer(op, undefined), /only be done on your computer/, op);
     assert.equal(calls.length, 0);
     assert.equal(phone.every(op), null);
   }
+});
+test('settings go through one door, checked like the window, and only while the user leaves it open', async () => {
+  const { phone, calls, told } = desk({ 'preferences.update': true, 'jev.status': { ready: false }, 'media.listen': new Uint8Array([1, 2, 3]) });
+  const manage = (op: string, input?: unknown, answers?: number[]) => phone.answer('phone.manage', { op, input, answers });
+  assert.deepEqual(await manage('preferences.update', { notifications: false }), { value: true, pages: [] });
+  assert.deepEqual(calls.at(-1), ['preferences.update', { notifications: false }]);
+  assert.equal(told.times, 1);
+  await manage('jev.status');
+  assert.equal(told.times, 1, 'looking changes nothing');
+  await assert.rejects(manage('preferences.update', { nothing: 1 }), /Invalid input/);
+  const before = calls.length;
+  for (const op of ['terminal.start', 'terminal.input', 'workspace.write', 'workspace.delete', 'phone.configure', 'phone.confirm', 'phone.remove', 'window.control', 'preview.action', 'github.push', 'project.chooseFolder', 'app.openFolder', 'link.open'])
+    await assert.rejects(manage(op), /only be done on your computer/, op);
+  await assert.rejects(manage('cliRuntime.terminal', { runtime: 'codex', purpose: 'interactive' }), /terminal stays on your computer/);
+  assert.equal(calls.length, before);
+  await phone.answer('phone.pushes', undefined);
+  const shut = desk({ 'preferences.update': true }, {}, { 'phone.manages': false });
+  await assert.rejects(shut.phone.answer('phone.manage', { op: 'preferences.update', input: { notifications: false } }), /does not let phones change its settings/);
+  await assert.rejects(shut.phone.answer('phone.code', { code: 'abcdefgh123' }), /does not let phones/);
+  await assert.rejects(shut.phone.answer('phone.codex', { begin: true }), /does not let phones/);
+  assert.equal(shut.calls.length, 0);
+});
+test('a question of the computer is asked on the phone, and pages open where the user is', async () => {
+  const seen: string[] = [];
+  const real = {
+    dialog: { showMessageBox: async () => (seen.push('box'), { response: 0 }), showOpenDialog: async () => ({}), showSaveDialog: async () => ({}) },
+    shell: { openExternal: async (url: string) => void seen.push(url), openPath: async () => '' },
+    clipboard: { writeText: async (t: string) => void seen.push(t) },
+  };
+  const { dialog: box, shell, clipboard } = forPhone(real.dialog, real.shell, real.clipboard) as any;
+  let removed = 0;
+  const remove = async () => {
+    if ((await box.showMessageBox(null, { title: 'Remove it?', message: 'Gone', buttons: ['Keep', 'Remove'], cancelId: 0, type: 'warning' })).response !== 1) return false;
+    removed++;
+    await shell.openExternal('https://example.com/a');
+    await clipboard.writeText('https://example.com/b');
+    return true;
+  };
+  const first = await away([], remove);
+  assert.ok('asks' in first && first.asks.title === 'Remove it?' && first.asks.serious);
+  assert.equal(removed, 0, 'nothing happens before the answer');
+  assert.deepEqual(await away([0], remove), { value: false, pages: [] });
+  assert.deepEqual(await away([1], remove), { value: true, pages: ['https://example.com/a', 'https://example.com/b'] });
+  assert.deepEqual(seen, []);
+  await assert.rejects(away([], () => box.showOpenDialog({})), /Choose this on your computer/);
+  const back = 'https://example.com/oauth?redirect_uri=http%3A%2F%2F127.0.0.1%3A8123%2Fcallback';
+  assert.deepEqual(await away([], () => shell.openExternal(back)), { value: undefined, pages: [], there: true });
+  assert.deepEqual(seen, [back], 'a sign-in that ends on the computer opens there');
+  assert.equal((await box.showMessageBox({})).response, 0);
+  assert.equal(seen.at(-1), 'box', 'the computer itself is asked as before');
+});
+test('Cursor’s link is only taken from Cursor', () => {
+  const said = (url: string) => `Waiting\r\nOpen a browser and navigate to this link: ${url}\r\n`;
+  assert.equal(cursorSignInLink(said('https://cursor.com/loginDeepControl?challenge=a&uuid=b')), 'https://cursor.com/loginDeepControl?challenge=a&uuid=b');
+  for (const bad of ['https://cursor.com.evil.com/loginDeepControl?a=b', 'http://cursor.com/loginDeepControl', 'https://cursor.com/other']) assert.equal(cursorSignInLink(said(bad)), null);
 });
 test('the phone speaks and the computer writes: sound arrives as it was, and settings stay out of reach', async () => {
   const { phone, calls, told } = desk({ 'voice.audio': { text: 'hello', cut: 1 } });

@@ -440,8 +440,10 @@ The phone's model window (`AgentSheet.tsx`, a.42) goes in the same steps as the 
 An Android app (`phone/`, Capacitor) with the desktop's own components and styles. It works only through Milo on the computer. `phone/desk.ts` lists all that a
 phone may do; the rest is refused. Pairing by QR code with a six-digit comparison, then the Noise protocol for encryption, at home and through the relay. UDP finds
 the computer again after a change of network. The app can update itself from releases tagged `phone-v0.1.<build>` (`phone-v0.1.55` is the first published one, signed with `MILO_PHONE_KEY` from the main-only `phone-release` GitHub environment). New operations are refused on the phone until they
-are listed in `desk.ts`, and desktop components need `onPhone` for what only a computer can do. *Tried for real:* pairing with a.23 on one network. *Untested for
+are listed in `desk.ts` or `phoneManaged.ts`, and desktop components need `onPhone` for what only a computer can do. *Tried for real:* pairing with a.23 on one network. *Untested for
 real:* finding the computer again (a.24), the relay in the cloud, the update, and everything of the next paragraph.
+
+**The computer's settings, plugins, skills and videos on the phone** (a.56): the desktop's own pages, in step both ways, with the computer's questions and sign-in pages on the phone, and one switch in Settings > Phone to shut it. How it works and its limits: [PHONE.md](../architecture/PHONE.md#the-computers-settings-on-the-phone). *Untested:* real sign-ins from a phone, and a physical phone.
 
 The app opens with an empty conversation. All others are in a sidebar (menu button, or a swipe to the right) with search, filter and settings. The bar at the
 bottom has Home (Milo and the widgets, a.46; running work shows as a green dot in the side menu), Chat (only Chat and Work), Milo (start, pause or continue a project and reopen earlier ones) and Files: the newest files of all known projects, or folder by folder, with

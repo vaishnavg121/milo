@@ -12,7 +12,11 @@ export type Page =
   | { page: 'skills' }
   /** Without a number: all of them. */
   | { page: 'routines'; id?: string }
-  | { page: 'settings' };
+  | { page: 'settings' }
+  /** The computer's own settings and pages. */
+  | { page: 'computer'; section?: string; target?: string }
+  | { page: 'plugins'; tab?: string; id?: string }
+  | { page: 'videos' };
 export const NEW_CHAT: Page = { page: 'start' };
 /** How many steps back the first page is. */
 type Kept = Page & { depth: number };

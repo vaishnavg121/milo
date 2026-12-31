@@ -6,8 +6,8 @@ import { zoomSteps } from '../shared/zoom';
 import {
   app,
   BrowserWindow,
-  clipboard,
-  dialog,
+  clipboard as computerClipboard,
+  dialog as computerDialog,
   ipcMain,
   Menu,
   nativeTheme,
@@ -19,13 +19,13 @@ import {
   screen,
   session,
   nativeImage,
-  shell,
+  shell as computerShell,
   utilityProcess,
 } from 'electron';
 import { join, dirname, isAbsolute, normalize, resolve, relative, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, realpath, rm, stat, statfs } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { homedir, hostname } from 'node:os';
 import { Repository } from './database';
@@ -63,7 +63,7 @@ import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
 import { storageView } from './storage';
-import { claudeSignInLink, waitForLink } from './signInLink';
+import { claudeSignInLink, cursorSignInLink, waitForLink } from './signInLink';
 import { isPlanRoute, runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
 import { execFile, spawn } from 'node:child_process';
@@ -161,6 +161,10 @@ import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
 import { servedPart } from './servedPart';
 import { INSTALLER_ARGS, RELEASES_PAGE, Updater } from './updater';
+import { forPhone, isAway } from './phone/away';
+import { changes } from './phone/managed';
+
+const { dialog, shell, clipboard } = forPhone(computerDialog, computerShell, computerClipboard);
 
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName('Milo');
@@ -179,6 +183,7 @@ let mainWindow: BrowserWindow | null = null;
 /** Account status: one source of truth, pushed to the window on every change. */
 const accountHub = new AccountHub();
 accountHub.on((snapshot) => {
+  count('accounts');
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('milo:accounts', snapshot);
 });
 let repository: Repository;
@@ -360,7 +365,11 @@ const newNote = (options: { title: string; body: string; icon: string }): Note |
   if (process.env.MILO_TEST_DATA) return (globalThis as { miloTestNote?: (o: typeof options) => Note }).miloTestNote?.(options) ?? null;
   return Notification.isSupported() ? new Notification(options) : null;
 };
+/** How often each kind of news came, for a phone that shows the same things. */
+const pushed: Record<string, number> = {};
+const count = (kind: string) => void (pushed[kind] = (pushed[kind] || 0) + 1);
 const push = (p: Push) => {
+  count(p.type);
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('milo:push', p);
 };
 const keepsRunning = () => repository.preferences().keepRunning !== false && background.shown;
@@ -924,6 +933,15 @@ function createPhone() {
     setting: store,
     openCode: openCodeHere,
     toolsFree,
+    typeCode: (route, code) => {
+      const tab = cliTabs.get(`claude-code-login:${route}`);
+      if (!tab || !terminals.isRunning(tab.terminal.id)) throw Error('This sign-in is no longer running. Start it again.');
+      terminals.input(tab.terminal.id, `${code}\r`);
+    },
+    codexCode: (route, begin) => cliRuntimes.codeLogin(route, begin),
+    pushes: () => ({ ...pushed }),
+    // Only the window: a phone knows what it changed itself.
+    managed: () => void (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send('milo:push', { type: 'settings' } satisfies Push)),
     routines: () => routines?.forPhone() || { news: [], asks: [], due: [] },
     working: () => {
       const { chats } = repository.snapshot();
@@ -1170,9 +1188,9 @@ async function dispatch(operation: Operation, input: any) {
         const route: CliRoute = input.route || 'subscription';
         // Claude Code prints its link a moment after its terminal opens.
         const claudeLink = () => {
-          const tab = cliTabs.get(`claude-code-login:${route}`);
+          const tab = cliTabs.get(`${input.runtime === 'cursor' ? 'cursor' : 'claude-code'}-login:${route}`);
           if (!tab || !terminals.isRunning(tab.terminal.id)) throw Error('This sign-in is no longer running. Start it again.');
-          return claudeSignInLink(terminals.output(tab.terminal.id));
+          return (input.runtime === 'cursor' ? cursorSignInLink : claudeSignInLink)(terminals.output(tab.terminal.id));
         };
         const link = await waitForLink(input.runtime === 'codex' ? () => cliRuntimes.signInLink(route) : claudeLink);
         await clipboard.writeText(link);
@@ -1276,7 +1294,9 @@ async function dispatch(operation: Operation, input: any) {
         const program = runtime === 'cursor' && detection.launch ? detection.launch : { file: detection.path, args: [] as string[] };
         const args = assertSafeCursorArguments([...program.args, ...(login ? (runtime === 'cursor' ? ['login'] : ['auth', 'login']) : [])]);
         const env = runtime === 'cursor' ? cursorEnvironment({ route: 'subscription' }) : runtimeEnvironment(runtime, await cliRuntimes.credential(runtime, route));
-        const terminal = terminals.startProgram(program.file, args, cwd, 120, 30, env);
+        // Somebody at the phone opens the link there. In a wide terminal it stays in one piece.
+        const elsewhere = login && runtime === 'cursor' && isAway();
+        const terminal = terminals.startProgram(program.file, args, cwd, elsewhere ? 500 : 120, 30, elsewhere ? { ...env, NO_OPEN_BROWSER: '1' } : env);
         const tabId = input.tabId || `terminal:cli:${randomUUID()}`;
         cliTabs.set(key, { tabId, terminal });
         // Auto-refresh: when the CLI's own sign-in ends, ask its status interface again and push it.
@@ -1937,6 +1957,17 @@ async function dispatch(operation: Operation, input: any) {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose pictures for this video', filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile', 'multiSelections', 'dontAddToRecent'] });
       return chosen.canceled ? videos!.view() : videos!.pictures(input.id, chosen.filePaths);
     }
+    case 'videos.addPicture': {
+      const folder = await mkdtemp(join(app.getPath('temp'), 'milo-picture-'));
+      try {
+        const file = join(folder, path.basename(input.name).replace(/[^\p{L}\p{N} ._-]/gu, '-'));
+        await writeFile(file, Buffer.from(input.base64, 'base64'));
+        return await videos!.pictures(input.id, [file]);
+      } finally {
+        await rm(folder, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+    case 'videos.file': return videos!.part(input.id, input.scene || 'film', input.at);
     case 'videos.stop': return videos!.stop(input.id);
     case 'videos.open': {
       const { folder, film } = videos!.open(input.id);
@@ -3138,7 +3169,9 @@ if (ownInstance)
             error: `Invalid input: ${parsed.error.issues[0]?.message || 'Request rejected.'}`,
           };
         try {
-          return { ok: true, value: await dispatch(operation as Operation, parsed.data) };
+          const value = await dispatch(operation as Operation, parsed.data);
+          if (changes(operation)) count('settings');
+          return { ok: true, value };
         } catch (error) {
           applicationLogs.record('operation-failed', operation as string);
           return {

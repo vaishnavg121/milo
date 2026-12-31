@@ -17,6 +17,9 @@ import { planRoute, relativePath, schemas } from '../../shared/validation';
 import { z } from 'zod';
 import { PhoneFileDesk } from './files';
 import type { Desk } from './phoneService';
+import { away } from './away';
+import { MANAGED } from '../../shared/phoneManaged';
+import { changes, inWords, mayManage } from './managed';
 
 type Desktop = <K extends Operation>(operation: K, input: Operations[K]['input']) => Promise<Operations[K]['output']>;
 type Deps = {
@@ -40,6 +43,14 @@ type Deps = {
   forget(chatId: string): Promise<boolean>;
   /** The phone changed something the computer's window shows. */
   changed(): void;
+  /** The phone changed something in the settings, so the window reads them again. */
+  managed?(): void;
+  /** News of the computer's window, counted by kind. */
+  pushes?(): Record<string, number>;
+  /** Finishes the sign-in that Claude Code waits with in its terminal. */
+  typeCode?(route: CliRoute, code: string): void;
+  /** Codex' sign-in with a code. */
+  codexCode?(route: CliRoute, begin: boolean): Promise<{ url: string; code: string } | null>;
   /** The phone gave this conversation to another agent. */
   moved?(chatId: string): void;
 };
@@ -74,11 +85,15 @@ const SAME = {
   'posts.save': null, 'posts.send': null, 'posts.set': null, 'posts.picture': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['routines.view', 'routines.read', 'routines.skill', 'posts.picture', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
-/** Settings the phone needs to look and behave like the computer. Everything else stays there. */
-const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed'] as const satisfies (keyof Preferences)[];
+const READS = new Set<string>(['phone.manage', 'phone.codex', 'phone.pushes', 'routines.view', 'routines.read', 'routines.skill', 'posts.picture', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
+/** Settings that a phone shows. Where windows and panels of the computer stand is not among them. */
+const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed', 'startup', 'defaultProjectId', 'defaultChatMode', 'automaticChatNames', 'keepRunning', 'notifications', 'browserLinks', 'browserRestore', 'browserZoom', 'zoomFactor', 'sidebarMode', 'miloScene', 'workspaceTools', 'openCodeDefaults'] as const satisfies (keyof Preferences)[];
 
 const OWN = {
+  'phone.manage': z.strictObject({ op: z.string().max(60), input: z.unknown().optional(), answers: z.array(z.number().int().min(0).max(9)).max(6).optional() }),
+  'phone.codex': z.strictObject({ route: planRoute.optional(), begin: z.literal(true).optional() }),
+  'phone.code': z.strictObject({ route: planRoute.optional(), code: z.string().trim().regex(/^[\w#.~-]{8,600}$/, 'That is not a sign-in code.') }),
+  'phone.pushes': z.undefined().or(z.null()),
   'phone.chat': z.strictObject({ chatId: id, most: z.number().int().min(1).max(1000).optional() }),
   'phone.contributions': z.undefined().or(z.null()),
   'phone.check': z.strictObject({ mobile: z.boolean() }),
@@ -102,8 +117,10 @@ const OWN = {
   'phone.news': z.undefined().or(z.null()),
   'phone.find': z.strictObject({ chatId: id.nullable(), name: z.string().min(1).max(2000) }),
 } satisfies Record<keyof PhoneOperations, z.ZodType>;
-const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000, 'phone.news': 4000 };
+const EVERY: Partial<Record<keyof PhoneOperations, number>> = { 'phone.contributions': 600000, 'phone.catalog': 1200, 'phone.chat': 450, 'phone.working': 1000, 'phone.agents': 4000, 'phone.news': 4000, 'phone.pushes': 1000 };
 
+/** The user's switch in Settings > Phone. */
+export const MANAGES = 'phone.manages';
 const nameOf = (folder: string) => folder.split(/[\\/]/).filter(Boolean).at(-1) || folder;
 /** Names instead of folders, and no more of old runs than a phone shows. */
 export const routinesAway = (v: RoutinesView): RoutinesView => ({
@@ -116,7 +133,7 @@ export const routinesAway = (v: RoutinesView): RoutinesView => ({
 /** The phone's list of agents comes after this long, whoever has not answered yet. */
 const LOOK_MS = 3000;
 
-/** What a phone can see and do. There is no way from here to the terminal, the editor, sign-ins, keys or settings. */
+/** What a phone can see and do. Settings, sign-ins and keys go through `phone.manage`, which the user can switch off. There is no way from here to the terminal or the editor. */
 export class PhoneDesk implements Desk {
   private files = new PhoneFileDesk(async () => {
     const { projects, folders } = await this.deps.desktop('project.choices', undefined);
@@ -177,7 +194,7 @@ export class PhoneDesk implements Desk {
     const value = await this.deps.desktop(op, input);
     if (op === 'snapshot') {
       const { chats, projects, preferences } = value as Snapshot;
-      return { chats, projects: projects.map((p) => ({ ...p, directory: null })), activity: [], preferences: Object.fromEntries(SHOWN.map((k) => [k, preferences[k]])) };
+      return { chats, projects: projects.map((p) => ({ ...p, directory: p.directory && p.name })), activity: [], preferences: Object.fromEntries(SHOWN.map((k) => [k, preferences[k]])) };
     }
     // Where the folders are on the computer is not the phone's business.
     if (op === 'skills.view' || op === 'skills.set') return { ...(value as Operations['skills.view']['output']), folders: [] };
@@ -188,6 +205,15 @@ export class PhoneDesk implements Desk {
 
   private async own(op: keyof PhoneOperations, input: any): Promise<unknown> {
     switch (op) {
+      case 'phone.manage': return this.manage(input.op, input.input, input.answers || []);
+      case 'phone.codex':
+        this.mayManage();
+        return this.deps.codexCode?.(input.route || 'subscription', Boolean(input.begin)) ?? null;
+      case 'phone.code':
+        this.mayManage();
+        this.deps.typeCode?.(input.route || 'subscription', input.code);
+        return true;
+      case 'phone.pushes': return this.deps.pushes?.() || {};
       case 'phone.contributions': {
         // Only the calendar. The computer resolves its own sign-in and handles any provider errors.
         const graph = await this.deps.desktop('github.graph', {}).catch(() => null);
@@ -258,6 +284,25 @@ export class PhoneDesk implements Desk {
         return this.files.find(input.name, project?.kind === 'folder' ? project.path : null);
       }
     }
+  }
+
+  private mayManage() {
+    if (!this.deps.setting.get(MANAGES, true)) throw new Error('This computer does not let phones change its settings. You can allow it there in Settings > Phone.');
+  }
+  /** The computer's own operation, checked as if its window had asked. A question it has comes back to the phone. */
+  private async manage(op: string, given: unknown, answers: number[]) {
+    this.mayManage();
+    if (!MANAGED.has(op)) throw new Error('This can only be done on your computer.');
+    const checked = schemas[op as Operation].safeParse(given ?? undefined);
+    if (!checked.success) throw new Error(`Invalid input: ${checked.error.issues[0]?.message || 'Request rejected.'}`);
+    mayManage(op as Operation, checked.data);
+    const answer = await away(answers, () => this.deps.desktop(op as Operation, checked.data as never));
+    if ('asks' in answer) return answer;
+    if (changes(op)) {
+      this.deps.changed();
+      this.deps.managed?.();
+    }
+    return { ...answer, value: inWords(answer.value) };
   }
 
   private runtime(chat: string): CodingRuntime {

@@ -102,14 +102,26 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.55**. Wind
 
 ### In progress
 
-**The video maker (a.56)** is on the branch `claude/video-maker`, from 2026-12-31. The owner said yes to its plan on that day. Done: the
-whole way from the idea to the film, its page, and tests with stand-in agents (docs/architecture/VIDEOS.md). Open: three
-real videos with real models and the real voice, the full test run, then the version. **Voice moods** are built in on the same branch
-(VOICE_MOODS.md), a 2.3 GB download by the user's click; the real voice was heard through the new code, the button in Settings with the real model was not. After it: a full pass on
-the phone app so that it can do what the computer can (the owner's order of 2026-12-31).
+**a.56** is on the branch `claude/video-maker`, from 2026-12-31, after the owner's go-ahead for all of it on that day. It holds:
 
-**Comparison of one sales dashboard** (2026-12-31, the same request, the same models, Codex only). Without skills: 44 min, 37 turns.
-With skills: 52 min, 58 turns, four skills used. Both add up right. The run with skills and plugins is still going.
+- **The video maker** (docs/architecture/VIDEOS.md): the whole way from the idea to the film. Two real videos were made without repair by hand
+  (Codex, the real voice). They showed doubled captions and a bare lower third; both are checked for now. The third, with free models only, is
+  being made. It showed that free agents can only work one after another in a folder: a scene that fails beside others is now tried again alone.
+- **Voice moods** (VOICE_MOODS.md), a 2.3 GB download by the user's click. The real voice was heard through the new code; the button in Settings with the real model was not tried.
+- **The computer's settings, sign-ins, plugins, skills and videos on the phone**, in step both ways (PHONE.md, "The computer's settings on the phone"). Tested with stand-ins and a
+  small Chromium window. Real sign-ins from a phone and a physical phone are not tried.
+
+Checks so far: type checks, all unit tests but one at the first run (a real fault: two operations of the Videos page were missing in the preload script; repaired, that test passes),
+every test of `phone.spec.ts` (two need the real programs and are skipped) and `videos.spec.ts`. The whole window suite was started on 2026-12-31 at about 17:20 IST; its result is not here yet.
+Next: that result, pictures to the owner before anything is published, then the version, its installer and the phone app.
+
+**Comparison of one sales dashboard** (2026-12-31, the same request and models, Codex; all three add up to the same right totals and work without the internet):
+
+| | Time | Turns | Tokens | Notes |
+| --- | --- | --- | --- | --- |
+| Plain | 44 min | 37 | 13.3 M | |
+| Skills | 52 min | 58 | 19.4 M | four skills, 15% of a week, "Built, with known problems" |
+| Skills and plugins | 47 min | 57 | 17.1 M | three skills, no plugin was needed, 16% of a week, stopped at its limit before the last whole test |
 
 **0.11.0-stage-a.38, files of any type** (the owner's request of 2026-12-29), is on `main` (PR 50) and published with `phone-v0.1.93`. **The owner's Start menu:** the packaged tests of a.37 and earlier had pointed the entry of Milo to a test copy. The installed Milo set it right by itself when it started on 2026-12-29 at 11:15; no agent changed it. The cause is removed (TESTING_AND_RELEASING.md). **a.39** is on `main` (PR 51) and published; the phone keeps its older picker for now. **a.40**, the whole plan at the start, is on `main` (PR 52) and published. **a.41**, all free services connected in one place, is on `main` (PR 53) and published. **a.42**, the new model window on the phone, is on `main` (PR 54) and published. **a.43**, Version 2 of the skill section, is on `main` (PR 55) and published. **a.44**, Version 3, "Every model", is on `main` (PR 56) and published. **a.45**, Version 4, the Skills page, is on `main` (PR 58) and published: the skill section is complete. **Now:** a.46 (`claude/context-a46`), what the chat window shows and what context goes along: see the branches below. Do not run the installer on the owner's PC.
 

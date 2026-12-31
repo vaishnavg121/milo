@@ -12,6 +12,8 @@ import { barsFor, leaveApp, onPhoneEvents } from './native';
 import { usePages, type Page } from './pages';
 import { Projects } from './Projects';
 import { Routines } from './Routines';
+import { Computer, goUp, Plugins, Videos } from './Computer';
+import { Asked } from './Asked';
 import { Settings } from './Settings';
 import { Skills } from './Skills';
 import { Sidebar } from './Sidebar';
@@ -60,6 +62,7 @@ export function App() {
         if (latest.current.connecting) return setConnecting(false);
         if (latest.current.menu) return setMenu(false);
         if (document.querySelector('.phone-chat .auto-side')) return void window.dispatchEvent(new Event('milo:close-project-panel'));
+        if (goUp()) return;
         if (latest.current.first()) leaveApp();
         else latest.current.back();
       },
@@ -81,6 +84,19 @@ export function App() {
     const watch = new MutationObserver(follow);
     watch.observe(root, { attributeFilter: ['data-theme'] });
     return () => watch.disconnect();
+  }, []);
+  // The computer's screens send to its settings and plugins by these.
+  const to = useRef(go);
+  to.current = go;
+  useEffect(() => {
+    const settings = (e: Event) => to.current({ page: 'computer', section: (e as CustomEvent).detail?.section || 'models', target: (e as CustomEvent).detail?.target });
+    const plugins = (e: Event) => to.current({ page: 'plugins', tab: (e as CustomEvent).detail?.tab, id: (e as CustomEvent).detail?.id });
+    window.addEventListener('milo:open-settings', settings);
+    window.addEventListener('milo:open-plugins', plugins);
+    return () => {
+      window.removeEventListener('milo:open-settings', settings);
+      window.removeEventListener('milo:open-plugins', plugins);
+    };
   }, []);
   if (link.at === 'starting') return null;
   if (adding || link.at === 'confirm' || (connecting && !ready)) return <Connect back={() => setConnecting(false)} />;
@@ -131,11 +147,18 @@ export function App() {
         ) : page.page === 'routines' ? (
           <Routines id={page.id} back={back} go={go} open={openChat} connect={connect} />
         ) : page.page === 'settings' ? (
-          <Settings back={back} connect={connect} />
+          <Settings back={back} connect={connect} go={go} />
+        ) : page.page === 'computer' ? (
+          <Computer key={`${page.section}/${page.target}`} section={page.section} target={page.target} back={back} connect={connect} />
+        ) : page.page === 'plugins' ? (
+          <Plugins key={`${page.tab}/${page.id}`} tab={page.tab} id={page.id} back={back} connect={connect} />
+        ) : page.page === 'videos' ? (
+          <Videos back={back} connect={connect} />
         ) : (
           <Start menu={openMenu} go={go} error={start.error} connect={connect} />
         )}
         {sections && !keyboard && <Bar at={at} go={go} />}
+        <Asked />
       </div>
     </Sidebar>
   );

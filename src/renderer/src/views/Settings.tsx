@@ -36,7 +36,10 @@ import { NumberSetting } from '../components/NumberSetting';
 import { UpdateSettings } from '../components/MiloUpdate';
 import { AdvancedSettings, DataPrivacySettings } from '../components/DataSettings';
 import { AgentLogo } from '../components/AgentLogo';
-import { settingsSections, findSettings, type SettingsSection } from '../settingsRegistry';
+import { settingsSections as allSections, findSettings, type SettingsSection } from '../settingsRegistry';
+import { onPhone } from '../device';
+/** Pairing phones and the tools beside a conversation belong to the computer itself. */
+const settingsSections = allSections.filter(([id]) => !onPhone || !['phone', 'workspace'].includes(id));
 export function SettingsView({
   openWorkspace,
   initialSection,
@@ -59,15 +62,26 @@ export function SettingsView({
 }) {
   const { data, info, refresh, attempt, notify } = useMilo();
   const [section, setSection] = useState<SettingsSection>(
-    () => (initialSection || data.preferences.settingsSection || 'general') as SettingsSection,
+    () => (initialSection || (!onPhone && data.preferences.settingsSection) || 'general') as SettingsSection,
   );
   const [query, setQuery] = useState('');
   /** The page open inside the section, and the page inside that one. */
   const [path, setPath] = useState<string[]>([]);
   const openPage = (next: string[]) => {
     setPath(next);
-    scroll.current?.scrollTo(0, 0);
+    toTop();
   };
+  // On the phone the whole page scrolls, and its Back leads out of a page before it leaves the settings.
+  const toTop = () => (scroll.current?.closest('.phone-scroll') || scroll.current)?.scrollTo(0, 0);
+  useEffect(() => {
+    if (!path.length) return;
+    const up = (e: Event) => {
+      e.preventDefault();
+      openPage(path.slice(0, -1));
+    };
+    window.addEventListener('milo:up', up);
+    return () => window.removeEventListener('milo:up', up);
+  }, [path]);
   const [profileId, setProfileId] = useState<string>();
   const [preferredProfile, setPreferredProfile] = useState<string>();
   useEffect(() => {
@@ -86,7 +100,16 @@ export function SettingsView({
     };
   }, [chatId]);
   const [resetLayout, setResetLayout] = useState(false);
-  const results = findSettings(query);
+  const results = findSettings(query).filter((r) => settingsSections.some(([id]) => id === r.section) && !(onPhone && /keyboard-shortcuts|antigravity/.test(r.selector)));
+  // The phone or the computer changed something meanwhile. What somebody is typing here stays.
+  const [fresh, setFresh] = useState(0);
+  useEffect(
+    () =>
+      window.milo?.onPush((p) => {
+        if (p.type === 'settings' && !document.querySelector('dialog[open]') && !scroll.current?.querySelector('input:focus:not([type=checkbox]), textarea:focus')) setFresh((n) => n + 1);
+      }),
+    [],
+  );
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (initialSection) navigate(initialSection as SettingsSection, initialTarget);
@@ -154,12 +177,12 @@ export function SettingsView({
     setSection(next);
     setPath([]);
     setQuery('');
-    void attempt(async () => {
+    if (!onPhone) void attempt(async () => {
       await request('preferences.update', { settingsSection: next });
       await refresh();
     });
     // A different section starts at its top; a target is revealed when it is ready.
-    if (changed || !selector) scroll.current?.scrollTo(0, 0);
+    if (changed || !selector) toTop();
     if (selector) reveal(selector);
   }
 
@@ -188,11 +211,11 @@ export function SettingsView({
   };
   return (
     <div className="settings-page page-enter">
-      <PageHeader
+      {!onPhone && <PageHeader
         title="Settings"
         description=""
         action={returnToPicker && <Button onClick={returnToPicker}>Back to conversation</Button>}
-      />
+      />}
       <div className="settings-control-center">
         <aside className="settings-navigation">
           <label className="settings-find">
@@ -243,7 +266,7 @@ export function SettingsView({
           </select>
         </aside>
         <div className={`settings-content${path.length ? ' is-deeper' : ''}`} ref={scroll}>
-          <SettingsPages path={path} open={openPage}>
+          <SettingsPages key={fresh} path={path} open={openPage}>
           {!path.length && <h2 className="settings-title">{settingsSections.find((s) => s[0] === section)?.[1]}</h2>}
           <div hidden={section !== 'models'}>
             <h3 className="page-list-title">Coding agents</h3>
@@ -253,7 +276,7 @@ export function SettingsView({
             {section === 'models' && <CliRuntimeSettings runtime="codex" />}
             {section === 'models' && <CliRuntimeSettings runtime="claude-code" />}
             {section === 'models' && <CliRuntimeSettings runtime="cursor" />}
-            {section === 'models' && (
+            {section === 'models' && !onPhone && (
               <AntigravitySettings
                 profileId={profileId}
                 manageConnections={() => navigate('accounts')}
@@ -282,9 +305,9 @@ export function SettingsView({
               />
               <ActiveConnection chatId={chatId} />
               <div className="settings-actions">
-                <Button onClick={() => navigate('models', '#antigravity-management')}>
+                {!onPhone && <Button onClick={() => navigate('models', '#antigravity-management')}>
                   Runtime and installation settings
-                </Button>
+                </Button>}
                 {returnToPicker && <Button onClick={returnToPicker}>Return to conversation</Button>}
               </div>
             </div>
@@ -678,7 +701,7 @@ export function SettingsView({
               </SettingsRow>
             </SettingsGroup>
             {section === 'general' && <VoiceSettings />}
-            <KeyboardShortcuts />
+            {!onPhone && <KeyboardShortcuts />}
           </div>
           <div hidden={section !== 'privacy'}>
             <DataPrivacySettings />

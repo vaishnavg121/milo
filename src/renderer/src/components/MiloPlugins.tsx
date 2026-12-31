@@ -31,7 +31,7 @@ function Tools({ plugin, disabled, change }: { plugin: PlanPlugin; disabled: boo
               <span><code>{t.name}</code>{t.asks && !t.blocked && <em>asks each time</em>}</span>
             </label>
             <small>{t.blocked || t.about.slice(0, 200)}</small>
-            {t.blocked && plugin.id === MEDIA && !onPhone && <Button type="button" variant="ghost" aria-label={`Set up ${t.name}`} onClick={setUp}>Set it up</Button>}
+            {t.blocked && plugin.id === MEDIA && <Button type="button" variant="ghost" aria-label={`Set up ${t.name}`} onClick={setUp}>Set it up</Button>}
           </li>
         ))}
       </ul>
@@ -58,9 +58,9 @@ function Wanted({ plugin, busy, get, deciding }: { plugin: PlanPlugin; busy: boo
             </div>
             {!loading && (
               <div className="plan-wanted-actions">
-                {t.name === 'make_picture' && !onPhone && <Button type="button" onClick={setUp}>Connect a free service</Button>}
+                {t.name === 'make_picture' && <Button type="button" onClick={setUp}>Connect a free service</Button>}
                 {(t.get || !t.blocked) && <Button type="button" variant={t.name === 'make_picture' ? 'ghost' : 'primary'} disabled={busy} onClick={() => get(t.name, true)}>{t.get ? `Download (${inBytes(t.get.bytes)})` : 'Allow'}</Button>}
-                {!t.get && t.blocked && t.name !== 'make_picture' && !onPhone && <Button type="button" aria-label={`Set up ${t.name}`} onClick={setUp}>Set it up</Button>}
+                {!t.get && t.blocked && t.name !== 'make_picture' && <Button type="button" aria-label={`Set up ${t.name}`} onClick={setUp}>Set it up</Button>}
                 <Button type="button" variant="ghost" aria-label={`Go on without ${thing}`} disabled={busy} onClick={() => get(t.name, false)}>Go on without</Button>
               </div>
             )}
@@ -75,14 +75,13 @@ const setUp = () => window.dispatchEvent(new CustomEvent('milo:open-settings', {
 /** It works with the user's own account at a service. They sign in there, right from the plan, or go on without it. */
 function Account({ plugin: p, busy, connect }: { plugin: PlanPlugin; busy: boolean; connect: (c: PlanConnect) => void }) {
   const [key, setKey] = useState('');
-  if (onPhone) return <small>Connect it on your computer. Without it the project goes on.</small>;
   if (p.connecting) return <div className="plan-account" role="status"><small>Sign in on the page that opened in your browser. Then you see its tools here.</small><Button type="button" variant="ghost" onClick={() => connect({ stop: true })}>Not now</Button></div>;
   if (p.account!.by === 'sign-in') return <div className="plan-account"><small>This project would use your own account there. Without it the project goes on.</small><Button type="button" variant="primary" disabled={busy} aria-label={`Connect ${p.name}`} onClick={() => connect({})}>Connect</Button></div>;
   const { what, url } = p.account as { what: string; url: string };
   // Not a form: the plan may stand in one.
   return (
     <div className="plan-account">
-      <small>{what} It stays on this computer, encrypted by Windows, and no agent sees it.</small>
+      <small>{what} It stays on {onPhone ? 'your' : 'this'} computer, encrypted by Windows, and no agent sees it.</small>
       <input type="password" autoComplete="off" aria-label={`Key for ${p.name}`} value={key} onChange={(e) => setKey(e.target.value)} />
       <Button type="button" variant="primary" disabled={busy || key.trim().length < 4} aria-label={`Connect ${p.name}`} onClick={() => (connect({ key: key.trim() }), setKey(''))}>Connect</Button>
       <Button type="button" variant="ghost" onClick={() => void request('link.open', { url, external: true })}>Get one</Button>
@@ -118,7 +117,7 @@ export function PlanPlugins({ run, chatId, busy, act }: { run: AutoRun; chatId: 
               {p.account && p.state !== 'ready' && <Account plugin={p} busy={busy} connect={(c) => change(p.id, { connect: c })} />}
               {p.state === 'ready' && <Tools plugin={p} disabled={busy || !p.on} change={(name, on) => change(p.id, { tool: { name, on } })} />}
             </div>
-            {p.state === 'missing' && !p.account && !p.reading && (onPhone ? <small>Add it on your computer.</small> : <Button type="button" disabled={busy} aria-label={`Add ${p.name}`} onClick={() => change(p.id, { add: true })}>Add</Button>)}
+            {p.state === 'missing' && !p.account && !p.reading && <Button type="button" disabled={busy} aria-label={`Add ${p.name}`} onClick={() => change(p.id, { add: true })}>Add</Button>}
           </li>
         ))}
       </ul>

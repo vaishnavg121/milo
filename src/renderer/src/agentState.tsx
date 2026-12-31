@@ -25,7 +25,7 @@ export function NoTools({ children }: { children: ReactNode }) {
   return <Context.Provider value={NO_TOOLS}>{children}</Context.Provider>;
 }
 const NO_TOOLS: AgentContext = { state: null, workspace: null, error: '', busy: false, run: async () => undefined, refresh: async () => {} };
-export function AgentProvider({ children }: { children: ReactNode }) {
+export function AgentProvider({ children, every = 400 }: { children: ReactNode; every?: number }) {
   const [state, setState] = useState<AgentSnapshot | null>(null),
     [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState(''),
@@ -103,12 +103,12 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       }
     };
     void poll();
-    const timer = setInterval(poll, 400);
+    const timer = setInterval(poll, every);
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [refresh]);
+  }, [refresh, every]);
   return (
     <Context.Provider value={{ state, workspace, error, busy, run, refresh }}>
       {children}

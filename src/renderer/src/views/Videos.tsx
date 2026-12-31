@@ -4,7 +4,9 @@ import { VOICES } from '../../../shared/media';
 import type { RoutineModels } from '../../../shared/routines';
 import { VIDEO_ACTORS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_TUNES, type VideoScene, type VideoShape, type VideoShown, type VideosView } from '../../../shared/videos';
 import { Button, Dialog } from '../components/ui';
+import { onPhone } from '../device';
 import { request } from '../state';
+import { asBase64, pickPictures, useVideoFile } from '../videoFiles';
 import { Models } from './Routines';
 
 type Act = (work: Promise<VideosView>) => Promise<boolean>;
@@ -15,7 +17,17 @@ const IDEAS = [
 ];
 const clock = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
 const size = (b: number) => `${(b / 1_000_000).toFixed(b < 10_000_000 ? 1 : 0)} MB`;
-const still = (v: VideoShown, s: VideoScene) => `/videos/${v.id}/${s.id}?still=${s.still}`;
+function Still({ v, scene, alt, className }: { v: VideoShown; scene: VideoScene; alt: string; className?: string }) {
+  const src = useVideoFile(v.id, scene.id, scene.still);
+  return <img className={className} src={src} alt={alt} />;
+}
+/** The phone sends the pictures themselves; the computer opens its own window for them. */
+async function addPictures(id: string): Promise<VideosView> {
+  if (!onPhone) return request('videos.pictures', { id });
+  let view: VideosView | null = null;
+  for (const file of await pickPictures()) view = await request('videos.addPicture', { id, name: file.name || 'picture.jpg', base64: await asBase64(file) });
+  return view || request('videos.view', undefined);
+}
 const status = (v: VideoShown) =>
   v.work ? v.work.text : v.problem ? 'It stopped. Open it to see why.' : { new: 'Not begun', script: 'The words wait for your yes', drawing: 'Not all scenes are drawn', stills: v.old ? 'Changed since the last film' : 'The pictures wait for your yes', filming: 'Not filmed yet', done: 'Ready' }[v.state];
 
@@ -57,7 +69,7 @@ export function VideosPage() {
         ) : (
           <>
             <h1><Clapperboard size={20} aria-hidden="true" /> Videos</h1>
-            <p className="muted">Short videos that explain or show something. You check the words and the pictures first, and then Milo speaks, films and joins it on this computer.</p>
+            <p className="muted">Short videos that explain or show something. You check the words and the pictures first, and then Milo speaks, films and joins it on {onPhone ? 'your' : 'this'} computer.</p>
           </>
         )}
       </header>
@@ -70,7 +82,7 @@ export function VideosPage() {
                 {view.videos.map((v) => (
                   <li key={v.id}>
                     <button type="button" className="video-card" onClick={() => setOpen(v.id)} aria-label={`Open ${v.name}`}>
-                      <span className={`video-frame is-${v.shape}`}>{v.scenes[0]?.still ? <img src={still(v, v.scenes[0])} alt="" /> : <Clapperboard size={22} aria-hidden="true" />}</span>
+                      <span className={`video-frame is-${v.shape}`}>{v.scenes[0]?.still ? <Still v={v} scene={v.scenes[0]} alt="" /> : <Clapperboard size={22} aria-hidden="true" />}</span>
                       <strong>{v.name}</strong>
                       <small>{status(v)}{v.film && !v.work ? ` · ${clock(v.film.seconds)}` : ''}</small>
                     </button>
@@ -181,7 +193,7 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
       <Pictures v={v} act={act} />
       <Needs view={view} />
       <footer>
-        <Button variant="ghost" onClick={() => void request('videos.open', { id: v.id }).catch(() => {})}><FolderOpen size={14} aria-hidden="true" /> Open its folder</Button>
+        {!onPhone && <Button variant="ghost" onClick={() => void request('videos.open', { id: v.id }).catch(() => {})}><FolderOpen size={14} aria-hidden="true" /> Open its folder</Button>}
         <Button variant="ghost" onClick={() => setSure(true)}><Trash2 size={14} aria-hidden="true" /> Remove</Button>
       </footer>
       {sure && (
@@ -199,13 +211,17 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
 
 function Film({ v }: { v: VideoShown }) {
   const [copied, setCopied] = useState(false);
+  const film = useVideoFile(v.id, undefined, v.film!.rev);
+  const poster = useVideoFile(v.id, v.scenes[0]?.id, v.scenes[0]?.still || 0);
   return (
     <section className="video-film" aria-label="The film">
-      <video key={v.film!.rev} className={`is-${v.shape}`} controls preload="metadata" poster={v.scenes[0] ? still(v, v.scenes[0]) : undefined} src={`/videos/${v.id}/film?rev=${v.film!.rev}`} aria-label={v.name} />
+      <video key={v.film!.rev} className={`is-${v.shape}`} controls preload="metadata" poster={v.scenes[0]?.still ? poster : undefined} src={film} aria-label={v.name} />
       <div>
         <h2>It is ready</h2>
         <p className="muted">{clock(v.film!.seconds)}, {size(v.film!.bytes)}. In its folder there are also a cover picture{v.captions ? ', the captions as a file' : ''} and the text below.</p>
-        <Button variant="primary" onClick={() => void request('videos.open', { id: v.id }).catch(() => {})}><FolderOpen size={14} aria-hidden="true" /> Show the file</Button>
+        {onPhone
+          ? <Button variant="primary" disabled={!film} onClick={() => window.dispatchEvent(new CustomEvent('milo:save-file', { detail: { name: `${v.name}.mp4`, url: film } }))}>{film ? 'Save on this phone' : 'Fetching the film…'}</Button>
+          : <Button variant="primary" onClick={() => void request('videos.open', { id: v.id }).catch(() => {})}><FolderOpen size={14} aria-hidden="true" /> Show the file</Button>}
         {v.description && (
           <div className="video-text">
             <p>{v.description}</p>
@@ -243,7 +259,7 @@ function Scene({ v, s, i, act }: { v: VideoShown; s: VideoScene; i: number; act:
   const send = (change: { say?: string; show?: string; move?: -1 | 1; remove?: boolean }) => act(request('videos.scene', { id: v.id, scene: s.id, ...change }));
   return (
     <li aria-label={`Scene ${i + 1}`}>
-      {s.still ? <img className={`video-frame is-${v.shape}`} src={still(v, s)} alt={`Scene ${i + 1}: ${s.title}`} /> : null}
+      {s.still ? <Still v={v} scene={s} className={`video-frame is-${v.shape}`} alt={`Scene ${i + 1}: ${s.title}`} /> : null}
       <div className="video-words">
         <div className="video-title">
           <strong>{i + 1}. {s.title}</strong>
@@ -300,7 +316,7 @@ function Pictures({ v, act }: { v: VideoShown; act: Act }) {
         <span className="muted">{v.pictures.length ? v.pictures.map((p) => p.file).join(', ') : 'Screenshots, photos or a logo that scenes may show. Then say where they belong.'}</span>
         {v.pictures.length > 0 && <div className="routine-choices">{v.pictures.map((p) => <Button key={p.file} variant="ghost" disabled={Boolean(v.work)} onClick={() => void act(request('videos.pictures', { id: v.id, remove: p.file }))}>Remove {p.file}</Button>)}</div>}
       </div>
-      <Button disabled={Boolean(v.work)} onClick={() => void act(request('videos.pictures', { id: v.id }))}><ImagePlus size={14} aria-hidden="true" /> Add pictures</Button>
+      <Button disabled={Boolean(v.work)} onClick={() => void act(addPictures(v.id))}><ImagePlus size={14} aria-hidden="true" /> Add pictures</Button>
     </section>
   );
 }

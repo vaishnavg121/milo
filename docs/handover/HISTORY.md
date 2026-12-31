@@ -70,8 +70,8 @@ requests and the lessons.
 | 66 | a.51: Routines on the phone, notifications while its app is closed, and the first letters that could vanish | merged |
 | 67 | a.52: the message box in Milo's own look, two rings for what is left, the microphone as a running wave, whole outlines | merged |
 | 68 | a.53: routines write posts for LinkedIn and X, skills looked for in every new project, flat plus and microphone | merged |
-| 70 | a.55: choose skills by fit and read design guides before the plan | merged |
 | 69 | a.54: skills and plugins offered where the user writes, packages taken apart, plugins checked and kept up to date, accounts in the plan | merged |
+| 70 | a.55: choose skills by fit and read design guides before the plan | merged |
 | 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
 | 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |

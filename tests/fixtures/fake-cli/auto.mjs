@@ -56,7 +56,7 @@ function routineAnswer(text, cwd) {
     const top = first && !again ? 1160 : 220;
     return { files: [], text: json({
       ...(first ? { look: ':root{--caption-key:#ffcf70}body{background:#143326;color:#f6efdc;font-family:Fredoka}h1{position:absolute;left:100px;margin:0;font-size:150px;line-height:1.05;width:860px}.hand{position:absolute;left:520px;top:700px;width:24px;height:260px;border-radius:12px;background:#ffcf70;transform-origin:50% 100%;animation:turn 6s linear both}@keyframes turn{to{transform:rotate(360deg)}}' } : {}),
-      html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body><h1 style="top:${top}px;color:${two}">${first ? 'Green tea?' : 'Two minutes'}</h1><div class="hand"></div></body></html>`,
+      html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body><h1 style="top:${top}px;color:${two}">${first ? 'Green tea?' : 'Two minutes'}</h1><div class="hand"></div><div style="position:absolute;left:0;right:0;bottom:0;height:420px;background:#7a5a3a"></div></body></html>`,
       sounds: [{ cue: 'pop', at: 0.3 }],
     }) };
   }

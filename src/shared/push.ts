@@ -17,6 +17,8 @@ export type Push =
   | { type: 'project'; chatId: string }
   /** A newer Milo was found, or whether it is there changed. */
   | { type: 'update' }
+  /** A phone changed something in the settings, or the other way round. */
+  | { type: 'settings' }
   /** An agent asks for a model, or a download of one began or ended. */
   | { type: 'media' }
   /** The user chose to check for updates in the menu by the clock. */

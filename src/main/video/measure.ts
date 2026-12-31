@@ -39,6 +39,11 @@ const WORDS = `(shape, spoken) => {
     if (tall && r.top > 1480) tell('low' + words, 'The words ' + name(words) + ' stand so low that the apps cover them.');
     if (r.height < (tall ? 34 : 28)) tell('small' + words, 'The words ' + name(words) + ' are too small to read: ' + Math.round(r.height) + ' pixels high.');
   }
+  // Words painted on a canvas are no words of the page, so a strip of canvas where the captions stand is taken for them.
+  if (spoken) for (const c of document.querySelectorAll('canvas')) {
+    const b = c.getBoundingClientRect();
+    if (b.height > 0 && b.height < 320 && b.bottom > zone[0] + 6 && b.top < zone[1] - 6 && c.checkVisibility({ visibilityProperty: true })) tell('canvas', 'A canvas stands where the captions are. Milo writes the captions itself: take yours away.');
+  }
   for (let i = 0; i < parts.length; i++) for (let k = i + 1; k < parts.length; k++) {
     const a = parts[i], b = parts[k];
     if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;

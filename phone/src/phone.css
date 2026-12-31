@@ -1451,3 +1451,38 @@ html,
 #root .phone-shell:has(> .phone-bar) .agent-configuration[data-voice='on']:not(.is-writing)::after {
   border-bottom: 0;
 }
+
+/* The computer's own pages, on this screen. */
+.phone-ways { padding: 0; }
+.phone-ways > button { display: flex; width: 100%; min-height: 60px; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border: 0; background: none; color: inherit; text-align: start; }
+.phone-ways > button + button { border-top: 1px solid var(--border); }
+.phone-ways span { display: grid; gap: 2px; min-width: 0; }
+.phone-ways small { color: var(--muted); }
+.phone-code { font: 600 1.7rem/1.4 var(--font-mono, monospace); letter-spacing: 0.08em; text-align: center; user-select: all; }
+.phone-paste { display: flex; gap: 8px; }
+.phone-paste input { flex: 1; min-width: 0; }
+.phone-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
+.phone-pages { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 2px 8px; }
+.phone-pages button { display: flex; min-height: 46px; align-items: center; gap: 10px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--raised); color: inherit; font-weight: 600; }
+.phone-pages .phone-dot { margin-inline-start: auto; }
+/* One page scrolls, not a page within a page. `#root`, because the desktop's own rules stand under it. */
+.phone-same { padding: 4px 16px 28px; }
+#root .phone-same :is(.settings-page, .plugins-view) { height: auto; padding: 0 !important; overflow: visible; background: none; border: 0; box-shadow: none; }
+#root .phone-same .plugins-body { overflow: visible; padding: 0; }
+#root .phone-same .settings-control-center { display: flex; flex-direction: column; gap: 16px; }
+#root .phone-same .settings-content { min-width: 0; max-width: none; padding: 0 0 32px; overflow: visible; }
+#root .phone-same :is(.settings-content > *, .settings-content > div > *, .page-row) { min-width: 0; max-width: 100%; }
+#root .phone-same .page-row-text small { white-space: normal; }
+#root .phone-same .page-head { align-items: start; }
+#root .phone-same .page-head > :is(button, .button):first-child { display: none; }
+#root .phone-same .settings-content .free-models li { flex-wrap: wrap; }
+#root .phone-same .settings-content .free-models li > * { min-width: 0; }
+#root .phone-same .control-group :is(.control-card, .control-card > *, .free-source) { min-width: 0; max-width: 100%; }
+#root .phone-same .control-card { grid-template-columns: minmax(0, 1fr); }
+#root .phone-same .settings-content .group-description { padding-inline: 0; }
+#root .phone-same .plugins-head h1, #root .phone-same .plugins-head h1 + p { margin: 0; }
+#root .phone-same .plugins-head h1:has(svg) { display: none; }
+#root :is(.phone-same, .phone-skills) .plugins-tabs { margin: 0 -16px 12px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+#root :is(.phone-same, .phone-skills) .plugins-tabs button { flex: none; min-height: 40px; }
+#root .phone-same .free-actions { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+#root .phone-same .free-part-head { flex-wrap: wrap; }

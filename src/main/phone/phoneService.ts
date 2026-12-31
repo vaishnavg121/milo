@@ -96,6 +96,7 @@ export class PhoneService {
       relay: { url: this.relayUrl, state: this.relay?.state || 'none', error: this.relay?.error || '' },
       near: { addresses: this.near.addresses, error: this.near.error, ...this.reach() },
       invite: this.code && { link: this.code.link, until: this.code.until },
+      manages: this.deps.store.get('phone.manages', true),
       asking: [...this.asking].map(([id, { name, check }]) => ({ id, name, check })),
       phones: this.phones.map((p) => {
         const live = [...this.sessions].find((s) => s.phone === p.id);
@@ -120,13 +121,14 @@ export class PhoneService {
     if (found) return found;
     return { reach: this.deps.windows && windows === undefined ? 'checking' : 'unknown', network: '', kind: 'private' };
   }
-  async configure(input: { on?: boolean; relay?: string; reconnect?: true }) {
+  async configure(input: { on?: boolean; manages?: boolean; relay?: string; reconnect?: true }) {
     const before = this.relayUrl;
     if (input.relay !== undefined) {
       const url = input.relay.trim() ? relayAddress(input.relay) : '';
       if (url === null) throw new Error('That is not the address of a relay. It starts with https://.');
       this.deps.store.set('phone.relay', url);
     }
+    if (input.manages !== undefined) this.deps.store.set('phone.manages', input.manages);
     if (input.on !== undefined) this.deps.store.set('phone.on', input.on);
     if (this.on && input.reconnect) {
       // A half-open socket can still look healthy after sleep. Reopen the relay and let

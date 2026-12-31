@@ -45,6 +45,9 @@ export function PhoneSettings() {
         <SettingsRow title="Phone access" description="Off means that nothing listens. Only phones you add here get in.">
           <input type="checkbox" role="switch" aria-label="Phone access" checked={view.on} disabled={busy} onChange={(e) => void act(() => request('phone.configure', { on: e.target.checked }))} />
         </SettingsRow>
+        {view.on && <SettingsRow title="Phones may change settings" description="Settings, sign-ins, keys, plugins and skills of this computer, from a phone you added. The phone asks for your fingerprint or PIN first.">
+          <input type="checkbox" role="switch" aria-label="Phones may change settings" checked={view.manages} disabled={busy} onChange={(e) => void act(() => request('phone.configure', { manages: e.target.checked }))} />
+        </SettingsRow>}
         {view.error && <p className="inline-error" role="alert">{view.error}</p>}
       </div>
       {view.on && (
@@ -106,7 +109,7 @@ export function PhoneSettings() {
             </SettingsRow>
             <Relay view={view} busy={busy} save={(relay) => void act(() => request('phone.configure', { relay }))} />
           </div>
-          <p className="group-description">Your phone can chat with your agents, answer their questions, approve what they ask, and start and steer projects. Sign-ins, keys, settings, the terminal and new folders stay on this computer.</p>
+          <p className="group-description">Your phone can chat with your agents, answer their questions, approve what they ask, and start and steer projects. New folders, the terminal and the editor stay on this computer.</p>
         </>
       )}
     </section>

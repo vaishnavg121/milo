@@ -280,6 +280,19 @@ export class CodexAppServer {
     return { url, loginId, done };
   }
 
+  /** A sign-in with a code that works in any browser, also on another device. */
+  async startCodeLogin() {
+    const result: any = await this.peer().request('account/login/start', { type: 'chatgptDeviceCode' }, 30000);
+    const url = validCodexLoginUrl(String(result.verificationUrl || ''));
+    const code = String(result.userCode || '');
+    if (!url || !/^[A-Z0-9-]{4,20}$/i.test(code)) throw Error('Codex returned an unexpected sign-in address. Nothing was opened.');
+    const loginId = String(result.loginId);
+    const done = new Promise<{ ok: boolean; error: string }>((resolve) =>
+      this.loginWaiters.set(loginId, (ok, error) => resolve({ ok, error })),
+    );
+    return { url, code, loginId, done };
+  }
+
   async cancelLogin(loginId: string) {
     await this.peer().request('account/login/cancel', { loginId }, 15000).catch(() => {});
     this.loginWaiters.get(loginId)?.(false, 'Sign-in was cancelled.');

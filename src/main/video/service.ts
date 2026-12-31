@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, open as openFile, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoOptions } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
@@ -49,8 +49,10 @@ const SEEDS = [11, 23, 42];
 const CLEAR = 0.85;
 /** Scenes that are drawn at once. */
 const LANES = 3;
+/** What a phone gets at once. */
+const PART = 1_000_000;
 const round = (s: number) => Math.round(s * FPS) / FPS;
-const first = (e: unknown) => ((e as Error).message || String(e)).split('\n')[0].slice(0, 300);
+const first = (e: unknown) => ((e as Error).message || 'It ended without a reason. Go on to try again.').split('\n')[0].slice(0, 300);
 const hash = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 20);
 /** What Milo keeps about a scene besides what the page shows. */
 type Kept = { voice?: string; long?: number; words?: Said[]; film?: string };
@@ -93,6 +95,21 @@ export class VideoService {
     if (what === 'film') return v.film ? path.join(root, v.film.file) : null;
     const s = v.scenes.find((x) => x.id === what);
     return s?.still ? path.join(root, 'parts', `${s.id}.jpg`) : null;
+  }
+
+  /** The same files in parts, for the phone. */
+  async part(id: string, what: string, at: number) {
+    const file = this.served(id, what);
+    if (!file) throw Error('This is not there any more.');
+    const open = await openFile(file, 'r');
+    try {
+      const { size } = await open.stat();
+      const some = Buffer.alloc(Math.max(0, Math.min(PART, size - at)));
+      if (some.length) await open.read(some, 0, some.length, at);
+      return { base64: some.toString('base64'), next: at + some.length < size ? at + some.length : null, bytes: size };
+    } finally {
+      await open.close();
+    }
   }
 
   // ---------- state ----------
@@ -381,25 +398,36 @@ export class VideoService {
     // The first scene decides the look, so the others wait for it. Then several are drawn at once.
     const wait = [...all];
     const at = new Set<string>();
-    const ended = new AbortController();
-    const until = AbortSignal.any([signal, ended.signal]);
     const show = (text: string) => this.step(v, { kind: 'scenes', text, done: all.length - wait.length - at.size, all: all.length });
+    const failed = new Map<VideoScene, Error>();
     const lane = async (chatId: string) => {
       for (let s = wait.shift(); s; s = wait.shift()) {
         at.add(s.title);
-        await this.scenery(v, s, chatId, parts, lookFile, until, (doing) => show(at.size > 1 ? `Draws ${at.size} scenes` : `${doing} “${s!.title}”`));
-        at.delete(s.title);
+        try {
+          await this.scenery(v, s, chatId, parts, lookFile, signal, (doing) => show(at.size > 1 ? `Draws ${at.size} scenes` : `${doing} “${s!.title}”`));
+        } catch (e) {
+          signal.throwIfAborted();
+          failed.set(s, e as Error);
+        } finally {
+          at.delete(s.title);
+        }
       }
     };
-    if (!existsSync(lookFile) && wait.length) await (async () => {
+    if (!existsSync(lookFile) && wait.length) {
       const one = wait.shift()!;
       at.add(one.title);
-      await this.scenery(v, one, v.chatId, parts, lookFile, until, (doing) => show(`${doing} “${one.title}”`));
+      await this.scenery(v, one, v.chatId, parts, lookFile, signal, (doing) => show(`${doing} “${one.title}”`));
       at.clear();
-    })();
-    const results = await Promise.allSettled([v.chatId, ...lanes].slice(0, wait.length).map((c) => lane(c).catch((e) => (ended.abort(), Promise.reject(e)))));
-    const wrong = results.filter((r) => r.status === 'rejected').map((r) => r.reason as Error);
-    if (wrong.length) throw wrong.find((e) => !/abort/i.test(e.name + e.message)) || wrong[0];
+    }
+    await Promise.all([v.chatId, ...lanes].slice(0, wait.length).map(lane));
+    // Not every service answers several questions at once. What failed beside others gets a second try, alone.
+    if (failed.size) {
+      wait.push(...failed.keys());
+      failed.clear();
+      await lane(v.chatId);
+      const [wrong] = failed;
+      if (wrong) throw Error(`“${wrong[0].title}” could not be drawn. ${wrong[1].message || 'The model stopped without a reason.'}`);
+    }
     v.state = 'stills';
     this.deps.tell('The pictures are ready', `Look at the scenes of “${v.name}”. After your yes, Milo films them.`);
   }

@@ -147,8 +147,21 @@ export const fileKind = (name: string): PhoneFileKind => KINDS.find(([, like]) =
 /** So much of a file goes over at once: little enough that a slow connection still answers in between. */
 export const ATTACH_PART = 512 * 1024;
 
+/** A question that the computer would ask in a window of its own. The phone asks it, and sends the request again with the number of the button. */
+export type PhoneQuestion = { title: string; message: string; detail: string; buttons: string[]; cancel: number; serious: boolean };
+/** What the phone changes at the computer: `value`, pages to open here, or a question first. */
+export type PhoneManaged = { value: unknown; there?: true; pages: string[] } | { asks: PhoneQuestion };
+
 /** Only for phones, beside the few desktop operations they may use (src/main/phone/desk.ts). */
 export interface PhoneOperations {
+  /** The computer's settings, sign-ins, connections and keys, by the names of its own operations. */
+  'phone.manage': { input: { op: string; input?: unknown; answers?: number[] }; output: PhoneManaged };
+  /** Codex' own sign-in with a code, which works on any device. Null while there is none. */
+  'phone.codex': { input: { route?: CliRoute; begin?: true }; output: { url: string; code: string } | null };
+  /** The code that Claude's sign-in page shows, for the sign-in that waits in its own terminal. */
+  'phone.code': { input: { route?: CliRoute; code: string }; output: true };
+  /** How often each kind of news came since the computer's Milo started, so that a phone hears of it too. `settings`: something in the settings changed there. */
+  'phone.pushes': { input: undefined; output: Record<string, number> };
   'phone.chat': { input: { chatId: string; most?: number }; output: PhoneChat };
   'phone.contributions': { input: undefined; output: Pick<import('./home').GitHubGraph, 'total' | 'weeks'> };
   /** A round trip on an authenticated connection. Mobile is reported by the phone. */
@@ -201,12 +214,14 @@ export type PhoneView = {
     kind: 'private' | 'public';
   };
   invite: { link: string; until: number } | null;
+  /** Phones may change settings, sign-ins, keys and connections. */
+  manages: boolean;
   asking: { id: string; name: string; check: string }[];
   phones: { id: string; name: string; addedAt: string; seenAt: string; mobileChecked?: boolean; connected: 'near' | 'relay' | null }[];
 };
 export interface PhoneSettingsOperations {
   'phone.view': { input: undefined; output: PhoneView };
-  'phone.configure': { input: { on?: boolean; relay?: string; reconnect?: true }; output: PhoneView };
+  'phone.configure': { input: { on?: boolean; manages?: boolean; relay?: string; reconnect?: true }; output: PhoneView };
   'phone.deploy': { input: undefined; output: boolean };
   'phone.invite': { input: { cancel?: boolean } | undefined; output: PhoneView };
   'phone.confirm': { input: { id: string; yes: boolean }; output: PhoneView };

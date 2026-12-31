@@ -13,7 +13,7 @@ user's own pictures, with a voice, captions, music and small sounds. Everything 
 | Measuring: words cut off, under the captions, too small, on top of each other, an empty or a still picture, an upright one that is bare below the captions | Milo (`measure.ts`), up to two repairs by a model | sees one picture of each scene, then says yes |
 | Film and joining | Milo (`film.ts`, FFmpeg) | watches it, changes one scene or all in their own words |
 
-The first scene is drawn alone, because it decides the look. Then up to three are drawn at once, each in a conversation of its own (`lanes`), while one hidden window at a time measures them.
+The first scene is drawn alone, because it decides the look. Then up to three are drawn at once, each in a conversation of its own (`lanes`), while one hidden window at a time measures them. A scene that fails beside others is tried again alone: OpenCode, and so the free models, answers only one conversation in a folder at a time.
 
 What is done is not done again: a voice is kept by its words, a filmed scene by its page, look, length and captions.
 So a change to one scene films one scene.
@@ -47,7 +47,15 @@ captions, `.srt` · `tune.ts` music and sounds · `src/main/servedPart.ts` films
 - Without the speech model a video has captions and music and nobody speaks. Without the model for voice typing the moments
   of the words are worked out from their length.
 
+- A model once painted its own captions on a canvas, where the check for text sees nothing, and Milo's stood on top.
+  `measure.ts` now looks for a painted strip there, and the prompt says that Milo writes the captions.
+
+## On the phone
+
+The same page. Films come in parts of 1 MB (`videos.file`), pictures from the phone go in with `videos.addPicture`, and
+“Save on this phone” puts the film into Downloads.
+
 ## Not there yet
 
-Both shapes from one script, the user's own colours and logo kept for every video, a routine that makes videos, the phone,
+Both shapes from one script, the user's own colours and logo kept for every video, a routine that makes videos,
 other languages than English, publishing.

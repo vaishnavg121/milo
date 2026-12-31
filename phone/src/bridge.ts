@@ -7,6 +7,8 @@ import type { RoutinesView } from '../../src/shared/routines';
 import { newKeys, type Keys } from '../../src/shared/phoneChannel';
 import { addressBook } from '../../src/shared/phoneFind';
 import { PhoneLink, type KnownHost, type LinkState } from '../../src/shared/phoneClient';
+import { MANAGED } from '../../src/shared/phoneManaged';
+import { accountsMoved, manage, onAccounts } from './manage';
 import { older } from './older';
 import { confirmOwner, phoneName, vault } from './native';
 import { askForNetwork, findComputer } from './network';
@@ -190,6 +192,11 @@ export function useWatch<K extends keyof PhoneOperations>(op: K, input: PhoneOpe
 /** States Milo's screens read again and again. One subscription each replaces that, and only changes travel. */
 type Kept = { value: unknown; wanted: number; end: () => void; first: Promise<unknown> };
 const kept = new Map<string, Kept>();
+/** Asked as before: the computer answers these for a phone in its own way. */
+const DIRECT = new Set(['auto.plugin', 'auto.skill', 'auto.start', 'skills.set', 'free.later', 'free.notices', 'posts.set', 'recipe.make', 'skills.text', 'skills.view', 'voice.view']);
+/** More than a phone may do by itself: only with the computer's settings open to it. */
+const wide = (op: string, input: any) =>
+  op === 'auto.start' ? Boolean(input.options?.installs || input.options?.github) : op === 'auto.plugin' ? Boolean(input.add || input.connect) : op === 'auto.skill' ? input.scripts !== undefined : op === 'skills.set' && (input.scripts !== undefined || input.on === true);
 const WATCHED = new Set(['snapshot', 'auto.state']);
 let touched = 0;
 function forget() {
@@ -376,6 +383,7 @@ async function answer(op: string, input: any): Promise<unknown> {
   }
   if (op === 'app.info' && link.state.at !== 'ready') return { version: '' };
   if (op === 'attachment.list' && link.state.at !== 'ready') return [];
+  if (MANAGED.has(op) && (!DIRECT.has(op) || wide(op, input))) return manage(op, input);
   if (!WATCHED.has(op)) {
     if (!/\.(list|state|preview|choices|forChat|image|looks|models|usage|agents)$/.test(op)) touched = Date.now();
     return /^(home\.(usage|agents)|voice\.\w+)$/.test(op) ? link.ask(op, input).catch((e) => Promise.reject(older(e, op.startsWith('voice.')))) : link.ask(op, input);
@@ -404,6 +412,23 @@ const pushes = new Set<(p: Push) => void>();
 /** Tells Milo's screens what the computer's window learns by itself. */
 export const tell = (p: Push) => pushes.forEach((l) => l(p));
 
+/** News of the computer that these screens read again after. */
+const NEWS = ['update', 'videos', 'media', 'settings', 'vault'] as const;
+/** While settings of the computer are open here, the phone hears what changes there. */
+export function useComputerNews() {
+  const { value } = useWatch('phone.pushes', undefined);
+  const before = useRef<Record<string, number> | null>(null);
+  useEffect(() => {
+    if (!value) return;
+    const last = before.current;
+    before.current = value;
+    if (!last) return;
+    const moved = (kind: string) => (value[kind] || 0) !== (last[kind] || 0);
+    if (moved('accounts')) accountsMoved();
+    for (const type of NEWS) if (moved(type)) tell({ type } as Push);
+  }, [value]);
+}
+
 const bridge: MiloBridge = {
   phone: true,
   invoke: (op, input) =>
@@ -413,8 +438,11 @@ const bridge: MiloBridge = {
     ),
   dropAttachments: async () => ({ ok: false, error: 'Use the + button to add files.' }) as Result<any>,
   onShortcut: () => () => {},
-  onAccounts: () => () => {},
-  onPush: (l) => (pushes.add(l), () => void pushes.delete(l)),
+  onAccounts,
+  onPush: (l) => {
+    pushes.add(l);
+    return () => void pushes.delete(l);
+  },
   onChanged: (l) => (changed.add(l), () => void changed.delete(l)),
 };
 window.milo = bridge;

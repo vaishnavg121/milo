@@ -106,6 +106,7 @@ How the page works:
 - Nothing from the internet. Fonts that are there: ${FONTS}.${v.pictures.length ? ` The person’s pictures: ${v.pictures.map((p) => `pictures/${p.file} (${p.width} x ${p.height})`).join(', ')}.` : ''} Draw everything else with HTML, CSS, SVG or canvas.
 
 How it has to look:
+- Milo writes the captions over your picture by itself. Never draw what the voice says as running captions, not on a canvas either, even when the words of the scene speak of captions.
 - ${tall ? 'What matters stands between 140 and 1080 pixels from the top and 90 pixels from both sides. The captions stand from 1130 to 1260: no words and nothing important there. Below 1260 no words, because the apps put their buttons there. But do not leave it bare: the scene goes on down to the edge, with the ground, a table, a landscape, or the large lower part of the drawing.' : 'What matters stands between 80 and 890 pixels from the top and 110 pixels from both sides. The captions stand from 910 to 1030: no words and nothing important there.'}
 - It is seen small and for a short time. Few words, and large: headlines from ${tall ? 100 : 90} pixels, everything else from ${tall ? 40 : 34}. Strong contrast between letters and what is behind them.
 - Think of a place, not of a slide: things stand on something and belong together, and the drawing uses the whole width.

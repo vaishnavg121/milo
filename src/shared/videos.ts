@@ -85,6 +85,10 @@ export type VideoOperations = {
   'videos.scene': { input: { id: string; scene: string; say?: string; show?: string; move?: -1 | 1; remove?: boolean }; output: VideosView };
   /** Opens a dialog for pictures, or takes one out again. */
   'videos.pictures': { input: { id: string; remove?: string }; output: VideosView };
+  /** A picture that comes as bytes, from a phone. */
+  'videos.addPicture': { input: { id: string; name: string; base64: string }; output: VideosView };
+  /** The finished film, or the picture of a scene, in parts. */
+  'videos.file': { input: { id: string; scene?: string; at: number }; output: { base64: string; next: number | null; bytes: number } };
   'videos.stop': { input: { id: string }; output: VideosView };
   'videos.open': { input: { id: string }; output: true };
   'videos.remove': { input: { id: string }; output: VideosView };
