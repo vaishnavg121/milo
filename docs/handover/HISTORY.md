@@ -20,6 +20,7 @@ requests and the lessons.
 | 2026-12-29 and 30 | a.31 to a.45 (free models, skills), then a.46 to a.48 in one version. For the first time the window ran for hours with the real agents, the free services, local models and a phone in an emulator. That showed many faults that stand-ins had hidden. **Lesson:** try each feature once with the real thing before it is published, and let such a run answer its own approvals. |
 | 2026-12-31 | a.55: design guides before the plan and project fit before popularity. Published for Windows and Android in PR 70. |
 | 2026-12-31 | a.56: videos from an idea to a film, a voice that acts, and the settings, sign-ins, plugins, skills and videos of the computer on the phone. |
+| 2026-12-31 | a.57: better videos with free models, plugins where they help, and the phone's sidebar. |
 
 ## Pull requests
 
@@ -74,6 +75,7 @@ requests and the lessons.
 | 69 | a.54: skills and plugins offered where the user writes, packages taken apart, plugins checked and kept up to date, accounts in the plan | merged |
 | 70 | a.55: choose skills by fit and read design guides before the plan | merged |
 | 71 | a.56: videos, a voice that acts, and the computer's settings on the phone | merged |
+| 72 | a.57: better videos, plugins where they help, and the phone's sidebar | merged |
 | 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
 | 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |
