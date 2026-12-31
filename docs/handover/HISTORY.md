@@ -21,6 +21,7 @@ requests and the lessons.
 | 2026-12-31 | a.55: design guides before the plan and project fit before popularity. Published for Windows and Android in PR 70. |
 | 2026-12-31 | a.56: videos from an idea to a film, a voice that acts, and the settings, sign-ins, plugins, skills and videos of the computer on the phone. |
 | 2026-12-31 | a.57: better videos with free models, plugins where they help, and the phone's sidebar. |
+| 2027-01-01 | a.58: a nightly diary in the user's Obsidian vault, folders and pins, incognito chats, pages for usage and notifications, and the phone's new bottom row. |
 
 ## Pull requests
 
@@ -76,6 +77,7 @@ requests and the lessons.
 | 70 | a.55: choose skills by fit and read design guides before the plan | merged |
 | 71 | a.56: videos, a voice that acts, and the computer's settings on the phone | merged |
 | 72 | a.57: better videos, plugins where they help, and the phone's sidebar | merged |
+| 73 | a.58: a diary in the Obsidian vault, folders, incognito chats, usage and notifications | merged |
 | 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
 | 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |
