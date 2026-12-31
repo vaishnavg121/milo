@@ -1,11 +1,15 @@
 import { z } from 'zod';
 import type { RoutineModels } from './routines';
+import type { PlanSkill, SkillText } from './skills';
 import { VOICES, type VoiceId } from './media';
 
 /** Short videos that explain or show something: moving text, pictures and charts, a voice, captions, music and small sounds. */
 export const VIDEO_LIMITS = { all: 60, scenes: 14, pictures: 20, pictureBytes: 20_000_000 } as const;
 export const VIDEO_SHAPES = { tall: 'Upright, for Shorts and Reels', wide: 'Wide, for YouTube' } as const;
 export type VideoShape = keyof typeof VIDEO_SHAPES;
+/** Each kind has rules of its own for the words and the pictures. */
+export const VIDEO_KINDS = { explain: 'Explains something', product: 'Shows a product or an app', numbers: 'Numbers and comparisons', story: 'Tells a story' } as const;
+export type VideoKind = keyof typeof VIDEO_KINDS;
 export const VIDEO_LENGTHS = [20, 30, 45, 60, 90] as const;
 export const VIDEO_TUNES = { bright: 'Bright', steady: 'Steady', calm: 'Calm', warm: 'Warm', none: 'No music' } as const;
 export type VideoTune = keyof typeof VIDEO_TUNES;
@@ -35,6 +39,8 @@ export type VideoScene = {
   wish?: string | null;
   /** What Milo measured and could not get repaired. */
   faults?: string[];
+  /** What a model that sees pictures thought of it, from 0 to 10. */
+  points?: number;
 };
 /** What Milo does with it now. */
 export type VideoWork = { kind: 'script' | 'voice' | 'scenes' | 'film'; text: string; done: number; all: number };
@@ -46,6 +52,10 @@ export type Video = {
   name: string;
   idea: string;
   shape: VideoShape;
+  /** Without one, the model that writes the script decides. */
+  kind?: VideoKind;
+  /** Guides that show the models how such a video is made well. */
+  skills?: PlanSkill[];
   /** The wish. How long it really is comes from the voice. */
   length: number;
   models: RoutineModels;
@@ -76,12 +86,14 @@ export const sceneWordsSchema = z.object({ title: line(80), say: z.string().trim
 
 export type VideoOperations = {
   'videos.view': { input: undefined; output: VideosView };
-  'videos.create': { input: { idea: string; shape: VideoShape; length: number; models: RoutineModels }; output: VideosView };
+  'videos.create': { input: { idea: string; shape: VideoShape; length: number; models: RoutineModels; kind?: VideoKind }; output: VideosView };
   /** The next step: the script, then the scenes, then the film. It also goes on after something went wrong. */
   'videos.go': { input: { id: string }; output: VideosView };
   /** A change in the user's own words, for one scene or for all. */
   'videos.say': { input: { id: string; text: string; scene?: string }; output: VideosView };
-  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels }; output: VideosView };
+  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels; skill?: { id: string; on: boolean } }; output: VideosView };
+  /** What a skill of this video says, before the user's yes to it. */
+  'videos.skill': { input: { id: string; skill: string }; output: SkillText };
   'videos.scene': { input: { id: string; scene: string; say?: string; show?: string; move?: -1 | 1; remove?: boolean }; output: VideosView };
   /** Opens a dialog for pictures, or takes one out again. */
   'videos.pictures': { input: { id: string; remove?: string }; output: VideosView };

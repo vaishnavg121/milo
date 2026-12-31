@@ -2,6 +2,7 @@ import { plainName } from '../shared/modelNames';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { AgentModel } from '../shared/agent';
 import type { AutoRuntime } from '../shared/auto';
 import type { TeamRuntime } from '../shared/team';
@@ -11,6 +12,7 @@ import type { CliModel, CliRoute } from '../shared/runtimes';
 import type { Repository } from './database';
 import { AgentRepository } from './agentRepository';
 import { AgentService } from './agentService';
+import type { AttachmentService } from './attachments';
 import type { CliRuntimeService, TurnResult, Unattended } from './cliRuntimeService';
 import type { ConversationProjects } from './conversationProjects';
 import type { ExecutionLeases } from './executionLeases';
@@ -82,7 +84,7 @@ const TRYOUT_MS = 4 * 60_000;
 
 type Tried = { model: string; name: string; folder: string; text: string; seconds: number; error: string; /** Its service was at its limit: that says nothing about the model. */ limited?: boolean };
 /** Whether a project may use this model (“service/model”) now. */
-export type Allow = (model: string, local: boolean) => boolean;
+export type Allow = (model: string, local: boolean, /** It sees pictures. */ sees?: boolean) => boolean;
 /** No free model can work now. `until`: when it is worth asking again; null when only the user can change it. */
 export class NoFree extends Error {
   constructor(message: string, readonly until: string | null) {
@@ -97,7 +99,8 @@ export type AutoAgents = {
   status: (runtime: TeamRuntime, refresh: boolean, route: CliRoute) => Promise<Pick<Awaited<ReturnType<Cli['status']>>, 'rateLimits'> & { account: { signedIn: boolean; expired?: boolean }; gate: { executionEnabled: boolean; reason: string; workEnabled: boolean; workReason: string } }>;
   /** `chatId` is the Auto conversation: OpenCode lists models for its project folder. */
   models: (runtime: TeamRuntime, route: CliRoute, chatId: string, allow?: Allow, best?: (model: string) => number, /** Somebody else can do it at once: nobody waits long for the free ones. */ others?: boolean) => Promise<CliModel[]>;
-  sendAndWait: (runtime: TeamRuntime, chatId: string, text: string) => Promise<TurnResult>;
+  /** `pictures`: files that are shown with the message, for a model that sees. */
+  sendAndWait: (runtime: TeamRuntime, chatId: string, text: string, pictures?: string[]) => Promise<TurnResult>;
   stop: (chatId: string, reason: string) => Promise<unknown>;
   live: (chatId: string) => { doing: string | null; text?: string; tasks?: import('../shared/agentEvents').PlanStep[]; taskSource?: 'plan' | 'actions'; taskStartedAt?: number | null } | null;
   /** The tiny test for free models. */
@@ -107,6 +110,12 @@ export type AutoAgents = {
 };
 
 const id = (m: { providerId: string; id: string }) => `${m.providerId}/${m.id}`;
+const sees = (m: AgentModel) => Boolean(m.capabilities.input?.includes('image'));
+/** Milo's own pictures go along as they are. A model that sees none gets only the words. */
+const shown: Pick<AttachmentService, 'promptFiles' | 'submitted'> = {
+  promptFiles: async (_chatId, files, can) => ({ files: can.includes('image') ? files.map((f) => ({ uri: pathToFileURL(f).href, name: path.basename(f) })) : [], refs: [], allowed: [] }),
+  submitted: () => {},
+};
 
 /**
  * Models that cost nothing, can use tools and are set up. Best known first. They cost nothing by OpenCode's own price
@@ -133,7 +142,7 @@ export function freeModels(models: AgentModel[], plans: string[] = [], allow: Al
   const rank = (m: AgentModel) => (isListed(id(m)) ? 10 : 0) + (m.favorite ? 4 : 0) + (m.recentAt ? 2 : 0) + (m.readiness === 'VERIFIED' ? 2 : 0) + Math.min(1, (m.contextLimit || 0) / 1_000_000);
   return models
     .filter((m) => m.inProject && free(m) && there(m) && m.capabilities.tools === true && talks(m) && (!m.capabilities.output.length || m.capabilities.output.includes('text')))
-    .filter((m) => allow(id(m), Boolean(m.local)))
+    .filter((m) => allow(id(m), Boolean(m.local), sees(m)))
     .sort((a, b) => rank(b) - rank(a))
     .filter(room)
     .slice(0, MOST_ASKED);
@@ -317,7 +326,7 @@ export class AutoOpenCode {
         if (best) unknown.sort((a, b) => best(key(b)) - best(key(a)));
         for (let i = 0; i < unknown.length && !enough(); i += AT_ONCE) {
           // Another model of the same service may just have heard that its limit is used up.
-          const some = unknown.slice(i, i + AT_ONCE).filter((m) => !allow || allow(key(m), false));
+          const some = unknown.slice(i, i + AT_ONCE).filter((m) => !allow || allow(key(m), false, sees(m)));
           const limited = new Set<string>();
           const quick = await agent.answering(slot.workspaceId, some, ANSWER_MS, (model, message) => void (this.refused(model, message) && limited.add(model)), (model) => void this.asked.set(model, { at: Date.now(), answers: true }));
           // One at its limit has said nothing about itself: it is asked again when its service goes on.
@@ -342,7 +351,7 @@ export class AutoOpenCode {
     if (!this.free(this.listed!.models).length) throw new NoFree('No free model with tools is connected. Settings > AI & Agents > Free models shows where to get some.', null);
     const offered = free;
     if (best && !most) offered.sort((a, b) => best(key(b)) - best(key(a)));
-    free = offered.filter((m) => (this.asked.get(key(m))?.answers ?? !most) && (!allow || allow(key(m), Boolean(m.local)))).slice(0, MOST_MODELS);
+    free = offered.filter((m) => (this.asked.get(key(m))?.answers ?? !most) && (!allow || allow(key(m), Boolean(m.local), sees(m)))).slice(0, MOST_MODELS);
     const small = offered.find((m) => m.local && (this.asked.get(key(m))?.context ?? LEAST_CONTEXT) < LEAST_CONTEXT);
     if (!free.length) {
       if (small) throw new NoFree(`${plainName(small.name)} on this computer reads too little at once for an agent. Settings > AI & Agents > Free models shows what to change.`, null);
@@ -365,7 +374,7 @@ export class AutoOpenCode {
       efforts: m.variants,
       defaultEffort: null,
       verified: m.readiness === 'VERIFIED',
-      images: false,
+      images: sees(m),
       contextWindow: this.asked.get(key(m))?.context ?? m.contextLimit,
       privacy: privacyOf(key(m), Boolean(m.local)),
     })) as CliModel[];
@@ -446,7 +455,7 @@ export class AutoOpenCode {
     if (session) await slot.agent.stop(slot.workspaceId, session.id).catch(() => {});
   }
 
-  async sendAndWait(chatId: string, text: string): Promise<TurnResult> {
+  async sendAndWait(chatId: string, text: string, pictures: string[] = []): Promise<TurnResult> {
     const slot = this.slot(chatId);
     const running = (slot.running = { chatId, stopped: '' });
     let key = '';
@@ -488,7 +497,7 @@ export class AutoOpenCode {
       if (local) done = await this.turn(() => Boolean(running.stopped));
       const before = new Set(session().messages.map((m) => m.id));
       if (running.stopped) return this.result(session(), before, running.stopped);
-      if (!(await agent.prompt(id, session().selected!.id, text))) return this.result(session(), before, '');
+      if (!(await agent.prompt(id, session().selected!.id, text, undefined, pictures))) return this.result(session(), before, '');
       let seen = '';
       let changed = Date.now();
       let lost = 0;
@@ -643,7 +652,7 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode, points: (model: str
       return { rateLimits: [], account: { signedIn: true }, gate: { executionEnabled: !reason, reason, workEnabled: !reason, workReason: reason } };
     },
     models: (runtime, route, chatId, allow, best, others) => (runtime === 'opencode' ? openCode.models(chatId, allow, best || points, best ? CHOICE : 0, others) : cli.models(runtime, route)),
-    sendAndWait: (runtime, chatId, text) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text) : cli.sendAndWait(runtime, chatId, text)),
+    sendAndWait: (runtime, chatId, text, pictures) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text, pictures) : cli.sendAndWait(runtime, chatId, text, pictures)),
     stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
     live: (chatId) => openCode.live(chatId) || cli.live(chatId),
     tryout: (...a) => openCode.tryout(...a),

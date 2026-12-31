@@ -978,12 +978,12 @@ export class AutoService {
    * One question to the best model that may answer it, outside of every project: the planning of a routine. It reads
    * nothing and changes nothing. Another model gets the same question when one gives no usable answer.
    */
-  async think<T>(chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal): Promise<T> {
+  async think<T>(chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, /** Only a model that sees pictures answers. */ pictures: string[] = []): Promise<T> {
     const run = this.aside(chatId, options, text);
     let why = 'no agent is free.';
     try {
       for (let tries = 0; tries < 4; tries++) {
-        const all = (await this.candidates(run, null, true)).filter((c) => !run.excluded.includes(`lead/${key(c)}`));
+        const all = (await this.candidates(run, null, true, pictures.length > 0)).filter((c) => !run.excluded.includes(`lead/${key(c)}`));
         if (signal.aborted) throw new Ended();
         if (!all.length) break;
         const pick = await this.router.pick({ role: 'lead', title, detail: text.slice(0, 4000), difficulty: 'normal', problems: [], builtBy: [], small: true }, all, this.jevPicks(options));
@@ -992,7 +992,7 @@ export class AutoService {
           const chat = this.child(run, pick, title, 'chat');
           let message = text;
           for (let i = 0; i < 2; i++) {
-            const { result } = await this.turn(run, signal, pick, chat, message, 'talk');
+            const { result } = await this.turn(run, signal, pick, chat, message, 'talk', '', null, i ? [] : pictures);
             if (result.outcome !== 'complete') throw new Again(result.issue?.message || 'it was stopped.');
             const read = readAnswer(result.text, schema);
             const problem = read.ok ? wrong(read.value) : read.error;
@@ -2508,9 +2508,10 @@ export class AutoService {
   // ---------- agents ----------
 
   /** Which free models this project may use now, and what kept the others out. */
-  private allow(run: AutoRun) {
+  private allow(run: AutoRun, /** Only models that see pictures. */ seeing = false) {
     const kept = { shared: false, resting: [] as string[] };
-    const allow = (model: string, local: boolean) => {
+    const allow = (model: string, local: boolean, sees = false) => {
+      if (seeing && !sees) return false;
       this.privacy.set(model, privacyOf(model, local));
       if (!run.options.share && privacyOf(model, local) === 'shared') return !(kept.shared = true);
       const until = local ? null : this.rests.until(model);
@@ -2524,7 +2525,7 @@ export class AutoService {
    * Every model of every signed-in account that can work now. Waits, or asks, when there is none.
    * `judging`: while the plans rest, a free model may judge steps and answer the user.
    */
-  private async candidates(run: AutoRun, step: AutoStep | null, judging = false): Promise<AutoCandidate[]> {
+  private async candidates(run: AutoRun, step: AutoStep | null, judging = false, seeing = false): Promise<AutoCandidate[]> {
     this.letBack(run);
     const work = step ? this.workOf(step) : 'hard';
     /** On this computer and too small for this: only when nothing better will come back. */
@@ -2563,7 +2564,7 @@ export class AutoService {
       // The same number for every account: how much one has left is no reason to choose it over another.
       const used = usable.map((a) => a.usedPercent).filter((n): n is number => n !== null);
       for (const { route } of usable) {
-        const { allow, kept } = this.allow(run);
+        const { allow, kept } = this.allow(run, seeing);
         const models = await this.deps.cli.models(runtime, route, run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45, paid).catch((e: Error) => {
           problem = e.message;
           if (e instanceof NoFree && e.until) tight.push(e.until);
@@ -2572,6 +2573,7 @@ export class AutoService {
         tight.push(...kept.resting);
         shared ||= kept.shared;
         for (const m of newest(models)) {
+          if (seeing && runtime !== 'claude-code' && !m.images) continue;
           if (runtime === 'opencode') {
             if (m.privacy) this.privacy.set(m.id, m.privacy);
             // Asked again here, so that no list can go around it.
@@ -2655,7 +2657,7 @@ export class AutoService {
     return id;
   }
 
-  private async turn(run: AutoRun, signal: AbortSignal, pick: AutoPick, chatId: string, text: string, role: Working['role'], stepId = '', enough: { minutes: number; there: () => Promise<boolean> } | null = null): Promise<{ result: TurnResult; refused: string[]; used: { tokens: number | null; week: number | null } }> {
+  private async turn(run: AutoRun, signal: AbortSignal, pick: AutoPick, chatId: string, text: string, role: Working['role'], stepId = '', enough: { minutes: number; there: () => Promise<boolean> } | null = null, pictures: string[] = []): Promise<{ result: TurnResult; refused: string[]; used: { tokens: number | null; week: number | null } }> {
     if (signal.aborted) throw new Ended();
     if (run.turns >= AUTO_LIMITS.turns) throw new Halt(`Milo used ${AUTO_LIMITS.turns} agent turns on this. Continue if it should go on.`);
     // On free models the answer to the user and the work share one OpenCode in the project folder.
@@ -2690,7 +2692,7 @@ export class AutoService {
     let result: TurnResult;
     try {
       for (let message = text; ; ) {
-        result = await this.deps.cli.sendAndWait(pick.runtime, chatId, message);
+        result = await this.deps.cli.sendAndWait(pick.runtime, chatId, message, message === text ? pictures : []);
         if (!live.guide || live.drop || late || wrapped || signal.aborted || result.outcome === 'error') break;
         // The user's word goes into the same conversation, and the work goes on.
         message = `The user interrupts with this. It comes before what you were told so far:\n${live.guide}\n\nGo on with your task from where you are, following it, and end as you were asked to before.`;

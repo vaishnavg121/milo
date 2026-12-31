@@ -1,5 +1,6 @@
 // STUB answers for Auto Mode journeys, shared by the Codex and Claude Code stand-ins: a lead that plans a
 // small calculator, workers whose first try is wrong, and a tester. Null for any other message.
+import { existsSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 const json = (value) => '```json\n' + JSON.stringify(value, null, 2) + '\n```';
@@ -38,7 +39,7 @@ function teamAnswer(text, cwd) {
 /** Routines: the planning, a change by words, and each part of a run. */
 function routineAnswer(text, cwd) {
   if (/You write the script of a short video/.test(text)) {
-    return { files: [], text: json({ message: 'It shows two things about tea.', name: 'Tea in two scenes', look: 'Dark green background, cream letters in Fredoka', music: 'calm', description: 'Tea in two scenes\n\nHow long to wait.', scenes: [
+    return { files: [], text: json({ kind: 'explain', findSkills: ['receipt design'], message: 'It shows two things about tea.', name: 'Tea in two scenes', look: 'Dark green background, cream letters in Fredoka', music: 'calm', description: 'Tea in two scenes\n\nHow long to wait.', scenes: [
       { title: 'The question', say: 'How long does green tea need? Less than you think, and here is why that matters.', show: 'A cup in the middle and the question above it' },
       { title: 'The answer', say: 'Two minutes at eighty degrees. Any longer, and it turns bitter. So set a timer, and enjoy the cup.', show: 'A large number two and a clock hand that turns' },
     ] }) };
@@ -48,6 +49,14 @@ function routineAnswer(text, cwd) {
     scenes.at(-1).show = 'A large number two in orange, and a clock hand that turns';
     return { files: [], text: json({ message: 'The number is orange now.', look: '', music: null, description: '', scenes }) };
   }
+  if (/You are the art director of a short/.test(text)) {
+    // The second scene is weak when it is seen for the first time.
+    const seen = path.join(cwd, 'parts', '.looked');
+    const weak = /A large number two and/.test(text) && !existsSync(seen);
+    if (weak) writeFileSync(seen, '');
+    return { files: [], text: json(weak ? { points: 4, faults: ['The clock hand floats beside the number. Put a round clock face around it.'] } : { points: 9, faults: [] }) };
+  }
+  if (/It can get written guides, called skills/.test(text)) return { files: [], text: json({ skills: [{ id: 'receipt-look', why: 'The numbers line up.' }] }) };
   if (/You draw one scene of a short video/.test(text)) {
     const first = /You write look\.css too/.test(text);
     const again = /Milo measured this/.test(text);

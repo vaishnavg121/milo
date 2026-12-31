@@ -5,14 +5,17 @@ import path from 'node:path';
 import type { AutoOptions } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
 import type { VoiceId } from '../../shared/media';
-import { VIDEO_LIMITS, isActor, type Video, type VideoScene, type VideoShape, type VideosView, type VideoTune, type VideoVoice, type VideoWork } from '../../shared/videos';
+import { SKILL_LIMITS, skillId, type SkillText } from '../../shared/skills';
+import { VIDEO_LIMITS, isActor, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoVoice, type VideoWork } from '../../shared/videos';
 import type { RoutineModels } from '../../shared/routines';
 import type { AutoService } from '../autoService';
 import type { ConversationProjects } from '../conversationProjects';
+import { takeSkill } from '../autoSkills';
 import type { Repository } from '../database';
+import type { SkillService } from '../skillService';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
-import { baseCss, changeRequest, changeSchema, drawnSchema, drawRequest, PACE, scriptRequest, scriptSchema, VIDEO_FONTS, wordsIn, wrongScript } from './maker';
+import { baseCss, changeRequest, changeSchema, drawnSchema, drawRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
 import { measure } from './measure';
 import { Stage } from './stage';
 import { sounds as mixed, tune, wav, type Cue } from './tune';
@@ -20,7 +23,8 @@ import { captions, srt, timed, understood, type Heard, type Line, type Said } fr
 
 export type Spoken = { samples: Float32Array; rate: number };
 type Deps = {
-  auto: Pick<AutoService, 'think'>;
+  auto: Pick<AutoService, 'think' | 'skillsFor'>;
+  skills?: Pick<SkillService, 'keep' | 'drop' | 'text'>;
   projects: Pick<ConversationProjects, 'get' | 'set'>;
   /** Where each video gets its folder. */
   place: () => string;
@@ -44,6 +48,10 @@ const ONE = (id: string) => `video/${id}`;
 const LEAD = 0.12, REST = 0.35, END = 1.4;
 const ROOM = 700_000_000;
 const TRIES = 2;
+/** A scene with so many points is good. Below that it is drawn anew, at most so often, and the better one stays. */
+const GOOD = 8, WEAK = 5, REDRAWS = 2;
+/** What a guide may take up in a question. */
+const GUIDE_ROOM = 7000;
 /** Tries of a voice that acts, and how much of the words has to be understood. */
 const SEEDS = [11, 23, 42];
 const CLEAR = 0.85;
@@ -56,6 +64,9 @@ const first = (e: unknown) => ((e as Error).message || 'It ended without a reaso
 const hash = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 20);
 /** What Milo keeps about a scene besides what the page shows. */
 type Kept = { voice?: string; long?: number; words?: Said[]; film?: string };
+type Drawn = { html: string; faults: string[]; sounds: VideoScene['sounds'] };
+/** What came of the looks at the scenes: which were drawn anew, and whether nobody could look. */
+type Looks = { again: Set<string>; blind: boolean };
 type Own = Video & { kept: Record<string, Kept>; lookRev: number; lanes?: string[] };
 
 /**
@@ -165,14 +176,14 @@ export class VideoService {
 
   // ---------- what the user does ----------
 
-  async create(idea: string, shape: VideoShape, length: number, models: RoutineModels): Promise<VideosView> {
+  async create(idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind): Promise<VideosView> {
     if (this.all.size >= VIDEO_LIMITS.all) throw Error(`Milo keeps up to ${VIDEO_LIMITS.all} videos. Remove one first.`);
     const last = [...this.all.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const { id: chatId } = this.repo.createChat('Video');
     // It is shown on the page of videos, not among the conversations.
     this.hide(chatId);
     const v: Own = {
-      id: randomUUID(), chatId, name: idea.split('\n')[0].slice(0, 48), idea, shape, length, models,
+      id: randomUUID(), chatId, name: idea.split('\n')[0].slice(0, 48), idea, shape, length, models, kind,
       voice: last?.voice || 'michael', music: 'steady', captions: last?.captions ?? true, sounds: last?.sounds ?? true,
       look: '', description: '', scenes: [], pictures: [], talk: [], state: 'new', work: null, problem: '', createdAt: (this.deps.now?.() ?? new Date()).toISOString(), kept: {}, lookRev: 0,
     };
@@ -188,6 +199,11 @@ export class VideoService {
     if (v.state === 'stills' || v.state === 'filming') {
       if (!this.undrawn(v).length) return this.film(v);
     }
+    // The yes to the words is the yes to the skills that are on.
+    for (const s of v.skills || []) if (s.on && s.origin === 'online') {
+      this.deps.skills!.keep(v.chatId, s.id, s.hash);
+      s.origin = 'approved';
+    }
     v.state = 'drawing';
     return this.work(v, { kind: 'voice', text: 'Speaks the words', done: 0, all: v.scenes.length }, (signal) => this.draw(v, signal));
   }
@@ -202,10 +218,17 @@ export class VideoService {
     v.talk.push({ by: 'user', text: one ? `${one.title}: ${text}` : text });
     return this.work(v, { kind: 'script', text: 'Works in what you said', done: 0, all: 1 }, (signal) => this.change(v, text, one, signal));
   }
-  set(id: string, { name, ...change }: { name?: string; voice?: VideoVoice; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels }): VideosView {
+  skillText(id: string, skill: string): SkillText {
+    const v = this.need(id);
+    if (!this.deps.skills || !v.skills?.some((s) => s.id === skill)) throw Error('This skill is not part of the video any more.');
+    return this.deps.skills.text(skill, this.folder(v), v.chatId);
+  }
+  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; captions?: boolean; sounds?: boolean; models?: RoutineModels }): VideosView {
     const v = this.idle(id);
     Object.assign(v, change);
     if (name) v.name = name;
+    const guide = skill && v.skills?.find((s) => s.id === skill.id);
+    if (guide) guide.on = skill.on;
     // The drawings stay: only the film is made again, with another voice, music or captions.
     if (v.state === 'done' && Object.keys(change).some((k) => k !== 'models')) v.state = 'stills';
     this.save(v);
@@ -280,6 +303,7 @@ export class VideoService {
     this.all.delete(id);
     this.repo.saveSetting(ALL, [...this.all.keys()]);
     this.repo.saveSetting(ONE(id), null);
+    this.deps.skills?.drop(v.chatId);
     for (const c of [v.chatId, ...(v.lanes || [])]) this.deps.forget?.(c);
     this.deps.changed();
     return this.view();
@@ -303,8 +327,39 @@ export class VideoService {
     const p = await this.deps.auto.think(v.chatId, this.options(v), 'Writes the script of a video', scriptRequest(v), scriptSchema, (a) => wrongScript(a.scenes, v.length), signal);
     Object.assign(v, { name: p.name, look: p.look, music: p.music, description: p.description, state: 'script' });
     v.scenes = p.scenes.map((s) => ({ ...s, id: randomUUID(), sounds: [], still: 0 }));
+    v.kind ??= p.kind;
     if (p.message) v.talk.push({ by: 'milo', text: p.message });
+    if (p.findSkills.length && this.deps.skills) {
+      this.step(v, { kind: 'script', text: 'Looks for skills that make the pictures better', done: 0, all: 1 });
+      await this.guides(v, p.findSkills, signal);
+    }
     this.deps.tell('The script is ready', `“${v.name}” waits for your look at its words.`);
+  }
+  /** Without a good one the video is made all the same. */
+  private async guides(v: Own, words: string[], signal: AbortSignal) {
+    try {
+      const { offers } = await this.deps.auto.skillsFor(v.chatId, this.options(v), words, signal);
+      signal.throwIfAborted();
+      if (!offers.length) return;
+      const { skills } = await this.deps.auto.think(v.chatId, this.options(v), 'Chooses skills for a video', skillsRequest(v, offers), skillsSchema, () => '', signal);
+      const wanted = new Map(skills.map((s) => [skillId(s.id), s.why]));
+      v.skills = offers.filter((o) => wanted.has(o.id)).slice(0, SKILL_LIMITS.perStep).map((o) => ({ ...takeSkill(o, wanted.get(o.id)!), scripts: false }));
+    } catch (e) {
+      signal.throwIfAborted();
+      console.warn('Milo: no skills for a video:', first(e));
+    }
+  }
+  /** What the skills say that are on. A free model gets the main parts of a long one. */
+  private taught(v: Own) {
+    return (v.skills || []).filter((s) => s.on).flatMap((s) => {
+      try {
+        const t = this.deps.skills!.text(s.id, this.folder(v), v.chatId);
+        const parts = t.short && t.text.length > GUIDE_ROOM ? t.short.parts.filter((p) => p.stays).map((p) => p.text).join('\n') : '';
+        return [{ name: s.name, text: (parts || t.text).slice(0, GUIDE_ROOM) }];
+      } catch {
+        return [];
+      }
+    });
   }
   private async change(v: Own, wish: string, one: VideoScene | undefined, signal: AbortSignal) {
     const p = await this.deps.auto.think(v.chatId, this.options(v), 'Changes the script of a video', changeRequest(v, wish, one), changeSchema, () => '', signal);
@@ -400,11 +455,12 @@ export class VideoService {
     const at = new Set<string>();
     const show = (text: string) => this.step(v, { kind: 'scenes', text, done: all.length - wait.length - at.size, all: all.length });
     const failed = new Map<VideoScene, Error>();
+    const looks: Looks = { again: new Set(), blind: false };
     const lane = async (chatId: string) => {
       for (let s = wait.shift(); s; s = wait.shift()) {
         at.add(s.title);
         try {
-          await this.scenery(v, s, chatId, parts, lookFile, signal, (doing) => show(at.size > 1 ? `Draws ${at.size} scenes` : `${doing} “${s!.title}”`));
+          await this.scenery(v, s, chatId, parts, lookFile, signal, looks, (doing) => show(at.size > 1 ? `Draws ${at.size} scenes` : `${doing} “${s!.title}”`));
         } catch (e) {
           signal.throwIfAborted();
           failed.set(s, e as Error);
@@ -416,7 +472,7 @@ export class VideoService {
     if (!existsSync(lookFile) && wait.length) {
       const one = wait.shift()!;
       at.add(one.title);
-      await this.scenery(v, one, v.chatId, parts, lookFile, signal, (doing) => show(`${doing} “${one.title}”`));
+      await this.scenery(v, one, v.chatId, parts, lookFile, signal, looks, (doing) => show(`${doing} “${one.title}”`));
       at.clear();
     }
     await Promise.all([v.chatId, ...lanes].slice(0, wait.length).map(lane));
@@ -428,6 +484,12 @@ export class VideoService {
       const [wrong] = failed;
       if (wrong) throw Error(`“${wrong[0].title}” could not be drawn. ${wrong[1].message || 'The model stopped without a reason.'}`);
     }
+    const again = v.scenes.filter((x) => looks.again.has(x.id)).map((x) => `“${x.title}”`);
+    const said = [
+      again.length ? `I looked at the scenes and drew ${again.length === 1 ? again[0] : `${again.slice(0, -1).join(', ')} and ${again.at(-1)}`} again, because the first drawing was weak.` : '',
+      looks.blind ? `No model that sees pictures was free for ${all.length > 1 ? 'every scene' : 'this scene'}, so look at them closely yourself.` : '',
+    ].filter(Boolean).join(' ');
+    if (said) v.talk.push({ by: 'milo', text: said });
     v.state = 'stills';
     this.deps.tell('The pictures are ready', `Look at the scenes of “${v.name}”. After your yes, Milo films them.`);
   }
@@ -448,22 +510,87 @@ export class VideoService {
     this.repo.saveSetting('auto.all', [...this.repo.setting<string[]>('auto.all', []), chatId]);
     this.repo.saveSetting(`chat.autoTitle/${chatId}`, false);
   }
-  /** Draws one scene, measures it, and has it repaired. */
-  private async scenery(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, signal: AbortSignal, doing: (what: string) => void) {
+  /** Draws one scene, measures it and has it repaired. Then a model looks at it, and a weak one is drawn anew. */
+  private async scenery(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, signal: AbortSignal, looks: Looks, doing: (what: string) => void) {
     signal.throwIfAborted();
     const page = path.join(parts, `${s.id}.html`);
     const read = (f: string) => readFile(f, 'utf8').catch(() => null);
-    let now = s.still ? await read(page) : null;
-    let look = await read(lookFile);
+    const now = s.still ? await read(page) : null;
     const other = v.scenes.find((x) => x !== s && x.still && !x.wish);
     const sample = other && !now ? await read(path.join(parts, `${other.id}.html`)) : null;
+    const keep = async (d: Drawn, points?: number) => {
+      await writeFile(page, d.html);
+      await this.still(v, s, page, parts);
+      Object.assign(s, { faults: d.faults, sounds: d.sounds, still: s.still + 1, wish: null, points });
+      this.save(v);
+    };
+    let best = await this.drawing(v, s, chatId, parts, lookFile, signal, { now, sample }, doing);
+    // It is there from now on, whatever becomes of the look at it.
+    await keep(best);
+    let points = -1;
+    let trial: Drawn = best;
+    try {
+      for (let n = 0; ; n++) {
+        doing('Looks at');
+        const seen = await this.seen(v, s, trial, chatId, parts, signal);
+        if (!seen) {
+          // The new one was not seen, so nobody knows that it is better.
+          if (!n) looks.blind = true;
+          return;
+        }
+        const better = seen.points > points;
+        if (better) {
+          points = seen.points;
+          best = trial;
+          if (n) {
+            await keep(best, points);
+            looks.again.add(s.id);
+          } else {
+            s.points = points;
+            this.save(v);
+          }
+        }
+        if (points >= GOOD || !seen.faults.length || !better || n >= (points <= WEAK ? REDRAWS : 1)) return;
+        doing('Improves');
+        trial = await this.drawing(v, s, chatId, parts, lookFile, signal, { now: best.html, sample: null, seen: seen.faults }, doing);
+        // What Milo measures counts more than taste.
+        if (trial.faults.length > best.faults.length) return;
+      }
+    } catch (e) {
+      // There is a drawing already. Making it better is no reason to stop.
+      signal.throwIfAborted();
+      console.warn('Milo: a scene was not made better:', first(e));
+    }
+  }
+  /** Null: no model that sees pictures is there. */
+  private async seen(v: Own, s: VideoScene, d: Drawn, chatId: string, parts: string, signal: AbortSignal): Promise<Seen | null> {
+    const trial = path.join(parts, `.${s.id}.html`);
+    const file = path.join(parts, `look-${s.id}.jpg`);
+    const moments = [0.12, 0.5, 0.92].map((p) => p * s.seconds!);
+    try {
+      await writeFile(trial, d.html);
+      await this.on(v, s, trial, parts, async (stage) => writeFile(file, await stage.sheet(moments, v.shape === 'tall' ? 480 : 760)));
+      return await this.deps.auto.think(chatId, this.options(v), `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file]);
+    } catch (e) {
+      signal.throwIfAborted();
+      console.warn('Milo: nobody looked at a scene:', first(e));
+      return null;
+    } finally {
+      await rm(trial, { force: true }).catch(() => {});
+      await rm(file, { force: true }).catch(() => {});
+    }
+  }
+  private async drawing(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, signal: AbortSignal, from: { now: string | null; sample: string | null; seen?: string[] }, doing: (what: string) => void): Promise<Drawn> {
+    let { now } = from;
+    let look = await readFile(lookFile, 'utf8').catch(() => null);
+    const guides = this.taught(v);
     let problems: string[] = [];
-    let best: { html: string; look: string | null; faults: string[]; sounds: VideoScene['sounds'] } | null = null;
+    let best: (Drawn & { look: string | null }) | null = null;
     for (let tries = 0; tries <= TRIES; tries++) {
-      doing(tries ? 'Repairs' : 'Draws');
+      doing(tries ? 'Repairs' : from.seen ? 'Improves' : 'Draws');
       let got;
       try {
-        got = await this.deps.auto.think(chatId, this.options(v), `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, sample, now, problems), drawnSchema, (a) => (look === null && !a.look ? 'look.css is missing. Give it in “look”.' : ''), signal);
+        got = await this.deps.auto.think(chatId, this.options(v), `Draws “${s.title}”`, drawRequest(v, s, v.kept[s.id].words || [], look, from.sample, now, problems, { guides, seen: tries ? [] : from.seen }), drawnSchema, (a) => (look === null && !a.look ? 'look.css is missing.' : ''), signal);
       } catch (e) {
         // A drawing with small faults is better than none.
         if (best && !signal.aborted) break;
@@ -489,12 +616,9 @@ export class VideoService {
       now = got.html;
       look = given;
     }
-    const { html, faults, sounds } = best!;
+    const { faults } = best!;
     if (faults.some((f) => /stopped answering|did not load|empty at the end/.test(f))) throw Error(`“${s.title}” could not be drawn: ${faults[0]} Say what it should show in other words, or go on with another model.`);
-    await writeFile(page, html);
-    await this.still(v, s, page, parts);
-    Object.assign(s, { faults, sounds, still: s.still + 1, wish: null });
-    this.save(v);
+    return best!;
   }
   /** One hidden window at a time: each takes much memory. */
   private stage: Promise<unknown> = Promise.resolve();

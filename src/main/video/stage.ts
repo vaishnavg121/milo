@@ -1,4 +1,4 @@
-import { BrowserWindow, session, type NativeImage } from 'electron';
+import { BrowserWindow, nativeImage, session, type NativeImage } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Line } from './words';
@@ -149,6 +149,25 @@ export class Stage {
     await this.ask(`window.__milo.at(${seconds})`);
     const image = await this.window.webContents.capturePage(this.whole);
     return (width === this.width ? image : image.resize({ width, quality: 'best' })).toJPEG(88);
+  }
+  /** Several moments side by side in one picture, for a model that looks at the scene. */
+  async sheet(moments: number[], width: number): Promise<Buffer> {
+    const gap = 12;
+    const seen: { row: number; high: number; pixels: Buffer }[] = [];
+    for (const t of moments) {
+      const { pixels } = await this.at(t);
+      const small = nativeImage.createFromBitmap(pixels, { width: this.width, height: this.height }).resize({ width, quality: 'best' });
+      seen.push({ row: small.getSize().width * 4, high: small.getSize().height, pixels: small.toBitmap() });
+    }
+    const wide = seen.reduce((n, s) => n + s.row / 4, gap * (seen.length - 1));
+    const { high } = seen[0];
+    const whole = Buffer.alloc(wide * high * 4, 255);
+    let x = 0;
+    for (const s of seen) {
+      for (let y = 0; y < high; y++) s.pixels.copy(whole, (y * wide + x) * 4, y * s.row, (y + 1) * s.row);
+      x += s.row / 4 + gap;
+    }
+    return nativeImage.createFromBitmap(whole, { width: wide, height: high }).toJPEG(88);
   }
   close() {
     if (!this.window.isDestroyed()) this.window.destroy();

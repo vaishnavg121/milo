@@ -5,7 +5,7 @@ import { captions, srt, timed, understood } from '../../src/main/video/words';
 import { RATE, sounds, tune, TUNES, wav } from '../../src/main/video/tune';
 import { joinArgs } from '../../src/main/video/joinArgs';
 import { difference, plain } from '../../src/main/video/look';
-import { changeSchema, drawnSchema, drawRequest, scriptRequest, scriptSchema, wrongScript } from '../../src/main/video/maker';
+import { changeSchema, drawnSchema, drawRequest, scriptRequest, scriptSchema, seenSchema, seeRequest, wrongScript } from '../../src/main/video/maker';
 import type { Video } from '../../src/shared/videos';
 
 test('each word gets the moment at which it was heard, also where the model heard it differently', () => {
@@ -93,4 +93,15 @@ test('a voice that swallows words is noticed', () => {
   assert.equal(understood('Start small, start now.', heard('start small start now')), 1);
   assert.equal(understood('Start small, start now.', heard('start small')), 0.5);
   assert.equal(understood('Start small, start now.', []), 0);
+});
+test('each kind of video has rules of its own, and what an art director or a guide says reaches whoever draws', () => {
+  assert.match(scriptRequest(video()), /First decide which kind[\s\S]*“numbers”: it is about numbers/);
+  const numbers = video({ kind: 'numbers' });
+  assert.match(scriptRequest(numbers), /The video is about numbers/);
+  assert.ok(!scriptRequest(numbers).includes('First decide which kind'));
+  const again = drawRequest(numbers, numbers.scenes[0], [], 'body{}', null, '<p>', [], { seen: ['The bar is too small'], guides: [{ name: 'Charts', text: 'Start at zero.' }] });
+  assert.match(again, /Bars start at zero[\s\S]*<guide>\nStart at zero\.\n<\/guide>[\s\S]*art director[\s\S]*- The bar is too small/);
+  assert.match(seeRequest(numbers, numbers.scenes[0], [0.4, 1.5, 2.8]), /at 3 moments, from left to right: 0\.4 s, 1\.5 s, 2\.8 s/);
+  assert.deepEqual(seenSchema.parse({ points: 6, faults: null }), { points: 6, faults: [] });
+  assert.equal(scriptSchema.parse({ name: 'n', kind: 'film', look: 'l', music: 'calm', scenes: [{ title: 't', say: '', show: 's' }] }).kind, 'explain');
 });

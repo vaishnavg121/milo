@@ -2,7 +2,8 @@ import { ArrowDown, ArrowLeft, ArrowUp, Captions, Clapperboard, FolderOpen, Imag
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { VOICES } from '../../../shared/media';
 import type { RoutineModels } from '../../../shared/routines';
-import { VIDEO_ACTORS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_TUNES, type VideoScene, type VideoShape, type VideoShown, type VideosView } from '../../../shared/videos';
+import { VIDEO_ACTORS, VIDEO_KINDS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_TUNES, type VideoKind, type VideoScene, type VideoShape, type VideoShown, type VideosView } from '../../../shared/videos';
+import { SkillChoices, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
 import { onPhone } from '../device';
 import { request } from '../state';
@@ -52,9 +53,9 @@ export function VideosPage() {
     return window.milo?.onPush?.((p) => p.type === 'videos' && read());
   }, []);
   const chosen = view?.videos.find((v) => v.id === open);
-  const create = async (idea: string, shape: VideoShape, length: number, models: RoutineModels) => {
+  const create = async (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind) => {
     const known = new Set(view?.videos.map((v) => v.id));
-    const next = await request('videos.create', { idea, shape, length, models }).catch((e: Error) => (setError(e.message), null));
+    const next = await request('videos.create', { idea, shape, length, models, kind }).catch((e: Error) => (setError(e.message), null));
     if (!next) return false;
     setError('');
     setView(next);
@@ -100,16 +101,17 @@ export function VideosPage() {
   );
 }
 
-function NewVideo({ create, last }: { create: (idea: string, shape: VideoShape, length: number, models: RoutineModels) => Promise<boolean>; last?: VideoShown }) {
+function NewVideo({ create, last }: { create: (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind) => Promise<boolean>; last?: VideoShown }) {
   const [idea, setIdea] = useState('');
   const [shape, setShape] = useState<VideoShape>(last?.shape || 'tall');
+  const [kind, setKind] = useState<VideoKind | ''>('');
   const [length, setLength] = useState<number>(last?.length || 45);
   const [models, setModels] = useState<RoutineModels>(last?.models || { team: 'free', share: false, budget: 10 });
   const [busy, setBusy] = useState(false);
   const send = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    if (await create(idea.trim(), shape, length, models)) setIdea('');
+    if (await create(idea.trim(), shape, length, models, kind || undefined)) setIdea('');
     setBusy(false);
   };
   return (
@@ -118,6 +120,7 @@ function NewVideo({ create, last }: { create: (idea: string, shape: VideoShape, 
       <textarea id="video-idea" rows={4} maxLength={8000} value={idea} placeholder="In your own words: what it says, who it is for, and facts or numbers that have to be in it" onChange={(e) => setIdea(e.target.value)} />
       {!idea && <div className="skill-kinds" role="group" aria-label="Examples">{IDEAS.map((i) => <button type="button" key={i} onClick={() => setIdea(i)}>{i}</button>)}</div>}
       <div className="routine-models">
+        <label><span>Kind</span><select value={kind} onChange={(e) => setKind(e.target.value as VideoKind | '')}><option value="">Milo decides</option>{Object.entries(VIDEO_KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Shape</span><select value={shape} onChange={(e) => setShape(e.target.value as VideoShape)}>{Object.entries(VIDEO_SHAPES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Length</span><select value={length} onChange={(e) => setLength(Number(e.target.value))}>{VIDEO_LENGTHS.map((n) => <option key={n} value={n}>about {n} seconds</option>)}</select></label>
       </div>
@@ -148,7 +151,7 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
       <header>
         <div>
           <h1>{v.name}</h1>
-          <p className="muted">{v.shape === 'tall' ? 'Upright' : 'Wide'}, {v.film && !v.old ? clock(v.film.seconds) : `about ${v.length} seconds`}</p>
+          <p className="muted">{v.shape === 'tall' ? 'Upright' : 'Wide'}, {v.film && !v.old ? clock(v.film.seconds) : `about ${v.length} seconds`}{v.kind ? `. ${VIDEO_KINDS[v.kind]}` : ''}</p>
         </div>
       </header>
       {v.work && (
@@ -183,6 +186,7 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
         </section>
       )}
       {last && <section className="routine-talk" aria-label="What was said"><ul>{v.talk.slice(-2).map((t, i) => <li key={i} className={`is-${t.by}`}>{t.text}</li>)}</ul></section>}
+      {Boolean(v.skills?.length) && <Skills v={v} act={act} />}
       {v.scenes.length > 0 && <Say v={v} act={act} />}
       {v.scenes.length > 0 && (
         <ol className="video-scenes" aria-label="Scenes">
@@ -229,6 +233,22 @@ function Film({ v }: { v: VideoShown }) {
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+/** Guides that were found for this video. The yes to the words is the yes to the ones that are on. */
+function Skills({ v, act }: { v: VideoShown; act: Act }) {
+  const [reading, setReading] = useState<string | null>(null);
+  // Only their text is used: whoever draws a scene runs nothing.
+  const skills = v.skills!.map((k) => ({ ...k, code: 0 }));
+  const read = skills.find((k) => k.id === reading);
+  return (
+    <section className="plan-skills" aria-label="Skills">
+      <h2>Skills</h2>
+      <p>Guides by experts that show the models how to draw this well. {v.scenes.some((s) => s.still) ? 'New drawings follow the ones that are on.' : 'When you draw the scenes, that is also your yes to the ones that are on.'}</p>
+      <SkillChoices skills={skills} parts={() => ['Drawing the scenes']} busy={Boolean(v.work)} change={(id, { on }) => void (on !== undefined && act(request('videos.set', { id: v.id, skill: { id, on } })))} read={setReading} />
+      {read && <SkillReader skill={read} video={v.id} close={() => setReading(null)} />}
     </section>
   );
 }
