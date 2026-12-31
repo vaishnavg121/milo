@@ -158,6 +158,11 @@ test('an invitation lets in one person, once, and only after a yes', async () =>
   await late.service.join(open.link!);
   await until(() => late.service.view().theirs[0].phase === 'declined');
   await owner.service.stop(box);
+  // An address that is gone for good keeps nothing on the list for ever.
+  owner.service.set({ address: 'http://127.0.0.1:9' });
+  const lost = (await owner.service.share('c')).mine[0].box;
+  assert.equal((await owner.service.stop(lost)).mine[0].ending, true);
+  assert.equal((await owner.service.stop(lost, true)).mine.length, 0);
 });
 
 test('both Milos may be closed and opened again, and turning off without a connection is done later', async () => {

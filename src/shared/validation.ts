@@ -979,7 +979,7 @@ export const schemas = {
   'share.uninvite': z.strictObject({ box: shareBox, token: shareKey }),
   'share.decide': z.strictObject({ box: shareBox, token: shareKey, yes: z.boolean() }),
   'share.remove': z.strictObject({ box: shareBox, key: shareKey }),
-  'share.stop': z.strictObject({ box: shareBox }),
+  'share.stop': z.strictObject({ box: shareBox, anyway: z.literal(true).optional() }),
   'share.join': z.strictObject({ link: z.string().max(4000) }),
   'share.read': z.strictObject({ box: shareBox }),
   'share.leave': z.strictObject({ box: shareBox }),

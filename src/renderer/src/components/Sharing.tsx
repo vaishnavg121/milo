@@ -94,7 +94,12 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
   const [ending, setEnding] = useState(false);
   const [leaving, setLeaving] = useState('');
   const act = (work: () => Promise<ShareView>) => void attempt(async () => set(await work()));
-  if (share.ending) return <p role="status">Sharing is off. The online copy of “{share.title}” is not deleted yet, because Milo cannot reach it. That happens by itself when the connection is back.</p>;
+  if (share.ending) return (
+    <div className="share-end" role="status">
+      <p>Sharing is off. The online copy of “{share.title}” is not deleted yet, because Milo cannot reach it. That happens by itself when the connection is back. If that address does not exist any more, take it off the list. Then delete the worker in your Cloudflare account yourself, if it is still there.</p>
+      <Button onClick={() => act(() => request('share.stop', { box: share.box, anyway: true }))}>Take off the list</Button>
+    </div>
+  );
   return (
     <div className="share-one">
       <p className="muted" role="status">{stateWords(share)}{share.state === 'ready' && !share.error && ` · ${share.waiting ? `${share.waiting} to send` : 'Everything is sent'}`} · {sizeWords(share.size)} online</p>

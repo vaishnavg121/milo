@@ -242,8 +242,12 @@ export class ShareService {
     return this.view();
   }
   /** Deletes the online copy. Without a connection it stays on the list until that is done. */
-  async stop(box: string) {
+  async stop(box: string, anyway = false) {
     const m = this.need(box);
+    if (anyway && m.ending) {
+      this.dropMine(m);
+      return this.view();
+    }
     m.ending = true;
     m.invites = [];
     this.keep();

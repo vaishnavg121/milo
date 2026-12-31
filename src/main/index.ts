@@ -1151,7 +1151,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'share.uninvite': return s.uninvite(input.box, input.token);
       case 'share.decide': return s.decide(input.box, input.token, input.yes);
       case 'share.remove': return s.remove(input.box, input.key);
-      case 'share.stop': return s.stop(input.box);
+      case 'share.stop': return s.stop(input.box, input.anyway);
       case 'share.join': return s.join(input.link);
       case 'share.read': return s.read(input.box);
       case 'share.leave': return s.leave(input.box);

@@ -35,7 +35,8 @@ export type ShareOperations = {
   'share.uninvite': { input: { box: string; token: string }; output: ShareView };
   'share.decide': { input: { box: string; token: string; yes: boolean }; output: ShareView };
   'share.remove': { input: { box: string; key: string }; output: ShareView };
-  'share.stop': { input: { box: string }; output: ShareView };
+  /** `anyway`: takes it off the list although the online copy could not be deleted. */
+  'share.stop': { input: { box: string; anyway?: true }; output: ShareView };
   'share.join': { input: { link: string }; output: { box: string } };
   'share.read': { input: { box: string }; output: { share: TheirShare; messages: SharedMessage[] } };
   'share.leave': { input: { box: string }; output: ShareView };
