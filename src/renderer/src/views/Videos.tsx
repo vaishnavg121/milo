@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, ArrowUp, Captions, Clapperboard, FolderOpen, ImagePlus, Palette, Play, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Captions, Clapperboard, FolderOpen, ImagePlus, Palette, Play, Scissors, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { VOICES } from '../../../shared/media';
 import type { RoutineModels } from '../../../shared/routines';
@@ -8,6 +8,7 @@ import { Button, Dialog } from '../components/ui';
 import { onPhone } from '../device';
 import { request } from '../state';
 import { asBase64, pickPictures, useVideoFile } from '../videoFiles';
+import { Cuts } from './Cuts';
 import { Models } from './Routines';
 
 type Act = (work: Promise<VideosView>) => Promise<boolean>;
@@ -37,6 +38,9 @@ export function VideosPage() {
   const [view, setView] = useState<VideosView | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  /** What the page is for: making a video, or cutting one that is there. `cut` is the opened recording. */
+  const [own, setOwn] = useState(false);
+  const [cut, setCut] = useState<string | null>(null);
   const act: Act = useCallback(async (work) => {
     setError('');
     try {
@@ -53,9 +57,9 @@ export function VideosPage() {
     return window.milo?.onPush?.((p) => p.type === 'videos' && read());
   }, []);
   const chosen = view?.videos.find((v) => v.id === open);
-  const create = async (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string) => {
+  const create = async (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string, blender?: boolean) => {
     const known = new Set(view?.videos.map((v) => v.id));
-    const next = await request('videos.create', { idea, shape, length, models, kind, style, look }).catch((e: Error) => (setError(e.message), null));
+    const next = await request('videos.create', { idea, shape, length, models, kind, style, look, blender }).catch((e: Error) => (setError(e.message), null));
     if (!next) return false;
     setError('');
     setView(next);
@@ -65,18 +69,25 @@ export function VideosPage() {
   return (
     <div className="plugins-view routines-page videos-page">
       <header className="plugins-head">
-        {chosen ? (
+        {cut ? (
+          <Button variant="ghost" className="routine-back" onClick={() => (setCut(null), setError(''))}><ArrowLeft size={15} aria-hidden="true" /> All recordings</Button>
+        ) : chosen ? (
           <Button variant="ghost" className="routine-back" onClick={() => (setOpen(null), setError(''))}><ArrowLeft size={15} aria-hidden="true" /> All videos</Button>
         ) : (
           <>
             <h1><Clapperboard size={20} aria-hidden="true" /> Videos</h1>
-            <p className="muted">Short videos that explain or show something. You check the words and the pictures first, and then Milo speaks, films and joins it on {onPhone ? 'your' : 'this'} computer.</p>
+            <p className="muted">{own ? `Say what should happen to a film or a sound of yours. You look at what stays first, and then Milo cuts it on ${onPhone ? 'your' : 'this'} computer.` : `Short videos that explain or show something. You check the words and the pictures first, and then Milo speaks, films and joins it on ${onPhone ? 'your' : 'this'} computer.`}</p>
+            <div className="skill-kinds video-ways" role="group" aria-label="What to do">
+              <button type="button" aria-pressed={!own} onClick={() => (setOwn(false), setError(''))}><Clapperboard size={14} aria-hidden="true" /> Make a video</button>
+              <button type="button" aria-pressed={own} onClick={() => (setOwn(true), setError(''))}><Scissors size={14} aria-hidden="true" /> Edit my recording</button>
+            </div>
           </>
         )}
       </header>
-      <div key={chosen?.id ?? ''} className="plugins-body routines-body">
+      <div key={chosen?.id ?? cut ?? String(own)} className="plugins-body routines-body">
         {error && <p role="alert" className="inline-error">{error}</p>}
-        {view && !chosen && (
+        {own && !chosen && <Cuts open={cut} setOpen={setCut} setError={setError} />}
+        {view && !chosen && !own && (
           <>
             {view.videos.length > 0 && (
               <ul className="video-cards" aria-label="Your videos">
@@ -101,11 +112,23 @@ export function VideosPage() {
   );
 }
 
-function NewVideo({ create, last, view, act }: { view: VideosView; act: Act; create: (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string) => Promise<boolean>; last?: VideoShown }) {
+/** How the pictures are made. Blender takes longer and looks better, and is offered only where it is on the computer. */
+function Drawn({ value, blender, there, disabled, change }: { value: VideoStyle; blender?: boolean; there?: boolean; disabled: boolean; change: (style: VideoStyle, blender: boolean) => void }) {
+  const by = value === 'solid' && Boolean(blender);
+  return (
+    <select value={by ? 'blender' : value} disabled={disabled} onChange={(e) => change(e.target.value === 'blender' ? 'solid' : (e.target.value as VideoStyle), e.target.value === 'blender')}>
+      {Object.entries(VIDEO_STYLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+      {(there || by) && <option value="blender">3D by Blender (slower, finest)</option>}
+    </select>
+  );
+}
+
+function NewVideo({ create, last, view, act }: { view: VideosView; act: Act; create: (idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string, blender?: boolean) => Promise<boolean>; last?: VideoShown }) {
   const [idea, setIdea] = useState('');
   const [shape, setShape] = useState<VideoShape>(last?.shape || 'tall');
   const [kind, setKind] = useState<VideoKind | ''>('');
   const [style, setStyle] = useState<VideoStyle>(last?.style || 'solid');
+  const [blender, setBlender] = useState(Boolean(last?.blender && view.blender));
   const [length, setLength] = useState<number>(last?.length || 45);
   const [models, setModels] = useState<RoutineModels>(last?.models || { team: 'free', share: false, budget: 10 });
   const [busy, setBusy] = useState(false);
@@ -114,7 +137,7 @@ function NewVideo({ create, last, view, act }: { view: VideosView; act: Act; cre
   const send = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    if (await create(idea.trim(), shape, length, models, kind || undefined, learned ? undefined : style, learned?.id)) setIdea('');
+    if (await create(idea.trim(), shape, length, models, kind || undefined, learned ? undefined : style, learned?.id, !learned && style === 'solid' && blender ? true : undefined)) setIdea('');
     setBusy(false);
   };
   return (
@@ -125,7 +148,7 @@ function NewVideo({ create, last, view, act }: { view: VideosView; act: Act; cre
       <div className="routine-models">
         <label><span>Kind</span><select value={kind} onChange={(e) => setKind(e.target.value as VideoKind | '')}><option value="">Milo decides</option>{Object.entries(VIDEO_KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Look</span><select value={learned ? look : ''} onChange={(e) => setLook(e.target.value)}><option value="">Milo decides</option>{view.looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
-        <label><span>Pictures</span><select value={learned ? learned.style : style} disabled={Boolean(learned)} onChange={(e) => setStyle(e.target.value as VideoStyle)}>{Object.entries(VIDEO_STYLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <label><span>Pictures</span><Drawn value={learned ? learned.style : style} blender={!learned && blender} there={view.blender} disabled={Boolean(learned)} change={(s, b) => (setStyle(s), setBlender(b))} /></label>
         <label><span>Shape</span><select value={shape} onChange={(e) => setShape(e.target.value as VideoShape)}>{Object.entries(VIDEO_SHAPES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Length</span><select value={length} onChange={(e) => setLength(Number(e.target.value))}>{VIDEO_LENGTHS.map((n) => <option key={n} value={n}>about {n} seconds</option>)}</select></label>
       </div>
@@ -380,14 +403,14 @@ const SPEEDS: [number, string][] = [[0.8, 'Slow'], [0.9, 'A little slower'], [1,
 const LOUD: [number, string][] = [[-10, 'Very quiet'], [-5, 'Quieter'], [0, 'Normal'], [4, 'Louder'], [8, 'Loud']];
 const near = (all: [number, string][], x: number) => all.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a))[0];
 function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) {
-  const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; turn?: VideoShown['turn']; style?: VideoStyle; look?: string; mix?: VideoShown['mix']; captions?: boolean; sounds?: boolean }) => void act(request('videos.set', { id: v.id, ...change }));
+  const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; turn?: VideoShown['turn']; style?: VideoStyle; look?: string; mix?: VideoShown['mix']; captions?: boolean; sounds?: boolean; blender?: boolean }) => void act(request('videos.set', { id: v.id, ...change }));
   const busy = Boolean(v.work);
   return (
     <section className="routine-new video-sound" aria-label="Pictures, voice and music">
       <h2><Captions size={16} aria-hidden="true" /> Pictures, voice and music</h2>
       <div className="routine-models">
         {(view.looks.length > 0 || v.learned) && <label><span>Look</span><select value={v.learned?.id || ''} disabled={busy} onChange={(e) => e.target.value && set({ look: e.target.value })}>{!v.learned && <option value="">Milo’s own</option>}{v.learned && !view.looks.some((l) => l.id === v.learned!.id) && <option value={v.learned.id}>{v.learned.name}</option>}{view.looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
-        <label><span>Pictures</span><select value={v.style || 'flat'} disabled={busy} onChange={(e) => set({ style: e.target.value as VideoStyle })}>{Object.entries(VIDEO_STYLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+        <label><span>Pictures</span><Drawn value={v.style || 'flat'} blender={v.blender} there={view.blender} disabled={busy} change={(style, blender) => set({ style, blender })} /></label>
         <label><span>Voice</span><select value={v.voice} disabled={busy || !(view.speech || view.acts)} onChange={(e) => set({ voice: e.target.value as VideoShown['voice'] })}>{VOICES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{Object.entries(VIDEO_ACTORS).map(([k, t]) => <option key={k} value={k} disabled={!view.acts}>{t}{view.acts ? '' : ' (a download in Settings)'}</option>)}<option value="none">Nobody speaks</option></select></label>
         <label><span>Music</span><select value={v.music} disabled={busy} onChange={(e) => set({ music: e.target.value as VideoShown['music'] })}>{Object.entries(VIDEO_TUNES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Between scenes</span><select value={v.turn || 'cut'} disabled={busy} onChange={(e) => set({ turn: e.target.value as VideoShown['turn'] })}>{Object.entries(VIDEO_TURNS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>

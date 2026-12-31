@@ -29,6 +29,8 @@ export const AUTO_LIMITS = {
   steps: 16,
   /** Design rounds over the built prototype, before the final test. */
   polishRounds: 1,
+  /** One more when the first look gave the whole less than this out of ten. */
+  polishScore: 8,
   /** Turns of the costliest models in one project. */
   costly: 2,
   /** One agent turn, however busy it looks. */
@@ -150,6 +152,8 @@ export const autoPlanSchema = tidy(z.object({
   skills: z.array(z.object({ name: line(100), why: z.string().trim().max(400).catch('').default('') })).nullish().catch(null),
   /** The guide that the design follows. */
   designFrom: line(100).nullish().catch(null),
+  /** Different looks that were weighed, and the one that was taken. */
+  directions: z.array(z.object({ name: line(80), idea: line(300), taken: z.boolean().nullish().catch(null) })).max(4).nullish().catch(null),
   /** Tools that no plugin in the list gives. Milo looks for one first; the plan comes after that. */
   findPlugins: words,
   /** Why each plugin that a step names is needed, and which of its tools. */
@@ -188,6 +192,8 @@ export const autoReviewSchema = tidy(z.object({
 export const autoPolishSchema = tidy(z.object({
   ask: ask.nullish(),
   verdict: z.enum(['good', 'improve']).nullish(),
+  /** The whole, out of ten. */
+  score: z.coerce.number().min(0).max(10).nullish().catch(null),
   reason: z.string().trim().max(3000).default(''),
   title: z.string().trim().max(200).nullish(),
   goal: z.string().trim().max(4000).nullish(),
@@ -542,6 +548,10 @@ export type AutoRun = {
   polishRounds?: number;
   /** Agents that did not finish the look at the whole product. */
   polishFailed?: number;
+  /** What the last look at the whole gave it, out of ten. */
+  polishScore?: number;
+  /** Looks that were weighed for the design. */
+  directions?: { name: string; idea: string; taken: boolean }[];
   /** Milo saves steps in Git here; or why it does not. */
   git?: { on: boolean; note: string; branch: string };
   /** Where Milo put it on GitHub, as the user chose at the start; or why it is not there. */

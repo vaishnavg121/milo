@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 export async function servedPart(file: string | null, range: string | null): Promise<Response> {
   const size = file ? await stat(file).then((s) => s.size, () => -1) : -1;
   if (!file || size < 0) return new Response('Not found', { status: 404 });
-  const type = /\.mp4$/i.test(file) ? 'video/mp4' : 'image/jpeg';
+  const type = /\.mp4$/i.test(file) ? 'video/mp4' : /\.mp3$/i.test(file) ? 'audio/mpeg' : 'image/jpeg';
   const asked = range?.match(/^bytes=(\d*)-(\d*)$/);
   let from = 0, to = size - 1;
   if (asked && (asked[1] || asked[2])) {

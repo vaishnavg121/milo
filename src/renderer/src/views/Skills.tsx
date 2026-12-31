@@ -1,5 +1,7 @@
 import { GraduationCap, RefreshCw, Search, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { CATALOGUE_STATES, repoOf, type Catalogue, type CatalogueItem, type CatalogueState } from '../../../shared/catalogue';
+import list from '../../../shared/catalogue.json';
 import { SKILL_KINDS, skillKind, type DroppedSkill, type FetchedSkill, type Skill, type SkillNews, type SkillPlace, type SkillsView, type SkillUpdate } from '../../../shared/skills';
 import { Checks, Dropped, first, from, Grade, helped, KeepSkill, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
@@ -12,7 +14,9 @@ const day = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'n
 
 /** All skills in one place: browse, search, read, switch, see where each one was used, and approve newer versions. */
 export function SkillsPage() {
-  const [tab, setTab] = useState<'mine' | 'more'>('mine');
+  const [tab, setTab] = useState<'mine' | 'more' | 'all'>('mine');
+  /** A project from the catalogue whose guides are looked at. */
+  const [from, setFrom] = useState('');
   const [view, setView] = useState<SkillsView | null>(null);
   const [error, setError] = useState('');
   const act = useCallback(async (work: Promise<SkillsView>) => {
@@ -32,11 +36,12 @@ export function SkillsPage() {
       )}
       <nav className="plugins-tabs" role="tablist" aria-label="Skills">
         <button role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>Your skills{view && view.skills.length > 0 && <span className="hub-count">{view.skills.length}</span>}</button>
-        <button role="tab" aria-selected={tab === 'more'} onClick={() => setTab('more')}>Find more</button>
+        <button role="tab" aria-selected={tab === 'more'} onClick={() => (setFrom(''), setTab('more'))}>Find more</button>
+        <button role="tab" aria-selected={tab === 'all'} onClick={() => setTab('all')}>Catalogue<span className="hub-count">{CATALOGUE.items.length}</span></button>
       </nav>
-      <div className="plugins-body" role="tabpanel" aria-label={tab === 'mine' ? 'Your skills' : 'Find more'}>
+      <div className="plugins-body" role="tabpanel" aria-label={tab === 'mine' ? 'Your skills' : tab === 'all' ? 'Catalogue' : 'Find more'}>
         {error && <p role="alert" className="inline-error">{error}</p>}
-        {tab === 'mine' ? view && <Mine view={view} act={act} more={() => setTab('more')} /> : <FindMore done={(v) => (setView(v), setTab('mine'))} />}
+        {tab === 'mine' ? view && <Mine view={view} act={act} more={() => setTab('more')} /> : tab === 'all' ? <CataloguePart open={(repo) => (setFrom(repo), setTab('more'))} /> : <FindMore from={from} done={(v) => (setView(v), setTab('mine'))} />}
       </div>
     </div>
   );
@@ -192,8 +197,8 @@ function Update({ id, name, close, act }: { id: string; name: string; close: () 
   );
 }
 
-function FindMore({ done }: { done: (view: SkillsView) => void }) {
-  const [words, setWords] = useState('');
+function FindMore({ done, from: project }: { done: (view: SkillsView) => void; from: string }) {
+  const [words, setWords] = useState(project);
   const [found, setFound] = useState<{ skills: Skill[]; dropped: DroppedSkill[]; problem: string } | null>(null);
   const [looking, setLooking] = useState(false);
   const [busy, setBusy] = useState('');
@@ -225,11 +230,13 @@ function FindMore({ done }: { done: (view: SkillsView) => void }) {
     });
     setBusy('');
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => void (project && search(project)), []);
   const kind = SKILL_KINDS.find((k) => k.words === words)?.id ?? null;
   return (
     <>
       <form className="skill-search" onSubmit={(e) => (e.preventDefault(), void search(words))}>
-        <input type="search" aria-label="Search for skills" placeholder="Kind of work, such as dashboard design" maxLength={60} value={words} onChange={(e) => setWords(e.target.value)} />
+        <input type="search" aria-label="Search for skills" placeholder="Kind of work, such as dashboard design, or a project on GitHub" maxLength={60} value={words} onChange={(e) => setWords(e.target.value)} />
         <Button type="submit" variant="primary" disabled={looking || words.trim().length < 2}><Search size={14} aria-hidden="true" /> Search</Button>
       </form>
       <Kinds kinds={SKILL_KINDS} value={kind} change={(id) => {
@@ -254,5 +261,65 @@ function FindMore({ done }: { done: (view: SkillsView) => void }) {
       <Dropped skills={found?.dropped} />
       {reading && <KeepSkill reading={reading} close={() => setReading(null)} kept={done} />}
     </>
+  );
+}
+
+const CATALOGUE = list as Catalogue;
+/** Which states each choice above the list shows. */
+const SHOWN: { id: string; name: string; states: CatalogueState[] }[] = [
+  { id: 'uses', name: 'Milo can use', states: ['ready', 'part', 'library'] },
+  { id: 'you', name: 'Needs you', states: ['login', 'service', 'paid'] },
+  { id: 'idea', name: 'Ideas', states: ['idea'] },
+  { id: 'out', name: 'Not used', states: ['held', 'unknown', 'missing'] },
+];
+
+/** Everything that was looked through for Milo, also what it leaves alone, with the reason. */
+function CataloguePart({ open }: { open: (repo: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
+  const needles = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const states = SHOWN.find((s) => s.id === chosen)?.states;
+  const items = CATALOGUE.items.filter((i) => (!states || states.includes(i.state)) && needles.every((n) => `${i.name} ${i.for} ${i.note || ''} ${CATALOGUE_STATES[i.state].name}`.toLowerCase().includes(n)));
+  return (
+    <>
+      <p className="muted">Skills, libraries, services and ideas that were looked through on {day(`${CATALOGUE.looked}T12:00:00`)}. Milo picks from them by itself, one for each job, so that two never pull in different directions. Name one in your request and Milo looks at that one first.</p>
+      <form className="skill-search" onSubmit={(e) => e.preventDefault()}>
+        <input type="search" aria-label="Search the catalogue" placeholder="Search the catalogue" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </form>
+      <Kinds kinds={SHOWN.map((s) => ({ ...s, count: CATALOGUE.items.filter((i) => s.states.includes(i.state)).length }))} value={chosen} change={setChosen} />
+      {!items.length && <p role="status">Nothing here fits. Try other words.</p>}
+      {CATALOGUE.groups.map((g) => {
+        const mine = items.filter((i) => i.group === g.id);
+        return mine.length > 0 && (
+          <section key={g.id} aria-label={g.title} className="catalogue-group">
+            <h3>{g.title}</h3>
+            {g.rule && <p className="muted">{g.rule.charAt(0).toUpperCase() + g.rule.slice(1)}.</p>}
+            <ul className="skill-list">{mine.map((i) => <Entry key={i.name} item={i} open={open} />)}</ul>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+function Entry({ item: i, open }: { item: CatalogueItem; open: (repo: string) => void }) {
+  const state = CATALOGUE_STATES[i.state];
+  const repo = repoOf(i.source);
+  const readable = repo && (i.state === 'ready' || i.state === 'part');
+  const out = ['held', 'unknown', 'missing'].includes(i.state);
+  return (
+    <li className={out ? 'is-out' : ''}>
+      <GraduationCap size={16} aria-hidden="true" />
+      <div>
+        <strong>{i.name}</strong>
+        <span>{i.for}{i.note ? `. ${i.note}` : ''}</span>
+        <small title={state.says}>{[state.name, i.licence, i.price === 'free' ? 'Free' : i.price && `Price: ${i.price}`].filter(Boolean).join(' · ')}</small>
+        {out && i.check && <small className="catalogue-why">Why: {i.check}</small>}
+      </div>
+      <span className="skill-actions">
+        {i.source && <a href={i.source} target="_blank" rel="noreferrer" aria-label={`Open the page of ${i.name}`}>Page</a>}
+        {readable && <Button aria-label={`Look at the guides of ${i.name}`} onClick={() => open(repo)}>Look inside</Button>}
+      </span>
+    </li>
   );
 }

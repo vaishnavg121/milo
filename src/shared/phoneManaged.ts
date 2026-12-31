@@ -13,6 +13,7 @@ const all = {
   cliRuntime: ['accounts', 'catalog', 'favorite', 'install', 'login', 'logout', 'offer', 'refreshModels', 'removeKey', 'saveKey', 'signInLink', 'state', 'status', 'terminal'],
   connections: ['add', 'current', 'list', 'remove', 'saveKey', 'update'],
   fonts: ['catalog', 'download', 'downloadPack', 'inspect', 'library', 'list', 'remove'],
+  cuts: ['back', 'bring', 'create', 'file', 'go', 'remove', 'say', 'set', 'stop', 'view'],
   free: ['cancel', 'card', 'connect', 'download', 'keyEnds', 'later', 'look', 'notices', 'page', 'plan', 'read', 'rest', 'room', 'serve', 'service', 'services', 'signIn', 'signInCancel', 'view'],
   github: ['account', 'graph', 'signIn', 'signOut'],
   intel: ['configure', 'exclude', 'forget', 'refresh', 'state'],

@@ -4,6 +4,8 @@ import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { guideDiff, inspectSkill, isCode, isDisguised, readSkill, skillId, SKILL_LIMITS, type DroppedSkill, type FetchedSkill, type PlanSkill, type Skill, type SkillNews, type SkillPlace, type SkillsView, type SkillText, type SkillUpdate } from '../shared/skills';
+import { entryOf, fitting, heldBack } from './catalogue';
+import { repoOf } from '../shared/catalogue';
 import type { Repository } from './database';
 import { borrowedName, checkFiles, knownMaker, type SkillFile } from './skillCheck';
 import { blocksOf, chosenBlocks, cutByRules, LONG, shortRequest, textOf, type Block } from './skillForm';
@@ -16,7 +18,7 @@ export type FoundSkill = Skill & { text: string; repo: string; dir: string; entr
 /** A guide in a package for coding agents. A command or a helper agent is one text, and becomes a skill of its own. */
 export type FoundGuide = { kind: 'skill' | 'command' | 'agent'; path: string; id: string };
 /** One line of a public list. Nothing of the skill itself is loaded yet. */
-type Listed = Pick<Skill, 'id' | 'name' | 'source' | 'installs' | 'stars' | 'grade'> & { /** Its page in Skills Directory, which names the grade. */ slug?: string };
+type Listed = Pick<Skill, 'id' | 'name' | 'source' | 'installs' | 'stars' | 'grade'> & { /** Its page in Skills Directory, which names the grade. */ slug?: string; /** From Milo's catalogue: 2 when it leads its job there. */ pick?: number };
 export type SkillOffer = Skill & { /** Its sections, so it can be judged without reading all of it. */ parts: string[]; /** Exactly the files that were checked. Only for one from the internet. */ hash?: string };
 /** Has a model read a skill. Null: no model that can be trusted with it is there. */
 export type ReadSkill = (skill: { name: string; files: SkillFile[] }, need: string) => Promise<{ note: ReaderNote; by: string } | null>;
@@ -109,7 +111,7 @@ const near = (need: string, s: Listed) => {
   const has = new Set(s.name.toLowerCase().split(/[^a-z0-9]+/));
   const words = [...new Set(need.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1))];
   const fits = words.filter((w) => has.has(w) || has.has(w.replace(/s$/, '')) || has.has(`${w}s`)).length / (words.length || 1);
-  return fits * 4 + (knownMaker(s.source) ? 2 : 0) + Math.log10(1 + Math.max(s.installs ?? 0, s.stars ?? 0)) / 2;
+  return fits * 4 + (s.pick || 0) * 1.5 + (knownMaker(s.source) ? 2 : 0) + Math.log10(1 + Math.max(s.installs ?? 0, s.stars ?? 0)) / 2;
 };
 const parts = (body: string) => [...body.replace(/```[\s\S]*?```/g, '').matchAll(/^#{1,3}\s+(.{2,70})$/gm)].map((m) => m[1].trim()).slice(0, 8);
 
@@ -569,9 +571,11 @@ export class SkillService {
     // 1: who made it.
     const real = borrowedName(s.id, s.source);
     if (real) wrong.push(`It has the name of a well-known skill by ${real}, and comes from somebody else.`);
+    const held = heldBack(s.id, s.source);
+    if (held) wrong.push(held);
     let pushed = '';
     if (known) checks.push(`${owner} is a known maker.`);
-    else if (!real) {
+    else if (!real && !held) {
       let full = '';
       const said = await this.about(s.source, signal).catch((e: Error) => ((full = 'shut' in e ? e.message : ''), null));
       const days = said ? Math.floor((Date.now() - Date.parse(said.created)) / DAY) : NaN;
@@ -848,7 +852,8 @@ export class SkillService {
         if (known.includes(s.id) || offers.has(s.id) || dropped.some((d) => d.name === s.name && d.source === s.source) || offers.size >= SKILL_LIMITS.offers) continue;
         const real = borrowedName(s.id, s.repo);
         // The guide alone shows some of it already. All files are looked at when the user opens it.
-        const wrong = [...(real ? [`It has the name of a well-known skill by ${real}, and comes from somebody else.`] : []), ...checkFiles([{ path: MAIN, size: s.text.length, text: s.text }])];
+        const held = heldBack(s.id, s.repo);
+        const wrong = [...(held ? [held] : []), ...(real ? [`It has the name of a well-known skill by ${real}, and comes from somebody else.`] : []), ...checkFiles([{ path: MAIN, size: s.text.length, text: s.text }])];
         if (wrong.length) dropped.push({ name: s.name, source: s.source, why: wrong.join(' ') });
         else offers.set(s.id, s);
       }
@@ -881,10 +886,10 @@ export class SkillService {
     }));
   }
   /** The first few that can be read: in place of one that is gone or does not fit, the next is tried. */
-  private async read(work: (() => Promise<FoundSkill | null>)[]) {
+  private async read(work: (() => Promise<FoundSkill | null>)[], most = EACH) {
     let failed: Error | null = null;
     const waiting = [...work];
-    const good = (await Promise.all(Array.from({ length: EACH }, async () => {
+    const good = (await Promise.all(Array.from({ length: most }, async () => {
       for (let next = waiting.shift(); next; next = waiting.shift()) {
         const skill = await next().catch((e: Error) => ((failed = e), null));
         if (skill) return skill;
@@ -928,11 +933,34 @@ export class SkillService {
   }
   /** Loaded from GitHub already, for a list that the user looks at. */
   private one(words: string) {
+    const repo = repoOf(words) || (fromGitHub(words) ? words : null);
+    if (repo) return this.once(this.searches, repo, () => this.inProject(repo, AbortSignal.timeout(SEARCH_MS)));
     return this.once(this.searches, words, () => this.both(words, EACH, (w, s) => this.installed(w, s), (w, s) => this.graded(w, s)));
   }
   /** Only what the lists say. */
   private listed(words: string) {
-    return this.once(this.listings, words, () => this.both(words, TRIED, (w, s) => this.listInstalled(w, s), (w, s) => this.listGraded(w, s)));
+    const repo = repoOf(words);
+    if (repo) return this.once(this.listings, repo, async () => (await this.guidesIn(repo, AbortSignal.timeout(SEARCH_MS))).slice(0, TRIED).map((name): Listed => ({ id: skillId(name), name, source: repo, installs: null, pick: 1 })));
+    return this.once(this.listings, words, () => this.both<Listed>(words, TRIED, (w, s) => this.picked(w, s), (w, s) => this.listInstalled(w, s), (w, s) => this.listGraded(w, s)));
+  }
+  /** From Milo's catalogue: the guides in the projects that fit this kind of work. */
+  private async picked(words: string, signal: AbortSignal): Promise<Listed[]> {
+    const all = await Promise.all(fitting(words).map(async (i) => {
+      const repo = repoOf(i.source)!;
+      const listed = (await this.guidesIn(repo, signal)).filter((n) => !heldBack(skillId(n), repo)).map((n): Listed => ({ id: skillId(n), name: n, source: repo, installs: null, pick: i.lead === skillId(n) ? 2 : 1 }));
+      return listed.sort((a, b) => near(words, b) - near(words, a)).slice(0, 2);
+    }).map((p) => p.catch(() => [])));
+    return all.flat();
+  }
+  /** The names of the guides in a project, the leading one first. */
+  private async guidesIn(repo: string, signal: AbortSignal) {
+    const names = [...new Set((await this.files(repo, signal)).filter((e) => path.posix.basename(e.path) === MAIN).map((e) => (path.posix.dirname(e.path) === '.' ? repo.split('/')[1] : path.posix.basename(path.posix.dirname(e.path)))))].filter((n) => skillId(n));
+    const lead = entryOf('', repo)?.lead ?? skillId(repo.split('/')[1]);
+    return names.sort((a, b) => Number(skillId(b) === lead) - Number(skillId(a) === lead));
+  }
+  /** Every guide of one project on GitHub, when the user writes its address. */
+  private async inProject(repo: string, signal: AbortSignal) {
+    return this.read((await this.guidesIn(repo, signal)).map((n) => () => this.look(repo, n, null, signal)), SKILL_LIMITS.offers);
   }
   /** Asks the lists already, while the user reads and answers. */
   prepare(words: string[]) {

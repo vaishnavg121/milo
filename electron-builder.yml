@@ -36,10 +36,16 @@ extraResources:
     to: band.json
   - from: resources/band.LICENSE.txt
     to: band.LICENSE.txt
+  - from: resources/captions.ttf
+    to: captions.ttf
+  - from: resources/captions.LICENSE.txt
+    to: captions.LICENSE.txt
   - from: resources/solid.js
     to: solid.js
   - from: resources/solid.LICENSE.txt
     to: solid.LICENSE.txt
+  - from: resources/blender
+    to: blender
   - from: resources/cinetic.LICENSE.txt
     to: cinetic.LICENSE.txt
   - from: resources/brand/milo.ico

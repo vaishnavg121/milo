@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 // The parts of the video maker that need no window: word times, captions, music, joining, and the steps with the user's yes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,6 +12,7 @@ import { difference, filled, plain } from '../../src/main/video/look';
 import { baseCss, changeSchema, drawnBlocks, drawnSchema, drawRequest, scriptRequest, scriptSchema, seenSchema, seeRequest, wrongScript } from '../../src/main/video/maker';
 import { EFFECTS } from '../../src/main/video/effects';
 import { fitting } from '../../src/main/video/drawings';
+import { drawnByBlender, findBlender } from '../../src/main/video/blender';
 import { lookUp, passages } from '../../src/main/video/facts';
 import { layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, thingsOf, type Palette } from '../../src/main/video/layouts';
 import { cardOf, coloursFrom, contrast, look, lookRequest, tempo } from '../../src/main/video/learn';
@@ -309,4 +312,18 @@ test('words can be read on whatever colours a look has', () => {
 test('only public websites are opened to learn from', () => {
   assert.equal(publicSite('example.com/a'), 'https://example.com/a');
   for (const t of ['localhost', 'http://127.0.0.1/', 'http://192.168.1.1', 'http://[::1]/', 'http://[::ffff:10.0.0.1]/', 'file:///c:/x', 'https://a:b@example.com', 'router.local', 'http://2130706433/', 'javascript:alert(1)', '']) assert.throws(() => publicSite(t), t);
+});
+
+test('the newest Blender that is good enough is found, and a page without 3D is left to itself', async () => {
+  const base = mkdtempSync(path.join(tmpdir(), 'milo-blender-'));
+  for (const v of ['blender-3.6.0-windows-x64', 'blender-4.5.1-windows-x64', 'blender-5.3.1-windows-x64']) {
+    mkdirSync(path.join(base, 'Blender', v), { recursive: true });
+    writeFileSync(path.join(base, 'Blender', v, 'blender.exe'), '');
+  }
+  assert.equal(findBlender({ USERPROFILE: base }), path.join(base, 'Blender', 'blender-5.3.1-windows-x64', 'blender.exe'));
+  rmSync(path.join(base, 'Blender', 'blender-5.3.1-windows-x64'), { recursive: true });
+  rmSync(path.join(base, 'Blender', 'blender-4.5.1-windows-x64'), { recursive: true });
+  assert.equal(findBlender({ USERPROFILE: base }), null);
+  rmSync(base, { recursive: true });
+  assert.equal(await drawnByBlender({ program: 'none', script: 'none' }, { ask: async () => null } as never, base, 3, 30, 1, new AbortController().signal), false);
 });

@@ -22,6 +22,7 @@ import { tellsTooMuch } from '../../shared/miloPlugins';
 import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
 import { layoutSchema, lookOf, OWN, pageOf, kindOf, paletteOf, thingsOf, type Colours, type Layout, type Palette } from './layouts';
+import type { Blender } from './blender';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
 import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, layoutRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
@@ -46,6 +47,8 @@ type Deps = {
   band: () => string;
   /** Draws arrangements in 3D, inside a scene's page. */
   solid: () => string;
+  /** Blender with Milo's script for it, or null when it is not here. */
+  blender?: () => Blender | null;
   /** A picture as data, no larger than so many pixels: a page may not hand a file to the graphics card. */
   data: (file: string, most: number) => string | null;
   editor: () => string | null;
@@ -127,7 +130,7 @@ export class VideoService {
     return {
       videos: [...this.all.values()].map(({ chatId: _chat, kept: _kept, lookRev: _look, lanes: _lanes, past, ...v }) => ({ ...v, back: past?.at(-1)?.text ?? null, folder: this.folder(this.all.get(v.id)!), old: Boolean(v.film) && v.state !== 'done' })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       looks: this.looks(), learning: this.learning,
-      editor: Boolean(this.deps.editor()), speech: this.deps.speak.ready(), acts: this.deps.speak.acts(), listens: this.deps.hear.ready(),
+      editor: Boolean(this.deps.editor()), blender: Boolean(this.deps.blender?.()), speech: this.deps.speak.ready(), acts: this.deps.speak.acts(), listens: this.deps.hear.ready(),
     };
   }
   /** A file that the page shows: only pictures of scenes and the finished film. */
@@ -208,7 +211,7 @@ export class VideoService {
 
   // ---------- what the user does ----------
 
-  async create(idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string): Promise<VideosView> {
+  async create(idea: string, shape: VideoShape, length: number, models: RoutineModels, kind?: VideoKind, style?: VideoStyle, look?: string, blender?: boolean): Promise<VideosView> {
     const learned = look ? this.lookOf(look) : undefined;
     if (this.all.size >= VIDEO_LIMITS.all) throw Error(`Milo keeps up to ${VIDEO_LIMITS.all} videos. Remove one first.`);
     const last = [...this.all.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -216,7 +219,7 @@ export class VideoService {
     // It is shown on the page of videos, not among the conversations.
     this.hide(chatId);
     const v: Own = {
-      id: randomUUID(), chatId, name: idea.split('\n')[0].slice(0, 48), idea, shape, length, models, kind, style: learned ? learned.style : style, ...(learned ? { learned, turn: learned.turn, tweak: { move: learned.move } } : {}),
+      id: randomUUID(), chatId, name: idea.split('\n')[0].slice(0, 48), idea, shape, length, models, kind, style: learned ? learned.style : style, ...(blender ? { blender } : {}), ...(learned ? { learned, turn: learned.turn, tweak: { move: learned.move } } : {}),
       voice: last?.voice || 'michael', music: learned?.music || 'steady', captions: last?.captions ?? true, sounds: last?.sounds ?? true,
       look: learned?.look || '', description: '', scenes: [], pictures: [], talk: [], state: 'new', work: null, problem: '', createdAt: (this.deps.now?.() ?? new Date()).toISOString(), kept: {}, lookRev: 0,
     };
@@ -344,7 +347,7 @@ export class VideoService {
     if (!this.deps.skills || !v.skills?.some((s) => s.id === skill)) throw Error('This skill is not part of the video any more.');
     return this.deps.skills.text(skill, this.folder(v), v.chatId);
   }
-  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; captions?: boolean; sounds?: boolean; models?: RoutineModels; style?: VideoStyle; mix?: VideoMix; look?: string }): VideosView {
+  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; captions?: boolean; sounds?: boolean; models?: RoutineModels; style?: VideoStyle; mix?: VideoMix; look?: string; blender?: boolean }): VideosView {
     const v = this.idle(id);
     const learned = change.look ? this.lookOf(change.look) : null;
     delete change.look;
@@ -1066,24 +1069,35 @@ export class VideoService {
     const all: Line[] = [];
     const mute = this.voice(v) === 'none';
     let at = 0;
+    let blender = v.blender && v.style === 'solid' ? this.deps.blender?.() ?? undefined : undefined;
+    // A video from before does not know yet how to hand its 3D over.
+    if (blender) await copyFile(this.deps.solid(), path.join(parts, 'solid.js'));
     for (const [i, s] of v.scenes.entries()) {
       const page = path.join(parts, `${s.id}.html`);
       const lines = this.lines(v, s);
       const kept = v.kept[s.id];
       const earlier = i && v.turn && v.turn !== 'cut' ? v.scenes[i - 1] : null;
-      const before = earlier && { page: path.join(parts, `${earlier.id}.html`), seconds: earlier.seconds!, turn: v.turn!, change: this.over(v, earlier) };
+      const before = earlier && { page: path.join(parts, `${earlier.id}.html`), seconds: earlier.seconds!, turn: v.turn!, change: this.over(v, earlier), ...(blender ? { last: path.join(parts, `${earlier.id}.last.jpg`) } : {}) };
       const change = this.over(v, s);
       const big = v.mix?.words ?? 1;
       const plain = change.pace === 1 && change.light === 1 && !change.warmth && big === 1;
-      const wanted = hash(await readFile(page, 'utf8'), look, s.seconds, lines, v.shape, ...(before ? [await readFile(before.page, 'utf8'), before.seconds, before.turn, ...(before.change.pace === 1 && before.change.light === 1 && !before.change.warmth ? [] : [before.change])] : []), ...(plain ? [] : [change, big]));
+      const wanted = hash(await readFile(page, 'utf8'), look, s.seconds, lines, v.shape, ...(before ? [await readFile(before.page, 'utf8'), before.seconds, before.turn, ...(before.change.pace === 1 && before.change.light === 1 && !before.change.warmth ? [] : [before.change])] : []), ...(plain ? [] : [change, big]), ...(blender ? ['blender'] : []));
       const out = path.join(parts, `${s.id}.mp4`);
       if (kept.film !== wanted || !existsSync(out)) {
         let shown = 0;
-        await filmScene(program, { page, folder: parts, shape: v.shape, seconds: s.seconds!, lines, big, change, out, ...(before ? { before } : {}) }, signal, (done, frames) => {
+        const film = (by?: Blender) => filmScene(program, { page, folder: parts, shape: v.shape, seconds: s.seconds!, lines, big, change, out, ...(before ? { before } : {}), ...(by ? { blender: by, last: path.join(parts, `${s.id}.last.jpg`) } : {}) }, signal, (done, frames) => {
           if (Date.now() - shown < 700) return;
           shown = Date.now();
-          v.work = { kind: 'film', text: `Films “${s.title}”`, done: i + done / frames, all: v.scenes.length };
+          v.work = { kind: 'film', text: by ? `Blender draws “${s.title}”` : `Films “${s.title}”`, done: i + done / frames, all: v.scenes.length };
           this.deps.changed();
+        });
+        await film(blender).catch(async (e: Error) => {
+          if (signal.aborted || !blender) throw e;
+          // The film does not wait for a Blender that fails: the page draws the same scene itself, and all after it.
+          v.talk.push({ by: 'milo', text: `${e.message} So I drew the rest with this computer’s own graphics.` });
+          blender = undefined;
+          v.blender = false;
+          await film();
         });
         kept.film = wanted;
         this.save(v);

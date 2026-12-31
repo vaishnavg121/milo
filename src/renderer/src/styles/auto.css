@@ -143,6 +143,10 @@
 .auto-ticks li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--space-2); }
 .auto-ticks svg { margin-top: 4px; color: var(--success); }
 .auto-colours { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-3); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+.auto-directions { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: grid; gap: var(--space-2); }
+.auto-directions li { display: grid; gap: 2px; }
+.auto-directions span, .auto-directions small { color: var(--secondary); }
+.auto-directions .is-taken small { color: var(--accent-text); }
 .auto-colours span { display: block; width: 56px; height: 32px; margin-bottom: var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-2xs); }
 .auto-plan-steps { margin: 0; padding-left: 22px; display: grid; gap: var(--space-2); }
 .auto-plan-steps p { margin: var(--space-1) 0; color: var(--secondary); }

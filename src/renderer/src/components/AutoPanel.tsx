@@ -567,6 +567,7 @@ function Plan({ run, busy, approve, skills }: { run: AutoRun; busy: boolean; app
       {run.design && (
         <div>
           <h4>Look and feel</h4>
+          {Boolean(run.directions?.length) && <ul className="auto-directions" aria-label="Looks that were weighed">{run.directions!.map((d) => <li key={d.name} className={d.taken ? 'is-taken' : ''}><strong>{d.name}{d.taken && <small> Taken</small>}</strong><span>{d.idea}</span></li>)}<li><small>Rather another one? Write its name.</small></li></ul>}
           {colours.length > 0 && (
             <ul className="auto-colours" aria-label="Colours">
               {colours.map((c) => <li key={c} title={c}><span style={{ background: c }} />{c}</li>)}

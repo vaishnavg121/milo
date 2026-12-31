@@ -110,6 +110,8 @@ function routineAnswer(text, cwd) {
 export function autoAnswer(text, cwd) {
   const routine = routineAnswer(text, cwd);
   if (routine) return routine;
+  // The user's own recording: the part in the middle goes.
+  if (/^You cut a person's own recordings/.test(text)) return { files: [], text: json({ message: 'The middle is gone, because you wanted only the beginning and the end.', name: 'Short talk', keep: '1, 3', left: [{ parts: '2', why: 'not the beginning and not the end' }] }) };
   // Milo's reader of skills: it finds the tricks in the made-up ones, and one word that the tests put into a bad one.
   if (/^# Your task: read /.test(text)) {
     const entry = (label, bad, teaches) => ({ label, teaches, fit: 'main', suspicious: bad, doubts: bad ? ['It has the work reported as tested when it is not.'] : [] });

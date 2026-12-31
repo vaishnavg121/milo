@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.59**, being tested. Windows `v0.11.0-stage-a.58` and Android `phone-v0.1.231` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.60**, being tested; a.59 is on its way out (PR 74). Windows `v0.11.0-stage-a.58` and Android `phone-v0.1.231` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
@@ -104,6 +104,11 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.59**, bein
 | Phone app | Published as `phone-v0.1.231` from `97b499b` on main. Milo-phone.apk, 9,140,197 bytes, SHA-256 `14ab9971febd71185e910417ad174947de4cecca27ee46a890bb0562d4861664`. Downloaded again: package ID, version and the same signing key as 225. A physical update still needs a trial. |
 
 ### In progress
+
+**a.60, also in it** (branch `claude/skill-catalogue`): the catalogue of 126 entries, one skill for each job, three looks before a design, a mark for the whole (FEATURES.md section 10); and Blender for the 3D of videos (VIDEOS.md, “Blender”).
+
+**a.60** (branch `claude/video-editing`, docs/architecture/CUTS.md): the user's own films and sound are cut on the Videos page. A free model chose the right parts of a made-up recording in 52 seconds.
+Tried with real files made here: a talk with false starts, a silent film, one on its side, HDR, sound only, and without the speech model. Open: a real recording of a person, a physical phone, long files, and the comparison of ten setups.
 
 **a.59** (branch `claude/video-sound`, docs/architecture/VIDEOS.md): recorded instruments and a clearer voice, real 3D, changing one part of a video in the user's words with a way back,
 looks learned from a film, a picture, a website or words, and directing rules adapted from cinetic (MIT). A whole film, “Why the sea is salty”, was made in 3D with real free models on 1 January, without Groq and Cloudflare, in about 15 minutes.

@@ -4,6 +4,8 @@ import { readAnswer, type AutoCandidate, type AutoPick, type AutoPlan, type Auto
 import type { Asked } from '../shared/miloPlugins';
 import { aboutLook, SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { skillsGiven, unreadable, type LookGuide } from './autoPrompts';
+import { clash, jobOf, namedIn } from './catalogue';
+import { repoOf } from '../shared/catalogue';
 import type { Repository } from './database';
 import { chosenSchema } from './skillForm';
 import { toolsRequest, examRequest, noteFrom, partsOf, passesExam, readerRequest, readerSchema, type ReaderAnswer } from './skillReader';
@@ -72,14 +74,17 @@ export class AutoSkills {
     const skills = this.service();
     if (!skills) return { offers: [], problem: '' };
     const own = skills.list(this.hooks.folder(run.chatId));
-    if (!this.maySearch(run) || !run.skillWords?.length) return { offers: own, problem: '' };
-    const words = run.skillWords.join('\n');
+    // What the user named themselves is looked at first.
+    const named = namedIn([run.statement, ...(run.discussion || []).filter((d) => d.by === 'user').map((d) => d.text)].join('\n'));
+    const looked = [...named.flatMap((i) => (repoOf(i.source) && ['ready', 'part'].includes(i.state) ? [`https://github.com/${repoOf(i.source)}`] : [])).slice(0, 2), ...(run.skillWords || [])];
+    if (!this.maySearch(run) || !looked.length) return { offers: own, problem: '' };
+    const words = looked.join('\n');
     const known = this.found.get(run.chatId);
     if (known?.words === words) return { offers: [...own, ...known.offers.filter((o) => !own.some((s) => s.id === o.id))], problem: known.problem };
     // Those that are in the plan already are the ones the user saw.
     const planned = (run.skills || []).filter((s) => s.origin === 'online').map((s) => ({ ...s, parts: [] }));
-    this.hooks.log(run, `Milo looks for skills: ${run.skillWords.join(', ')}. Each one is checked and read before the primary agent may choose it.`);
-    const { offers, dropped, problem } = await skills.choose(run.chatId, run.skillWords, [...own, ...planned].map((s) => s.id), this.reading(run, signal), signal);
+    this.hooks.log(run, `Milo looks for skills: ${looked.map((w) => named.find((i) => w.endsWith(repoOf(i.source) || ' '))?.name || w).join(', ')}. Each one is checked and read before the primary agent may choose it.`);
+    const { offers, dropped, problem } = await skills.choose(run.chatId, looked, [...own, ...planned].map((s) => s.id), this.reading(run, signal), signal);
     if (signal.aborted) return { offers: own, problem: '' };
     run.droppedSkills = [...(run.droppedSkills || []).filter((d) => !dropped.some((x) => x.name === d.name && x.source === d.source)), ...dropped].slice(-DROPPED);
     this.hooks.log(run, problem ? `Milo could not look for skills: ${problem}. The plan goes on without them.`
@@ -147,7 +152,14 @@ export class AutoSkills {
     // Every step that makes a screen works with the guide that the design follows, also when the plan forgot to say so.
     const screen = step.files?.length ? step.files.some((f) => SCREEN.test(f)) : step.work === 'web';
     const look = screen ? (run.skills || []).filter((s) => s.look).map((s) => s.id) : [];
-    const ids = [...new Set([...look, ...(names || []).map(skillId)])].filter((id) => run.skills?.some((s) => s.id === id)).slice(0, SKILL_LIMITS.perStep);
+    const ids = [...new Set([...look, ...(names || []).map(skillId)])].filter((id) => run.skills?.some((s) => s.id === id))
+      // Two for the same job pull the work in two directions, so the one named first does it alone.
+      .reduce<string[]>((stay, id) => {
+        const mine = run.skills!.find((s) => s.id === id)!;
+        const other = stay.map((x) => run.skills!.find((s) => s.id === x)!).find((s) => clash(s, mine));
+        if (other) this.hooks.log(run, `“${mine.name}” does not go together with “${other.name}” in one step${jobOf(mine) === jobOf(other) ? ', because both do the same job' : ''}. The step gets “${other.name}”.`);
+        return other ? stay : [...stay, id];
+      }, []).slice(0, SKILL_LIMITS.perStep);
     return ids.length ? { skills: ids } : {};
   }
 

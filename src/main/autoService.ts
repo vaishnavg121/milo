@@ -848,7 +848,7 @@ export class AutoService {
     if (!['finished', 'stopped', 'needs-you'].includes(run.status)) return;
     for (const s of run.steps) if (s.status !== 'done' && s.status !== 'replaced') s.status = 'replaced';
     void this.dropPlaces(run);
-    Object.assign(run, { phase: 'plan', repairing: false, because: WISH, current: null, prompt: '', finalRounds: 0, polishRounds: 0, polishFailed: 0, issues: [], untested: [] });
+    Object.assign(run, { phase: 'plan', repairing: false, because: WISH, current: null, prompt: '', finalRounds: 0, polishRounds: 0, polishFailed: 0, polishScore: undefined, issues: [], untested: [] });
     this.go(run, 'Going on with what you said.');
   }
 
@@ -1637,6 +1637,7 @@ export class AutoService {
     // A plan that was never approved is replaced as a whole.
     run.assumptions = first ? plan.assumptions : [...new Set([...run.assumptions, ...plan.assumptions])].slice(-40);
     if (plan.design) run.design = plan.design;
+    if (plan.directions && plan.directions.length > 1) run.directions = plan.directions.map((d) => ({ name: d.name, idea: d.idea, taken: Boolean(d.taken) }));
     if (plan.contract) run.contract = plan.contract;
     else if (first) delete run.contract;
     if (plan.features?.length && (first || !fixes)) run.features = first ? plan.features : [...new Set([...(run.features || []), ...plan.features])].slice(-40);
@@ -2371,7 +2372,8 @@ export class AutoService {
   }
   /** How often the whole may be polished, and whether that is still open. After a failed test only repairs follow. */
   private polishTimes(run: AutoRun) {
-    return this.page(run.chatId) ? AUTO_LIMITS.polishRounds : run.options.discuss ? 1 : 0;
+    const again = !run.options.free && (run.polishScore ?? 10) < AUTO_LIMITS.polishScore ? 1 : 0;
+    return this.page(run.chatId) ? AUTO_LIMITS.polishRounds + again : run.options.discuss ? 1 : 0;
   }
   private polishes(run: AutoRun) {
     return !run.finalRounds && (run.polishRounds || 0) < this.polishTimes(run);
@@ -2386,7 +2388,7 @@ export class AutoService {
     // A finished product does not wait for an opinion: after two agents that gave none, it goes on to the test.
     const skip = (run.polishFailed || 0) >= 2 && !run.feedback.length;
     if (skip) this.log(run, 'Two primary agents did not finish the look at the whole, so Milo goes on without it.');
-    const answer = skip ? { ...autoPolishSchema.parse({ verdict: 'good' }), reason: 'Nobody looked at the whole; Milo measured the page.' } : await this.lead(run, signal, () => polishRequest(run, seen?.text || null), autoPolishSchema, (a) => (a.ask ? '' : !a.verdict ? '"verdict" is missing.' : a.verdict === 'improve' && !a.prompt ? '"prompt" is missing for "improve".' : '')).catch((e) => {
+    const answer = skip ? { ...autoPolishSchema.parse({ verdict: 'good' }), reason: 'Nobody looked at the whole; Milo measured the page.' } : await this.lead(run, signal, () => polishRequest(run, seen?.text || null), autoPolishSchema, (a) => (a.ask ? '' : !a.verdict ? '"verdict" is missing.' : a.verdict === 'improve' && !a.prompt ? '"prompt" is missing for "improve".' : a.verdict === 'good' && (a.score ?? 10) < AUTO_LIMITS.polishScore ? `"score" is below ${AUTO_LIMITS.polishScore}, so the verdict is "improve", with its step.` : '')).catch((e) => {
       if (e instanceof Again && !signal.aborted) this.commit(run, signal, { polishFailed: (run.polishFailed || 0) + 1 });
       throw e;
     });
@@ -2406,7 +2408,7 @@ export class AutoService {
     const [step] = this.addSteps(run, [{ title: answer.title || 'Polish the whole product', goal: answer.goal || answer.reason || 'Improve the look and feel.', difficulty: 'normal', checks, skills: answer.skills }], 0, measured ? 'repair' : 'polish');
     if (measured) run.because = `Milo measured ${measured} fault${measured === 1 ? '' : 's'} in the page`;
     step.prompt = answer.prompt!;
-    this.commit(run, signal, { phase: 'work', current: step.id, polishRounds: rounds + 1 });
+    this.commit(run, signal, { phase: 'work', current: step.id, polishRounds: rounds + 1, ...(answer.score != null ? { polishScore: answer.score } : {}) });
     this.log(run, `The lead wants to improve the whole: ${answer.reason}`);
   }
 

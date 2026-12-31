@@ -137,6 +137,7 @@ export function PlanSkills({ run, chatId, busy, act }: { run: AutoRun; chatId: s
       <h4>Skills</h4>
       <p>Guides that show agents how to do a kind of work well. Approving the plan approves the ones that are on.</p>
       <SkillChoices skills={skills} parts={(id) => steps.filter((s) => s.skills?.includes(id)).map((s) => s.title)} busy={busy} change={(id, to) => void act(() => request('auto.skill', { chatId, id, ...to }))} read={setReading} />
+      <p>Rather another one? Write its name, such as “use Hallmark”. The Catalogue on the Skills page has them all.</p>
       <Dropped skills={run.droppedSkills} />
       {open && <SkillReader skill={open} chatId={chatId} close={() => setReading(null)} />}
     </div>

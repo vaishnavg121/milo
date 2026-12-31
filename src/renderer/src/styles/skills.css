@@ -125,3 +125,10 @@
 .plugin-care { margin: 0; font-size: var(--text-sm); }
 .plugin-packages :is(h3, h4) { margin: 0; font-weight: 650; }
 .plugin-packages h3 { margin-top: var(--space-2); font-size: var(--text-lg, 17px); }
+
+.catalogue-group { margin-top: 22px; }
+.catalogue-group h3 { margin: 0 0 2px; font-size: 14px; }
+.catalogue-group > p { margin: 0 0 8px; font-size: 12px; }
+.catalogue-group .is-out strong,
+.catalogue-group .is-out > svg { opacity: 0.6; }
+.catalogue-group .skill-actions a { align-self: center; padding: 6px 8px; font-size: 12.5px; }

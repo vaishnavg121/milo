@@ -1,13 +1,16 @@
 import type { VideoMix } from '../../shared/videos';
 export type Join = { /** Changes of the person: loudness in decibels, and how fast it is spoken. */ mix?: VideoMix; scenes: string[]; /** Each voice with its place in the whole video. */ voices: { file: string; at: number }[]; music: string | null; sounds: string | null; seconds: number; out: string };
-export type Mix = Pick<Join, 'voices' | 'music' | 'sounds' | 'seconds' | 'mix'>;
+/** `own`: a recording of the user. It stays as it is, gets one even loudness, or is made clear with less noise. */
+export type Mix = Pick<Join, 'voices' | 'music' | 'sounds' | 'seconds' | 'mix'> & { own?: 'same' | 'even' | 'clean' };
 /** How loud a finished video is, as other videos are. */
 const LOUD = -14.5;
 const EVEN = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
 /** A clearer voice, whichever voice it is: no rumble, less boxiness, a little more edge without sharp s sounds, and evenly loud. */
 const VOICE = 'highpass=f=80,loudnorm=I=-18:TP=-2:LRA=7,aresample=48000,equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3500:t=q:w=1:g=2,deesser=i=0.3,acompressor=threshold=0.1:ratio=2.5:attack=8:release=120:makeup=1.4';
 /** Voice, music and effects in one file that is not finished: how loud it is gets measured first. Null when there is nothing to hear. */
-export function mixArgs({ voices, music, sounds, seconds, mix = {} }: Mix, out: string): string[] | null {
+/** Less of the steady noise behind a voice: a fan, a street, a cheap microphone. */
+const QUIET = 'afftdn=nr=14:nf=-45:tn=1,';
+export function mixArgs({ voices, music, sounds, seconds, mix = {}, own }: Mix, out: string): string[] | null {
   const files = [...voices.map((v) => v.file), ...(sounds ? [sounds] : []), ...(music ? [music] : [])];
   if (!files.length) return null;
   const parts: string[] = [];
@@ -16,7 +19,7 @@ export function mixArgs({ voices, music, sounds, seconds, mix = {} }: Mix, out: 
   const more = (db = 0) => (db ? `,volume=${db}dB` : '');
   if (voices.length) {
     voices.forEach((v, i) => parts.push(`[${i}:a]${EVEN}${pace},adelay=${Math.round(v.at * 1000)}:all=1[v${i}]`));
-    parts.push(`${voices.map((_v, i) => `[v${i}]`).join('')}amix=inputs=${voices.length}:normalize=0:duration=longest,${VOICE}${more(mix.voice)},aformat=channel_layouts=stereo,apad${music ? ',asplit=2[voice][key]' : '[voice]'}`);
+    parts.push(`${voices.map((_v, i) => `[v${i}]`).join('')}amix=inputs=${voices.length}:normalize=0:duration=longest${own === 'same' ? '' : own === 'even' ? ',loudnorm=I=-18:TP=-2:LRA=11,aresample=48000' : `,${own === 'clean' ? QUIET : ''}${VOICE}`}${more(mix.voice)},aformat=channel_layouts=stereo,apad${music ? ',asplit=2[voice][key]' : '[voice]'}`);
     ends.push('[voice]');
   }
   if (sounds) parts.push(`[${voices.length}:a]${EVEN},volume=${-6 + (mix.effects ?? 0)}dB[fx]`), ends.push('[fx]');
