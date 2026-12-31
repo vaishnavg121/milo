@@ -1,0 +1,45 @@
+/* Sharing a chat, and reading one of somebody else. */
+.share-dialog, .share-one, .share-join { display: grid; gap: 14px; }
+.share-dialog p, .share-one p, .share-card p { margin: 0; }
+.share-about { margin: 0; display: grid; gap: 10px; }
+.share-about > div { display: grid; grid-template-columns: 90px 1fr; gap: 12px; }
+.share-about dt { color: var(--muted); }
+.share-about dd { margin: 0; }
+.share-name { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.share-name label { flex: 1 1 240px; display: grid; gap: 6px; }
+.share-name input { width: 100%; }
+.share-name p { flex: 1 1 100%; font-size: 13px; }
+.share-guest { display: grid; gap: 10px; justify-items: start; padding: 18px 20px; border: 1px solid var(--border); border-radius: 22px; background: var(--hover); }
+.share-guest h2, .share-guest h3, .share-guest p { margin: 0; }
+.share-link { display: grid; gap: 10px; }
+.share-link > div, .share-end { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.share-end { padding: 14px 16px; border: 1px solid var(--border); border-radius: 18px; }
+.share-end p { flex: 1 1 260px; margin: 0; }
+.share-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.share-people li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.share-people li > span, .share-card header > span { display: grid; gap: 2px; min-width: 0; }
+.share-people small, .share-card small { color: var(--muted); }
+.share-people li > small { flex: 1 1 100%; }
+.share-card { display: grid; gap: 16px; padding: 18px 20px; }
+.share-card article { display: grid; gap: 14px; }
+.share-card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sharing-settings h3 { margin: 20px 0 8px; font-size: 15px; }
+.shared-page { display: grid; align-content: start; gap: 16px; max-width: 820px; margin: 0 auto; width: 100%; }
+.shared-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.shared-top h1 { margin: 0 0 6px; font-size: 26px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.shared-top p { margin: 0; display: flex; align-items: center; gap: 8px; }
+.shared-top p svg { flex: none; }
+.shared-note { margin: 0; color: var(--secondary); font-size: 13px; }
+.shared-messages { display: flex; flex-direction: column; gap: 18px; padding-bottom: 32px; }
+.shared-messages .message { width: 100%; max-width: none; margin: 0; }
+.shared-messages .agent-message .message-body { width: 100%; }
+.share-guest h2, .share-guest h3 { font-size: 17px; font-weight: 700; }
+.share-setup { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.share-you { display: grid; gap: 18px; }
+.shared-did summary { cursor: pointer; color: var(--secondary); font-size: 13px; }
+.shared-did ul { margin: 6px 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+.recent-item .share-news { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+@media (max-width: 560px) {
+  .shared-top { flex-direction: column; }
+  .share-about > div { grid-template-columns: 1fr; gap: 2px; }
+}

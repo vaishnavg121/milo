@@ -15,6 +15,7 @@ import type { RoutineOperations } from './routines';
 import type { CutOperations } from './cuts';
 import type { GuideOperations } from './guide';
 import type { VideoOperations } from './videos';
+import type { ShareOperations } from './share';
 import type { VaultOperations } from './vault';
 import type { NotebookOperations, RecipeOperations, RecordOperations } from './notebook';
 import type { FreeOperations } from './freeSources';
@@ -83,7 +84,7 @@ export type Preferences = {
   browserZoom?: number;
   sidebarMode?: 'expanded' | 'collapsed' | 'hover';
   layoutResetRevision?: number;
-  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'phone' | 'about' | 'notifications';
+  settingsSection?: 'general' | 'appearance' | 'models' | 'accounts' | 'usage' | 'memory' | 'workspace' | 'privacy' | 'advanced' | 'phone' | 'sharing' | 'about' | 'notifications';
   antigravityFavorites?: string[];
   antigravityRecent?: { id: string; at: string }[];
   startup?: 'restore' | 'new-chat';
@@ -177,7 +178,7 @@ export type ChatDetail = {
   interfaceMode?: 'chat' | 'work';
 };
 export interface Operations
-  extends FolderOperations, RoutineOperations, VideoOperations, CutOperations, GuideOperations, VaultOperations, MediaOperations, RecoveryOperations, NextOperations, LimitOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, UpdateOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
+  extends FolderOperations, RoutineOperations, VideoOperations, CutOperations, GuideOperations, ShareOperations, VaultOperations, MediaOperations, RecoveryOperations, NextOperations, LimitOperations, GitHubOperations, HomeOperations, ConnectionOperations, WorkspaceOperations, AgentOperations, AntigravityOperations, AttachmentOperations, PreviewOperations, ToolOperations, CliRuntimeOperations, AgentVersionOperations, AccountOperations, HandoffOperations, JevOperations, TelemetryOperations, ProjectOperations, FontOperations, FontLibraryOperations, SideChatOperations, AutoOperations, TeamOperations, MemoryOperations, NotebookOperations, RecordOperations, RecipeOperations, FreeOperations, SkillOperations, VoiceOperations, UpdateOperations, HubOperations, PluginOperations, ConversationProjectOperations, PhoneSettingsOperations {
   'ui.route': { input: SavedRoute; output: boolean };
   'project.pin': { input: { id: string; pinned: boolean }; output: boolean };
   snapshot: { input: undefined; output: Snapshot };

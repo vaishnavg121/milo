@@ -88,6 +88,7 @@ import { VaultService, type VaultReader } from './vault/service';
 import type { ChatPage } from './vault/vaultWriter';
 import { Notebook } from './notebook';
 import { Recipes } from './recipes';
+import { ShareService } from './share/shareService';
 import { redactSecrets } from './secretRedaction';
 import { SkillService } from './skillService';
 import { ChatSkills } from './chatSkills';
@@ -548,6 +549,7 @@ let conversationProjects: ConversationProjects;
 let folders: ChatFolders;
 let incognito: Incognito;
 let guide: Guide | undefined;
+let sharing: ShareService | undefined;
 /** Looked for once: a Blender that is added later is found after a restart. */
 let blenderAt: { program: string | null } | null = null;
 let tells: Tells;
@@ -1007,6 +1009,30 @@ function createPhone() {
     moved: stayAwake,
   });
 }
+function createSharing() {
+  const test = Boolean(process.env.MILO_TEST_DATA);
+  const store = { get: <T>(key: string, fallback: T) => repository.setting(key, fallback), set: (key: string, value: unknown) => repository.saveSetting(key, value) };
+  return new ShareService({
+    store,
+    file: join(app.getPath('userData'), 'credentials', 'share.key'),
+    protect: test && process.platform !== 'win32' ? { seal: async (t) => Buffer.from(t), open: async (b) => b.toString('utf8') } : { seal: encryptWindowsSecret, open: decryptWindowsSecret },
+    folder: join(app.getPath('userData'), 'shared'),
+    chat: (id) => {
+      try {
+        const { chat, messages } = repository.chat(id);
+        return { title: chat.title, updatedAt: chat.updatedAt, messages, folder: ((p) => (p.kind === 'folder' ? p.path : null))(conversationProjects.get(id)) };
+      } catch {
+        return null;
+      }
+    },
+    refuse: (id) => (repository.isIncognito(id) ? 'An incognito chat is not shared.' : SideChatService.isSide(repository, id) ? 'A side chat is not shared.' : null),
+    clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
+    label: (runtime) => (runtime?.startsWith('milo:') ? 'Milo' : runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode')),
+    relay: () => repository.setting('phone.relay', '') || (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
+    changed: () => push({ type: 'share' }),
+    asked: (name, title) => notify('always', `Let ${name} read a chat?`, `“${title}”. Compare the number in the chat’s menu, Share.`),
+  });
+}
 /** Deletes a conversation and everything that belongs to it. `learnedToo`: also what the memory took from it. */
 async function removeIncognito(id: string) {
   const files = [
@@ -1046,6 +1072,8 @@ async function removeChat(id: string, learnedToo: boolean) {
   await records.dropAll('notebook', repository);
   const removed = repository.removeChat(id);
   folders.forget(id);
+  // A chat that is gone here does not stay online.
+  await sharing?.forget(id).catch(() => {});
   if (learnedToo) {
     memory.forgetFrom(id);
     await memory.revoke();
@@ -1110,6 +1138,23 @@ async function dispatch(operation: Operation, input: any) {
         if(answer.response!==1)return false;
         antigravity.disconnectProfile(input.id);closeProfileTerminals(input.id);await antigravityCredentials.remove(input.id);return connectionProfiles.remove(input.id);
       }
+    }
+  }
+  if (operation.startsWith('share.')) {
+    const s = sharing!;
+    switch (operation) {
+      case 'share.view': return s.view();
+      case 'share.set': return s.set(input);
+      case 'share.preview': return s.preview(input.chatId);
+      case 'share.start': return s.share(input.chatId);
+      case 'share.invite': return s.invite(input.box);
+      case 'share.uninvite': return s.uninvite(input.box, input.token);
+      case 'share.decide': return s.decide(input.box, input.token, input.yes);
+      case 'share.remove': return s.remove(input.box, input.key);
+      case 'share.stop': return s.stop(input.box);
+      case 'share.join': return s.join(input.link);
+      case 'share.read': return s.read(input.box);
+      case 'share.leave': return s.leave(input.box);
     }
   }
   if (operation.startsWith('phone.')) {
@@ -3283,8 +3328,11 @@ if (ownInstance)
       memory.adopt(repository.snapshot().chats.map((c) => c.id), repository.setting<string[]>('auto.runs', []).flatMap((id) => auto.run(id) || []));
       phone = createPhone();
       void phone.start();
+      sharing = createSharing();
+      void sharing.start();
       powerMonitor.on('resume', () => {
         phone.awake();
+        sharing?.retry();
         routines?.nudge();
         void vault.diary?.tick();
       });
@@ -3447,6 +3495,7 @@ app.on('will-quit', () => {
   voice?.close();
   media?.close();
   phone?.close();
+  sharing?.close();
   routines?.close();
   videos?.close();
   cuts?.close();

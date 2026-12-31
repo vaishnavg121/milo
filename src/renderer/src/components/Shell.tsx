@@ -20,10 +20,13 @@ import {
   Square,
   X,
   Copy,
+  Users,
 } from 'lucide-react';
 import { Milo } from '../mascot/Milo';
 import { IncognitoButton, useIncognito } from './Incognito';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from './ChatKind';
+import { ShareDialog, useShares } from './Sharing';
+import type { ListedChat } from '../../../shared/contracts';
 import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from './ChatFolders';
 import type { ChatFolder } from '../../../shared/folders';
 import { IconButton, Button, Dialog } from './ui';
@@ -138,6 +141,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   const { pinned, pinnedFolders, folders, inside, recent } = sorted(shown, data);
   const hasPinned = pinned.length > 0 || pinnedFolders.length > 0 || data.projects.some((p) => p.pinned);
   const opened = useOpenFolders();
+  const [shares] = useShares();
+  const [sharing, setSharing] = useState<ListedChat | null>(null);
   const [naming, setNaming] = useState<{ folder?: ChatFolder } | null>(null),
     [moving, setMoving] = useState<string | null>(null),
     [over, setOver] = useState<string | null>(null);
@@ -267,6 +272,9 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
               }}
             >
               Move to folder
+            </button>
+            <button role="menuitem" onClick={() => { setMenu(null); setSharing(chat); }}>
+              Share
             </button>
             {chat.projectId && (
               <button
@@ -576,6 +584,16 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           </div>
         )}
         {!collapsed && folders.map(folderRow)}
+        {!collapsed && Boolean(shares?.theirs.length) && <>
+          <div className="sidebar-label">Shared with you</div>
+          {shares!.theirs.map((t) => (
+            <button key={t.box} type="button" className={`recent-item ${route.page === 'shared' && route.id === t.box ? 'selected' : ''}`} title={`${t.title}, from ${t.by}`} onClick={() => navigate({ page: 'shared', id: t.box })}>
+              <Users size={14} aria-hidden="true" />
+              <span>{t.title}</span>
+              {t.news && !(route.page === 'shared' && route.id === t.box) && <i className="share-news" aria-label="New messages" />}
+            </button>
+          ))}
+        </>}
         <div className={`sidebar-recent${over === 'out' ? ' is-over' : ''}`} {...drop(null)}>
         {recent.map((chat, index) => (
           <div key={chat.id}>
@@ -616,6 +634,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       </div>
       {naming && <FolderName folder={naming.folder} close={() => setNaming(null)} />}
       {movingChat && <MoveToFolder chat={movingChat} close={() => setMoving(null)} made={(id) => opened.set(id, true)} />}
+      {sharing && <ShareDialog chat={sharing} close={() => setSharing(null)} />}
       {rename && (
         <Dialog title="Rename conversation" close={() => setRename(null)}>
           <form
@@ -672,6 +691,7 @@ export function TitleBar({ route }: { route: Route }) {
               agents: 'Agents',
               settings: 'Settings',
               plugins: 'Plugins',
+              shared: 'A shared chat',
             } as Record<string, string>
           )[route.page];
   const control = (action: 'minimize' | 'maximize' | 'close') =>

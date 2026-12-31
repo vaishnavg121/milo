@@ -18,6 +18,8 @@ import { VIDEO_KINDS, VIDEO_SHAPES, videoTuneSchema, videoTurnSchema, videoStyle
 import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
 const id = z.uuid();
+const shareBox = z.string().regex(/^[0-9a-f]{40}$/);
+const shareKey = z.string().regex(/^[\w-]{43}$/);
 const githubRepo = z.string().regex(REPO);
 const githubPage = z.number().int().min(1).max(1000);
 const githubTarget = { chatId: id.optional(), workspaceId: id.optional() };
@@ -536,7 +538,7 @@ export const schemas = {
     browserZoom: z.number().min(.5).max(2.5).optional(),
     layoutResetRevision: z.number().int().min(0).max(2147483647).optional(),
     settingsSection: z
-      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'phone', 'about', 'notifications'])
+      .enum(['general', 'appearance', 'models', 'accounts', 'usage', 'memory', 'workspace', 'privacy', 'advanced', 'phone', 'sharing', 'about', 'notifications'])
       .optional(),
     antigravityFavorites: z.array(acpValue).max(100).optional(),
     startup: z.enum(['restore', 'new-chat']).optional(),
@@ -969,6 +971,18 @@ export const schemas = {
   'plugins.check': z.strictObject({ id: catalogId }),
   'plugins.dependencies': empty,
   'plugins.installDependency': z.strictObject({ id: z.enum(['node', 'uv', 'ffmpeg']) }),
+  'share.view': empty,
+  'share.set': z.strictObject({ name: z.string().max(80).optional(), address: z.string().trim().max(200).optional() }),
+  'share.preview': z.strictObject({ chatId: id }),
+  'share.start': z.strictObject({ chatId: id }),
+  'share.invite': z.strictObject({ box: shareBox }),
+  'share.uninvite': z.strictObject({ box: shareBox, token: shareKey }),
+  'share.decide': z.strictObject({ box: shareBox, token: shareKey, yes: z.boolean() }),
+  'share.remove': z.strictObject({ box: shareBox, key: shareKey }),
+  'share.stop': z.strictObject({ box: shareBox }),
+  'share.join': z.strictObject({ link: z.string().max(4000) }),
+  'share.read': z.strictObject({ box: shareBox }),
+  'share.leave': z.strictObject({ box: shareBox }),
   'phone.view': empty,
   'phone.deploy': empty,
   'phone.configure': z.strictObject({ on: z.boolean().optional(), manages: z.boolean().optional(), relay: z.string().trim().max(200).optional(), reconnect: z.literal(true).optional() }),

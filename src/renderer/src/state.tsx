@@ -218,7 +218,9 @@ export function useMilo() {
 }
 export type Route =
   | { page: 'home' | 'chats' | 'projects' | 'workspace' | 'agents' | 'settings' | 'plugins' | 'skills' | 'routines' | 'videos' }
-  | { page: 'chat' | 'project'; id: string };
+  | { page: 'chat' | 'project'; id: string }
+  /** A chat of somebody else, by its box. */
+  | { page: 'shared'; id: string };
 export function date(value: string) {
   return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }

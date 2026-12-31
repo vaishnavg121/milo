@@ -22,6 +22,7 @@ import './styles/skills.css';
 import './styles/routines.css';
 import './styles/videos.css';
 import './styles/ask.css';
+import './styles/sharing.css';
 import './styles/material.css';
 import './styles/folders.css';
 import './styles/incognito.css';

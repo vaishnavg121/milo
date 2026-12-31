@@ -20,6 +20,7 @@ import { SettingsView } from './views/Settings';
 import { AgentProvider } from './agentState';
 import { AgentPanel } from './components/AgentPanel';
 import { RoutinesPage } from './views/Routines';
+import { SharedView } from './views/Shared';
 import { VideosPage } from './views/Videos';
 import { SkillsPage } from './views/Skills';
 import { WorkingMode } from './views/WorkingMode';
@@ -91,7 +92,7 @@ function Desktop() {
       .catch((e) => setLaunchError(e.message));
   }, [loading]);
   useEffect(() => {
-    if (routeReady) void request('ui.route', route).catch(() => {});
+    if (routeReady && route.page !== 'shared') void request('ui.route', route).catch(() => {});
   }, [route, routeReady]);
   const [tool, setTool] = useState<string | null>(null);
   const [toolLaunch, setToolLaunch] = useState<ToolLaunch | null>(null);
@@ -188,12 +189,15 @@ function Desktop() {
       setSettingsTarget(detail?.target);
       setRoute({ page: 'settings' });
     };
+    const openShared = (event: Event) => setRoute({ page: 'shared', id: (event as CustomEvent<{ box: string }>).detail.box });
     window.addEventListener('milo:open-settings', openSettings);
+    window.addEventListener('milo:shared', openShared);
     // A file named in chat: show the editor tool; the dock opens the file.
     const openFile = () => setTool('editor');
     window.addEventListener('milo:open-file', openFile);
     return () => {
       window.removeEventListener('milo:open-settings', openSettings);
+      window.removeEventListener('milo:shared', openShared);
       window.removeEventListener('milo:open-file', openFile);
     };
   }, []);
@@ -427,6 +431,7 @@ function Desktop() {
           {route.page === 'skills' && <SkillsPage />}
           {route.page === 'routines' && <RoutinesPage />}
           {route.page === 'videos' && <VideosPage />}
+          {route.page === 'shared' && <SharedView key={route.id} box={route.id} left={() => setRoute({ page: 'home' })} />}
           {route.page === 'plugins' && <PluginsView key={`${pluginsTarget.at}/${fresh}`} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
           {route.page === 'settings' && (
             <SettingsView
