@@ -205,7 +205,7 @@ It ${GUIDES[v.kind || 'explain'].is}.
 This is scene ${v.scenes.indexOf(scene) + 1} of ${v.scenes.length}, “${scene.title}”, ${scene.seconds!.toFixed(1)} seconds long.
 What should be seen: ${scene.show}
 ${said.length ? `The voice says: “${scene.say}”` : 'Nobody speaks in this scene.'}
-${scene.wish ? `The person asked for this change: ${scene.wish}\n` : ''}${used.length ? `The other scenes use: ${used.join(', ')}. Take another arrangement when it shows this as well.\n` : ''}
+${scene.wish ? `The person asked for this change: ${scene.wish}\n` : ''}${used.length ? `The other scenes use: ${used.join(', ')}. Take another arrangement or at least another place, so that no two scenes look alike.\n` : ''}
 The arrangements:
 ${LAYOUTS}
 

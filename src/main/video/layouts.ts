@@ -115,8 +115,11 @@ export const thingsOf = (l: Layout): string[] => {
   }
 };
 
+/** What kind of picture it is, for telling scenes apart. */
+export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout);
+
 /** The page of one scene. `art` gives the file of a thing, or null when there is no drawing of it. */
-export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette, art: (name: string) => string | null): { html: string; sounds: VideoCue[] } {
+export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0): { html: string; sounds: VideoCue[] } {
   const { width: W, height: H } = SIZE[shape];
   const tall = shape === 'tall';
   const c = PALETTES[palette];
@@ -176,7 +179,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     const html = `<h1 class="title fx-words" style="--at:${at};left:${SIDE / 2}px;width:${W - SIDE}px;top:${r(y)}px;font-size:${r(size)}px">${rows.map((row) => row.split(' ').map((w) => `<span style="--i:${i++}">${marked.has(plainWord(w)) ? `<b class="fx-mark" style="--mark:var(--accent);--at:${at + 0.7};--for:.5">${esc(w)}</b>` : esc(w)}</span>`).join(' ')).join('<br>')}</h1>`;
     return { html, end: y + rows.length * size * 1.08 };
   };
-  const shapes = (inner: string) => `<svg class="at" style="left:0;top:0" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${inner}</svg>`;
+  const shapes = (inner: string, behind = false) => `<svg class="at" style="left:0;top:0${behind && again % 2 ? ';transform:scaleX(-1)' : ''}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${inner}</svg>`;
   const hill = (y: number, high: number, colour: string, shift = 0) => `<path fill="${colour}" d="M0 ${y}Q${W * (0.18 + shift)} ${y - high} ${W * (0.42 + shift)} ${y - high * 0.35}T${W * 0.8} ${y - high * 0.6}T${W} ${y - high * 0.3}V${H}H0Z"/>`;
   const wave = (y: number, colour: string, shift: number, extra = '') => {
     const step = W / 6;
@@ -196,17 +199,20 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
 
   if (l.layout === 'place') {
     const wet = l.place === 'water' || l.place === 'ice';
-    const line = wet ? (tall ? (l.items.some((i) => i.where === 'below') ? 620 : 740) : l.items.some((i) => i.where === 'below') ? 450 : 540) : l.place === 'room' ? (tall ? 960 : 770) : (tall ? 960 : 770);
+    const swims = l.items.some((i) => i.where === 'below');
+    // With nothing above the water, the second look at it is taken from below.
+    const dive = again > 0 && swims && !l.title && l.items.every((i) => i.where === 'below');
+    const line = wet ? (tall ? (dive ? 250 : swims ? 620 : 740) : dive ? 130 : swims ? 450 : 540) : l.place === 'room' ? (tall ? 960 : 770) : (tall ? 960 : 770);
     const head = headline(l.title, TOP, 2, tall ? 104 : 92, 0.1);
     const sun = c.sky === PALETTES.night.sky ? '#f4f0d8' : '#ffd25e';
     if (l.place === 'room') body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/><rect x="${W * 0.58}" y="${tall ? 420 : 170}" width="${tall ? 330 : 460}" height="${tall ? 400 : 420}" rx="24" fill="${c.paper}"/><rect x="${W * 0.58 + 24}" y="${(tall ? 420 : 170) + 24}" width="${(tall ? 330 : 460) - 48}" height="${(tall ? 400 : 420) - 48}" rx="10" fill="${c.water}" opacity=".45"/><path stroke="${c.paper}" stroke-width="18" d="M${W * 0.58 + (tall ? 165 : 230)} ${tall ? 420 : 170}v${tall ? 400 : 420}"/><rect y="${line - 6}" width="${W}" height="${H}" fill="${c.ground}"/><rect y="${line - 6}" width="${W}" height="26" fill="${c.main}"/><rect x="${W * 0.08}" y="${line + 20}" width="${W * 0.84}" height="${tall ? 200 : 90}" fill="${c.back}" opacity=".35"/>${tall ? [0.08, 0.52].map((x) => `<rect x="${W * x}" y="1330" width="${W * 0.4}" height="430" rx="20" fill="${c.back}" opacity=".55"/><circle cx="${W * (x + 0.2)}" cy="1430" r="24" fill="${c.main}"/>`).join('') : ''}`);
-    else body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/><circle cx="${W * 0.84}" cy="${Math.max(head.end + 70, tall ? 300 : 200)}" r="${tall ? 78 : 84}" fill="${sun}"/>${cloud(W * 0.06, Math.max(head.end + 40, tall ? 260 : 130), tall ? 1.1 : 1.3, 70)}${cloud(W * 0.5, Math.max(head.end + 90, tall ? 400 : 240), 0.8, -60)}${hill(line + 10, tall ? 210 : 190, c.back)}${wet ? hill(line + 10, tall ? 90 : 80, l.place === 'ice' ? c.ground : PALETTES.meadow.back, 0.2) : ''}`);
+    else body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/><circle cx="${W * 0.84}" cy="${Math.max(head.end + 70, tall ? 300 : 200)}" r="${tall ? 78 : 84}" fill="${sun}"/>${cloud(W * 0.06, Math.max(head.end + 40, tall ? 260 : 130), tall ? 1.1 : 1.3, 70)}${cloud(W * 0.5, Math.max(head.end + 90, tall ? 400 : 240), 0.8, -60)}${hill(line + 10, tall ? 210 : 190, c.back)}${wet ? hill(line + 10, tall ? 90 : 80, l.place === 'ice' ? c.ground : PALETTES.meadow.back, 0.2) : ''}`, true);
     let depth = '';
     if (wet) {
       const deep = tall ? 1500 : 960;
       const plant = (x: number, y: number, h: number) => `<g class="fx-bob" style="--y:0px;--turn:7deg;--for:2.4;transform-origin:50% 100%"><path fill="none" stroke="#2f8f6b" stroke-width="16" stroke-linecap="round" d="M${x} ${y}q-26 ${-h * 0.3} 0 ${-h * 0.55}t0 ${-h * 0.45}M${x + 34} ${y}q22 ${-h * 0.2} 0 ${-h * 0.4}t4 ${-h * 0.3}"/></g>`;
-      body += shapes(wave(line, c.water, -90));
-      depth = shapes(`${l.place === 'water' ? wave(line + 6, c.water, 80, 'opacity=".5"') : ''}<path fill="${c.deep}" opacity=".45" d="M0 ${line + (tall ? 260 : 210)}Q${W * 0.3} ${line + (tall ? 210 : 170)} ${W * 0.6} ${line + (tall ? 265 : 215)}T${W} ${line + (tall ? 240 : 190)}V${H}H0Z"/>${plant(W * 0.1, deep + 60, tall ? 330 : 190)}${plant(W * 0.86, deep + 50, tall ? 400 : 220)}<path fill="#e3c48f" d="M0 ${deep + 40}Q${W * 0.3} ${deep - 50} ${W * 0.62} ${deep + 30}T${W} ${deep}V${H}H0Z"/><path fill="#cda76d" d="M0 ${deep + (tall ? 180 : 80)}Q${W * 0.4} ${deep + (tall ? 90 : 40)} ${W} ${deep + (tall ? 200 : 86)}V${H}H0Z"/><ellipse cx="${W * 0.3}" cy="${deep + 30}" rx="74" ry="38" fill="#8d9aa6"/><ellipse cx="${W * 0.37}" cy="${deep + 44}" rx="44" ry="24" fill="#a9b5bf"/>`);
+      body += shapes(wave(line, c.water, -90), true);
+      depth = shapes(`${l.place === 'water' ? wave(line + 6, c.water, 80, 'opacity=".5"') : ''}<path fill="${c.deep}" opacity=".45" d="M0 ${line + (tall ? 260 : 210)}Q${W * 0.3} ${line + (tall ? 210 : 170)} ${W * 0.6} ${line + (tall ? 265 : 215)}T${W} ${line + (tall ? 240 : 190)}V${H}H0Z"/>${plant(W * 0.1, deep + 60, tall ? 330 : 190)}${plant(W * 0.86, deep + 50, tall ? 400 : 220)}<path fill="#e3c48f" d="M0 ${deep + 40}Q${W * 0.3} ${deep - 50} ${W * 0.62} ${deep + 30}T${W} ${deep}V${H}H0Z"/><path fill="#cda76d" d="M0 ${deep + (tall ? 180 : 80)}Q${W * 0.4} ${deep + (tall ? 90 : 40)} ${W} ${deep + (tall ? 200 : 86)}V${H}H0Z"/><ellipse cx="${W * 0.3}" cy="${deep + 30}" rx="74" ry="38" fill="#8d9aa6"/><ellipse cx="${W * 0.37}" cy="${deep + 44}" rx="44" ry="24" fill="#a9b5bf"/>`, true);
     } else if (l.place === 'land') body += shapes(`<path fill="${c.ground}" d="M0 ${line - 20}Q${W * 0.5} ${line - 70} ${W} ${line - 20}V${H}H0Z"/><path fill="${c.main}" opacity=".18" d="M0 ${line + 150}Q${W * 0.4} ${line + 80} ${W} ${line + 170}V${H}H0Z"/>${tall ? `<path fill="${c.main}" opacity=".18" d="M0 1560Q${W * 0.6} 1470 ${W} 1580V${H}H0Z"/>${pebbles}` : ''}`);
     const items = l.items.map((i) => ({ ...i, where: i.where === 'ground' || (i.where === 'below' && !wet) ? ('top' as const) : i.where })).filter((i) => art(i.thing));
     const lid = tall ? 74 : 60;
@@ -220,7 +226,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
       if (!cells.length) continue;
       const [from, to] = where === 'sky' ? [head.end + 30, line - (tall ? 300 : 220)] : where === 'below' ? [line + (l.place === 'ice' ? lid : 30) + 20, END] : [head.end + 20, line];
       const slot = (W - 2 * SIDE) / cells.length;
-      const base = { small: tall ? 210 : 170, medium: tall ? 350 : 290, large: tall ? 520 : 420 };
+      const base = dive ? { small: tall ? 300 : 230, medium: tall ? 440 : 360, large: tall ? 600 : 480 } : { small: tall ? 210 : 170, medium: tall ? 350 : 290, large: tall ? 520 : 420 };
       const labelled = row.some((i) => i.label);
       let at = 0;
       for (const [j, i] of cells.entries()) {
@@ -230,12 +236,13 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
         const under = !floats ? 0 : /^ice(berg)?$/.test(i.thing) ? 0.8 : 0.36;
         const size = Math.min(base[i.size] * (i.k ? 0.72 : 1) * (under > 0.5 ? 1.15 : 1), slot * (cells.length > 1 ? 0.94 : 1), where === 'sky' ? Math.max(120, most) : floats ? Math.min(most / (1 - under), (END + 20 - line) / under) : most);
         const x = SIDE + slot * (j + 0.5);
+        const swing = dive ? Math.max(46, (to - from - size) * 0.32) : 46;
         if (!i.k) {
           at = time(i.on, n++, items.length);
           cue(at, i.move === 'rise' || i.move === 'cross' ? 'whoosh' : 'pop');
         }
         const when = r(at + i.k * 0.18);
-        const y = where === 'top' ? (floats ? line - size * (0.5 - under) : line - size * 0.47 - (l.place === 'land' ? 34 : 0)) : where === 'sky' ? from + (labelled ? letters * 1.9 : 0) + size / 2 : (from + to + (labelled ? letters * 1.9 : 0)) / 2 + (j % 2 ? 46 : -16) * (cells.length > 1 ? 1 : 0);
+        const y = where === 'top' ? (floats ? line - size * (0.5 - under) : line - size * 0.47 - (l.place === 'land' ? 34 : 0)) : where === 'sky' ? from + (labelled ? letters * 1.9 : 0) + size / 2 : (from + to + (labelled ? letters * 1.9 : 0)) / 2 + (j % 2 ? swing : dive ? -swing : -16) * (cells.length > 1 ? 1 : 0);
         const go = i.move === 'rise' ? `--from:${r(Math.max(200, END - y))}px` : i.move === 'sink' ? `--from:${r(-Math.max(180, y - line))}px` : i.move === 'fall' ? `--from:${r(-(y - from) * 0.7 - 80)}px` : '';
         const drift = i.move === 'cross' ? `fx-drift` : i.move === 'bob' || where !== 'top' || floats ? 'fx-bob' : '';
         // Most of the flat drawings look to the left.

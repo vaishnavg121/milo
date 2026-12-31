@@ -19,7 +19,7 @@ import type { Repository } from '../database';
 import { tellsTooMuch } from '../../shared/miloPlugins';
 import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
-import { layoutSchema, lookOf, OWN, pageOf, paletteOf, thingsOf, type Layout } from './layouts';
+import { layoutSchema, lookOf, OWN, pageOf, kindOf, paletteOf, thingsOf, type Layout } from './layouts';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
 import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, layoutRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
@@ -526,7 +526,9 @@ export class VideoService {
       await this.scenery(v, one, v.chatId, parts, lookFile, signal, looks, (doing) => show(`${doing} “${one.title}”`));
       at.clear();
     }
-    await Promise.all([v.chatId, ...lanes].slice(0, wait.length).map(lane));
+    // An arrangement is a short answer, and each has to know the others.
+    const free = v.models.team === 'free' && paletteOf(await readFile(lookFile, 'utf8').catch(() => null));
+    await Promise.all([v.chatId, ...lanes].slice(0, free ? 1 : wait.length).map(lane));
     // Not every service answers several questions at once. What failed beside others gets a second try, alone.
     if (failed.size) {
       wait.push(...failed.keys());
@@ -699,8 +701,16 @@ export class VideoService {
       return all[name] ? name : fitting(names, name.replace(/-/g, ' '), 1)[0] || null;
     };
     await mkdir(path.join(parts, 'art'), { recursive: true });
+    const used = v.scenes.flatMap((x) => (x !== s && v.kept[x.id]?.plan ? [v.kept[x.id].plan!] : []));
+    // One picture for a whole video is dull. A person who asks for it again may have it.
+    const dull = (l: Layout) => !s.wish && used.filter((u) => kindOf(u) === kindOf(l)).length >= (v.scenes.length > 5 ? 2 : 1);
+    let told = false;
     const missing = (l: Layout) => {
       const none = thingsOf(l).filter((t) => !known(t));
+      if (!none.length && !told && dull(l)) {
+        told = true;
+        return `other scenes already look like this (“${kindOf(l)}”). Show this one with another arrangement or in another place.`;
+      }
       return none.length ? `there is no drawing of ${none.map((t) => `“${t}”`).join(', ')}. Take another thing from the list, or leave it out.` : '';
     };
     let now = v.kept[s.id].plan || null;
@@ -708,10 +718,9 @@ export class VideoService {
     let problems: string[] = [];
     for (let tries = 0; tries <= TRIES; tries++) {
       doing(tries ? 'Repairs' : seen ? 'Improves' : 'Draws');
-      const used = v.scenes.flatMap((x) => (x !== s && v.kept[x.id]?.plan ? [v.kept[x.id].plan!.layout] : []));
       let got;
       try {
-        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, v.kept[s.id].words || [], { look: look !== null, things, used, now, seen: tries ? [] : seen, problems, guides: this.taught(v) }), layoutSchema, (a) => missing(a.scene), signal);
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, v.kept[s.id].words || [], { look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v) }), layoutSchema, (a) => missing(a.scene), signal);
       } catch (e) {
         if (best && !signal.aborted) break;
         throw e;
@@ -724,7 +733,7 @@ export class VideoService {
       const page = pageOf(got.scene, v.shape, s.seconds!, v.kept[s.id].words || [], paletteOf(look)!.palette, (t) => {
         const name = known(t);
         return name && (all[name] ? `art/${name}.svg` : name);
-      });
+      }, v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && kindOf(v.kept[x.id].plan!) === kindOf(got.scene)).length);
       const trial = path.join(parts, `.${s.id}.html`);
       await writeFile(trial, page.html);
       doing('Checks');

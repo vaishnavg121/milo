@@ -191,6 +191,8 @@ test('arrangements are filled in by a model and drawn by Milo, whatever the word
   assert.equal(html.match(/art\/fish\.svg/g)!.length, 3);
   assert.deepEqual(sounds.map((s) => s.at), [1.2, 2.8], 'each arrives just before its word');
   assert.deepEqual(thingsOf(place), ['ice', 'fish', 'nothing-like-it']);
+  const under = layoutSchema.parse({ scene: { layout: 'place', place: 'water', items: [{ thing: 'fish', where: 'below' }] } }).scene;
+  assert.notEqual(pageOf(under, 'tall', 5, words, 'ice', art, 1).html, pageOf(under, 'tall', 5, words, 'ice', art).html, 'the same place looks different the second time');
   assert.throws(() => layoutSchema.parse({ scene: { layout: 'change', percent: 0 } }));
   for (const p of Object.keys(PALETTES) as Palette[]) assert.deepEqual(paletteOf(lookOf(p, 'Source Serif 4')), { palette: p, font: 'Source Serif 4' });
   assert.equal(paletteOf(':root{--a:red}'), null);

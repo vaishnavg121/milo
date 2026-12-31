@@ -32,6 +32,7 @@ So a change to one scene films one scene.
 - **Arrangements for free models** (`layouts.ts`): drawing a whole page by hand took a free model four to six minutes for a scene, and the result was poor.
   With free models only, the model now chooses one of eight arrangements (a place, scales, dots, a change to scale, a number, bars, steps, words) and fills
   it in with things, words and the spoken word at which each arrives. Milo draws it, in one of six palettes, so nothing stands in a wrong place.
+  A second scene in the same place is refused once, and then drawn from the other side and nearer (`again`). Scenes are arranged one after another, so that each knows the others.
   The choice is kept (`kept[id].plan`), and a wish or a weak look changes it. Other models draw freely as before, and so does a video whose
   look.css was written by a model (`paletteOf` is null). What no arrangement can show, free models cannot show either: the user hears nothing of that yet.
 - **Ready-made movements** (`effects.ts`, classes `fx-…` in `base.css`) and **the way one scene becomes the next** (`turn`): the last
