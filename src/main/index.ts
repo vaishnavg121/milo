@@ -83,7 +83,9 @@ import { AgentService, holdsNotes } from './agentService';
 import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory, smallShare } from './projectMemory';
+import { Diary } from './vault/diary';
 import { VaultService, type VaultReader } from './vault/service';
+import type { ChatPage } from './vault/vaultWriter';
 import { Notebook } from './notebook';
 import { Recipes } from './recipes';
 import { redactSecrets } from './secretRedaction';
@@ -2051,6 +2053,8 @@ async function dispatch(operation: Operation, input: any) {
     case 'vault.forget': return vault.forget();
     case 'vault.read': return vault.read(input.path, input.on);
     case 'vault.write': return vault.write(input);
+    case 'vault.diary': vault.diary!.set(input); return vault.view();
+    case 'vault.diaryNow': vault.diary!.writeNow(); return vault.view();
     case 'vault.account': return vault.account(input.key, input.answer, input.chatId);
     case 'vault.suggestion': return vault.away(input.id);
     case 'vault.chat': return vault.chat(input.chatId);
@@ -2509,6 +2513,13 @@ if (ownInstance)
         // A conversation that never chose a project has none, except OpenCode's, which works in the open folder.
         return project.kind === 'folder' ? project.path : project.source === 'default' && workspaceId && antigravity.runtime(chatId) === 'opencode' ? workspace.root(workspaceId) : null;
       };
+      const vaultChats = (since: string, until: string): ChatPage[] => repository.snapshot().chats.filter((c) => c.updatedAt > since && mainConversation(c.id) === c.id).flatMap((c) => {
+          const { messages } = repository.chat(c.id);
+          const last = messages.at(-1)?.createdAt || '';
+          if (last <= since || last > until) return [];
+          const root = projectRoot(c.id);
+          return [{ id: c.id, title: c.title, project: root ? projectName(root) : null, projectId: root ? ProjectIntelService.key(root) : null, apart: Boolean(root && memory.apart(ProjectIntelService.key(root))), messages }];
+        });
       vault = new VaultService(repository, {
         file: join(app.getPath('userData'), 'vault-index.sqlite3'),
         main: (chatId) => ['auto', 'team', 'sidechat'].map((k) => repository.setting<string | null>(`${k}.parent/${chatId}`, null)).find(Boolean) || chatId,
@@ -2524,13 +2535,7 @@ if (ownInstance)
         clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
         label: (runtime) => runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode'),
         projects: () => memory.page().projects.map((p) => ({ id: p.id, name: p.name, apart: !p.shared, rules: p.rules.map((r) => r.text), entries: p.entries })),
-        chats: (since, until) => repository.snapshot().chats.filter((c) => c.updatedAt > since && mainConversation(c.id) === c.id).flatMap((c) => {
-          const { messages } = repository.chat(c.id);
-          const last = messages.at(-1)?.createdAt || '';
-          if (last <= since || last > until) return [];
-          const root = projectRoot(c.id);
-          return [{ id: c.id, title: c.title, project: root ? projectName(root) : null, apart: Boolean(root && memory.apart(ProjectIntelService.key(root))), messages }];
-        }),
+        chats: vaultChats,
         open: (url) => shell.openExternal(url),
         changed: (chatId) => push({ type: 'vault', chatId }),
         ...(process.env.MILO_TEST_DATA ? { writeMs: 300 } : {}),
@@ -2977,6 +2982,17 @@ if (ownInstance)
         windows: startup,
       });
       routines.begin();
+      vault.diary = new Diary(repository, {
+        vault, chats: vaultChats,
+        clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
+        label: (runtime) => ({ codex: 'ChatGPT', 'claude-code': 'Claude' } as Record<string, string>)[runtime || ''] || runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode'),
+        think: (...a) => auto.think(...a),
+        room: join(app.getPath('userData'), 'diary'),
+        projects: conversationProjects,
+        forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
+        changed: () => push({ type: 'vault' }),
+      });
+      vault.diary.begin();
       videos = new VideoService(repository, {
         auto, projects: conversationProjects,
         place: () => join(ownFolders(), '..', 'Milo Videos'),
@@ -3107,6 +3123,7 @@ if (ownInstance)
       powerMonitor.on('resume', () => {
         phone.awake();
         routines?.nudge();
+        void vault.diary?.tick();
       });
       protocol.handle('milo', async (request) => {
         try {
@@ -3276,6 +3293,7 @@ app.on('will-quit', () => {
   preview.close();
   terminals.closeAll();
   notebook?.close();
+  void vault?.diary?.close();
   void vault?.close();
   repository?.close();
 });

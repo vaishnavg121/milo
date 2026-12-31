@@ -787,6 +787,8 @@ export const schemas = {
   'vault.forget': z.undefined(),
   'vault.read': z.strictObject({ path: z.string().min(1).max(400), on: z.boolean() }),
   'vault.write': z.strictObject({ projects: z.boolean().optional(), chats: z.boolean().optional() }),
+  'vault.diary': z.strictObject({ on: z.boolean().optional(), time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(), writer: z.enum(['free', 'here']).optional() }),
+  'vault.diaryNow': z.undefined(),
   'vault.account': z.strictObject({ key: z.string().regex(/^(?:claude-code|codex|opencode):[\w.:-]{1,80}$/), answer: z.enum(['ask', 'yes', 'no']), chatId: id.optional() }),
   'vault.suggestion': z.strictObject({ id }),
   'vault.chat': z.strictObject({ chatId: id }),

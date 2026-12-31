@@ -8,7 +8,7 @@ import type { TurnResult, Unattended } from './cliRuntimeService';
 import type { AutoAgents } from './autoOpenCode';
 import { NoFree, nowDoing } from './autoOpenCode';
 import { FreeRests, isAway, isBusy, serviceName } from './freeRests';
-import { fewRequests, guessWork, privacyOf, rankOf, shortOnly, smallHere, type Privacy, type WorkKind } from '../shared/workModels';
+import { fewRequests, guessWork, neverLearns, privacyOf, rankOf, shortOnly, smallHere, type Privacy, type WorkKind } from '../shared/workModels';
 import { PROJECT_HOME, type ConversationProjects } from './conversationProjects';
 import { AutoRouter, costOf, describeModel, newest, pointsOf, serviceUsage, type AutoTask, type Evaluate } from './autoRouter';
 import { AutoScores, HARD_TRYOUT, hardFolder, judge, judgeHard, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
@@ -2513,6 +2513,7 @@ export class AutoService {
     const kept = { shared: false, resting: [] as string[] };
     const allow = (model: string, local: boolean, sees = false) => {
       if (seeing && !sees) return false;
+      if (run.options.reads && !(local || (run.options.reads === 'strict' && neverLearns(model)))) return false;
       this.privacy.set(model, privacyOf(model, local));
       if (!run.options.share && privacyOf(model, local) === 'shared') return !(kept.shared = true);
       const until = local ? null : this.rests.until(model);

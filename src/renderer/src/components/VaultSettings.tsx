@@ -1,12 +1,51 @@
 import { ExternalLink, NotebookText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { VaultAnswer, VaultView } from '../../../shared/vault';
+import type { DiaryView, VaultAnswer, VaultView } from '../../../shared/vault';
 import { request, useMilo } from '../state';
 import { Button } from './ui';
 import { SettingsGroup, SettingsRow } from './SettingsControls';
 
 const count = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
 const ANSWER: Record<VaultAnswer, string> = { ask: 'Ask me', yes: 'Allowed', no: 'Not allowed' };
+
+const STATE = { written: 'Written', part: 'Partly written', waiting: 'Waiting' } as const;
+const dayName = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+/** The diary of the user's conversations: when, by whom, and how the last days went. */
+function Diary({ view, act }: { view: DiaryView; act: (work: Promise<VaultView>) => void }) {
+  const set = (change: { on?: boolean; time?: string; writer?: DiaryView['writer'] }) => act(request('vault.diary', change));
+  return (
+    <section className="memory-part" aria-label="Diary">
+      <SettingsRow title="Diary of your conversations" description="Every night Milo saves a copy of each conversation, and free models tell the day in a diary, with pages for your projects and for what you learned. If the computer was off or no model had room, it is made up for later. Your own words and ticks on a page stay.">
+        <input role="switch" type="checkbox" aria-label="Write a diary into the vault" checked={view.on} onChange={(e) => set({ on: e.target.checked })} />
+      </SettingsRow>
+      {view.on && (
+        <>
+          <SettingsRow title="Time" description="Milo must be running then, or it writes at the next start.">
+            <input type="time" aria-label="Time of the diary" key={view.time} defaultValue={view.time} onBlur={(e) => e.target.value && e.target.value !== view.time && set({ time: e.target.value })} />
+          </SettingsRow>
+          <SettingsRow title="Who writes" description="Services that may learn from your conversations never get them.">
+            <select aria-label="Who writes the diary" value={view.writer} onChange={(e) => set({ writer: e.target.value as DiaryView['writer'] })}>
+              <option value="free">Free models that don’t learn from it</option>
+              <option value="here">Only models on this computer</option>
+            </select>
+          </SettingsRow>
+          <SettingsRow title="Today" description={view.running ? `${view.running}…` : 'Writes what is there until now. The night adds the rest.'}>
+            <Button type="button" disabled={Boolean(view.running)} onClick={() => act(request('vault.diaryNow', undefined))}>{view.running ? 'Writing' : 'Write today now'}</Button>
+          </SettingsRow>
+          {view.days.length > 0 && (
+            <ul className="memory-lines" aria-label="The last days">
+              {view.days.map((d) => (
+                <li key={d.date}>
+                  <span className="memory-text">{dayName(d.date)}<small className="muted">{[STATE[d.state], d.why, d.until && `Next try ${new Date(d.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`].filter(Boolean).map((t) => String(t).replace(/\.$/, '')).join('. ')}</small></span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 /** Settings → Memory → Your vault: what Milo may read in the user's Obsidian vault, who may get it, and what Milo writes there. */
 export function VaultSettings() {
@@ -78,6 +117,7 @@ export function VaultSettings() {
               </SettingsRow>
             ))}
           </section>
+          {view.diary && <Diary view={view.diary} act={act} />}
           <SettingsRow title="Write down what projects learned" description="One note for each project in “Milo”: decisions, where the work stands, what worked and what did not. What you add around Milo’s part stays.">
             <input role="switch" type="checkbox" aria-label="Write project notes into the vault" checked={view.write.projects} onChange={(e) => write({ projects: e.target.checked })} />
           </SettingsRow>

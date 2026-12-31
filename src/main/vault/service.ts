@@ -7,6 +7,7 @@ import { VAULT_OWN, type VaultAnswer, type VaultChat, type VaultSuggestion, type
 import type { HandoffService } from '../handoffService';
 import { isGreeting } from '../memoryMatch';
 import { VaultIndex, within, type VaultHit } from './vaultIndex';
+import type { Diary } from './diary';
 import { VaultWriter, type ChatPage, type ProjectPage } from './vaultWriter';
 
 /** What Milo's memory and notebook ask before they hand something on that came from the vault. Outside of a message to an agent: no. */
@@ -42,6 +43,8 @@ export class VaultService {
   private problem = '';
   private timer: NodeJS.Timeout | null = null;
   private writing: Promise<void> = Promise.resolve();
+  /** The diary that is written there, when there is one. */
+  diary: Diary | null = null;
   constructor(
     private repo: { setting: <T>(key: string, fallback: T) => T; saveSetting: (key: string, value: unknown) => void },
     private deps: {
@@ -81,12 +84,13 @@ export class VaultService {
   async view(): Promise<VaultView> {
     const s = this.saved();
     const accounts = this.deps.accounts().map((a) => ({ ...a, answer: s?.accounts[a.key] || ('ask' as const) }));
-    if (!s) return { folder: null, problem: '', folders: [], notes: { ready: 0, private: 0, other: 0, unreadable: 0 }, reading: false, write: { projects: false, chats: false }, written: null, accounts, suggestions: [] };
+    if (!s) return { folder: null, problem: '', folders: [], notes: { ready: 0, private: 0, other: 0, unreadable: 0 }, reading: false, write: { projects: false, chats: false }, written: null, accounts, suggestions: [], diary: null };
     const there = await this.there(s.folder);
     return {
       folder: s.folder, problem: there ? this.problem : 'This folder cannot be reached right now. Milo goes on without it.', folders: there ? await VaultIndex.folders(s.folder, s.read) : [],
       notes: this.books().counts(), reading: this.reading !== null, write: { projects: s.projects, chats: Boolean(s.chats) }, written: s.written, accounts,
       suggestions: this.waiting().map(({ id, title, text, by, at }) => ({ id, title, text, by, at })),
+      diary: this.diary?.view() || null,
     };
   }
   private there = (folder: string) => stat(folder).then((x) => x.isDirectory(), () => false);
@@ -98,6 +102,7 @@ export class VaultService {
     const now = this.saved();
     if (now?.folder === place) return this.view();
     await this.halt();
+    this.diary?.reset();
     this.books().clear();
     // Which folders may be read is chosen anew: the same names can hold something else in another vault.
     this.repo.saveSetting('vault', { folder: place, read: [], projects: true, chats: null, written: null, accounts: now?.accounts || {} } satisfies Saved);
@@ -107,6 +112,7 @@ export class VaultService {
   /** Milo knows nothing of the vault afterwards. What it wrote there stays, it is the user's. */
   async forget() {
     await this.halt();
+    this.diary?.reset();
     this.books().clear();
     const now = this.saved();
     if (now) this.repo.saveSetting('vault', null);
@@ -324,6 +330,18 @@ export class VaultService {
     this.timer = setTimeout(() => void this.writeNow(), this.deps.writeMs ?? 20_000);
     this.timer.unref?.();
   }
+  /** Something written in "Milo", after what is being written there now. An error is the caller's. */
+  work<T>(job: (writer: VaultWriter, root: string) => Promise<T>): Promise<T> {
+    const done = this.writing.then(async () => {
+      const s = this.saved();
+      if (!s || !(await this.there(s.folder))) throw Error('Your vault cannot be reached right now.');
+      const out = await job(this.writer, s.folder);
+      if (this.saved()?.folder === s.folder) this.save({ written: new Date().toISOString() });
+      return out;
+    });
+    this.writing = done.then(() => {}, () => {});
+    return done;
+  }
   writeNow(): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -332,7 +350,9 @@ export class VaultService {
       if (!s || !(await this.there(s.folder))) return;
       let wrote = false;
       try {
-        if (s.projects) for (const p of this.deps.projects()) wrote = (await this.writer.project(s.folder, p)) || wrote;
+        const told = new Map((this.diary?.stories() || []).map((p) => [p.id, p]));
+        const pages = s.projects ? this.deps.projects() : [];
+        for (const p of [...pages, ...[...told.values()].filter((t) => !pages.some((x) => x.id === t.id)).map((t) => ({ id: t.id, name: t.name, apart: true, rules: [], entries: [] }))]) wrote = (await this.writer.project(s.folder, p, told.has(p.id) ? this.diary!.story(this.writer, told.get(p.id)!) : null)) || wrote;
         if (s.chats) for (const c of this.deps.chats(s.chats, new Date(Date.now() - FINISHED_MS).toISOString())) wrote = (await this.writer.chat(s.folder, c)) || wrote;
         wrote = (await this.writer.suggestions(s.folder, this.waiting())) || wrote;
         if (this.problem.startsWith(WRITE)) this.problem = '';

@@ -6,10 +6,29 @@ import { MEMORY_LABEL, memoryLine, splitMemory, type MemoryEntry } from '../../s
 import { VAULT_OWN, type VaultSuggestion } from '../../shared/vault';
 import { frontMatter } from './noteFormat';
 
+/** A place for the user's own words. Milo never writes below its part again. */
+const MY_NOTES = '\n## My notes\n\n';
 const OPEN = '<!-- milo:start -->';
 const SHUT = '<!-- milo:end -->';
 export type ProjectPage = { id: string; name: string; /** It keeps to itself, so other programs should leave the note alone. */ apart: boolean; rules: string[]; entries: MemoryEntry[] };
-export type ChatPage = { id: string; title: string; project: string | null; apart: boolean; messages: Message[] };
+export type ChatPage = { id: string; title: string; project: string | null; projectId?: string | null; apart: boolean; messages: Message[] };
+
+type Kind = 'Projects' | 'Chats' | 'Diary' | 'Things I learned';
+/** The same id as at the message's place in the note. */
+export const messageMark = (id: string) => hash(id).slice(0, 10);
+const TICK = /^(\s*(?:>\s*)*- \[)[xX](\] )/;
+const unticked = (line: string) => line.replace(TICK, '$1 $2').trim();
+/**
+ * What the user did inside Milo's part since Milo wrote it: tasks they ticked stay ticked, and lines of their own come
+ * along below. `was`: what Milo wrote there last, if that is still known.
+ */
+export function handmade(now: string, was: string, next: string): { body: string; own: string[] } {
+  const lines = now.split('\n');
+  const ticked = new Set(lines.filter((l) => TICK.test(l)).map(unticked));
+  const body = ticked.size ? next.split('\n').map((l) => (ticked.has(l.trim()) ? l.replace(/^(\s*(?:>\s*)*- \[) (\] )/, '$1x$2') : l)).join('\n') : next;
+  const milos = new Set([...was.split('\n'), ...next.split('\n')].map(unticked));
+  return { body, own: lines.filter((l) => l.trim() && !milos.has(unticked(l))) };
+}
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 /** A name that Windows, Android and Obsidian's links all take. */
@@ -36,6 +55,10 @@ function head(p: Record<string, string | boolean | string[]>) {
   const lines = Object.entries(p).map(([k, v]) => (Array.isArray(v) ? (v.length ? `${k}:\n${v.map((x) => `  - ${JSON.stringify(x)}`).join('\n')}` : `${k}: []`) : `${k}: ${typeof v === 'boolean' || /^\d{4}-\d\d-\d\d$/.test(v) ? v : JSON.stringify(v)}`));
   return `---\n${lines.join('\n')}\nmilo-format: 1\n---\n`;
 }
+
+/** What was said, without Milo's own notes in it and without keys or passwords. */
+export const conversation = (c: Pick<ChatPage, 'messages'>, clean: (text: string) => string, label: (runtime: string | null) => string) =>
+  c.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.state !== 'streaming').map((m) => ({ id: m.id, you: m.role === 'user', who: m.role === 'user' ? 'You' : label(m.agentId), at: m.createdAt, model: m.role === 'assistant' ? m.modelId : null, text: tame(clean(m.role === 'assistant' ? splitMemory(m.content).text : m.content)).trim() })).filter((m) => m.text);
 
 /** Writes Milo's own notes. Everything it touches lies in the folder "Milo" of the vault, and carries `made-by: "Milo"`. */
 export class VaultWriter {
@@ -66,7 +89,7 @@ export class VaultWriter {
     return all?.props['made-by'] === 'Milo' ? String(all.props['milo-id'] || '') : '';
   }
   /** Where a page of Milo's is now: the user may have renamed or moved it inside "Milo". */
-  private async place(home: string, kind: 'Projects' | 'Chats', id: string, name: string): Promise<string> {
+  private async place(home: string, kind: Kind, id: string, name: string): Promise<string> {
     const key = `vault.page/${id}`;
     const last = this.store.get<string | null>(key, null);
     if (last && (await this.idOf(await this.inside(home, last))) === id) return last;
@@ -88,7 +111,7 @@ export class VaultWriter {
     }
   }
   /** Milo's part is replaced, and what the user wrote around it stays. */
-  private async put(root: string, kind: 'Projects' | 'Chats', id: string, name: string, front: string, body: string): Promise<{ rel: string; wrote: boolean }> {
+  private async put(root: string, kind: Kind, id: string, name: string, front: string, body: string, /** What a new note has below Milo's part. */ below = ''): Promise<{ rel: string; wrote: boolean }> {
     const home = await this.home(root);
     const rel = await this.place(home, kind, id, name);
     const file = await this.inside(home, rel);
@@ -96,12 +119,35 @@ export class VaultWriter {
     const rest = frontMatter(before)?.body ?? '';
     const from = rest.indexOf(OPEN);
     const to = rest.lastIndexOf(SHUT);
-    const kept = from >= 0 && to > from ? [rest.slice(0, from), rest.slice(to + SHUT.length)] : ['', rest.trim() ? `\n\n${rest.trim()}\n` : '\n'];
-    const text = `${front}${kept[0]}${OPEN}\n${body.trim()}\n${SHUT}${kept[1]}`;
+    const there = from >= 0 && to > from;
+    const kept = there ? [rest.slice(0, from), rest.slice(to + SHUT.length)] : ['', rest.trim() ? `\n\n${rest.trim()}\n` : before ? '\n' : `\n${below}`];
+    const next = body.trim();
+    const mine = there ? rest.slice(from + OPEN.length, to).trim() : '';
+    // A whole conversation is not kept a second time: its hash says whether somebody changed it.
+    const last = this.store.get<{ hash: string; text?: string } | null>(`vault.wrote/${id}`, null);
+    let part = next;
+    if (there && last?.hash === hash(next)) part = mine;
+    else if (there && last && last.hash !== hash(mine)) {
+      const { body: now, own } = handmade(mine, last.text ?? '', next);
+      part = now;
+      if (own.length) kept[1] = `${kept[1].trimEnd()}\n\n**What I had added above**\n\n${own.join('\n')}\n`;
+    }
+    const text = `${front}${kept[0]}${OPEN}\n${part}\n${SHUT}${kept[1]}`;
     this.store.set(`vault.page/${id}`, rel);
-    if (text === before) return { rel, wrote: false };
-    await this.save(file, text);
-    return { rel, wrote: true };
+    if (text !== before) await this.save(file, text);
+    if (last?.hash !== hash(next)) this.store.set(`vault.wrote/${id}`, { hash: hash(next), ...(kind === 'Chats' ? {} : { text: next }) });
+    return { rel, wrote: text !== before };
+  }
+  /** Where a note of Milo's is, as Obsidian's links name it. */
+  at(id: string) {
+    const rel = this.store.get<string | null>(`vault.page/${id}`, null);
+    return rel && `${VAULT_OWN}/${rel.replace(/\.md$/i, '')}`;
+  }
+  /** A page of the diary, as the shared template made it. A page that the user moved inside "Milo" stays where it is. */
+  async page(root: string, kind: 'Diary' | 'Things I learned', id: string, name: string, text: string) {
+    const cut = text.indexOf('\n---\n', 4) + 5;
+    const front = text.slice(0, cut).replace(/\n---\n$/, `\nmilo-id: ${JSON.stringify(id)}\nmilo-format: 1\n---\n`);
+    return this.put(root, kind, id, name, front, text.slice(cut), MY_NOTES);
   }
   private async save(file: string, text: string) {
     const draft = path.join(path.dirname(file), `.milo-${randomBytes(6).toString('hex')}.tmp`);
@@ -114,33 +160,34 @@ export class VaultWriter {
     }
   }
 
-  async project(root: string, p: ProjectPage): Promise<boolean> {
-    if (!p.entries.length && !p.rules.length) return false;
+  /** `story`: the project's page of the diary, without its properties. It stands first, and what agents noted comes below it. */
+  async project(root: string, p: ProjectPage, story: string | null = null): Promise<boolean> {
+    if (!p.entries.length && !p.rules.length && !story) return false;
     const line = (e: MemoryEntry) => `- ${tame(this.clean(memoryLine(e)))} _(${e.at.slice(0, 10)}, ${e.by})_`;
     const part = (kind: MemoryEntry['kind']) => {
       const all = p.entries.filter((e) => e.kind === kind).reverse();
-      return all.length ? `## ${MEMORY_LABEL[kind]}\n${all.map(line).join('\n')}` : '';
+      return all.length ? `${story ? '###' : '##'} ${MEMORY_LABEL[kind]}\n${all.map(line).join('\n')}` : '';
     };
-    const body = [
-      '> [!info] Milo wrote this part and keeps it up to date. What you write above or below it stays.',
-      part('state'), part('decided'), p.rules.length ? `## Your rules\n${p.rules.map((r) => `- ${tame(this.clean(r))}`).join('\n')}` : '', part('fact'), part('worked'), part('failed'),
+    const noted = [
+      part('state'), part('decided'), p.rules.length ? `${story ? '###' : '##'} Your rules\n${p.rules.map((r) => `- ${tame(this.clean(r))}`).join('\n')}` : '', part('fact'), part('worked'), part('failed'),
     ].filter(Boolean).join('\n\n');
+    const body = story ? [story.trim(), noted && `## What Milo keeps in mind for its agents\n\n${noted}`].filter(Boolean).join('\n\n') : `> [!info] Milo wrote this part and keeps it up to date. What you write above or below it stays.\n\n${noted}`;
     // The day changes only together with the words, so that a note does not change for nothing.
     const key = `vault.said/${p.id}`;
     const now = hash(`${p.name}\n${p.apart}\n${body}`);
     const last = this.store.get<{ hash: string; day: string } | null>(key, null);
     const updated = last?.hash === now ? last.day : day(new Date().toISOString());
-    const { wrote } = await this.put(root, 'Projects', p.id, fileName(p.name), head({ title: p.name, type: 'project', 'made-by': 'Milo', updated, private: p.apart, 'milo-id': p.id }), body);
+    const { wrote } = await this.put(root, 'Projects', p.id, fileName(p.name), head({ title: p.name, type: 'project', 'made-by': 'Milo', updated, private: p.apart || Boolean(story), 'milo-id': p.id }), body, story ? MY_NOTES : '');
     this.store.set(key, { hash: now, day: updated });
     return wrote;
   }
 
   async chat(root: string, c: ChatPage): Promise<boolean> {
-    const said = c.messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && m.state !== 'streaming').map((m) => ({ m, text: tame(this.clean(m.role === 'assistant' ? splitMemory(m.content).text : m.content)).trim() })).filter((x) => x.text);
+    const said = conversation(c, this.clean, this.label);
     if (!said.length) return false;
-    const first = said[0].m.createdAt;
-    const body = said.map(({ m, text }) => `## ${m.role === 'user' ? 'You' : this.label(m.agentId)}\n${minute(m.createdAt)}${m.role === 'assistant' && m.modelId ? ` · ${tame(m.modelId)}` : ''} ^m-${hash(m.id).slice(0, 10)}\n\n${lower(text)}`).join('\n\n');
-    const front = head({ title: c.title, type: 'chat', service: 'Milo', 'made-by': 'Milo', date: day(first), updated: day(said.at(-1)!.m.createdAt), project: c.project ? [c.project] : [], private: c.apart, 'milo-id': c.id });
+    const first = said[0].at;
+    const body = said.map((m) => `## ${m.who}\n${minute(m.at)}${m.model ? ` · ${tame(m.model)}` : ''} ^m-${messageMark(m.id)}\n\n${lower(m.text)}`).join('\n\n');
+    const front = head({ title: c.title, type: 'chat', service: 'Milo', 'made-by': 'Milo', date: day(first), updated: day(said.at(-1)!.at), project: c.project ? [c.project] : [], private: c.apart, 'milo-id': c.id });
     return (await this.put(root, 'Chats', c.id, `${new Date(first).getFullYear()}/${day(first)} ${fileName(c.title)}`, front, body)).wrote;
   }
 

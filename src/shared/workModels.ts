@@ -26,6 +26,14 @@ const PRIVATE_SERVICES = ['zai', 'groq', 'cloudflare-workers-ai'];
 const PRIVATE_MODELS = ['opencode/deepseek-v4.1-flash-free', 'opencode/muse-ember-1.1-free', 'opencode/mimo-v2.6-flash-free', 'opencode/hy4-flash-free'];
 /** `model` is “service/model”. `local`: Milo saw that it runs on this computer; its name alone proves nothing. */
 export const privacyOf = (model: string, local = false): Privacy => (local ? 'here' : PRIVATE_SERVICES.includes(model.split('/')[0]) || PRIVATE_MODELS.includes(model) ? 'private' : 'shared');
+/**
+ * For the user's own chats, stricter than `private`: only services whose own pages rule out, without an exception, that
+ * they train on what they are sent. Read on 2026-12-31: opencode.ai/docs/zen (Privacy), console.groq.com/docs/legal/services-agreement
+ * (4.2), developers.cloudflare.com/workers-ai/platform/data-usage. Left out: Z.ai, which keeps the right to use content for
+ * its safety mechanisms, and MiMo, whose free time is there “to collect feedback”.
+ */
+const NEVER_LEARN = ['opencode/deepseek-v4.1-flash-free', 'opencode/hy4-flash-free', 'opencode/muse-ember-1.1-free'];
+export const neverLearns = (model: string) => /^(?:groq|cloudflare-workers-ai)\//.test(model) || NEVER_LEARN.includes(model);
 /** How much of Milo's own notes may go along. `own`: only those of this project. `none`: not even these. */
 export type Reach = 'all' | 'own' | 'none';
 export const PRIVACY: Record<Privacy, { name: string; about: string }> = {

@@ -60,7 +60,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `projectMemory.ts`, `userMemory.ts`, `mainMemory.ts`, `memoryMatch.ts` memory · `notebook.ts` notes and search
 - `routines/`: `service.ts` planning, clock, runs and questions of routines · `schedule.ts` the times and missed ones · `planner.ts` what the models are asked · `views/Routines.tsx` (window) its page (docs/architecture/ROUTINES.md)
 - `posts/`: `places.ts` how LinkedIn and X take a post, `service.ts` the drafts, sign-ins and money · `src/shared/posts.ts` lengths and names · `components/Posts.tsx` (window) the draft and where Milo may post
-- `vault/`: `service.ts` the user's Obsidian vault: rules, questions, the mark · `noteFormat.ts` reads a note · `vaultIndex.ts` the search · `vaultWriter.ts` Milo's own notes there (docs/architecture/VAULT.md)
+- `vault/`: `service.ts` the user's Obsidian vault: rules, questions, the mark · `noteFormat.ts` reads a note · `vaultIndex.ts` the search · `vaultWriter.ts` Milo's own notes there · `diary.ts` the nightly diary, `diaryAsk.ts` what models are asked, `notes.mjs` the page template it shares with the import of old chats (docs/architecture/VAULT.md)
 - `chatRecord.ts` decisions and open work · `recipes.ts` recipes · `projectIntelService.ts` facts about a folder
 
 **Several agents and work ownership**

@@ -372,6 +372,8 @@ export type AutoOptions = {
   findSkills?: boolean;
   /** Free services that may learn from what they are given may work here too. Missing: this project is private. */
   share?: boolean;
+  /** For the user's own chats. `strict`: only services whose terms rule out learning from them. `here`: only models on this computer. */
+  reads?: 'strict' | 'here';
   /** Who picks the agents of this project. Missing: as chosen in Settings. */
   picker?: Picker;
   /** While Codex and Claude rest, a free model may also plan and take the final look. */
