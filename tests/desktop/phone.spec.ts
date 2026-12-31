@@ -314,6 +314,79 @@ test('The phone is added with the code, chats, approves a change and goes on aft
   }
 });
 
+test('Folders and pins on the phone, in step with the computer, above the row with New chat and Settings', async () => {
+  test.setTimeout(90_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.waitForTimeout(450), await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    phone.setDefaultTimeout(8000);
+    await page.evaluate(async () => {
+      const ask = async (op: string, input: unknown) => (await (window as any).milo.invoke(op, input)).value;
+      const made: Record<string, string> = {};
+      for (const title of ['Essay outline', 'Lab report on lenses', 'Fix the login page', 'Dinner ideas', 'Explain photosynthesis']) made[title] = (await ask('chat.create', { title })).id;
+      await ask('folder.save', { name: 'University', chatId: made['Essay outline'] });
+    });
+    const menu = phone.getByRole('complementary', { name: 'Menu' });
+    const away = phone.getByRole('dialog');
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    const folder = menu.locator('.folder-item', { hasText: 'University' });
+    await expect(folder).toHaveAttribute('aria-expanded', 'false');
+    await folder.click();
+    await expect(menu.locator('.folder-inside')).toContainText('Essay outline');
+
+    // Held for a moment, a conversation shows what can be done with it.
+    await menu.getByRole('button', { name: 'Lab report on lenses, Chat' }).dispatchEvent('contextmenu');
+    await shot('phone-hold');
+    await away.getByRole('button', { name: 'Move to folder' }).click();
+    await shot('phone-move');
+    await away.getByRole('button', { name: 'University' }).click();
+    await expect(folder.locator('em')).toHaveText('2');
+    await menu.getByRole('button', { name: 'New folder' }).click();
+    await away.getByLabel('Name', { exact: true }).fill('Milo work');
+    await away.getByRole('button', { name: 'Create folder' }).click();
+    await menu.getByRole('button', { name: 'Actions for the folder University' }).click();
+    await shot('phone-folder-actions');
+    await away.getByRole('button', { name: 'Pin folder' }).click();
+    await expect(menu.locator('.sidebar-label').first()).toHaveText('Pinned');
+    await menu.getByRole('button', { name: 'Dinner ideas, Chat' }).dispatchEvent('contextmenu');
+    await away.getByRole('button', { name: 'Pin chat' }).click();
+    await shot('phone-folders');
+    // The computer has it all, and what changes there comes back.
+    const there = page.locator('.sidebar');
+    await expect(there.locator('.pinned-section')).toContainText('Dinner ideas');
+    await expect(there.locator('.pinned-section .folder-item')).toContainText('University');
+    await there.locator('.folder-item', { hasText: 'Milo work' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Remove folder, keep its chats' }).click();
+    await expect(menu.locator('.folder-item')).toHaveCount(1, { timeout: 6000 });
+
+    // A search finds what is inside a folder that is shut.
+    await folder.click();
+    await menu.getByLabel('Search conversations').fill('lenses');
+    await expect(menu.getByRole('button', { name: 'Lab report on lenses, Chat' })).toBeVisible();
+    await menu.getByLabel('Search conversations').fill('');
+
+    // The bottom row: the pill is small until it has something to say.
+    const pill = menu.getByRole('button', { name: /^Settings/ });
+    const fresh = menu.getByRole('button', { name: 'New chat', exact: true });
+    expect((await pill.boundingBox())!.width).toBeLessThan(90);
+    expect((await fresh.boundingBox())!.width).toBeGreaterThan(180);
+    for (const width of [320, 412]) {
+      await phone.setViewportSize({ width, height: 700 });
+      expect(await menu.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+    }
+    await phone.setViewportSize({ width: 412, height: 915 });
+    await page.getByRole('switch', { name: 'Phone access' }).click();
+    await expect.poll(async () => (await pill.boundingBox())!.width, { timeout: 40_000 }).toBeGreaterThan(200);
+    expect((await fresh.boundingBox())!.width).toBeLessThan(70);
+    await shot('phone-lost');
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
 test('The settings of the computer on the phone: changed on one, seen on the other, and shut with one switch', async () => {
   test.setTimeout(170_000);
   const s = await setup('milo-phone-');

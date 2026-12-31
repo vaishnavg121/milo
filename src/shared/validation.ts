@@ -512,6 +512,10 @@ export const schemas = {
     pinned: z.boolean().optional(),
     projectId: projectId.optional(),
   }),
+  'folder.save': z.strictObject({ id: id.optional(), name: z.string().trim().min(1).max(60), chatId: id.optional() }),
+  'folder.pin': z.strictObject({ id, pinned: z.boolean() }),
+  'folder.move': z.strictObject({ chatId: id, folder: id.nullable() }),
+  'folder.remove': z.strictObject({ id }),
   'chat.remove': z.strictObject({ id }),
   'chat.get': z.strictObject({ id }),
   'message.save': z.strictObject({

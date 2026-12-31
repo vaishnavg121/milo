@@ -1,3 +1,4 @@
+import type { ChatFolder } from '../shared/folders';
 import { conversationTitle } from '../shared/conversationTitle';
 import { HANDOFF_MARKER, withoutContext } from '../shared/handoff';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
@@ -516,7 +517,8 @@ export class Repository {
         input.title ?? old.title,
         Number(input.pinned ?? old.pinned),
         input.projectId === undefined ? old.projectId : input.projectId,
-        new Date().toISOString(),
+        // Pinning says nothing about when the conversation went on.
+        input.title === undefined && input.projectId === undefined ? old.updatedAt : new Date().toISOString(),
         input.id,
       );
       this.activity(
@@ -723,6 +725,9 @@ export class Repository {
     // A conversation with a Milo project stays one, whatever mode it is looked at in.
     const projects = new Set(this.setting<string[]>('auto.runs', []));
     const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
+    const folders = this.setting<ChatFolder[]>('ui.folders', []);
+    const places = this.setting<Record<string, string>>('ui.folderOf', {});
+    const known = new Set(folders.map((f) => f.id));
     let route = this.setting<SavedRoute>('ui.route', { page: 'home' });
     if (
       (route.page === 'chat' && !this.get('SELECT id FROM chats WHERE id=?', route.id)) ||
@@ -743,7 +748,8 @@ export class Repository {
         'SELECT c.*, (SELECT count(*) FROM messages m WHERE m.chatId=c.id) AS messageCount, (SELECT id FROM agent_sessions a WHERE a.chatId=c.id) AS agentSessionId FROM chats c ORDER BY pinned DESC,updatedAt DESC,c.rowid DESC',
       )
         .filter((c) => !side.has(c.id))
-        .map((c) => ({ ...c, pinned: Boolean(c.pinned), kind: projects.has(c.id) || open.get(c.id) ? 'milo' : modes.get(c.id) || (c.agentSessionId ? 'work' : 'chat') })),
+        .map((c) => ({ ...c, pinned: Boolean(c.pinned), kind: projects.has(c.id) || open.get(c.id) ? 'milo' : modes.get(c.id) || (c.agentSessionId ? 'work' : 'chat'), folder: known.has(places[c.id]) ? places[c.id] : null })),
+      folders,
       activity: this.all<Activity>('SELECT * FROM activity ORDER BY id DESC LIMIT 30'),
       preferences: this.preferences(),
     };

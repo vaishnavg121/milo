@@ -106,6 +106,7 @@ import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
 import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
+import { ChatFolders } from './chatFolders';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
 import type { CodingRuntime } from '../shared/antigravity';
 import { projectKey } from '../shared/conversationProject';
@@ -526,6 +527,7 @@ function mediaMoved() {
   void mediaChanged(Promise.resolve());
 }
 let conversationProjects: ConversationProjects;
+let folders: ChatFolders;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
 const setupTerminals=new Map<string,Set<string>>();
@@ -1006,6 +1008,7 @@ async function removeChat(id: string, learnedToo: boolean) {
   // Other conversations' copies of the notes hold those of this one.
   await records.dropAll('notebook', repository);
   const removed = repository.removeChat(id);
+  folders.forget(id);
   if (learnedToo) {
     memory.forgetFrom(id);
     await memory.revoke();
@@ -1572,6 +1575,14 @@ async function dispatch(operation: Operation, input: any) {
     }
     case 'chat.update':
       return repository.updateChat(input);
+    case 'folder.save':
+      return folders.save(input);
+    case 'folder.pin':
+      return folders.pin(input.id, input.pinned);
+    case 'folder.move':
+      return folders.move(input.chatId, input.folder);
+    case 'folder.remove':
+      return folders.remove(input.id);
     case 'chat.remove': {
       const chat = repository.chat(input.id).chat;
       const learned = memory.countFrom(input.id);
@@ -2696,6 +2707,7 @@ if (ownInstance)
         live: (chatId) => cliRuntimes.live(chatId) || agents?.live(chatId) || null,
         writeRecord: (file, text) => records.write(file, text),
       });
+      folders = new ChatFolders(repository);
       conversationProjects = new ConversationProjects(repository, {
         dataRoot: join(app.getPath('userData'), 'cli-runtimes'),
         // Milo's own copies of a project are never offered to another conversation.

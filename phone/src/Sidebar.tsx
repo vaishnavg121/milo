@@ -1,10 +1,12 @@
-import { Clapperboard, GraduationCap, Plug, Repeat, Search, Settings as Gear, SquarePen } from 'lucide-react';
+import { Clapperboard, FolderInput, FolderPlus, GraduationCap, MoreHorizontal, PenLine, Pin, PinOff, Plug, Repeat, Search, Settings as Gear, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListedChat } from '../../src/shared/contracts';
+import type { ChatFolder } from '../../src/shared/folders';
+import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from '../../src/renderer/src/components/ChatFolders';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from '../../src/renderer/src/components/ChatKind';
-import { Button } from '../../src/renderer/src/components/ui';
+import { Button, Dialog } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
-import { useMilo } from '../../src/renderer/src/state';
+import { request, useMilo } from '../../src/renderer/src/state';
 import { usePlace, useWatch } from './bridge';
 import { useNews } from './newsApp';
 import type { Page } from './pages';
@@ -88,7 +90,7 @@ export function Sidebar({ open, setOpen, go, at, children }: { open: boolean; se
 }
 
 function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: () => void }) {
-  const { data } = useMilo();
+  const { attempt, data, refresh } = useMilo();
   const { host, link } = usePlace();
   const newer = useUpdate();
   const { value: working } = useWatch('phone.working', undefined);
@@ -97,14 +99,41 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
   const [query, setQuery] = useState('');
   const [all, setAll] = useState(false);
   const ready = link.at === 'ready';
+  const told = host ? `${host.name}: ${ready ? 'connected' : 'not connected'}.` : 'no computer connected.';
   const needle = query.trim().toLowerCase();
   const found = useMemo(
     () => data.chats.filter(ofKind(filter)).filter((c) => c.title.toLowerCase().includes(needle)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     [data.chats, filter, needle],
   );
-  const pinned = found.filter((c) => c.pinned);
-  const recent = found.filter((c) => !c.pinned);
+  const parts = sorted(found, data);
+  // A search looks into the folders too, and shows what it found in one list.
+  const { pinned, recent } = needle ? { pinned: [], recent: found } : parts;
   const shown = all ? recent : recent.slice(0, FIRST);
+  const opened = useOpenFolders();
+  const [naming, setNaming] = useState<{ folder?: ChatFolder } | null>(null);
+  const [acting, setActing] = useState<{ chat: string } | { folder: string } | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  const chatOf = (id: string | null) => data.chats.find((c) => c.id === id);
+  const actor = acting && 'chat' in acting ? chatOf(acting.chat) : undefined;
+  const actedFolder = acting && 'folder' in acting ? data.folders?.find((f) => f.id === acting.folder) : undefined;
+  const movingChat = chatOf(moving);
+  const change = (work: () => Promise<unknown>) => {
+    setActing(null);
+    void attempt(async () => {
+      await work();
+      await refresh();
+    });
+  };
+  const folderRow = (f: ChatFolder) => (
+    <div key={f.id} className="folder-block">
+      <div className="sidebar-folder-head">
+        <FolderRow folder={f} chats={parts.inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c)} />
+        {ready && <button type="button" className="phone-folder-more" aria-label={`Actions for the folder ${f.name}`} onClick={() => setActing({ folder: f.id })}><MoreHorizontal size={18} aria-hidden="true" /></button>}
+      </div>
+    </div>
+  );
+  // The pill grows only when it has something to say, and "New chat" makes room for it.
+  const wide = newer.state !== 'none' || Boolean(host && link.at === 'away');
   const states = new Map((ready && working ? working : []).map((w) => [w.chatId, w.state]));
   // The same page again only closes the sidebar.
   const to = (page: Page) => (close(), go(page));
@@ -112,7 +141,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
     const state = states.get(chat.id);
     const here = at.page === 'chat' && at.id === chat.id;
     return (
-      <button key={chat.id} type="button" className={`recent-item${here ? ' active' : ''}`} aria-current={here ? 'page' : undefined} aria-label={`${chat.title}, ${KIND[chat.kind].name}${state === 'asks' ? ', needs you' : state === 'working' ? ', working' : ''}`} onClick={() => to({ page: 'chat', id: chat.id })}>
+      <button key={chat.id} type="button" className={`recent-item${here ? ' active' : ''}`} aria-current={here ? 'page' : undefined} aria-label={`${chat.title}, ${KIND[chat.kind].name}${state === 'asks' ? ', needs you' : state === 'working' ? ', working' : ''}`} onClick={() => to({ page: 'chat', id: chat.id })} onContextMenu={(e) => { if (!ready || !data.folders) return; e.preventDefault(); setActing({ chat: chat.id }); }}>
         <ChatKindIcon kind={chat.kind} size={17} />
         <span>{chat.title}</span>
         {(state === 'asks' || state === 'working') && <b className={`phone-dot is-${state}`} aria-hidden="true" />}
@@ -139,17 +168,17 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
           )}
         </nav>
       )}
-      <div className="phone-find">
-        <Button variant="primary" onClick={() => to({ page: 'start' })}><SquarePen size={18} aria-hidden="true" /> New chat</Button>
-        <label className="phone-search">
-          <Search size={16} aria-hidden="true" />
-          <input type="search" aria-label="Search conversations" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <ChatKindSelect chats={data.chats} value={filter} change={setFilter} />
-      </div>
       <section className="phone-scroll phone-chats" aria-label="Conversations">
-        {pinned.length > 0 && <h2 className="sidebar-label">Pinned</h2>}
+        {!needle && pinned.length + parts.pinnedFolders.length > 0 && <h2 className="sidebar-label">Pinned</h2>}
         {pinned.map(row)}
+        {!needle && parts.pinnedFolders.map(folderRow)}
+        {!needle && data.folders && data.chats.length > 0 && (
+          <h2 className="sidebar-label folders-label">
+            Folders
+            {ready && <button type="button" aria-label="New folder" onClick={() => setNaming({})}><FolderPlus size={18} aria-hidden="true" /></button>}
+          </h2>
+        )}
+        {!needle && parts.folders.map(folderRow)}
         {shown.map((chat, i) => (
           <div key={chat.id}>
             {(!i || dayOf(shown[i - 1].updatedAt) !== dayOf(chat.updatedAt)) && <h2 className="sidebar-label">{dayOf(chat.updatedAt)}</h2>}
@@ -159,16 +188,45 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
         {recent.length > shown.length && <Button onClick={() => setAll(true)}>Show {recent.length - shown.length} more</Button>}
         {!found.length && <p className="sidebar-hint">{!ready && !data.chats.length ? 'Your conversations appear here once your computer is connected.' : needle ? `Nothing matches “${query.trim()}”.` : filter === 'all' ? 'Your conversations appear here.' : KIND[filter].none}</p>}
       </section>
-      <footer>
-        <button type="button" className="phone-me" onClick={() => to({ page: 'settings' })}>
-          <Gear size={20} aria-hidden="true" />
-          <span>
-            <strong>Settings</strong>
-            <small className={ready ? 'is-on' : undefined}>{host ? `${host.name}: ${ready ? 'connected' : 'not connected'}` : 'No computer connected'}</small>
-          </span>
-          {newer.state !== 'none' && <em>Update</em>}
-        </button>
+      <footer className="phone-foot">
+        <div className="phone-find">
+          <label className="phone-search">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" aria-label="Search conversations" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <ChatKindSelect chats={data.chats} value={filter} change={setFilter} />
+        </div>
+        <div className={`phone-bottom${wide ? ' is-wide' : ''}`}>
+          <Button variant="primary" aria-label="New chat" onClick={() => to({ page: 'start' })}><SquarePen size={20} aria-hidden="true" /> <span>New chat</span></Button>
+          <button type="button" className="phone-me" aria-label={`Settings, ${told}`} onClick={() => to({ page: 'settings' })}>
+            <Gear size={21} aria-hidden="true" />
+            <span>
+              <strong>Settings</strong>
+              <small>{newer.state !== 'none' ? 'New version of this app' : ready ? 'Connected' : host ? 'Computer not connected' : 'No computer yet'}</small>
+            </span>
+            {newer.state !== 'none' ? <em>Update</em> : <i className={ready ? 'is-on' : undefined} aria-hidden="true" />}
+          </button>
+        </div>
       </footer>
+      {naming && <FolderName folder={naming.folder} close={() => setNaming(null)} />}
+      {movingChat && <MoveToFolder chat={movingChat} close={() => setMoving(null)} made={(id) => opened.set(id, true)} />}
+      {actor && (
+        <Dialog title={actor.title} close={() => setActing(null)}>
+          <div className="folder-choice">
+            <button type="button" onClick={() => change(() => request('chat.update', { id: actor.id, pinned: !actor.pinned }))}>{actor.pinned ? <PinOff size={17} aria-hidden="true" /> : <Pin size={17} aria-hidden="true" />} <span>{actor.pinned ? 'Unpin chat' : 'Pin chat'}</span></button>
+            <button type="button" onClick={() => (setActing(null), setMoving(actor.id))}><FolderInput size={17} aria-hidden="true" /> <span>Move to folder</span></button>
+          </div>
+        </Dialog>
+      )}
+      {actedFolder && (
+        <Dialog title={actedFolder.name} close={() => setActing(null)}>
+          <div className="folder-choice">
+            <button type="button" onClick={() => change(() => request('folder.pin', { id: actedFolder.id, pinned: !actedFolder.pinned }))}>{actedFolder.pinned ? <PinOff size={17} aria-hidden="true" /> : <Pin size={17} aria-hidden="true" />} <span>{actedFolder.pinned ? 'Unpin folder' : 'Pin folder'}</span></button>
+            <button type="button" onClick={() => (setActing(null), setNaming({ folder: actedFolder }))}><PenLine size={17} aria-hidden="true" /> <span>Rename folder</span></button>
+            <button type="button" onClick={() => change(() => request('folder.remove', { id: actedFolder.id }))}><Trash2 size={17} aria-hidden="true" /> <span>Remove folder, keep its chats</span></button>
+          </div>
+        </Dialog>
+      )}
     </>
   );
 }

@@ -68,7 +68,7 @@ const folder = z.string().min(1).max(1000);
 
 /** Desktop operations a phone may use as they are, and how often a watched one is looked at. */
 const SAME = {
-  'app.info': null, 'chat.create': null, 'chat.update': null, 'chat.mode': null, 'chat.draft': null,
+  'app.info': null, 'chat.create': null, 'chat.update': null, 'folder.save': null, 'folder.pin': null, 'folder.move': null, 'folder.remove': null, 'chat.mode': null, 'chat.draft': null,
   'project.choices': null, 'project.forChat': null, 'project.setForChat': null, 'project.image': null,
   'attachment.list': 1500, 'attachment.paste': null, 'attachment.remove': null, 'attachment.allow': null, 'attachment.extract': null, 'attachment.preview': null,
   snapshot: 2000, 'home.usage': null, 'home.agents': 2500,
@@ -193,8 +193,8 @@ export class PhoneDesk implements Desk {
     }
     const value = await this.deps.desktop(op, input);
     if (op === 'snapshot') {
-      const { chats, projects, preferences } = value as Snapshot;
-      return { chats, projects: projects.map((p) => ({ ...p, directory: p.directory && p.name })), activity: [], preferences: Object.fromEntries(SHOWN.map((k) => [k, preferences[k]])) };
+      const { chats, folders, projects, preferences } = value as Snapshot;
+      return { chats, folders, projects: projects.map((p) => ({ ...p, directory: p.directory && p.name })), activity: [], preferences: Object.fromEntries(SHOWN.map((k) => [k, preferences[k]])) };
     }
     // Where the folders are on the computer is not the phone's business.
     if (op === 'skills.view' || op === 'skills.set') return { ...(value as Operations['skills.view']['output']), folders: [] };

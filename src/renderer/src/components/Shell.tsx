@@ -5,6 +5,7 @@ import {
   Puzzle,
   ChevronRight,
   Folder,
+  FolderPlus,
   GraduationCap,
   Clapperboard,
   Repeat,
@@ -22,6 +23,8 @@ import {
 } from 'lucide-react';
 import { Milo } from '../mascot/Milo';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from './ChatKind';
+import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from './ChatFolders';
+import type { ChatFolder } from '../../../shared/folders';
 import { IconButton, Button, Dialog } from './ui';
 import { MediaNews } from './MediaSettings';
 import { UpdateNews } from './MiloUpdate';
@@ -37,13 +40,14 @@ type Props = {
   search: () => void;
   openSidebarSettings?:()=>void;
 };
+const CHAT_DRAG = 'application/x-milo-chat';
 export function Shell({ route, navigate, newChat, search, openSidebarSettings, news }: Props) {
   const { data, info, refresh, attempt } = useMilo(),
     mode =
       data.preferences.sidebarMode ||
       (data.preferences.sidebarCollapsed ? 'collapsed' : 'expanded');
   const [peek, setPeek] = useState(false),
-    [layoutMenu, setLayoutMenu] = useState<{ x: number; y: number; project?: string } | null>(null);
+    [layoutMenu, setLayoutMenu] = useState<{ x: number; y: number; project?: string; folder?: ChatFolder } | null>(null);
   const collapsed = mode !== 'expanded' && !peek;
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null),
     dragging = useRef(false),
@@ -106,7 +110,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   }
   // A new title or message moves the conversation to the top, and its open menu with it.
   useLayoutEffect(() => {
-    const row = menu && aside.current?.querySelector(`[data-chat-id="${CSS.escape(menu)}"]`);
+    const row = menu && aside.current?.querySelector(`[data-row="${CSS.escape(menu)}"]`);
     if (row) placeMenu(row);
   }, [menu, data.chats]);
   // In a low window the list is hardly higher than the menu.
@@ -129,11 +133,37 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   // Every conversation is shown whenever Milo starts; the choice holds until it is closed.
   const [filter, setFilter] = useState<ChatFilter>('all');
   const shown = data.chats.filter(ofKind(filter));
-  const pinned = shown.filter((c) => c.pinned),
-    recent = shown
-      .filter((c) => !c.pinned)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const hasPinned = pinned.length > 0 || data.projects.some((p) => p.pinned);
+  const { pinned, pinnedFolders, folders, inside, recent } = sorted(shown, data);
+  const hasPinned = pinned.length > 0 || pinnedFolders.length > 0 || data.projects.some((p) => p.pinned);
+  const opened = useOpenFolders();
+  const [naming, setNaming] = useState<{ folder?: ChatFolder } | null>(null),
+    [moving, setMoving] = useState<string | null>(null),
+    [over, setOver] = useState<string | null>(null);
+  const movingChat = data.chats.find((c) => c.id === moving);
+  /** A conversation is dropped on a folder, or beside the folders to take it out. */
+  const drop = (to: string | null) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(CHAT_DRAG)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'move' as const;
+      setOver(to || 'out');
+    },
+    onDragLeave: () => setOver(null),
+    onDrop: (e: React.DragEvent) => {
+      const chatId = e.dataTransfer.getData(CHAT_DRAG);
+      setOver(null);
+      if (!chatId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragging.current = false;
+      if ((data.chats.find((c) => c.id === chatId)?.folder || null) === to) return;
+      void attempt(async () => {
+        await request('folder.move', { chatId, folder: to });
+        await refresh();
+      });
+    },
+  });
   const group = (value: string) => {
     const now = new Date(),
       day = new Date(value);
@@ -148,16 +178,41 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           ? 'Previous 7 Days'
           : 'Older';
   };
-  const row = (chat: (typeof data.chats)[number]) => (
+  const folderRow = (f: ChatFolder) => {
+    const at = (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setMenu(null);
+      const r = e.currentTarget.getBoundingClientRect();
+      setLayoutMenu({ x: e.clientX || r.left, y: e.clientY || r.bottom, folder: f });
+    };
+    return (
+      <div className={`folder-block${over === f.id ? ' is-over' : ''}`} key={f.id} data-folder-id={f.id} {...drop(f.id)} onContextMenu={at}>
+        <div className="sidebar-folder-head">
+          <FolderRow folder={f} chats={inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c, f.id)} />
+          <button className="chat-row-menu" title={`Actions for ${f.name}`} aria-label={`Actions for the folder ${f.name}`} onClick={at}>···</button>
+        </div>
+      </div>
+    );
+  };
+  const row = (chat: (typeof data.chats)[number], place = '') => {
+    const id = `${place}/${chat.id}`;
+    return (
     <div
       className="sidebar-chat-row"
-      key={chat.id}
+      key={id}
       data-chat-id={chat.id}
+      data-row={id}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(CHAT_DRAG, chat.id);
+        e.dataTransfer.effectAllowed = 'move';
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
         setLayoutMenu(null);
-        openMenu(chat.id, e.currentTarget);
+        openMenu(id, e.currentTarget);
       }}
     >
       <button
@@ -173,11 +228,11 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
         className="chat-row-menu"
         title={`Actions for ${chat.title}`}
         aria-label={`Actions for ${chat.title}`}
-        onClick={(e) => (menu === chat.id ? setMenu(null) : openMenu(chat.id, e.currentTarget))}
+        onClick={(e) => (menu === id ? setMenu(null) : openMenu(id, e.currentTarget))}
       >
         ···
       </button>
-      {menu === chat.id && (
+      {menu === id && (
         <>
           <div className="menu-dismiss" onClick={() => setMenu(null)} />
           <div
@@ -201,6 +256,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
               }}
             >
               {chat.pinned ? 'Unpin' : 'Pin'}
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setMenu(null);
+                setMoving(chat.id);
+              }}
+            >
+              Move to folder
             </button>
             {chat.projectId && (
               <button
@@ -232,7 +296,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
         </>
       )}
     </div>
-  );
+    );
+  };
   return (
     <aside
       ref={aside}
@@ -271,8 +336,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           e.preventDefault();
           const target = e.target as HTMLElement;
           const row = target.closest<HTMLElement>('.sidebar-chat-row');
-          if (row?.dataset.chatId) {
-            openMenu(row.dataset.chatId, row);
+          if (row?.dataset.row) {
+            openMenu(row.dataset.row, row);
             return;
           }
           const r = target.getBoundingClientRect();
@@ -292,7 +357,27 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
             hover(false);
           }}
           items={
-            layoutMenu.project
+            layoutMenu.folder
+              ? [
+                  { label: 'Rename folder', action: () => setNaming({ folder: layoutMenu.folder }) },
+                  {
+                    label: layoutMenu.folder.pinned ? 'Unpin folder' : 'Pin folder',
+                    action: () =>
+                      void attempt(async () => {
+                        await request('folder.pin', { id: layoutMenu.folder!.id, pinned: !layoutMenu.folder!.pinned });
+                        await refresh();
+                      }),
+                  },
+                  {
+                    label: 'Remove folder, keep its chats',
+                    action: () =>
+                      void attempt(async () => {
+                        await request('folder.remove', { id: layoutMenu.folder!.id });
+                        await refresh();
+                      }),
+                  },
+                ]
+              : layoutMenu.project
               ? [
                   {
                     label: 'Open project',
@@ -441,7 +526,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       <div className="sidebar-scroll">
         {hasPinned && <details className="pinned-section" open>
           <summary className="sidebar-label">Pinned</summary>
-          {pinned.map(row)}
+          {pinned.map((c) => row(c, 'pinned'))}
+          {pinnedFolders.map(folderRow)}
           {data.projects
             .filter((p) => p.pinned)
             .map((p) => (
@@ -478,7 +564,14 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
               </div>
             ))}
         </details>}
-        {hasPinned && <div className="sidebar-label">Recent</div>}
+        {!collapsed && data.chats.length > 0 && (
+          <div className="sidebar-label folders-label">
+            Folders
+            <button type="button" aria-label="New folder" title="New folder" onClick={() => setNaming({})}><FolderPlus size={15} aria-hidden="true" /></button>
+          </div>
+        )}
+        {!collapsed && folders.map(folderRow)}
+        <div className={`sidebar-recent${over === 'out' ? ' is-over' : ''}`} {...drop(null)}>
         {recent.map((chat, index) => (
           <div key={chat.id}>
             {(!index || group(recent[index - 1].updatedAt) !== group(chat.updatedAt)) && (
@@ -488,6 +581,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           </div>
         ))}
         {!recent.length && <p className="sidebar-hint">{filter === 'all' || shown.length ? 'Your conversations appear here.' : KIND[filter].none}</p>}
+        </div>
       </div>
       {news}
       <div className="sidebar-bottom">
@@ -515,6 +609,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           </button>
         </div>
       </div>
+      {naming && <FolderName folder={naming.folder} close={() => setNaming(null)} />}
+      {movingChat && <MoveToFolder chat={movingChat} close={() => setMoving(null)} made={(id) => opened.set(id, true)} />}
       {rename && (
         <Dialog title="Rename conversation" close={() => setRename(null)}>
           <form

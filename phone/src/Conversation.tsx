@@ -1,6 +1,6 @@
 import { plainly } from '../../src/shared/doing';
 import { withoutSent } from '../../src/shared/sentText';
-import { FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
+import { FolderInput, FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { normalizeToolEvent } from '../../src/shared/agentEvents';
 import type { Message } from '../../src/shared/contracts';
@@ -25,6 +25,7 @@ import { MoreMenu } from '../../src/renderer/src/components/MoreMenu';
 import { NextMessages, useNextMessages } from '../../src/renderer/src/components/NextMessages';
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
 import { QuestionCard } from '../../src/renderer/src/components/QuestionCard';
+import { MoveToFolder } from '../../src/renderer/src/components/ChatFolders';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { Sitter } from '../../src/renderer/src/mascot/Sitter';
@@ -63,7 +64,7 @@ type Props = {
   files: () => void;
 };
 export function Conversation({ id, start, open, menu, go, begun, files }: Props) {
-  const { attempt, refresh } = useMilo();
+  const { attempt, data, refresh } = useMilo();
   const auto = useAuto(id);
   const [most, setMost] = useState(MORE);
   const { value, error } = useWatch('phone.chat', { chatId: id, most });
@@ -73,6 +74,9 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   const chat = value || last.current || (start ? empty(id) : null);
   const [title, setTitle] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [moving, setMoving] = useState(false);
+  // An older Milo on the computer has no folders.
+  const listed = data.folders && data.chats.find((c) => c.id === id);
   const milo = !start && (auto.open || chat?.kind === 'milo');
   const away = usePlace().link.at !== 'ready';
   const switchTo = (to: 'chat' | 'work') =>
@@ -117,6 +121,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
               label="Chat actions"
               items={[
                 { label: chat.chat.pinned ? 'Unpin chat' : 'Pin chat', icon: chat.chat.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />, action: () => void update({ pinned: !chat.chat.pinned }) },
+                ...(listed ? [{ label: 'Move to folder', icon: <FolderInput size={16} aria-hidden="true" />, action: () => setMoving(true) }] : []),
                 { label: 'Rename chat', icon: <PenLine size={16} aria-hidden="true" />, action: () => setTitle(name) },
                 ...(chat.project?.available ? [{ label: 'Files of this project', icon: <FolderOpen size={16} aria-hidden="true" />, action: files }] : []),
                 { label: 'Delete chat', icon: <Trash2 size={16} aria-hidden="true" />, action: () => setDeleting(true) },
@@ -137,6 +142,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
           <Talk id={id} chat={chat} more={chat.earlier ? () => setMost(most + MORE) : null} begun={begun} />
         )}
       </div>
+      {moving && listed && <MoveToFolder chat={listed} close={() => setMoving(false)} />}
       {deleting && (
         <Dialog title="Delete chat?" close={() => setDeleting(false)}>
           <p>“{name}” and its messages are deleted from your computer for good. The files in your project stay, and so does what Milo’s memory learned from it.</p>
