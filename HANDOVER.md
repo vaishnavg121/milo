@@ -105,9 +105,9 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.60**, bein
 
 ### In progress
 
-**a.62** (branch `claude/sharing`, on top of a.61; docs/architecture/SHARING.md): one chat is shared for reading, through the user’s own Cloudflare. Works between two real windows on this PC with the relay in Cloudflare’s own runtime. Open: a real Cloudflare account, a second person, a review of the encryption by somebody else. Next steps: branches, pictures, PC to PC, GitHub, folders and projects, the phone.
+**a.61, also in it** (branch `claude/sharing`; docs/architecture/SHARING.md): one chat is shared for reading, through the user’s own Cloudflare. Works between two real windows on this PC with the relay in Cloudflare’s own runtime. Open: a real Cloudflare account, a second person, a review of the encryption by somebody else. Next steps: branches, pictures, PC to PC, GitHub, folders and projects, the phone.
 
-**a.61** (branch `claude/ask-milo`, on top of a.60; FEATURES.md section 26): “Ask Milo”. Open: the 36 fixed questions with real free models, and the phone's test.
+**a.61** (branch `claude/ask-milo`, on top of a.60; FEATURES.md section 26): “Ask Milo”. Works on the computer and on the phone. Open: the 36 fixed questions with real free models.
 
 **a.60, also in it** (branch `claude/skill-catalogue`): the catalogue of 126 entries, one skill for each job, three looks before a design, a mark for the whole (FEATURES.md section 10); and Blender for the 3D of videos (VIDEOS.md, “Blender”).
 
