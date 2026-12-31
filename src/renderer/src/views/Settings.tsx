@@ -42,7 +42,7 @@ import { AgentLogo } from '../components/AgentLogo';
 import { settingsSections as allSections, findSettings, type SettingsSection } from '../settingsRegistry';
 import { onPhone } from '../device';
 /** Pairing phones and the tools beside a conversation belong to the computer itself. */
-const settingsSections = allSections.filter(([id]) => !onPhone || !['phone', 'workspace'].includes(id));
+const settingsSections = allSections.filter(([id]) => !onPhone || !['phone', 'sharing', 'workspace'].includes(id));
 export function SettingsView({
   openWorkspace,
   initialSection,
