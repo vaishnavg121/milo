@@ -86,6 +86,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `media/`: `service.ts` Milo's own plugin (tools, slow jobs, asking for a download), `pictures.ts` Cloudflare and NVIDIA, `aura.ts` the voice at Cloudflare, `agnes.ts` videos at Agnes, `models.ts` what can be downloaded, `card.ts` the graphics card and
   what is too small, `painter.ts` pictures and videos with stable-diffusion.cpp, `worker.ts` one utility process with a queue, used by `speech.ts` with `process.ts` (Kokoro, and Supertonic for other languages) and `music.ts` with
   `musicProcess.ts` (Stable Audio 3 Small, for music and for effects) and `score.ts` its numbers, `words.ts` numbers and unknown words, `voicing.ts` pitch, loudness and the sounds between words, `sounds.ts` computed sounds, `edit.ts` and `ffmpeg.ts` FFmpeg
+- `video/`: `service.ts` the steps of a video, `maker.ts` what models are asked, `stage.ts` and `film.ts` filming a page, `measure.ts` its checks, `words.ts` captions, `tune.ts` music and sounds (docs/architecture/VIDEOS.md) · `servedPart.ts` films for the window · `views/Videos.tsx` (window) its page
 - `voice/`: `model.ts` download, `process.ts` recognizer, `service.ts`, `talk.ts` cutting speech into parts, `online.ts` Cloudflare and Groq as listeners
 - `phone/`: `desk.ts` what a phone may do, `files.ts` the files of known projects for a phone, `phoneService.ts` pairing and sessions, `pipes.ts` server, relay handshake and reconnect, `network.ts` Windows' network
 

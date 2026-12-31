@@ -486,6 +486,13 @@ clock and the rules are in `routines/service.ts`. Results: read in Milo, kept in
 *Tried for real* (Codex helped by free models, 2026-12-30): practice questions from notes and morning news from the web, planned, tried, changed by words, and one run that began by itself at its time.
 On the phone since a.51: the same page without folders, and notifications while the app is closed. Posts on LinkedIn and X (a.53, built): drafts that the user changes and lets go; ROUTINES.md, "Posts". Never tried with a real account. *Not built yet:* videos. *Untested:* Claude Code and Jev in a routine, starting together with Windows, a computer that was really asleep.
 
+## 25. Videos
+
+Being built on `claude/video-maker` (a.56): a page **Videos** in the sidebar. Idea, shape and length; the script to read and
+change; a voice, a drawn page for each scene that Milo measures and has repaired; one picture of each scene to say yes to; then
+the film, watched right there. One scene or the whole can be changed in the user's own words, and only what changed is filmed again.
+docs/architecture/VIDEOS.md. Tests: `tests/unit/video.test.ts`, `tests/desktop/videos.spec.ts`.
+
 ## 23. Jev
 
 An optional service (TypeSafe, directly or through Vercel) that scores choices. It never writes or runs anything. In Milo mode it picks models from the list that

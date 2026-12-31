@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Folder,
   GraduationCap,
+  Clapperboard,
   Repeat,
   MessageSquarePlus,
   Minus,
@@ -405,6 +406,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           >
             <Repeat size={18} />
             <span>Routines</span>
+          </button>
+          <button
+            className={`nav-item ${route.page === 'videos' ? 'active' : ''}`}
+            aria-label="Videos"
+            title="Videos: short films from an idea"
+            onClick={() => navigate({ page: 'videos' })}
+          >
+            <Clapperboard size={18} />
+            <span>Videos</span>
           </button>
           <button
             className={`nav-item ${route.page === 'skills' ? 'active' : ''}`}

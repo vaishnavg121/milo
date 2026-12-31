@@ -12,6 +12,7 @@ import { MAX_HANDOFF_CHARS } from './handoff';
 import { ABOUT_MOST } from './projectMemory';
 import { PLACES } from './posts';
 import { ROUTINE_LIMITS, routineRulesSchema, routineStepSchema, routineTimeSchema } from './routines';
+import { VIDEO_SHAPES, videoTuneSchema, videoVoiceSchema, type VideoShape } from './videos';
 import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
 const id = z.uuid();
@@ -448,7 +449,7 @@ export const schemas = {
   snapshot: empty,
   'ui.route': z.union([
     z.strictObject({
-      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills', 'routines']),
+      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills', 'routines', 'videos']),
     }),
     z.strictObject({ page: z.enum(['chat', 'project']), id }),
   ]),
@@ -739,6 +740,16 @@ export const schemas = {
   'free.notices': z.strictObject({}),
   'free.later': z.strictObject({ service: z.string().max(100) }),
   'free.keyEnds': z.strictObject({ service: z.string().max(100), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
+  'videos.view': z.undefined(),
+  'videos.create': z.strictObject({ idea: z.string().trim().min(3).max(8000), shape: z.enum(Object.keys(VIDEO_SHAPES) as [VideoShape, ...VideoShape[]]), length: z.number().int().min(10).max(90), models: routineModels }),
+  'videos.go': z.strictObject({ id }),
+  'videos.say': z.strictObject({ id, text: z.string().trim().min(1).max(4000), scene: id.optional() }),
+  'videos.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), voice: videoVoiceSchema.optional(), music: videoTuneSchema.optional(), captions: z.boolean().optional(), sounds: z.boolean().optional(), models: routineModels.optional() }),
+  'videos.scene': z.strictObject({ id, scene: id, say: z.string().trim().max(700).optional(), show: z.string().trim().min(1).max(2500).optional(), move: z.union([z.literal(-1), z.literal(1)]).optional(), remove: z.boolean().optional() }),
+  'videos.pictures': z.strictObject({ id, remove: z.string().min(1).max(80).optional() }),
+  'videos.stop': z.strictObject({ id }),
+  'videos.open': z.strictObject({ id }),
+  'videos.remove': z.strictObject({ id }),
   'routines.view': z.undefined(),
   'routines.create': z.strictObject({ wish: z.string().trim().min(3).max(8000), models: routineModels.optional() }),
   'routines.say': z.strictObject({ id, text: z.string().trim().min(1).max(8000) }),

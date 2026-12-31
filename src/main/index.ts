@@ -135,6 +135,7 @@ import { AutoPreview } from './autoPreview';
 import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { RoutineService } from './routines/service';
+import { VideoService } from './video/service';
 import { PostService } from './posts/service';
 import { loopback } from './pluginOAuth';
 import { POST_CONSOLE, POST_PLACES, xPage, type PostPlace } from '../shared/posts';
@@ -157,6 +158,7 @@ import type { GitHubTarget } from '../shared/github';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
+import { servedPart } from './servedPart';
 import { INSTALLER_ARGS, RELEASES_PAGE, Updater } from './updater';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -166,7 +168,7 @@ app.setAppUserModelId(app.isPackaged && !process.env.MILO_TEST_DATA ? 'dev.milo.
 // Test-only process launch configuration: never exposed to renderer/IPC.
 if (process.env.MILO_TEST_DATA) app.setPath('userData', process.env.MILO_TEST_DATA);
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'milo', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'milo', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 /** A test's own downloads page. The installer is then only noted down, never started. */
 const testUpdates = process.env.MILO_TEST_DATA ? process.env.MILO_TEST_UPDATES : undefined;
@@ -220,6 +222,7 @@ let leases: ExecutionLeases;
 let sideChats: SideChatService;
 let auto: AutoService;
 let routines: RoutineService | undefined;
+let videos: VideoService | undefined;
 let posts: PostService | undefined;
 let skills: SkillService;
 let chatSkills: ChatSkills;
@@ -416,7 +419,7 @@ const startup = {
   },
 };
 /** A Windows notification, when the user does not have Milo in front of them. */
-function notify(title: string, text: string, chatId?: string, inAuto = false, page?: 'routines') {
+function notify(title: string, text: string, chatId?: string, inAuto = false, page?: 'routines' | 'videos') {
   if (repository.preferences().notifications === false) return;
   if (mainWindow && !mainWindow.isDestroyed() && !windowHidden && mainWindow.isFocused()) return;
   const note = newNote({ title, body: text, icon: miloIcon() });
@@ -1915,6 +1918,31 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'videos.view': return videos!.view();
+    case 'videos.create': return videos!.create(input.idea, input.shape, input.length, input.models);
+    case 'videos.go': return videos!.go(input.id);
+    case 'videos.say': return videos!.say(input.id, input.text, input.scene);
+    case 'videos.set': {
+      const { id, ...change } = input;
+      return videos!.set(id, change);
+    }
+    case 'videos.scene': {
+      const { id, scene, ...change } = input;
+      return videos!.scene(id, scene, change);
+    }
+    case 'videos.pictures': {
+      if (input.remove) return videos!.pictures(input.id, [], input.remove);
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose pictures for this video', filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile', 'multiSelections', 'dontAddToRecent'] });
+      return chosen.canceled ? videos!.view() : videos!.pictures(input.id, chosen.filePaths);
+    }
+    case 'videos.stop': return videos!.stop(input.id);
+    case 'videos.open': {
+      const { folder, film } = videos!.open(input.id);
+      if (film) shell.showItemInFolder(film);
+      else if (await shell.openPath(folder)) throw Error('The folder could not be opened.');
+      return true;
+    }
+    case 'videos.remove': return videos!.remove(input.id);
     case 'routines.view': return routines!.view();
     case 'routines.create': return routines!.create(input.wish, input.models);
     case 'routines.say': return routines!.say(input.id, input.text);
@@ -2914,6 +2942,21 @@ if (ownInstance)
         windows: startup,
       });
       routines.begin();
+      videos = new VideoService(repository, {
+        auto, projects: conversationProjects,
+        place: () => join(ownFolders(), '..', 'Milo Videos'),
+        fonts: () => (app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts')),
+        editor: () => findFfmpeg(),
+        speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal) },
+        hear: { ready: () => voice.model.ready, words: ({ samples, rate }) => voice.times(samples, rate) },
+        picture: (file) => {
+          const image = nativeImage.createFromPath(file);
+          return image.isEmpty() ? null : image.getSize();
+        },
+        tell: (title, text) => notify(title, text, undefined, false, 'videos'),
+        changed: () => push({ type: 'videos' }),
+        forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
+      });
       // Without its server LM Studio offers no models at all.
       if (localCard.serves) setTimeout(() => void cardInUse()?.serve().catch((e: Error) => console.warn('Milo:', e.message)), 4000).unref();
       setTimeout(() => void notebook.fill(repository.snapshot().chats.map((c) => c.id)), 8000).unref();
@@ -3038,6 +3081,8 @@ if (ownInstance)
             const type = file.endsWith('.woff2') ? 'font/woff2' : file.endsWith('.woff') ? 'font/woff' : file.endsWith('.otf') ? 'font/otf' : 'font/ttf';
             return new Response(await readFile(file), { headers: { 'content-type': type, 'cache-control': 'max-age=86400' } });
           }
+          const shown = url.hostname === 'app' ? url.pathname.match(/^\/videos\/([\w-]+)\/([\w-]+)$/) : null;
+          if (shown) return await servedPart(videos?.served(shown[1], shown[2]) || null, request.headers.get('range'));
           return await net.fetch(pathToFileURL(resourcePath(request.url, rendererRoot)).href);
         } catch {
           return new Response('Not found', { status: 404 });
@@ -3179,6 +3224,7 @@ app.on('will-quit', () => {
   media?.close();
   phone?.close();
   routines?.close();
+  videos?.close();
   auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.

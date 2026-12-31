@@ -37,6 +37,29 @@ function teamAnswer(text, cwd) {
 }
 /** Routines: the planning, a change by words, and each part of a run. */
 function routineAnswer(text, cwd) {
+  if (/You write the script of a short video/.test(text)) {
+    return { files: [], text: json({ message: 'It shows two things about tea.', name: 'Tea in two scenes', look: 'Dark green background, cream letters in Fredoka', music: 'calm', description: 'Tea in two scenes\n\nHow long to wait.', scenes: [
+      { title: 'The question', say: 'How long does green tea need? Less than you think, and here is why that matters.', show: 'A cup in the middle and the question above it' },
+      { title: 'The answer', say: 'Two minutes at eighty degrees. Any longer, and it turns bitter. So set a timer, and enjoy the cup.', show: 'A large number two and a clock hand that turns' },
+    ] }) };
+  }
+  if (/You change the script of a short video/.test(text)) {
+    const scenes = JSON.parse(text.match(/The scenes now:\n([\s\S]*?)\n\nThe person says/)[1]);
+    scenes.at(-1).show = 'A large number two in orange, and a clock hand that turns';
+    return { files: [], text: json({ message: 'The number is orange now.', look: '', music: null, description: '', scenes }) };
+  }
+  if (/You draw one scene of a short video/.test(text)) {
+    const first = /You write look\.css too/.test(text);
+    const again = /Milo measured this/.test(text);
+    const two = /in orange/.test(text) ? 'orange' : 'cream';
+    // The first try of the first scene puts words where the captions are.
+    const top = first && !again ? 1160 : 220;
+    return { files: [], text: json({
+      ...(first ? { look: ':root{--caption-key:#ffcf70}body{background:#143326;color:#f6efdc;font-family:Fredoka}h1{position:absolute;left:100px;margin:0;font-size:150px;line-height:1.05;width:860px}.hand{position:absolute;left:520px;top:700px;width:24px;height:260px;border-radius:12px;background:#ffcf70;transform-origin:50% 100%;animation:turn 6s linear both}@keyframes turn{to{transform:rotate(360deg)}}' } : {}),
+      html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body><h1 style="top:${top}px;color:${two}">${first ? 'Green tea?' : 'Two minutes'}</h1><div class="hand"></div></body></html>`,
+      sounds: [{ cue: 'pop', at: 0.3 }],
+    }) };
+  }
   if (/Choose the guides, called skills/.test(text)) return { files: [], text: json({ skills: [{ id: 'receipt-look', steps: [1], why: 'The prices line up, so the list reads at a glance.' }] }) };
   if (/# What the person wants\nA price list with skills/.test(text)) return { files: [], text: json({
     message: 'I write the price list every Friday.', name: 'Price list', about: 'The prices of the week on one page.', time: { mode: 'ready', times: ['18:00'], repeat: 'week', days: [5] }, timeSaid: true, rules: {}, ask: [], files: null, questions: [], style: '- Short', findSkills: ['receipt design'],

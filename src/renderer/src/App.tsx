@@ -19,6 +19,7 @@ import { SettingsView } from './views/Settings';
 import { AgentProvider } from './agentState';
 import { AgentPanel } from './components/AgentPanel';
 import { RoutinesPage } from './views/Routines';
+import { VideosPage } from './views/Videos';
 import { SkillsPage } from './views/Skills';
 import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
@@ -416,6 +417,7 @@ function Desktop() {
             ))}
           {route.page === 'skills' && <SkillsPage />}
           {route.page === 'routines' && <RoutinesPage />}
+          {route.page === 'videos' && <VideosPage />}
           {route.page === 'plugins' && <PluginsView key={pluginsTarget.at} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
           {route.page === 'settings' && (
             <SettingsView

@@ -348,6 +348,13 @@ export class MediaService {
     else await this.deps.painter.remove(part);
     return this.view();
   }
+  /** The voice of this computer for Milo's own videos. */
+  speaks() {
+    return this.can('speech') || this.can('voices');
+  }
+  say(text: string, voice: VoiceId, signal: AbortSignal) {
+    return this.can('speech') ? this.deps.speech.say(text, voice, 1, signal) : this.deps.voices.say(text, 'en', voice, 1, signal);
+  }
   async listen(voice: VoiceId, language?: LanguageId) {
     const end = AbortSignal.timeout(60_000);
     const { samples, rate } = language ? await this.deps.voices.say(LANGUAGES.find((l) => l.id === language)!.hello, language, voice, 1, end) : await this.deps.speech.say('Hello. This is how I sound in your projects.', voice, 1, end);

@@ -1,0 +1,39 @@
+/* Videos: the list as small pictures, and one video with its scenes. */
+.video-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--space-4); }
+.video-card { display: grid; align-content: start; gap: var(--space-1); width: 100%; height: 100%; padding: var(--space-3) var(--space-3) var(--space-4); border: 0; border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: background var(--fast) var(--ease); }
+.video-card:hover { background: var(--raised); }
+.video-card strong { margin-top: var(--space-2); overflow-wrap: anywhere; }
+.video-card .video-frame { height: 190px; }
+.video-card img { width: 100%; height: 100%; object-fit: contain; }
+.video-frame { display: grid; place-items: center; min-width: 0; border-radius: var(--radius-sm); background: var(--bg); color: var(--muted); overflow: hidden; }
+.video-work { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-radius: var(--radius); background: var(--surface); }
+.video-work > div { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.video-work progress { grid-column: 1 / -1; grid-row: 2; width: 100%; height: 8px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; }
+.video-work progress::-webkit-progress-bar { background: var(--border-strong); }
+.video-work progress::-webkit-progress-value { background: var(--accent); }
+.video-film { display: flex; flex-wrap: wrap; gap: var(--space-5); padding: var(--space-5); border-radius: var(--radius); background: var(--surface); }
+.video-film video { display: block; max-width: 100%; border-radius: var(--radius-sm); background: #000; }
+.video-film video.is-tall { width: 270px; aspect-ratio: 9 / 16; }
+.video-film video.is-wide { width: 100%; aspect-ratio: 16 / 9; }
+.video-film > div { flex: 1 1 260px; display: grid; align-content: start; justify-items: start; gap: var(--space-3); min-width: 0; }
+.video-film h2 { margin: 0; }
+.video-text { display: grid; justify-items: start; gap: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.video-scenes { display: grid; gap: var(--space-3); }
+.video-scenes > li { display: flex; gap: var(--space-5); padding: var(--space-4) var(--space-5); border-radius: var(--radius); background: var(--surface); }
+.video-scenes img.is-tall { flex: none; align-self: start; width: 180px; aspect-ratio: 9 / 16; }
+.video-scenes img.is-wide { flex: none; align-self: start; width: 300px; aspect-ratio: 16 / 9; }
+.video-words { flex: 1; display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.video-words > label { display: grid; gap: var(--space-1); }
+.video-words > label > span, .video-words summary { color: var(--secondary); }
+.video-words summary { cursor: pointer; }
+.video-words details > textarea, .video-words details > ul { margin-top: var(--space-2); }
+.video-words textarea { field-sizing: content; }
+.video-title { display: flex; align-items: center; gap: var(--space-1); }
+.video-title strong { overflow-wrap: anywhere; }
+.video-title small { flex: 1; padding-left: var(--space-2); }
+.video-faults ul { display: grid; gap: var(--space-1); color: var(--secondary); }
+.video-faults svg { vertical-align: -2px; }
+.video-sound h2, .videos-page .routine-yes h2 { margin: 0; }
+@media (max-width: 760px) {
+  .video-scenes > li { flex-direction: column; }
+}
