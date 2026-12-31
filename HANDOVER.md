@@ -61,12 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**. Windows `v0.11.0-stage-a.56` and Android `phone-v0.1.217` are published and visible to the two update checks.
+Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.57**. Windows `v0.11.0-stage-a.56` and Android `phone-v0.1.217` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.56 (PR 71, merge `f6ae820`). |
 | Working branch | `main`. PR 71 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
+| a.57 | Better videos, plugins where they help, the phone's sidebar. See “a.57” below. |
 | a.56 | Videos, a voice that acts, the computer's settings on the phone. See “a.56” below. |
 | a.55 | The planner reads design guides before choosing a look. Steps that make screens get the chosen guide. Skills are ranked by fit. Built from `751c5ef`. Windows preview: `Milo-Setup-0.11.0-stage-a.55-x64.exe`, 225,803,573 bytes, unsigned, SHA-256 `3500F91C00859DE652E2B73987FA5FC54D55EDE9CC1F627E59ECB267DC32DEA3`. See checks below. |
 | a.54 | Skills and plugins that come to the user: CHANGELOG. **Installer:** `Milo-Setup-0.11.0-stage-a.54-x64.exe` (225,802,179 bytes, unsigned, SHA-256 `ABDD48FAC0FD55474DF81C79F31C138F1F479C1D7269CA04E0949AD6D9CE674E`), in `release` on the owner's PC, built from `59adf5e`; after it only documents changed. Checks: see “Skills and plugins that come to the user”. |
@@ -103,12 +104,16 @@ Last updated: 2026-12-31, version in `package.json`: **0.11.0-stage-a.56**. Wind
 
 ### In progress
 
-**On the branch `claude/phone-sidebar`, not published:** on the phone, Skills, Plugins, Videos and Routines stand at the top of the sidebar, as the owner asked. Pictures sent; publish after their yes.
-**On the branch `claude/plugins-used`, on top of the video branch, not published:** the owner asked on 2026-12-31 why Milo uses no plugins (its own instructions said that most plans need none). Built: clear reasons to use one, `pluginsLeft` with the reason for each close one that the plan does without, web search and reading-only plugins without an account on for quick projects (one switch, and each plugin's own), and facts from Wikipedia before the script of a video. Not measured yet with a real project: the dashboard comparison uses the Codex plan, so ask first. Also there: eight scene arrangements that free models fill in (`src/main/video/layouts.ts`). With them “Why Ice Floats” was made again on 2026-12-31 with free models only, in 27 minutes, about 18 of them waiting for a model that could look at the scenes; none had room, so no model looked. The wait is now once for a video, not once for each scene (tested with stand-ins only). Three of its four scenes showed the same lake; since then the model is asked once for another arrangement, and a place that comes back is seen from the other side and nearer. All phone window tests passed with the new sidebar (two need the real programs and are skipped). Two tests in `phoneService.test.ts` fail now and then: they take a random UDP port and expect the same TCP port to be free. Before and after were sent to the owner; publish only after their yes. A list of plugins that make things was sent; the owner decides about Milo media and Openverse for videos.
+**a.57** holds the videos, plugin and sidebar work, with the owner's yes of 2026-12-31 after pictures and an old and new film:
 
-**On the branch `claude/better-videos`, on top of the sidebar branch, not published:** the owner said yes on 2026-12-31 to better videos with free models first. Built: a model
-looks at every scene and weak ones are drawn again, rules for each kind of video, skills the way Auto mode takes them, 11 movements, 4 ways between scenes, 1,102 flat drawings (MIT), and waiting for free
-limits (docs/architecture/VIDEOS.md, “What makes the pictures better”). Next: “Why Ice Floats” made again with free models, old and new side by side for the owner, and publishing only after their yes.
+- **Better videos** (docs/architecture/VIDEOS.md, “What makes the pictures better”): a model looks at every scene and weak ones are drawn again, rules for each kind of video, skills the way Auto mode takes them,
+  11 movements, 4 ways between scenes, 1,102 flat drawings (MIT), eight scene arrangements that free models fill in (`src/main/video/layouts.ts`), waiting for free limits, and facts from Wikipedia before the script.
+  “Why Ice Floats” was made again with free models only: 27 minutes at first, about 10 minutes from script to scenes with the shorter wait. In no run had a free model that sees room to look at the scenes.
+- **Plugins where they help:** clear reasons to use one, `pluginsLeft` with the reason for each close one that a plan does without, web search and reading-only plugins without an account for quick projects (one switch,
+  and each plugin's own). Not measured with a real project: the dashboard comparison uses the Codex plan, so ask first.
+- **On the phone** Skills, Plugins, Videos and Routines stand at the top of the sidebar.
+
+Open: the owner decides about Milo media and Openverse for videos; then more styles, anime and real 3D (their wish of 2026-12-31, after the diary).
 
 **a.56** is published (PR 71, 2026-12-31), after the owner's go-ahead for all of it on that day. It holds:
 

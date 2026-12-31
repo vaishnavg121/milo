@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.11.0-stage-a.57
 
 - **Better videos.** A model looks at the picture of every scene, and weak ones are drawn again. There are rules for each kind of video, skills by experts, ready-made movements, ways from one scene to the next, and 1,102 flat drawings that scenes can use.
 - **Videos with free models look much better.** Milo has eight scene arrangements, such as a lake, scales or bars, and the free model chooses and fills them in instead of drawing by hand.
