@@ -298,7 +298,7 @@ export function SettingsView({
           </div>
           {section === 'memory' && <MemorySettings />}
           {section === 'phone' && <PhoneSettings />}
-          {(section as string) === 'sharing' && <SharingSettings />}
+          {section === 'sharing' && <SharingSettings />}
           {section === 'accounts' && (
             <div>
               <ConnectionManager
