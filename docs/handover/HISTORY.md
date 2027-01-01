@@ -86,6 +86,7 @@ requests and the lessons.
 | 74 | a.59: real 3D, better sound, changes by words and learned looks for videos | merged |
 | 75 | a.60: editing the user's recordings, the catalogue, 3D by Blender | merged |
 | 76 | a.62: Ask Milo and sharing chats | merged |
+| 77 | a.63: sharing folders and projects, shared chats on the phone | merged |
 | 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
 | 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |
