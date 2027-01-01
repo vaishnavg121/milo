@@ -163,20 +163,20 @@ export class GitHubService {
 
   // ---------- requests ----------
 
-  private async call(token: string, path: string, init: { method?: string; body?: unknown; accept?: string } = {}): Promise<Response> {
+  private async call(token: string, path: string, init: { method?: string; body?: unknown; accept?: string; etag?: string } = {}): Promise<Response> {
     let response: Response;
     try {
       response = await this.deps.fetch(`${this.api}${path}`, {
         method: init.method || 'GET',
         credentials: 'omit',
         signal: AbortSignal.timeout(30_000),
-        headers: { Accept: init.accept || 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Milo', ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Accept: init.accept || 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Milo', ...(init.etag ? { 'If-None-Match': init.etag } : {}), ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
         ...(init.body ? { body: JSON.stringify(init.body) } : {}),
       });
     } catch {
       throw new Refused('GitHub could not be reached. Check the internet connection and try again.', 0);
     }
-    if (response.ok) return response;
+    if (response.ok || (response.status === 304 && init.etag)) return response;
     const said = z.object({ message: text, errors: z.array(z.object({ message: text })).catch([]) }).catch({ message: '', errors: [] }).parse(await response.json().catch(() => ({})));
     const why = [said.message, ...said.errors.map((e) => e.message)].filter(Boolean).join(' ').slice(0, 300);
     if (response.status === 401) {
@@ -204,6 +204,16 @@ export class GitHubService {
     // One entry that is not as expected does not hide the others.
     return { rows: all.flatMap((v) => shape.safeParse(v).data ?? []) as T[], more: all.length === size };
   }
+
+  /** For chats that the user shares over a repository of their own (share/gitLink.ts). */
+  readonly hub = {
+    me: async () => {
+      const account = await this.account();
+      if (!account.signedIn) throw Error(account.note || 'Sign in to GitHub first.');
+      return account.login;
+    },
+    call: async (path: string, init?: { method?: string; body?: unknown; etag?: string }) => this.call(await this.signedIn(), path, init),
+  };
 
   // ---------- what the user sees ----------
 

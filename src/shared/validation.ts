@@ -1,3 +1,4 @@
+import { GIT_LOGIN } from './share';
 import { TELLS, type TellKind } from './tells';
 import { REPO } from './github';
 import { WIDGETS } from './home';
@@ -19,6 +20,7 @@ import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
 const id = z.uuid();
 const shareBox = z.string().regex(/^[0-9a-f]{40}$/);
+const gitLogin = z.string().regex(GIT_LOGIN);
 const shareKey = z.string().regex(/^[\w-]{43}$/);
 const githubRepo = z.string().regex(REPO);
 const githubPage = z.number().int().min(1).max(1000);
@@ -984,12 +986,13 @@ export const schemas = {
   'share.view': empty,
   'share.set': z.strictObject({ name: z.string().max(80).optional(), address: z.string().trim().max(200).optional() }),
   'share.preview': z.strictObject({ chatId: id, group: z.enum(['folder', 'project']).optional() }),
-  'share.start': z.strictObject({ chatId: id, files: z.boolean(), way: z.enum(['cloud', 'own']), group: z.enum(['folder', 'project']).optional(), out: z.array(id).max(1000).optional() }),
+  'share.start': z.strictObject({ chatId: id, files: z.boolean(), way: z.enum(['cloud', 'own', 'github']), login: gitLogin.optional(), group: z.enum(['folder', 'project']).optional(), out: z.array(id).max(1000).optional() }),
   'share.room': z.strictObject({ box: shareBox, chatId: id, on: z.boolean() }),
   'share.files': z.strictObject({ chatId: id, on: z.boolean() }),
   'share.picture': z.strictObject({ box: shareBox, place: z.string().max(220), file: z.string().max(80) }),
   'share.save': z.strictObject({ box: shareBox, place: z.string().max(220), file: z.string().max(80) }),
-  'share.invite': z.strictObject({ box: shareBox }),
+  'share.invite': z.strictObject({ box: shareBox, login: gitLogin.optional() }),
+  'share.left': z.strictObject({ url: z.string().max(200) }),
   'share.uninvite': z.strictObject({ box: shareBox, token: shareKey }),
   'share.decide': z.strictObject({ box: shareBox, token: shareKey, yes: z.boolean() }),
   'share.remove': z.strictObject({ box: shareBox, key: shareKey }),

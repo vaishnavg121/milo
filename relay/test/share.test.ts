@@ -10,12 +10,14 @@ import type { Message } from '../../src/shared/contracts';
 import { readShareLink } from '../../src/shared/share';
 import { ShareService } from '../../src/main/share/shareService';
 import { OwnBoxes } from '../../src/main/share/ownBox';
+import { Repositories } from '../../tests/fixtures/githubRepositories';
 
 // The real box in Cloudflare's own runtime, and three Milos of three people.
 let relay: Miniflare;
 let url = '';
 let folder = '';
 const services: ShareService[] = [];
+const github = new Repositories('una', 'rita', 'bo', 'uma', 'rhea', 'gita', 'hugo', 'ivo');
 const options = async () => {
   const out = await build({ entryPoints: [path.join(import.meta.dirname, '../src/worker.ts')], bundle: true, write: false, format: 'esm', target: 'es2023', loader: { '.html': 'text' } });
   return { ...convertV4MiniflareOptions({ modules: true, script: out.outputFiles[0].text, compatibilityDate: '2026-12-01', durableObjects: { ROOMS: { className: 'Room', useSQLite: true }, SHARES: { className: 'Share', useSQLite: true } } }), resourcePersistencePath: path.join(folder, 'cloud') };
@@ -58,7 +60,7 @@ function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<str
       documents.set(id, `${file}\n${text}`);
       return id;
     },
-    firstPauseMs: 50,
+    firstPauseMs: 50, hub: github.hub(name.toLowerCase()), hubPace: { lookMs: 30, paceMs: 0 },
   });
   if (!kept.size) service.set({ name });
   services.push(service);
@@ -235,15 +237,15 @@ test('the box refuses strangers, and what is not the writer’s own', async () =
   assert.deepEqual(await (await fetch(`${url}/share`)).json(), { milo: 'share', version: 2 });
 });
 
-for (const way of ['cloud', 'own'] as const) test(`who wants to write goes on in a chat of their own, and the others see it under the original (${way})`, async () => {
+for (const way of ['cloud', 'own', 'github'] as const) test(`who wants to write goes on in a chat of their own, and the others see it under the original (${way})`, async () => {
   const chat: Chat = { title: 'Shop: a page', updatedAt: '1', folder: null, messages: [message('user', 'First'), message('assistant', 'Second'), message('user', 'Third')] };
   const owner = milo('Una', { c: chat });
   const riya = milo('Rita');
   const ben = milo('Bo');
-  const { box } = (await owner.service.share('c', false, way)).mine[0];
+  const { box } = (await owner.service.share('c', false, way, undefined, 'rita')).mine[0];
   await until(() => owner.service.view().mine[0].state === 'ready' && owner.service.view().mine[0].waiting === 0);
   await letIn(owner, riya, box);
-  await owner.service.invite(box);
+  await owner.service.invite(box, 'bo');
   await letIn(owner, ben, box);
   await until(async () => (await texts(riya, box)).length === 3 && (await texts(ben, box)).length === 3);
   await until(async () => (await riya.service.read(box)).share.canAnswer && (await ben.service.read(box)).share.canAnswer);
@@ -285,7 +287,7 @@ for (const way of ['cloud', 'own'] as const) test(`who wants to write goes on in
   const line = (ben.service as any).links.get(box);
   const t = (ben.service as any).saved.theirs[0];
   for (const content of [{ t: 'message', id: second, role: 'user', by: '', text: 'Forged', at: '1' }, { t: 'about', title: 'Forged', by: 'Forged' }, { t: 'gone', ids: [second, seen.messages[0].id, seen.ref.split('.')[1]] }])
-    await (ben.service as any).put(line, t, { id: 'x', mark: 'x', content }, t.locks.at(-1).epoch, (await import('../../src/main/share/seal')).unlock((ben.service as any).me, t.owner.lock, box, t.locks.at(-1)));
+    await (ben.service as any).put(line, t, [{ id: 'x', mark: 'x', content }], t.locks.at(-1).epoch, (await import('../../src/main/share/seal')).unlock((ben.service as any).me, t.owner.lock, box, t.locks.at(-1)));
   await rest(200);
   (ben.service as any).watch();
   const after = await riya.service.read(box);
@@ -311,7 +313,7 @@ for (const way of ['cloud', 'own'] as const) test(`who wants to write goes on in
   await owner.service.stop(box);
 });
 
-for (const way of ['cloud', 'own'] as const) test(`attached files go along only when the user wants it, arrive whole, and leave again (${way})`, async () => {
+for (const way of ['cloud', 'own', 'github'] as const) test(`attached files go along only when the user wants it, arrive whole, and leave again (${way})`, async () => {
   const picture = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), randomBytes(900)]);
   const film = randomBytes(1_500_000);
   const file = (id: string, name: string, size: number) => ({ id, name, size, mime: '', kind: 'file' });
@@ -320,7 +322,7 @@ for (const way of ['cloud', 'own'] as const) test(`attached files go along only 
   const chat: Chat = { title: 'Files', updatedAt: '1', folder: null, messages: [message('user', 'Look', { contextRefs: [file('p1', 'C:\\a\\shop: one.png', picture.length), file('f1', 'film.mp4', film.length), file('k1', 'id_rsa', 9)] })] };
   const owner = milo('Uma', { c: chat });
   const riya = milo('Rhea');
-  const { box } = (await owner.service.share('c', false, way)).mine[0];
+  const { box } = (await owner.service.share('c', false, way, undefined, 'rhea')).mine[0];
   const mine = () => owner.service.view().mine[0];
   await until(() => mine().state === 'ready' && mine().waiting === 0);
   await letIn(owner, riya, box);
@@ -453,4 +455,87 @@ test('a folder is shared with its chats: new ones go along, older ones wait for 
   delete groups.f;
   await until(() => riya.service.view().theirs[0].phase === 'ended');
   assert.equal(owner.service.view().mine.length, 0);
+});
+
+test('a chat that lies at GitHub: private, readable for nobody, one account for each person, and gone at the end', async () => {
+  const chat: Chat = { title: 'Lantern walk', updatedAt: '1', folder: null, messages: Array.from({ length: 90 }, (_, i) => message(i % 2 ? 'assistant' : 'user', `part ${i}`)) };
+  const owner = milo('Gita', { c: chat });
+  const [hugo, ivo] = [milo('Hugo'), milo('Ivo')];
+  await assert.rejects(owner.service.share('c', false, 'github', undefined, 'gita'), /your own GitHub/);
+  await assert.rejects(owner.service.share('c', false, 'github', undefined, 'nobody-here'), /knows nobody/);
+  assert.equal(github.all.has('gita'), false);
+  const { box, invites } = (await owner.service.share('c', false, 'github', undefined, 'hugo')).mine[0];
+  const mine = () => owner.service.view().mine[0];
+  await until(() => mine().state === 'ready' && mine().waiting === 0);
+  const name = `gita/milo-shared-${box.slice(0, 12)}`;
+  assert.equal(mine().address, `https://github.com/${name}`);
+  // Ninety messages are a few commits, not ninety.
+  assert.ok(github.asked.filter((a) => a === 'gita POST /graphql').length < 8);
+
+  // Somebody else with the link cannot come, because their account was not invited. It works once it is.
+  await ivo.service.join(invites[0].link!);
+  await until(() => /“ivo” is not invited/.test(ivo.service.view().theirs[0].error));
+  await ivo.service.leave(box);
+  await letIn(owner, hugo, box);
+  await until(async () => (await texts(hugo, box)).length === 90);
+  assert.equal((await texts(hugo, box))[89], 'part 89');
+  assert.equal(mine().people[0].login, 'hugo');
+
+  // Everybody writes at the same moment, and nothing is lost.
+  await until(async () => (await hugo.service.read(box)).share.canAnswer);
+  const { chatId } = await hugo.service.branch(box, null, true);
+  for (let i = 0; i < 5; i++) {
+    say(chat, message('user', `more ${i}`));
+    say(hugo.chats[chatId], message('user', `answer ${i}`));
+    await rest(20);
+  }
+  await until(async () => (await texts(hugo, box)).length === 95 && (await owner.service.read(box)).branches[0]?.messages.length === 5);
+
+  // Milo signed in as somebody else: nothing is lost, and it says why it waits.
+  const calls = owner.service as any;
+  const line = calls.links.get(box);
+  const was = line.deps.hub;
+  line.deps.hub = github.hub('ivo');
+  line.restart();
+  await until(() => /shared with the GitHub account “gita”/.test(mine().error));
+  line.deps.hub = was;
+  line.retry();
+  await until(() => mine().state === 'ready');
+
+  // Closed and opened again on both sides.
+  hugo.service.close();
+  const back = milo('Hugo', hugo.chats, hugo.kept);
+  await back.service.start();
+  say(chat, message('user', 'after the break'));
+  await until(async () => (await texts(back, box)).length === 96);
+
+  // No word and no name lies at GitHub, also not in its history.
+  const online = github.reachable(name);
+  for (const word of ['Lantern', 'Gita', 'Hugo', 'part 8', 'answer 2', 'break']) assert.ok(!online.includes(word), word);
+
+  // An invitation to a repository that Milo did not make is none.
+  const link = readShareLink(invites[0].link!)!;
+  const { shareLink } = await import('../../src/shared/share');
+  assert.equal(readShareLink(shareLink({ ...link, address: 'github:hugo/my-work' })), null);
+  await assert.rejects(back.service.join(shareLink({ ...link, box: 'b'.repeat(40), address: 'github:hugo/milo-shared-aaaaaaaaaaaa' })), /your own GitHub account/);
+
+  // Removed: out of the repository too.
+  await owner.service.invite(box, 'ivo');
+  await letIn(owner, ivo, box);
+  await owner.service.remove(box, mine().people.find((p) => p.name === 'Hugo')!.key);
+  await until(() => back.service.view().theirs[0].phase === 'removed');
+  assert.deepEqual([...github.all.get(name)!.people], ['gita', 'ivo']);
+
+  // The sign-in may not delete a repository: it is emptied with its history, and the user hears what is left to do.
+  const view = await owner.service.stop(box);
+  assert.deepEqual([view.mine.length, view.left], [0, [{ title: 'Lantern walk', url: `https://github.com/${name}` }]]);
+  await until(() => ivo.service.view().theirs[0].phase === 'ended');
+  assert.ok(!github.reachable(name).includes('pieces/'));
+  assert.deepEqual((await owner.service.forgetLeft(view.left[0].url)).left, []);
+  github.mayDelete = true;
+  const second = (await owner.service.share('c', false, 'github', undefined, 'hugo')).mine[0].box;
+  await until(() => mine().waiting === 0 && mine().state === 'ready');
+  assert.deepEqual((await owner.service.stop(second)).left, []);
+  assert.equal(github.all.has(`gita/milo-shared-${second.slice(0, 12)}`), false);
+  github.mayDelete = false;
 });

@@ -7,11 +7,14 @@ export const INVITE_MS = 24 * 60 * 60_000;
 /** A longer message is cut, and says so. */
 export const LONGEST_MESSAGE = 150_000;
 
-export type SharePerson = { key: string; name: string; at: string };
-export type ShareInvite = { token: string; until: number; /** Only as long as nobody came with it. */ link: string | null; /** Who came, and the digits both screens show. */ guest: { name: string; digits: string | null } | null };
+export type SharePerson = { key: string; name: string; at: string; /** Their account, where the copy lies at GitHub. */ login?: string };
+export type ShareInvite = { token: string; login?: string; until: number; /** Only as long as nobody came with it. */ link: string | null; /** Who came, and the digits both screens show. */ guest: { name: string; digits: string | null } | null };
 export type ShareState = 'connecting' | 'ready' | 'away' | 'old' | 'wrong';
-/** Where the copy for the others lies: in the user's Cloudflare, or on this computer. */
-export type ShareWay = 'cloud' | 'own';
+/** Where the copy for the others lies: in the user's Cloudflare, on this computer, or in a private repository at GitHub. */
+export type ShareWay = 'cloud' | 'own' | 'github';
+export const GIT_LOGIN = /^[A-Za-z\d](?:-?[A-Za-z\d]){0,38}$/;
+/** Only what Milo itself made: an invitation can name any repository, and the wrong one must never be written to. */
+export const GIT_ADDRESS = /^github:([A-Za-z\d](?:-?[A-Za-z\d]){0,38})\/(milo-shared-[0-9a-f]{12})$/;
 /** More than one conversation: a folder of the sidebar, or a project. */
 export type ShareGroup = 'folder' | 'project';
 /** A conversation of the user that others may read, or several. Then `chatId` is the folder or the project. */
@@ -56,17 +59,19 @@ export type MyBranch = {
   /** It lies in a shared folder or project. `new`: it came there later, already with messages, and stays with the user until they decide. */
   group?: { kind: ShareGroup; state: 'on' | 'new' };
 };
-export type ShareView = { name: string; address: string; mine: MyShare[]; theirs: TheirShare[]; branches: MyBranch[] };
+export type ShareView = { name: string; address: string; mine: MyShare[]; theirs: TheirShare[]; branches: MyBranch[]; /** Emptied repositories that only the user can delete. */ left: { title: string; url: string }[] };
 /** What would go along: one conversation, or each one of a folder or project. */
 export type SharePreview = { chatId: string; title: string; messages: number; hidden: number; files: number; fileSize: number; size: number }[];
 export type ShareOperations = {
   'share.view': { input: undefined; output: ShareView };
   'share.set': { input: { name?: string; address?: string }; output: ShareView };
   'share.preview': { input: { chatId: string; group?: ShareGroup }; output: SharePreview };
-  'share.start': { input: { chatId: string; files: boolean; way: ShareWay; group?: ShareGroup; /** Conversations of the group that stay with the user. */ out?: string[] }; output: ShareView };
+  'share.start': { input: { chatId: string; files: boolean; way: ShareWay; /** The GitHub account of the first person, where the copy lies there. */ login?: string; group?: ShareGroup; /** Conversations of the group that stay with the user. */ out?: string[] }; output: ShareView };
   /** Whether the others read this conversation of a shared folder or project. */
   'share.room': { input: { box: string; chatId: string; on: boolean }; output: ShareView };
-  'share.invite': { input: { box: string }; output: ShareView };
+  'share.invite': { input: { box: string; login?: string }; output: ShareView };
+  /** The user deleted an emptied repository. */
+  'share.left': { input: { url: string }; output: ShareView };
   'share.uninvite': { input: { box: string; token: string }; output: ShareView };
   'share.decide': { input: { box: string; token: string; yes: boolean }; output: ShareView };
   'share.remove': { input: { box: string; key: string }; output: ShareView };
@@ -111,7 +116,7 @@ export function readShareLink(said: string): ShareLink | null {
     const [, part] = /milo:\/\/share#([\w-]{50,2000})/.exec(said)!;
     const l = link.parse(JSON.parse(new TextDecoder().decode(bytesOf(part))));
     const near = l.a && nearAddresses(l.a);
-    const address = near ? near[0] : relayAddress(l.w);
+    const address = near ? near[0] : GIT_ADDRESS.test(l.w) ? l.w : relayAddress(l.w);
     return address ? { name: plainName(l.n) || 'Someone', address, ...(near ? { near } : {}), box: l.b, sign: l.s, lock: l.l, code: l.c } : null;
   } catch {
     return null;

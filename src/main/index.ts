@@ -1051,6 +1051,7 @@ function createSharing() {
     label: (runtime) => (runtime?.startsWith('milo:') ? 'Milo' : runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode')),
     original: (id) => attachments.original(id),
     own: new OwnBoxes(join(app.getPath('userData'), 'shared', 'own'), { get: () => store.get('share.port', 0), set: (port) => store.set('share.port', port) }),
+    hub: { me: () => github.hub.me(), call: (path, init) => github.hub.call(path, init) },
     begin: async (title, file, text) => {
       const { id } = repository.createChat(title);
       // What other people wrote goes to no free service that learns from it.
@@ -1214,7 +1215,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'share.view': return s.view();
       case 'share.set': return s.set(input);
       case 'share.preview': return s.preview(input.chatId, input.group);
-      case 'share.start': return s.share(input.chatId, input.files, input.way, input.group && { kind: input.group, out: input.out || [] });
+      case 'share.start': return s.share(input.chatId, input.files, input.way, input.group && { kind: input.group, out: input.out || [] }, input.login);
       case 'share.room': return s.room(input.box, input.chatId, input.on);
       case 'share.files': return s.files(input.chatId, input.on);
       case 'share.picture': return s.picture(input.box, input.place, input.file);
@@ -1225,7 +1226,8 @@ async function dispatch(operation: Operation, input: any) {
         await s.save(input.box, input.place, input.file, target.filePath);
         return true;
       }
-      case 'share.invite': return s.invite(input.box);
+      case 'share.invite': return s.invite(input.box, input.login);
+      case 'share.left': return s.forgetLeft(input.url);
       case 'share.uninvite': return s.uninvite(input.box, input.token);
       case 'share.decide': return s.decide(input.box, input.token, input.yes);
       case 'share.remove': return s.remove(input.box, input.key);

@@ -12,7 +12,7 @@ Two ways (the owner's wish of 1 January 2027): **Share** makes a copy that anybo
 - **A file** is the same page with the chat in it, not locked. It needs no account.
 - Diagrams (Mermaid) show their text only: the program for them is four times as large as the page.
 
-Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading**, the second **answers in chats of one's own**, and the third **attached files**, and **from one's own computer** as a second way. All of it came with a.62. **Folders and projects** and **the phone** came with a.63. Still open: GitHub.
+Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading**, the second **answers in chats of one's own**, and the third **attached files**, and **from one's own computer** as a second way. All of it came with a.62. **Folders and projects** and **the phone** came with a.63. The third way, **a private repository at GitHub**, is built and not released yet.
 
 ## Parts
 
@@ -23,7 +23,8 @@ Somebody with Milo reads a chat of somebody else in their own Milo. Plan approve
 | `src/main/share/ownBox.ts` | The same box in a file of this computer, and the door to it. |
 | `relay/src/shareProtocol.ts` | What Milo and the box say to each other. |
 | `src/main/share/shareService.ts` | Both sides in Milo: the user's own shared chats and those of others. |
-| `src/main/share/boxLink.ts` | The line to a box, which comes back by itself. |
+| `src/main/share/boxLink.ts` | The line to a box, which comes back by itself (`Line`: what every way offers). |
+| `src/main/share/gitLink.ts` | The same line to a box in a repository at GitHub, where no program runs. |
 | `src/main/share/pieces.ts` | What of a message may leave the computer. |
 | `src/main/share/seal.ts` | Keys, encryption, signatures and the six digits. |
 | `Sharing.tsx`, `SharingSettings.tsx`, `views/Shared.tsx` | The share window, Settings > Sharing, and the page for reading. |
@@ -85,11 +86,23 @@ Incognito and side chats never count. When the folder or project itself is remov
 
 The phone asks the computer, as for everything (`src/main/phone/desk.ts`): `share.view` without invitations and addresses, `share.read`, `share.picture`, `share.branch`, `share.unbranch`, and `share.room` only to keep a chat out. What lets more out, or somebody in, is done on the computer. `phone/src/Shared.tsx` shows the same view as the window.
 
-## Two ways
+## Three ways
 
-The sharer chooses for each chat: **Cloudflare** (the default) or **only on this computer**. Both run the same `Box`, so everything above holds for both, and the tests run the same cases on both.
+The sharer chooses for each chat: **Cloudflare** (the default), **only on this computer**, or **a private repository at GitHub**. The first two run the same `Box`. The third answers the same questions, and the tests run the same cases on all three.
 
 On the own computer the box is a SQLite file in `shared/own/`. The invitation holds the addresses of the computer in its networks instead of one online, and only private ones are accepted (`nearAddresses`). The line is not TLS: who sits in the same network sees the sizes, times and public keys that Cloudflare would see otherwise, never a word. When the computer gets another address, members who are connected hear of it (`about.near`); who was away at that moment needs a new invitation. Windows' firewall may have to let Milo in, as for the phone.
+
+### At GitHub
+
+- **One private repository for each share,** `milo-shared-<first 12 of the box>`, made by Milo with the sign-in of Settings. Everybody needs a GitHub account. The sharer writes the name of theirs, Milo invites it to the repository, and the other's Milo accepts when its user opens Milo's own invitation. The six digits come on top of that.
+- **What lies there:** `box.json` (who it belongs to), `people.json` (the locks, signed by the owner), `invites/`, `pieces/<number>.<count>.<first seq>.<writer>.json` and `files/<writer>/<file>/<part>`. Each change is one commit that names the newest it was made on (`createCommitOnBranch`), so two who write at once never lose anything: the second looks again and repeats. Up to 40 pieces go in one commit, because GitHub allows 80 such requests in a minute and 500 in an hour.
+- **Looking:** every 5 seconds, and every 30 when nothing happened for ten minutes, with a question that costs nothing of GitHub's limit when nothing changed (as far as its documentation said when this was built).
+- **What GitHub sees:** the accounts that take part, sizes and times. Never a word, a name in Milo or a title.
+- **What a person who was let in can do here and not elsewhere:** they have write access to the repository, so they can spoil or delete its files for everybody. They cannot read more or write in somebody else's name.
+- **The history stays.** A file that is switched off leaves the newest state, not the history, until sharing ends. “Stop and delete” deletes the repository. Git's usual sign-in may not do that; then Milo puts an empty beginning in its place, so that nothing leads to the old pieces any more, and shows the user where to delete the rest. GitHub may keep unreachable pieces until then.
+- **Never into a wrong repository:** an invitation counts only with a name of the form above, never in the account of the one who opens it, and only when `box.json` fits the key in the invitation.
+- Signed in as another account, Milo waits and says so, because GitHub answers “not there” in that case too.
+- Attached files up to 25 MB.
 
 The way of a chat cannot be changed while it is shared: stop, and share again.
 
@@ -99,4 +112,4 @@ The way of a chat cannot be changed while it is shared: stop, and share again.
 
 ## Tests
 
-`relay/test/share.test.ts` runs three Milos against the real box in Cloudflare's own runtime on this computer, and the newer cases against a box on the own computer too: in, along, removed, closed and opened again, turned off without a connection, strangers, answers and answers to answers, and that nobody can change what another wrote. `tests/unit/share.test.ts`: what may leave, and the locks. `tests/desktop/sharing.spec.ts`: two real windows. **Not tried: a real Cloudflare account, two people, two computers.**
+`relay/test/share.test.ts` runs three Milos against the real box in Cloudflare's own runtime on this computer, and the newer cases against a box on the own computer too: in, along, removed, closed and opened again, turned off without a connection, strangers, answers and answers to answers, and that nobody can change what another wrote. `tests/unit/share.test.ts`: what may leave, and the locks. `tests/desktop/sharing.spec.ts`: two real windows. `tests/desktop/sharing-github.spec.ts`: the same over a stand-in for GitHub (`tests/fixtures/githubRepositories.ts`). **Not tried: a real Cloudflare account, GitHub itself, two people, two computers.**

@@ -1,17 +1,29 @@
 import WebSocket from 'ws';
-import { CLOSED, LARGEST_ENTRY, type FromBox, type ToBox } from '../../../relay/src/shareProtocol';
+import { CLOSED, LARGEST_ENTRY, type Entry, type FromBox, type ToBox } from '../../../relay/src/shareProtocol';
 import type { ShareState } from '../../shared/share';
 import { proof, type Identity } from './seal';
 
 type In = Extract<FromBox, { t: 'in' }>;
-type Ask = ToBox extends infer M ? (M extends { id: number } ? Omit<M, 'id'> : never) : never;
+/** `more`: pieces that go together with this one, where the line takes several at once. */
+export type Ask = (ToBox extends infer M ? (M extends { id: number; t: infer T } ? (T extends 'put' ? never : Omit<M, 'id'>) : never) : never) | { t: 'put'; entry: Entry; more?: Entry[] };
+/** What a shared chat needs of the place where its box lies. */
+export interface Line {
+  readonly state: ShareState;
+  error: string;
+  /** How many pieces go at once. None: one. */
+  readonly batch?: number;
+  ask<T = unknown>(said: Ask): Promise<T>;
+  retry(): void;
+  restart(): void;
+  close(): void;
+}
 export type BoxDeps = {
   /** Where the box may be. They are tried in turn. */
   addresses: () => string[]; box: string; me: Identity;
   /** Asked at every start, because a guest becomes a member. */
   as: () => { as: 'owner'; salt: string; make: boolean } | { as: 'member' } | { as: 'guest'; token: string };
   entered: (said: In) => void;
-  said: (said: Exclude<FromBox, { t: 'hello' | 'in' | 'done' | 'failed' }>) => void;
+  said: (said: Exclude<FromBox, { t: 'hello' | 'in' | 'done' | 'failed' | 'new' }> | { t: 'new' }) => void;
   /** The box closed the door for a reason that does not pass by itself. True: do not come again. */
   closed: (code: number) => boolean;
   changed: () => void;
@@ -21,7 +33,7 @@ const LIFE_MS = 40_000;
 const ANSWER_MS = 30_000;
 
 /** The line to one box. It comes back by itself when the connection is lost. */
-export class BoxLink {
+export class BoxLink implements Line {
   state: ShareState = 'connecting';
   error = '';
   private ws: WebSocket | null = null;
