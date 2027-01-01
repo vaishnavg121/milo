@@ -54,23 +54,38 @@ export function understood(text: string, heard: Heard[]): number {
   return words.length ? found.length / words.length : 1;
 }
 
-/** Short captions that end where a sentence or a thought ends. */
-export function captions(said: Said[], seconds: number): Line[] {
-  const groups: Said[][] = [[]];
+/** A line that ends with one of these leaves the reader waiting for the word it belongs to. */
+const HANGS = new Set('a an the of in on at to for from by with and or but so because that which who if when as than i we you he she they it is are was were be my our your his her their this these those not no very can will would could has have had de la le el los las der die das den und un una et y'.split(' '));
+/** Short captions that end where a sentence or a thought ends. A longer thought becomes even lines, and none ends in the middle of “the Moon”. */
+export function captions(said: Said[], seconds: number, [mostWords, mostLetters] = [MOST_WORDS, MOST_LETTERS], joints: number[] = []): Line[] {
+  const thoughts: Said[][] = [[]];
   for (const w of said) {
-    const now = groups.at(-1)!;
-    const letters = now.reduce((n, x) => n + x.text.length + 1, 0);
+    const now = thoughts.at(-1)!;
     const last = now.at(-1)?.text || '';
-    const thought = /[.!?…:]["”’)]*$/.test(last) || (/[,;]$/.test(last) && now.length > 1);
-    if (now.length && (thought || now.length >= MOST_WORDS || letters + w.text.length > MOST_LETTERS)) groups.push([w]);
+    if (now.length && (/[.!?…:]["”’)]*$/.test(last) || (/[,;]$/.test(last) && now.length > 1) || joints.some((j) => now.at(-1)!.from < j - 0.02 && w.from >= j - 0.02))) thoughts.push([w]);
     else now.push(w);
   }
-  // One small word is not left alone on a line of its own when the one before has room.
-  for (let i = groups.length - 1; i > 0; i--) {
-    const before = groups[i - 1];
-    if (groups[i].length === 1 && before.length > 2 && !/[.!?…:,;]["”’)]*$/.test(before.at(-1)!.text)) groups[i].unshift(before.pop()!);
+  const groups: Said[][] = [];
+  for (const t of thoughts.filter((x) => x.length)) {
+    const letters = [0];
+    for (const w of t) letters.push(letters.at(-1)! + w.text.length + 1);
+    const long = (i: number, j: number) => letters[j] - letters[i] - 1;
+    const aim = long(0, t.length) / Math.ceil(Math.max(long(0, t.length) / mostLetters, t.length / mostWords));
+    // The cheapest way to cut the first j words into lines.
+    const best: { cost: number; from: number }[] = [{ cost: 0, from: 0 }];
+    for (let j = 1; j <= t.length; j++) {
+      best[j] = { cost: Infinity, from: j - 1 };
+      for (let i = j - 1; i >= 0 && j - i <= mostWords && (i === j - 1 || long(i, j) <= mostLetters); i--) {
+        const hangs = j < t.length && HANGS.has(t[j - 1].text.toLowerCase());
+        const cost = best[i].cost + 0.5 + 3 * ((long(i, j) - aim) / mostLetters) ** 2 + (hangs ? 0.35 : 0) + (j - i === 1 && t.length > 1 && long(i, j) < 7 ? 0.5 : 0);
+        if (cost < best[j].cost) best[j] = { cost, from: i };
+      }
+    }
+    const own: Said[][] = [];
+    for (let j = t.length; j > 0; j = best[j].from) own.unshift(t.slice(best[j].from, j));
+    groups.push(...own);
   }
-  return groups.filter((g) => g.length).map((g, i, all) => ({ from: g[0].from, to: Math.min(seconds, all[i + 1]?.[0].from ?? seconds), words: g }));
+  return groups.map((g, i, all) => ({ from: g[0].from, to: Math.min(seconds, all[i + 1]?.[0].from ?? seconds), words: g }));
 }
 
 const clock = (s: number, dot: string) => {

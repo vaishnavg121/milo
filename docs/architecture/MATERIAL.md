@@ -16,6 +16,19 @@ Before this, an agent saw only the names of the files. In a trial it took a voic
 - Before anything is made, `doubts` looks at the order: another length than the user asked for, a recording over an empty screen, silent pictures while good sentences lie unused. Free models did exactly this. The agent changes the parts, or insists with `sure`.
 - `make_film` takes a list of parts (film, recording, picture or logo, with from and to), pictures over the speaker, titles, captions, right spellings, music and a shape. FFmpeg makes it here. Cuts move into the pauses beside the words. The agent gets pictures of the result and the words it holds.
 
+## How a film is cut (since the owner called the first one trash, 1 January 2027)
+
+The first real film (a bakery) was correct and dull: no pace, no grade, plain titles, pictures that stood too long. What a good editor does without being asked now lies in the tool, so that a weak model gets it too. `editing.ts` holds the calculations and `lettering.ts` the titles.
+
+- **Words.** Slips and second tries are refused (`slips`), long pauses inside a part go out (`stretches`), `without` takes single stretches out, and where a cut would jump on a face the second half stands a little nearer. `on` lays a picture over a part at a second of the *speaker's* file, so that it fits the words whatever else moves.
+- **Pictures.** One picture stays 4.5 seconds in an upright film and 9 in a wide one, or 2.3 times as long as in the reference `like`; a face that speaks may stay longer, and so may the last picture. Longer ones, and the same moment twice, are told before anything is made (`rough`). Every shot is cropped for itself towards what matters in it (`focusOf`), and only what is really seen counts. Photos move slowly (`camera`).
+- **Colour.** Each shot is brought towards the same middle (`evened`), towards the reference when there is one, and then gets one `look`. Logos keep their colours.
+- **Music.** Cuts without words fall on the beat (`beats`, `toBeat`). `rises` finds where a tune opens up, and `music.opens` names the part that should meet that moment.
+- **Titles.** Three styles with measured letters (Anton, Barlow, Milo's captions; all under the Open Font License). Titles rise behind an edge, a name stands while its speaker is seen, a big title goes where the picture is dark and quiet (`calmest`), and captions break into even lines that do not end with “the” or “of”.
+- **Afterwards** Milo looks for black and frozen stretches (`faults`) and shows the agent every picture of the result.
+
+Repaired on the way, for every film: two pictures that touch share their border exactly, because one picture of what lies under them used to flash up; a word at a seam of the listening is no longer heard twice. A photo is made big once and not for every frame, and two parts are made at once.
+
 ## What is guarded
 
 - The user's files are never written over: both tools, and `edit_media`, refuse. In Milo mode a stamp of every original is kept, and a step that changed, moved or deleted one is reported to the user and to the lead (`AutoService.untouched`).

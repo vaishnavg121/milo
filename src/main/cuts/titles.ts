@@ -1,12 +1,12 @@
 import type { Line } from '../video/words';
 
 /** Captions and titles as a file that FFmpeg draws over the film (ASS). The letters are resources/captions.ttf. */
-const stamp = (s: number) => {
+export const stamp = (s: number) => {
   const c = Math.max(0, Math.round(s * 100));
   return `${Math.floor(c / 360000)}:${String(Math.floor(c / 6000) % 60).padStart(2, '0')}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
 };
 /** Nothing in a word may be read as an order: braces and backslashes are those of the format. */
-const safe = (t: string) => t.replace(/[{}]/g, '').replace(/\\/g, '/').replace(/\s+/g, ' ').trim();
+export const safe = (t: string) => t.replace(/[{}]/g, '').replace(/\\/g, '/').replace(/\s+/g, ' ').trim();
 const KEY = '&H5AD7FF&', WHITE = '&HFFFFFF&';
 export function overlay({ width, height, lines, titles, seconds }: { width: number; height: number; lines: Line[]; titles: { from: number; to: number; text: string }[]; seconds: number }): string {
   const tall = height > width * 1.2;

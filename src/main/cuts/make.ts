@@ -21,24 +21,25 @@ export function frameOf(files: CutFile[], shape: CutShape): Frame | null {
 /** How many pictures a piece has in the result, so that picture and sound have exactly one length. */
 export const framesOf = (p: Piece, speed: number, rate: number) => Math.max(1, Math.round(((p.to - p.from) / speed) * rate));
 
-export function pieceArgs(p: Piece, f: CutFile, file: string, plan: CutPlan, frame: Frame | null, out: string): string[] {
+/** `after`: what is done to the finished picture, such as its colours. `near`: how much closer than the frame it is shown. */
+export function pieceArgs(p: Piece, f: CutFile, file: string, plan: CutPlan, frame: Frame | null, out: string, { after = '', near = 0, high, joins = [false, false] }: { after?: string; near?: number; high?: number; /** The sound goes on before and behind it. */ joins?: [before: boolean, behind: boolean] } = {}): string[] {
   const long = frame ? framesOf(p, plan.speed, frame.rate) / frame.rate : (p.to - p.from) / plan.speed;
-  const pace = plan.speed === 1 ? '' : `,atempo=${n(plan.speed)}`;
-  const heard = `aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo${pace},apad,atrim=end=${n(long)},afade=t=in:d=0.02,afade=t=out:st=${n(Math.max(0, long - 0.025))}:d=0.025`;
+  const pace = plan.speed === 1 ? '' : `,atempo=${n(Math.min(100, Math.max(0.5, plan.speed)))}`;
+  const heard = `aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo${pace},apad,atrim=end=${n(long)}${joins[0] ? '' : ',afade=t=in:d=0.02'}${joins[1] ? '' : `,afade=t=out:st=${n(Math.max(0, long - 0.025))}:d=0.025`}`;
   const input = [...opened(file, p.from > 0 ? ['-ss', n(p.from)] : []), ...(f.sound ? [] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'])];
   const sound = `[${f.sound ? '0:a:0' : '1:a'}]${heard}[a]`;
   if (!frame) return [...input, '-filter_complex', sound, '-map', '[a]', '-c:a', 'pcm_s16le', out];
   const { width: W, height: H, rate } = frame;
   if (!f.video) return [...input, '-f', 'lavfi', '-i', `color=c=0x101312:s=${W}x${H}:r=${rate}`, '-filter_complex', sound, '-map', `${f.sound ? 1 : 2}:v`, '-map', '[a]', '-frames:v', String(Math.round(long * rate)), ...middle(out)];
   const light = f.video.hdr ? 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,' : '';
-  const zoom = p.close ? 1.18 : 1;
+  const zoom = (p.close ? 1.18 : 1) + near;
   const [w, h] = [even(W * zoom), even(H * zoom)];
-  const cover = `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}:(iw-ow)*${n(plan.focus)}:(ih-oh)/${p.close ? 3 : 2}`;
+  const cover = `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}:(iw-ow)*${n(plan.focus)}:${high === undefined ? `(ih-oh)/${p.close ? 3 : 2}` : `(ih-oh)*${n(high)}`}`;
   const seen = `[0:v:0]${light}setpts=(PTS-STARTPTS)/${n(plan.speed)},fps=${rate},tpad=stop_mode=clone:stop=-1,`;
   const picture = plan.whole
     ? `${seen}split[x][y];[x]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},scale=${even(W / 12)}:${even(H / 12)},gblur=sigma=6,scale=${W}:${H},eq=brightness=-0.12[g];[y]scale=${w}:${h}:force_original_aspect_ratio=decrease:flags=lanczos[z];[g][z]overlay=(W-w)/2:(H-h)/2`
     : seen + cover;
-  return [...input, '-filter_complex', `${picture},setsar=1,format=yuv420p[v];${sound}`, '-map', '[v]', '-map', '[a]', '-frames:v', String(Math.round(long * rate)), ...middle(out)];
+  return [...input, '-filter_complex', `${picture}${after ? `,${after}` : ''},setsar=1,format=yuv420p[v];${sound}`, '-map', '[v]', '-map', '[a]', '-frames:v', String(Math.round(long * rate)), ...middle(out)];
 }
 const middle = (out: string) => ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-threads', '4', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'pcm_s16le', out];
 

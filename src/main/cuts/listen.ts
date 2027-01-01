@@ -38,17 +38,50 @@ export function loud(level: Float32Array, pause = 0.3): Span[] {
   return spans.filter((s) => s.to - s.from >= 0.08);
 }
 /** Pieces for the speech model, cut where it is quiet. In long ones with pauses the model leaves out whole sentences. */
-export function pieces(spans: Span[], seconds: number, most = 12): Span[] {
+export function pieces(spans: Span[], seconds: number, most = 12, level?: Float32Array): Span[] {
+  /** Somebody who never pauses is cut where the voice is lowest, which is mostly between two words. */
+  const lowest = (from: number, to: number) => {
+    let best = to, least = Infinity;
+    for (let i = Math.round(from / STEP) + 2; level && i < Math.round(to / STEP) - 2; i++) {
+      const loud = level[i - 2] + level[i - 1] + level[i] + level[i + 1] + level[i + 2];
+      if (loud < least) (least = loud), (best = (i + 0.5) * STEP);
+    }
+    return best;
+  };
   const out: Span[] = [];
   for (const s of spans) {
     const last = out.at(-1);
     if (last && s.to - last.from <= most && (s.from - last.to < 0.9 || last.to - last.from < 2)) last.to = s.to;
-    else for (let from = s.from; from < s.to; from += most) out.push({ from, to: Math.min(s.to, from + most) });
+    else for (let from = s.from; from < s.to; ) {
+      const to = s.to - from <= most ? s.to : lowest(from + most * 0.6, from + most);
+      out.push({ from, to });
+      from = to;
+    }
   }
   return out.map((p) => ({ from: Math.max(0, p.from - 0.15), to: Math.min(seconds, p.to + 0.25) }));
 }
 
 const plain = (w: string) => w.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+/** The words of the next piece. The pieces overlap a little, so words at the seam may be heard twice, as an end and as a beginning. */
+export function joined(words: Word[], next: Word[]): Word[] {
+  for (let k = Math.min(4, words.length, next.length); k > 0; k--) {
+    const end = words.slice(-k), start = next.slice(0, k);
+    const same = end.every((w, i) => {
+      const [a, b] = [plain(w.text), plain(start[i].text)];
+      // The last word was cut off: “process” and then “processes”.
+      return a && start[i].at - w.at < 0.9 && (a === b || (i === k - 1 && a.length > 2 && b.startsWith(a)));
+    });
+    if (!same) continue;
+    const last = end[k - 1].text.replace(/[.!?…]+$/, ''), full = start[k - 1].text;
+    const text = plain(last) === plain(full) ? last + (/[.,!?;:…]+$/.exec(full)?.[0] || '') : /^[\p{Lu}]/u.test(last) ? full : full[0].toLowerCase() + full.slice(1);
+    return [...words.slice(0, -1), { text, at: end[k - 1].at }, ...next.slice(k)];
+  }
+  // Every piece begins with a capital, also in the middle of a sentence. Only words that are never a name are made small again.
+  const last = words.at(-1), first = next[0];
+  if (last && first && /^[\p{L}\p{N}’']+$/u.test(last.text) && SMALL.has(first.text)) return [...words, { ...first, text: first.text.toLowerCase() }, ...next.slice(1)];
+  return [...words, ...next];
+}
+const SMALL = new Set('A An The Of In On At To For From By With And Or But So Because That Which Who If When As Than We You He She They It Is Are Was Were Be My Our Your His Her Their This These Those Not No Both There There’s It’s That’s'.split(' '));
 const MOST_WORDS = 16, LONG = 5;
 /**
  * The recording in pieces that a model can name by a number: one sentence, or a stretch without words. Where nobody speaks

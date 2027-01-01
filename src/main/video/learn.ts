@@ -81,22 +81,29 @@ export function look(frames: Buffer[], moves: boolean): Omit<Measured, 'tempo'> 
   const seconds = frames.length / PACE;
   return { grounds, marks, movement: { cuts: Math.round(seconds / (cuts + 1) * 10) / 10, still: Math.round(still / (frames.length - 1) * 100) / 100 } };
 }
-/** Beats a minute from how the loudness jumps, or null when no beat stands out. */
-export function tempo(tone: Int16Array, rate = TONE): number | null {
+/** How much louder it gets, every 128 samples, around a mean of nothing. */
+export function jumps(tone: Int16Array, rate = TONE): Float32Array | null {
   const hop = 128, n = Math.floor(tone.length / hop);
   if (n < rate / hop * 6) return null;
-  const jumps = new Float32Array(n);
+  const out = new Float32Array(n);
   let was = 0;
   for (let i = 0; i < n; i++) {
     let e = 0;
     for (let k = 0; k < hop; k++) e += (tone[i * hop + k] / 32768) ** 2;
     const loud = Math.log(1e-6 + e / hop);
-    if (i) jumps[i] = Math.max(0, loud - was);
+    if (i) out[i] = Math.max(0, loud - was);
     was = loud;
   }
-  const mean = jumps.reduce((a, b) => a + b, 0) / n;
-  for (let i = 0; i < n; i++) jumps[i] -= mean;
-  const match = (lag: number) => { let s = 0; for (let i = 0; i + lag < n; i++) s += jumps[i] * jumps[i + lag]; return s / (n - lag); };
+  const mean = out.reduce((a, b) => a + b, 0) / n;
+  for (let i = 0; i < n; i++) out[i] -= mean;
+  return out;
+}
+/** Beats a minute from how the loudness jumps, or null when no beat stands out. */
+export function tempo(tone: Int16Array, rate = TONE): number | null {
+  const row = jumps(tone, rate), hop = 128;
+  if (!row) return null;
+  const n = row.length;
+  const match = (lag: number) => { let s = 0; for (let i = 0; i + lag < n; i++) s += row[i] * row[i + lag]; return s / (n - lag); };
   const own = match(0);
   if (own < 1e-4) return null;
   let best = { score: 0, bpm: 0 };
