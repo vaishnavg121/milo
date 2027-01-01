@@ -30,7 +30,7 @@ jobs:
         run: pnpm exec install-electron --no
         continue-on-error: true
       - run: pnpm build
-      - run: pnpm exec electron-builder --win nsis --x64 --publish never -c.directories.output=made
+      - run: pnpm exec electron-builder --win nsis --x64 --publish never '-c.directories.output=made'
       - name: Fetch an older Milo
         shell: pwsh
         run: Invoke-WebRequest 'https://github.com/vaishnavg121/milo/releases/download/v0.11.0-stage-a.62/Milo-Setup-0.11.0-stage-a.62-x64.exe' -OutFile old.exe
