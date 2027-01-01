@@ -1,6 +1,6 @@
 # Sharing a chat
 
-Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading** (a.61), the second **answers in chats of one's own** (a.62). Still open: pictures and documents, from PC to PC, GitHub, folders and projects, and the phone.
+Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading** (a.61), the second **answers in chats of one's own**, and the third **attached files** (both a.62). Still open: from PC to PC, GitHub, folders and projects, and the phone.
 
 ## Parts
 
@@ -35,7 +35,7 @@ The relay for phones (`Room`) is as before and still stores nothing. A relay fro
 
 ## What goes along
 
-Finished messages, commands and the names of changed files. `redactSecrets` runs first, and folders of the computer are cut to file names. Never: attachments, output of commands, side chats, incognito chats, memory, diary, accounts, keys. The filter goes by patterns, so the window says to read the chat first.
+Finished messages, commands and the names of changed files. `redactSecrets` runs first, and folders of the computer are cut to file names. Attached files only when the user switches it on. Never: output of commands, side chats, incognito chats, memory, diary, accounts, keys. The filter goes by patterns, so the window says to read the chat first.
 
 What is read from others lies in `shared/` beside Milo's data, not among the user's chats: it is in no memory, no diary, no search and goes to no agent.
 
@@ -45,7 +45,16 @@ Nobody writes into somebody else's chat. “Go on from here” starts a normal c
 
 With “The others read it too” Milo puts the finished messages of that conversation into the box, in the same way and through the same filters as the owner's. The pieces are `branch` (name, and which message it goes on from) and `message` with `branch`. A place is `<id>` in the shared chat or `<writer>.<branch>.<id>` in an answer, so an answer can be answered, also by the owner. Nothing is told before something was said there. “Keep it to myself”, and deleting the conversation, take it out of the box again (`gone`); who already received it may have a copy.
 
-One member may keep 50 MB in the box and show 50 answers. When somebody is removed, their answers stay, and nothing new arrives. A relay from a.61 refuses answers, and Milo says that it has to be set up once more.
+One member may keep 200 MB in the box and show 50 answers. When somebody is removed, their answers stay, and nothing new arrives. A relay from a.61 refuses answers, and Milo says that it has to be set up once more.
+
+## Attached files (a.62)
+
+"Attached files go along too" is off at first, one switch for each shared conversation and each answer, because a file goes as it is and nothing is blacked out in it. Never: folders, files that may hold passwords or keys (`AttachmentService.original`), files over 100 MB, and the document with which an answer begins.
+
+- Files lie in a table of their own, in parts of 700 KB, and are fetched only when somebody looks at or saves one. Messages go first; a message names its file when all of it is there.
+- Each file has its own key (`fileKey`), which stands in the encrypted message together with the SHA-256 of the whole. The reader checks both, so the box can hold a file back but not change it.
+- A picture is shown when its bytes are PNG, JPEG, WebP or GIF, up to 10 MB. Everything else is only saved, with Windows' mark for files from outside. Milo opens nothing by itself.
+- Switching it off, or deleting the message, takes the files out of the box. Nothing leaves by itself after some days yet; the share window shows the size.
 
 ## The end
 

@@ -1,5 +1,5 @@
 /// <reference types="@cloudflare/workers-types" />
-import { boxOf, entryText, LARGEST_ENTRY, MOST_INVITES, MOST_MEMBERS, OWNER_ASKS, proofText, SHARE_ROUTE, signedBy, textOf, tokenOf, type Entry, type Knock, type ToBox, type FromBox } from './shareProtocol';
+import { boxOf, bytesOf, entryText, FILE_PART, LARGEST_ENTRY, LARGEST_FILE, MOST_INVITES, MOST_MEMBERS, OWNER_ASKS, proofText, SHARE_ROUTE, signedBy, textOf, tokenOf, type Entry, type Knock, type ToBox, type FromBox } from './shareProtocol';
 
 /**
  * One shared chat: a locked box in the Cloudflare account of the person who shares. The box keeps what the members'
@@ -13,6 +13,8 @@ type Seat = { as: 'new'; nonce: string; box: string } | { as: 'owner' | 'member'
 const PAGE = 1_000_000;
 /** What one connection may send in a minute. A person cannot reach it, a broken program can. */
 const PACE = 600;
+/** What one person who was let in may keep in the box. */
+const MOST_OF_MEMBER = 200_000_000;
 
 export { SHARE_ROUTE };
 export class Share {
@@ -147,10 +149,34 @@ export class Share {
       if (seat.as === 'owner' || (seat.as === 'guest' && seat.token === token)) this.say(ws, { t: 'knock', token, knock: JSON.parse(row.knock) as Knock });
   }
 
+  private heldBy(key: string) {
+    return ['entries', 'files'].reduce((n, table) => n + (this.rows<{ n: number | null }>(`SELECT SUM(LENGTH(sealed)) AS n FROM ${table} WHERE writer=?`, key)[0].n || 0), 0);
+  }
+  /** Files lie apart from the list, in parts, and only who needs one fetches it. Everybody has only their own to change. */
+  private files(seat: Extract<Seat, { as: 'owner' | 'member' }>, said: Extract<ToBox, { t: 'store' | 'load' | 'erase' }>) {
+    const sql = this.state.storage.sql;
+    if (typeof said.file !== 'string' || said.file.length > 80) throw Error('Unreadable.');
+    if (said.t === 'erase') return void sql.exec('DELETE FROM files WHERE writer=? AND file=?', seat.key, said.file);
+    if (!Number.isInteger(said.part) || said.part < 0 || said.part > LARGEST_FILE / FILE_PART) throw Error('Unreadable.');
+    if (said.t === 'load') {
+      const [row] = this.rows<{ sealed: ArrayBuffer }>('SELECT sealed FROM files WHERE writer=? AND file=? AND part=?', String(said.writer), said.file, said.part);
+      if (!row) throw Error('This file is not online any more.');
+      return { sealed: textOf(new Uint8Array(row.sealed)) };
+    }
+    if (typeof said.sealed !== 'string') throw Error('Unreadable.');
+    const bytes = bytesOf(said.sealed);
+    if (bytes.length > FILE_PART + 100) throw Error('Unreadable.');
+    if (seat.as !== 'owner' && this.heldBy(seat.key) + bytes.length > MOST_OF_MEMBER) throw Error('Your answers in this chat have reached their limit.');
+    sql.exec('INSERT OR REPLACE INTO files VALUES (?,?,?,?)', seat.key, said.file, said.part, bytes);
+    return { size: sql.databaseSize };
+  }
+
   private async answer(ws: WebSocket, seat: Exclude<Seat, { as: 'new' }>, said: ToBox): Promise<unknown> {
     const sql = this.state.storage.sql;
     // Emptied while this connection was still open.
     if (!this.there()) return this.close(ws, 4404, 'Not there');
+    // A box from a.61 has no such table.
+    sql.exec('CREATE TABLE IF NOT EXISTS files(writer TEXT NOT NULL, file TEXT NOT NULL, part INTEGER NOT NULL, sealed BLOB NOT NULL, PRIMARY KEY(writer, file, part))');
     if (said.t === 'knock') {
       if (typeof said.text !== 'string' || said.text.length > 4000) throw Error('Unreadable.');
       const token = seat.as === 'guest' ? seat.token : seat.as === 'owner' ? String(said.token) : '';
@@ -175,9 +201,10 @@ export class Share {
       }
       return { list, last: this.last() };
     }
+    if (said.t === 'store' || said.t === 'load' || said.t === 'erase') return this.files(seat, said);
     if (said.t === 'put') {
-      // Members only read, so nobody else can fill the owner's storage.
-      if (seat.as !== 'owner') throw Error('Not allowed.');
+      // Others write answers, but cannot fill the owner's storage.
+      if (seat.as !== 'owner' && this.heldBy(seat.key) > MOST_OF_MEMBER) throw Error('Your answers in this chat have reached their limit.');
       const e = said.entry;
       if (e.writer !== seat.key || typeof e.sealed !== 'string' || !Number.isInteger(e.seq) || !Number.isInteger(e.epoch) || e.sealed.length > LARGEST_ENTRY * 1.4) throw Error('Unreadable.');
       const mine = this.rows<{ n: number | null }>('SELECT MAX(seq) AS n FROM entries WHERE writer=?', seat.key)[0].n || 0;

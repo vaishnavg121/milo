@@ -2,7 +2,7 @@
 // Cloudflare's own runtime on this computer. No agent and no real account takes part.
 import { expect, test, _electron as electron, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
@@ -34,7 +34,14 @@ test('two people share one chat: invitation, six digits, reading along, and the 
   for (const folder of [mine, theirs]) await mkdir(folder, { recursive: true });
   const repo = new Repository(path.join(mine, 'milo.sqlite3'));
   const chat = repo.createChat('A page for the bakery');
-  repo.addRuntimeMessage(chat.id, 'user', 'Make the opening hours easier to find.', { runtime: 'codex' });
+  const asked = repo.addRuntimeMessage(chat.id, 'user', 'Make the opening hours easier to find.', { runtime: 'codex' });
+  // A picture that was attached to it.
+  const logo = await readFile(path.join(process.env.MILO_REPO || '.', 'phone', 'public', 'icon.png'));
+  const attachment = { id: 'logo', name: 'logo.png', size: logo.length, mime: 'image/png', kind: 'image' };
+  await mkdir(path.join(mine, 'attachments'), { recursive: true });
+  await writeFile(path.join(mine, 'attachments', 'logo.png'), logo);
+  repo.saveSetting('attachment/logo', { ...attachment, blob: 'logo.png' });
+  repo.db.prepare('UPDATE messages SET contextRefs=? WHERE id=?').run(JSON.stringify([attachment]), asked.id);
   repo.addRuntimeMessage(chat.id, 'assistant', 'The hours stand at the top now.\n\n- Monday to Friday, 7 to 18\n- Saturday, 8 to 14', {
     runtime: 'codex', toolEvents: [{ id: 'c', name: 'Command', status: 'completed', target: 'npm test', detail: '', kind: 'command', command: 'npm test', exitCode: 0 }, { id: 'f', name: 'Edited', status: 'completed', target: 'index.html', detail: '', kind: 'file', paths: ['index.html'] }],
   });
@@ -48,6 +55,8 @@ test('two people share one chat: invitation, six digits, reading along, and the 
     await a.page.getByRole('menuitem', { name: 'Share', exact: true }).click();
     const dialog = a.page.getByRole('dialog', { name: 'Share this chat' });
     await expect(dialog).toContainText('2 messages');
+    await expect(dialog).toContainText('Attached files go along too (1, ');
+    await expect(dialog.getByRole('switch')).not.toBeChecked();
     await expect(dialog.getByRole('button', { name: 'Share and invite' })).toBeDisabled();
     await dialog.getByLabel('Your name, as the others see it').fill('Asha');
     await dialog.getByRole('button', { name: 'Save name' }).click();
@@ -80,15 +89,57 @@ test('two people share one chat: invitation, six digits, reading along, and the 
     await expect(page).toContainText('Make the opening hours easier to find.');
     await expect(page).toContainText('1 command, 1 changed file');
     await expect(b.page.locator('.sidebar')).toContainText('Shared with you');
-    // There is nothing to write in, and the chat is in none of the friend's own lists.
+    // The picture stays with its owner until they switch it on, and then it is there and can be saved.
+    await expect(page).toContainText('1 attached file stayed with Asha.');
+    await shared.getByRole('switch', { name: /Attached files go along too/ }).check();
+    await expect(page.getByRole('img', { name: 'logo.png' })).toBeVisible();
+    await expect(page).not.toContainText('stayed with Asha');
+    const saved = path.join(root, 'saved.png');
+    await b.app.evaluate(({ dialog }, filePath) => void (dialog.showSaveDialog = async () => ({ canceled: false, filePath })), saved);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => readFile(saved).then((x) => x.equals(logo), () => false)).toBe(true);
+    // There is nothing to write in here, and the chat is in none of the friend's own lists.
     await expect(b.page.locator('main textarea')).toHaveCount(0);
     expect(await b.page.evaluate(async () => (await (window as any).milo.invoke('snapshot', undefined)).value.chats.length)).toBe(0);
     await shot(a.page, '6-shared');
     await shot(b.page, '7-reading');
 
-    await shared.getByRole('button', { name: 'Stop sharing' }).click();
-    await shared.getByRole('button', { name: 'Stop and delete' }).click();
-    await expect(dialog).toBeVisible();
+    // The friend writes: in a chat of their own, which has what was shared as a document.
+    await page.locator('.message').nth(1).getByRole('button', { name: 'Go on from here' }).click();
+    await shot(b.page, '9-go-on');
+    await page.getByRole('button', { name: 'The others read it too' }).click();
+    const own = b.page.getByRole('note', { name: 'Others see this chat' });
+    await expect(own).toContainText('Asha and the others see what you and your agents write here');
+    await expect(b.page.locator('main')).toContainText('A page for the bakery.md');
+    await shot(b.page, '10-own-chat');
+    // What an agent would have written there.
+    const theirRepo = new Repository(path.join(theirs, 'milo.sqlite3'));
+    const ownChat = theirRepo.snapshot().chats[0].id;
+    theirRepo.addRuntimeMessage(ownChat, 'user', 'Could Sunday be there as well?', { runtime: 'codex' });
+    theirRepo.addRuntimeMessage(ownChat, 'assistant', 'Yes: one more line, “Sunday, closed”.', { runtime: 'codex' });
+    theirRepo.close();
+    await shared.getByRole('button', { name: 'Read the answer' }).click();
+    const answers = a.page.locator('.shared-page');
+    await expect(answers.locator('.shared-answer')).toContainText('Riya went on from here');
+    await expect(answers.locator('.shared-answer')).toContainText('Could Sunday be there as well?');
+    await expect(answers).toContainText('Your chat, with the answers of the people you let in.');
+    await a.page.waitForTimeout(600);
+    await shot(a.page, '11-answer');
+    // It is taken back with one press, and stays the friend's own.
+    await own.getByRole('button', { name: 'Show it there' }).click();
+    await expect(page.locator('.shared-answer')).toContainText('You went on from here');
+    await page.getByRole('button', { name: 'Open your chat' }).click();
+    await own.getByRole('button', { name: 'Keep it to myself' }).click();
+    await expect(own).toHaveCount(0);
+    await expect(answers.locator('.shared-answer')).toHaveCount(0);
+    await b.page.locator('.sidebar').getByTitle('A page for the bakery, from Asha').click();
+
+    await a.page.evaluate(() => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'sharing' } })));
+    await a.page.locator('.sharing-settings').getByRole('button', { name: 'Manage' }).click();
+    const rest = a.page.locator('.share-one');
+    await rest.getByRole('button', { name: 'Stop sharing' }).click();
+    await rest.getByRole('button', { name: 'Stop and delete' }).click();
+    await expect(a.page.locator('.sharing-settings')).toContainText('You share nothing now.');
     await expect(page).toContainText('Asha stopped sharing. What you received stays here.');
     await shot(b.page, '8-ended');
     await page.getByRole('button', { name: 'Remove from my list' }).click();

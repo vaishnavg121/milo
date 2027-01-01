@@ -29,7 +29,7 @@ export default {
 };
 
 async function share(request: Request, env: Env, url: URL) {
-  if (url.pathname === '/share') return Response.json({ milo: 'share', version: 1 });
+  if (url.pathname === '/share') return Response.json({ milo: 'share', version: 2 });
   const [, box] = SHARE_ROUTE.exec(url.pathname) || [];
   if (!box) return new Response('Not found', { status: 404 });
   if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });

@@ -91,11 +91,12 @@ function Invited({ share, set }: { share: MyShare; set: (v: ShareView) => void }
 }
 
 /** Whether attached files go along. Off at first, because a file goes as it is: Milo blacks nothing out in it. */
-export function WithFiles({ on, change, about }: { on: boolean; change: (on: boolean) => void; about?: string }) {
+export function WithFiles({ on, change, about, short }: { on: boolean; change: (on: boolean) => void; about?: string; short?: boolean }) {
+  const limits = 'Up to 100 MB each, as they are. Files with passwords or keys, and folders, stay here.';
   return (
-    <label className="share-files">
+    <label className="share-files" title={short ? limits : undefined}>
       <input type="checkbox" role="switch" checked={on} onChange={(e) => change(e.target.checked)} />
-      <span><strong>Attached files go along too{about ? ` (${about})` : ''}</strong><small>Up to 100 MB each, as they are. Files with passwords or keys, and folders, stay here.</small></span>
+      <span><strong>Attached files go along too{about ? ` (${about})` : ''}</strong>{!short && <small>{limits}</small>}</span>
     </label>
   );
 }
@@ -112,7 +113,7 @@ export function SharedAnswerNote({ chatId }: { chatId: string }) {
       <p>{b.by ? `${b.by} and the others` : 'The people you let in'} see what you and your agents write here, as an answer under “{b.title}”.</p>
       <Button onClick={() => openShared(b.box)}>Show it there</Button>
       <Button onClick={() => void attempt(async () => set(await request('share.unbranch', { chatId })))}>Keep it to myself</Button>
-      <WithFiles on={b.files} change={(on) => void attempt(async () => set(await request('share.files', { chatId, on })))} />
+      <WithFiles short on={b.files} change={(on) => void attempt(async () => set(await request('share.files', { chatId, on })))} />
     </div>
   );
 }
