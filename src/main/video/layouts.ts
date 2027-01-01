@@ -222,7 +222,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     return { html, end: y + rows.length * size * 1.08 };
   };
   /** A headline over a moving picture. */
-  const above = (text: string) => (text ? `<div style="position:absolute;left:0;top:0;width:${W}px;height:${r(H * 0.34)}px;background:linear-gradient(#000a,#0000)"></div><div style="color:#fff">${headline(text, TOP, 2, tall ? 104 : 92, 0.1).html}</div>` : '');
+  const above = (text: string) => (text ? `<div style="color:#fff;text-shadow:0 2px 6px #000a,0 0 40px #0009">${headline(text, TOP, 2, tall ? 104 : 92, 0.1).html}</div>` : '');
   const filled = (body: string) => ({ sounds: [], html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body style="background:#000">${body}</body></html>` });
   if (l.layout === 'photo') return filled(photoBody(photo!, shape, seconds, l.move, again) + above(l.title));
   if (l.layout === 'clip') {
