@@ -1,0 +1,43 @@
+// The ready parts for a website: a page that only fills in numbers and words passes the same check as every page that Milo builds.
+import { expect, test } from '@playwright/test';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { putKit } from '../../src/main/siteKit';
+import { lookOutside } from '../support/lookOutside';
+
+const shots = process.env.MILO_SHOTS;
+type Words = [id: string, place: string, title: string, text: string][];
+const page = (ground: string, ink: string, words: Words, plan: object) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${words[0][2]}</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="kit/fonts.css"><link rel="stylesheet" href="kit/site3d.css"><style>:root{--ground:${ground}}body{color:${ink};font:18px/1.5 "Hanken Grotesk",sans-serif}h1,h2{font-family:Fraunces,serif;font-weight:400;line-height:1.06;margin:0 0 16px}h1{font-size:clamp(36px,5vw,72px)}h2{font-size:clamp(29px,3.5vw,50px)}p{margin:0;max-width:36ch}</style></head>
+<body><main>${words.map(([id, place, title, text], i) => `<section id="${id}" class="${place}" data-scene><div class="say"><h${i ? 2 : 1}>${title}</h${i ? 2 : 1}><p>${text}</p></div></section>`).join('')}</main>
+<script src="kit/site3d.js"></script><script>const scene = site3d(${JSON.stringify(plan)});</script></body></html>`;
+
+const PAGES: [string, string][] = [
+  ['table', page('#3a4a48', '#f8f1e2', [['top', 'left', 'Coffee, turned by hand', 'A small mill of walnut and steel.'], ['parts', 'below', 'Four parts, no glue', 'Each one comes out with your fingers.'], ['night', 'left', 'Quiet at five in the morning', 'No motor and no cable.']], {
+    place: 'table', color: '#4c5c58', accent: '#c98d4b',
+    object: [{ name: 'body', shape: 'turned', profile: [[0.01, 0], [0.62, 0], [0.55, 0.9], [0.62, 1.4], [0.01, 1.4]], finish: 'wood', color: '#7b4d2c' }, { shape: 'ring', size: 1.1, thick: 0.06, finish: 'metal', color: '#c9a25a', at: [0, 1.45, 0], tilt: [90, 0, 0], apart: [0, 0.4, 0] }, { shape: 'ball', size: 1.1, squash: 0.7, finish: 'glass', color: '#ffffff', at: [0, 1.6, 0], apart: [0, 0.9, 0] }, { shape: 'tube', path: [[0, 0, 0], [0, 0.35, 0], [1, 0.42, 0]], thick: 0.05, finish: 'metal', color: '#bfc3c8', at: [0, 1.9, 0], apart: [0, 1.2, 0] }],
+    sections: { top: { side: 1, hour: 0.5 }, parts: { side: 0, up: 0.35, open: 1, turn: 60 }, night: { side: 1, open: 0, hour: 1 } },
+  })],
+  ['sea', page('#20313d', '#fff6e4', [['top', 'left', 'Three nights by the sea', 'Music begins at dusk.'], ['come', 'left', 'Come by boat', 'The last one leaves at two.']], {
+    place: 'sea', color: '#35545f', accent: '#ffb45e', object: [{ name: 'paper', shape: 'turned', profile: [[0.5, 0], [0.72, 0.5], [0.72, 1.1], [0.45, 1.6]], finish: 'glow', color: '#ffb45e' }], sections: { top: { side: 1, hour: 0.8 }, come: { hour: 1, near: 0.6 } },
+  })],
+  ['points', page('#e9e4da', '#20242a', [['top', 'left', 'Mara draws with numbers', 'Every work starts loose.'], ['mail', 'left', 'Say hello', 'The studio is open on Fridays.']], {
+    place: 'air', accent: '#a93a22', points: { shapes: ['cloud', { text: 'MA' }, { outline: 'M0 0H10V4H4V10H0Z' }], colors: ['#20242a', '#a93a22'] }, sections: { top: { side: 1, shape: 1 }, mail: { shape: 2, turn: 20 } },
+  })],
+];
+for (const [name, html] of PAGES)
+  test(`a page with the ready scene “${name}” passes Milo's own check, on both sizes, with less motion and without 3D`, async () => {
+    test.setTimeout(240_000);
+    const root = mkdtempSync(path.join(os.tmpdir(), 'milo-site-'));
+    try {
+      await putKit(root, path.resolve('resources/sitekit'), { scene: true, fonts: ['fraunces', 'hanken-grotesk'], at: 'kit' });
+      writeFileSync(path.join(root, 'index.html'), html);
+      const seen = (await lookOutside()(root))!;
+      if (shots) for (const s of ['desktop', 'phone']) copyFileSync(path.join(root, '.milo', `scroll-${s}.jpg`), path.join(shots, `site-${name}-${s}.jpg`));
+      expect(seen.faults).toEqual([]);
+      expect(seen.text).not.toMatch(/site3d:/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });

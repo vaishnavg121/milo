@@ -14,6 +14,7 @@ import { AutoRouter, costOf, describeModel, newest, pointsOf, serviceUsage, type
 import { AutoScores, HARD_TRYOUT, hardFolder, judge, judgeHard, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
 import { projectMap } from './autoMap';
+import { putKit, readKit, SITE_FONTS } from './siteKit';
 import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
@@ -98,6 +99,8 @@ type Deps = {
   active?: (running: boolean) => void;
   /** Opens a finished web page and says what happened; null when the project has none. */
   look?: (folder: string, quick?: boolean) => Promise<PageLook | null>;
+  /** The folder with the tested parts for websites. Without it, none are offered. */
+  siteKit?: string;
   /** Where models are tried on a tiny task, outside every project. Without it, nothing is tested. */
   tryouts?: string;
   /** Where the empty folders are in which a model reads a skill. Without it, none is read. */
@@ -697,6 +700,18 @@ export class AutoService {
       if (page && !step?.place) await this.deps.show?.(run.chatId, page, false).catch(() => false);
     }
     return seen;
+  }
+  /** Tested parts for a website, as the plan chose them. Without them the page is built as ever. */
+  private async putKit(run: AutoRun, wish: Parameters<typeof readKit>[0]) {
+    const kit = readKit(wish), root = this.folder(run.chatId);
+    if (!kit || !root || !this.deps.siteKit) return;
+    try {
+      await putKit(root, this.deps.siteKit, kit);
+      run.kit = kit;
+      this.log(run, `Milo put ${[kit.scene ? 'a 3D scene' : '', kit.fonts.length ? `the fonts ${kit.fonts.map((id) => SITE_FONTS.find((f) => f.id === id)!.family).join(' and ')}` : ''].filter(Boolean).join(' and ')} into the folder “${kit.at}”.`);
+    } catch (e) {
+      this.log(run, `The ready parts for a website could not be put into the project: ${(e as Error).message.slice(0, 200)}`);
+    }
   }
   /** Pictures from a step's copy, where the primary agent and the screen can read them. */
   private async keepLooks(place: string, main: string, n: number, seen: PageLook) {
@@ -1702,6 +1717,8 @@ export class AutoService {
     run.assumptions = first ? plan.assumptions : [...new Set([...run.assumptions, ...plan.assumptions])].slice(-40);
     if (plan.design) run.design = plan.design;
     if (plan.directions && plan.directions.length > 1) run.directions = plan.directions.map((d) => ({ name: d.name, idea: d.idea, taken: Boolean(d.taken) }));
+    await this.putKit(run, plan.kit);
+    if (signal.aborted) throw new Ended();
     if (plan.contract) run.contract = plan.contract;
     else if (first) delete run.contract;
     if (plan.features?.length && (first || !fixes)) run.features = first ? plan.features : [...new Set([...(run.features || []), ...plan.features])].slice(-40);

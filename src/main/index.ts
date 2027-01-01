@@ -3103,6 +3103,7 @@ if (ownInstance)
         learned: (run) => (run.options.routine ? undefined : memory.learnAuto(run)),
         github: (root, visibility) => github.finished(root, visibility),
         aboutUser: (chatId, by, lines) => memory.user.propose(chatId, by, lines),
+        siteKit: app.isPackaged ? join(process.resourcesPath, 'sitekit') : join(app.getAppPath(), 'resources', 'sitekit'),
         tryouts: join(app.getPath('userData'), 'model-tests'),
         reads: join(app.getPath('userData'), 'skill-reading'),
         places: join(app.getPath('userData'), 'auto-work'),

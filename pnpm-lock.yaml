@@ -111,6 +111,15 @@ importers:
       '@electron/rebuild':
         specifier: 4.2.1
         version: 4.2.1
+      '@fontsource-variable/archivo':
+        specifier: ^6.0.3
+        version: 6.0.3
+      '@fontsource-variable/big-shoulders':
+        specifier: ^6.0.4
+        version: 6.0.4
+      '@fontsource-variable/bricolage-grotesque':
+        specifier: ^6.0.3
+        version: 6.0.3
       '@fontsource-variable/cascadia-code':
         specifier: 5.3.1
         version: 5.3.1
@@ -120,9 +129,15 @@ importers:
       '@fontsource-variable/fira-code':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/fraunces':
+        specifier: ^6.0.4
+        version: 6.0.4
       '@fontsource-variable/fredoka':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/hanken-grotesk':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
@@ -132,18 +147,30 @@ importers:
       '@fontsource-variable/lora':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/martian-mono':
+        specifier: ^6.0.4
+        version: 6.0.4
+      '@fontsource-variable/newsreader':
+        specifier: ^6.0.3
+        version: 6.0.3
       '@fontsource-variable/nunito':
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource-variable/quicksand':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/schibsted-grotesk':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@fontsource-variable/shantell-sans':
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource-variable/source-serif-4':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource-variable/unbounded':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@fontsource/atkinson-hyperlegible':
         specifier: 5.3.1
         version: 5.3.1
@@ -156,9 +183,18 @@ importers:
       '@fontsource/comic-relief':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/gloock':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/instrument-serif':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/poppins':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/young-serif':
+        specifier: ^6.0.2
+        version: 6.0.2
       '@modelcontextprotocol/node':
         specifier: 2.1.2
         version: 2.1.2(@modelcontextprotocol/server@2.4.0)
@@ -537,6 +573,15 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@fontsource-variable/archivo@6.0.3':
+    resolution: {integrity: sha512-VSUAY9KtFEdHErpz5WUjWcJmFwhl0wg2gEZqCO59yQgjooh45ah+3XlMeP1WHEO7sZHE17EdXYvpE2TUJOgwfw==}
+
+  '@fontsource-variable/big-shoulders@6.0.4':
+    resolution: {integrity: sha512-LjEcxuyQ94FziCI0x7i+oi+SiKOYMBPYlzVbnbEeDwdbm5fI+ZRA392B+0CyDZwfrA6pc+04mpZw3bsHbR1ANQ==}
+
+  '@fontsource-variable/bricolage-grotesque@6.0.3':
+    resolution: {integrity: sha512-vaPBb1TRsju5c9G6yrDN/ALR3qn3TTZYCl7SqBS0Z8kxi4Fok8N8UQWs6kPwExitAiYR+T6Mjz7RzxmQ2nUntg==}
+
   '@fontsource-variable/cascadia-code@5.3.1':
     resolution: {integrity: sha512-wIUiVHLbQOMmTrM+rWaiKhIGDA9zlAEKSAjgVabgrJxDESTO8bv3pfkD2yc1nFyyKsOtkZlstE6AVDfpRiKfAg==}
 
@@ -546,8 +591,14 @@ packages:
   '@fontsource-variable/fira-code@5.3.1':
     resolution: {integrity: sha512-oAo260uOuppbU9jM3fHISk7EFMiV2Rl9s1Lfd5NGVS9yJIUAjdtraTTz1iCL/glrum7T8oWOuiqj2MnoSdBIrg==}
 
+  '@fontsource-variable/fraunces@6.0.4':
+    resolution: {integrity: sha512-YAXmzADLTtBhfIVKGy8MeFPE6JQZvgGEaPaqIS2Uz45jp5eEAiv5MtGXUK0g4uIPHjfr7NrvexeSrL2VIESVWg==}
+
   '@fontsource-variable/fredoka@5.3.1':
     resolution: {integrity: sha512-3LRAz0YVjTw/B4oa9T3J0uN/cuEbrGYXEeWHRvAkqLuhYwgAnLRJA7aeTBC0K2VezY+wXSfYRbhgVLVvJtbr9w==}
+
+  '@fontsource-variable/hanken-grotesk@6.0.2':
+    resolution: {integrity: sha512-+Gfh8xjP4Tn5gUDwGA10Bi/eA15Wr31ywQFbDasXr15nxsHOnLVivy6BghXwZvsNLNP+L2t4HVSi4igkV0nxdA==}
 
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
@@ -558,17 +609,29 @@ packages:
   '@fontsource-variable/lora@5.3.1':
     resolution: {integrity: sha512-kXjw7bJFMe0PThUQpjXZM7L5kX032oawElrlALrzLUSae7nVD3h0UDxDPjJXU/Cq5ZllGt04lrlIuSLdwk+KfQ==}
 
+  '@fontsource-variable/martian-mono@6.0.4':
+    resolution: {integrity: sha512-XKtO9zkjqiBDE1nMlhlh95Tp0qkiceIw0oSRZF1j6JhIN1UhC50XOKKtZ0qYDYrMA4372U2/kdC1ONcCldC4bQ==}
+
+  '@fontsource-variable/newsreader@6.0.3':
+    resolution: {integrity: sha512-Fnlorab32O2xWW3mfOSOHkgKdWSNQiXZmtFu6gSnStET/n8AdLNe0VV7SJOj84xpqExI7WJj33VZlrgkv3IO9A==}
+
   '@fontsource-variable/nunito@5.3.1':
     resolution: {integrity: sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ==}
 
   '@fontsource-variable/quicksand@5.3.1':
     resolution: {integrity: sha512-R4VuDKT7ALVqiCb9NdKYklLvJMm/WKwYJSOOAvY4TC7N5cMLXUbV1JVdqLVsMg9dP/qW5J3HvvMYJbTEsHV2ng==}
 
+  '@fontsource-variable/schibsted-grotesk@6.0.2':
+    resolution: {integrity: sha512-5KmO9us4Dx7dEb8pBHOodRlphFLa+ga3XvfWsK7JgPV7FzKcnSv3lshrwUg2Oa/p3mSuEo76ik1bVyijwjYuIg==}
+
   '@fontsource-variable/shantell-sans@5.3.1':
     resolution: {integrity: sha512-Ex9nuKuoMfckWivJBjgZZHFg+EcFx5NlbWmhvFRGv4JCmggI2s5NpG+yDrrb5Xo1cNytY472zU8d0brZl0ZY8w==}
 
   '@fontsource-variable/source-serif-4@5.3.1':
     resolution: {integrity: sha512-4Rtay22SC4lMvw11r/+9kxANB6P3M0X8s1NudBC2v0J1KU2y3DcMoNcT3lBoZ/CqLirzf+StlO6UlJilyrvaUg==}
+
+  '@fontsource-variable/unbounded@6.0.2':
+    resolution: {integrity: sha512-cRkv8rjwkWXlQMXGUyitASB/AGPvfa62nl7auVc04JcbsypdnWw7fGJM/7VZdF+4M0aajjHSgLUrRjMEuDVKxA==}
 
   '@fontsource/atkinson-hyperlegible@5.3.1':
     resolution: {integrity: sha512-esxZKkqE3WrZbMCaOnuFD4wJQZAfB53M2q9KRgAKrE1lQl6ZOyLwfK7sl6Jw/ZWwRnCOF65SY4NksVCAhRXA9Q==}
@@ -582,8 +645,17 @@ packages:
   '@fontsource/comic-relief@5.3.1':
     resolution: {integrity: sha512-d9wS1+bBjb2ww30zQuvJx87t1BdYj2cRugXuJpQO1mnhLinAbG04yLKW1CP9TXbwVZ+X0r47+SrsXFWi4KRWHA==}
 
+  '@fontsource/gloock@6.0.1':
+    resolution: {integrity: sha512-I0pEwB1u0p4ELMbVPXdJC0GO5AmGAdbeoNPGvhTx9KUDfwj2+NjhTxmyeuCbs80PIh25AxjWSTVVAFmC0o2YTA==}
+
+  '@fontsource/instrument-serif@6.0.1':
+    resolution: {integrity: sha512-cOXtS8K2nRXzTGoC5HCwDumAmkHs5jNpnuTx438hl/kAT02CV9JEc4TOq2iw20uMM/Td6SY8QbCjSbzbvSB0Rw==}
+
   '@fontsource/poppins@5.3.1':
     resolution: {integrity: sha512-sH7ktN6Hs8VatX6SgvQCVDXk3HonZZNMPhjJT3PaY/4qhzDWKDcqydQG/550sqbjiSLrEqHTsr0EnAT+zcgq/A==}
+
+  '@fontsource/young-serif@6.0.2':
+    resolution: {integrity: sha512-kVbFeEJoAJHBYH+ZTWgJnkKjb1XoSvbSOfW6viPWcDr1CHT6WV+xJMYUf80pbPsO5gyoKrVQAes4f4T2gVhl0Q==}
 
   '@hono/node-server@2.1.11':
     resolution: {integrity: sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==}
@@ -3723,13 +3795,23 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@fontsource-variable/archivo@6.0.3': {}
+
+  '@fontsource-variable/big-shoulders@6.0.4': {}
+
+  '@fontsource-variable/bricolage-grotesque@6.0.3': {}
+
   '@fontsource-variable/cascadia-code@5.3.1': {}
 
   '@fontsource-variable/caveat@5.3.1': {}
 
   '@fontsource-variable/fira-code@5.3.1': {}
 
+  '@fontsource-variable/fraunces@6.0.4': {}
+
   '@fontsource-variable/fredoka@5.3.1': {}
+
+  '@fontsource-variable/hanken-grotesk@6.0.2': {}
 
   '@fontsource-variable/inter@5.3.0': {}
 
@@ -3737,13 +3819,21 @@ snapshots:
 
   '@fontsource-variable/lora@5.3.1': {}
 
+  '@fontsource-variable/martian-mono@6.0.4': {}
+
+  '@fontsource-variable/newsreader@6.0.3': {}
+
   '@fontsource-variable/nunito@5.3.1': {}
 
   '@fontsource-variable/quicksand@5.3.1': {}
 
+  '@fontsource-variable/schibsted-grotesk@6.0.2': {}
+
   '@fontsource-variable/shantell-sans@5.3.1': {}
 
   '@fontsource-variable/source-serif-4@5.3.1': {}
+
+  '@fontsource-variable/unbounded@6.0.2': {}
 
   '@fontsource/atkinson-hyperlegible@5.3.1': {}
 
@@ -3753,7 +3843,13 @@ snapshots:
 
   '@fontsource/comic-relief@5.3.1': {}
 
+  '@fontsource/gloock@6.0.1': {}
+
+  '@fontsource/instrument-serif@6.0.1': {}
+
   '@fontsource/poppins@5.3.1': {}
+
+  '@fontsource/young-serif@6.0.2': {}
 
   '@hono/node-server@2.1.11(hono@4.13.23)':
     dependencies:

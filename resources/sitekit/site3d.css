@@ -1,0 +1,26 @@
+/* How a page with one scene behind it scrolls. Colours, type and everything inside .say belong to the page's own style.css.
+   <section id="top" data-scene><div class="say"> words </div></section>, and for the place of the words on a wide screen:
+   class "left" (usual), "right", "middle" or "below" on the section. On a phone the words always stand in the lower part. */
+html { background: var(--ground, #222); }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; height: 100lvh; opacity: 0; transition: opacity .9s ease; z-index: 0; }
+.has-3d #scene { opacity: 1; }
+.no-3d #scene { display: none; }
+body { margin: 0; overflow-x: clip; touch-action: pan-y; }
+[data-scene] { position: relative; z-index: 1; pointer-events: none; min-height: 165svh; scroll-margin-top: -32svh; }
+[data-scene]:first-of-type { min-height: 125svh; scroll-margin-top: 0; }
+[data-scene] + [data-scene] { margin-top: -80svh; }
+[data-scene]:last-of-type { min-height: 130svh; scroll-margin-top: -20svh; }
+.say { position: sticky; top: 0; height: 100svh; box-sizing: border-box; padding: 84px var(--side, clamp(20px, 5.2vw, 84px)) 32px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; max-width: min(50vw, 760px); }
+.right > .say { margin-left: auto; }
+.middle > .say { max-width: none; align-items: center; text-align: center; }
+.below > .say { max-width: none; justify-content: flex-end; padding-bottom: 9svh; }
+.turning, .turning * { cursor: grabbing !important; user-select: none; }
+/* What comes after the scene is an ordinary page on its own ground. */
+.after { position: relative; z-index: 1; background: var(--ground, #222); }
+@media (max-width: 699px) {
+  [data-scene] > .say { max-width: none; margin: 0; align-items: flex-start; text-align: left; justify-content: flex-start; padding-top: 57svh; padding-bottom: 16px; }
+  /* For a section with a form or a table: the words start higher. */
+  .tall > .say { padding-top: 42svh; height: auto; min-height: 100svh; }
+}
+@media (max-height: 560px) and (min-width: 700px) { .say { padding-top: 62px; padding-bottom: 12px; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }

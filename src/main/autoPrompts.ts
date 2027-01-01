@@ -4,6 +4,7 @@ import { isDocument } from './autoSources';
 import { SKILL_LIMITS } from '../shared/skills';
 import type { CodingRuntime } from '../shared/antigravity';
 import { hasScreen, jobOf, librariesPart, PAGE_RULES } from './catalogue';
+import { isWebsite, kitGuide, kitOffer, SITE_RULES } from './siteKit';
 import { withoutFiles, wordsFor } from './skillForm';
 import type { GivenSkill, SkillOffer } from './skillService';
 import type { PluginOffer } from './autoPlugins';
@@ -36,7 +37,7 @@ For anything with a screen:
 - One clear idea for the look that fits this product and its users. Avoid the generic template: a purple gradient, a centred column of identical cards, emoji as icons, default browser buttons and fields.
 - A small design system, written once as variables and used everywhere: colours for background, surfaces, text, muted text, border, accent and states; a type scale with clear steps; one spacing scale; radii; shadows. Text contrast at least 4.5:1.
 - Hierarchy: one thing stands out per view. Lines of text stay readable, numbers align, icons are inline SVG in one style.
-- Hover, focus, active and disabled states for every control; the keyboard reaches everything; motion is short, has a purpose and stops with prefers-reduced-motion.
+- Hover, focus, active and disabled states for every control; the keyboard reaches everything; motion is short, has a purpose and stops with prefers-reduced-motion (a website that tells something may move with scrolling).
 - It is right at 390 and at 1440 pixels wide: nothing overlaps, is cut off or scrolls sideways, and touch targets are at least 40 pixels.
 - It works offline from its own files: no CDN, web font or remote image. Use a well-chosen system font stack, or files that are in the project.
 For a command-line tool or library: a helpful --help with examples, aligned and readable output, clear errors on the error stream with the right exit codes, sensible defaults and a README that shows real use.`;
@@ -273,13 +274,15 @@ export function planRequest(run: AutoRun, offers: SkillOffer[] = [], search = fa
     // While it may still look for guides, it reads them after the search.
     search || again ? '' : looksPart(looks),
     again || !hasScreen(run.statement) ? '' : PAGE_RULES,
+    again || !isWebsite(run.statement) ? '' : SITE_RULES,
+    again || !isWebsite(run.statement) ? '' : kitOffer(),
     again || !hasScreen(run.statement) ? '' : 'Before you write "design", weigh three looks that are really different from each other: another idea, other type, another layout, not three colours of one page. Put them into "directions", each with a short name and one sentence for the user, and set "taken" for the one that fits this product and its people best. When the user has named a look, or the work is a small change, leave "directions" out. "design" describes only the one you took.',
     again || !hasScreen(run.statement) || !run.options.installs ? '' : librariesPart(),
     pluginsPart(run, plugins, searchPlugins),
     CHECKS,
     PROMPTS,
     `${ANSWER}
-{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}${run.references?.length ? '"findings":"…",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…",${looks.length && !search && !again ? '"designFrom":"…",' : ''}${hasScreen(run.statement) && !again ? '"directions":[{"name":"…","idea":"…","taken":true}],' : ''}${agents > 1 && !again ? '"contract":"…",' : ''}"acceptance":["…"],${run.references?.some(isDocument) ? '"sources":[{"file":"references/…","use":"all|some|guide"}],' : ''}"assumptions":["…"],"aboutUser":["…only something lasting that the user said about themselves or wants in every project; usually left out…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests",${offers.length || search ? '"skills":[{"name":"…","why":"…"}],' : ''}${plugins.length ? '"plugins":[{"name":"…","why":"…","tools":["…"]}],"pluginsLeft":[{"name":"…","why":"…"}],' : ''}"steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","work":"${STEP_WORK.join('|')}","matters":false,"files":["…"],"after":[1],"login":null,${offers.length || search ? '"skills":["…"],' : ''}${plugins.length ? '"plugins":["…"],' : ''}"checks":[…]}],"prompt":"the complete prompt for the first step"${agents > 1 ? ',"prompts":{"2":"the complete prompt for step 2, and so on: one for every other step with \\"after\\": []"}' : ''}}
+{${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}${run.references?.length ? '"findings":"…",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…",${looks.length && !search && !again ? '"designFrom":"…",' : ''}${hasScreen(run.statement) && !again ? '"directions":[{"name":"…","idea":"…","taken":true}],' : ''}${isWebsite(run.statement) && !again ? '"kit":{"scene":true,"fonts":["…"],"at":"kit"},' : ''}${agents > 1 && !again ? '"contract":"…",' : ''}"acceptance":["…"],${run.references?.some(isDocument) ? '"sources":[{"file":"references/…","use":"all|some|guide"}],' : ''}"assumptions":["…"],"aboutUser":["…only something lasting that the user said about themselves or wants in every project; usually left out…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests",${offers.length || search ? '"skills":[{"name":"…","why":"…"}],' : ''}${plugins.length ? '"plugins":[{"name":"…","why":"…","tools":["…"]}],"pluginsLeft":[{"name":"…","why":"…"}],' : ''}"steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","work":"${STEP_WORK.join('|')}","matters":false,"files":["…"],"after":[1],"login":null,${offers.length || search ? '"skills":["…"],' : ''}${plugins.length ? '"plugins":["…"],' : ''}"checks":[…]}],"prompt":"the complete prompt for the first step"${agents > 1 ? ',"prompts":{"2":"the complete prompt for step 2, and so on: one for every other step with \\"after\\": []"}' : ''}}
 "login" is null, or {"service":"Supabase","url":"https://…","why":"…","values":[{"name":"SUPABASE_URL","about":"Project settings, API"}]}. At most ${AUTO_LIMITS.steps} steps.`,
   );
 }
@@ -389,6 +392,7 @@ export function allChecks(run: AutoRun, step: AutoStep) {
 export function workerRules(run: AutoRun, step: AutoStep, known = false, map = '') {
   const own = step.files?.length ? `This step owns these files: ${step.files.join(', ')}. ${step.place ? 'Other agents build other steps at this moment, and your work is joined with theirs. So do not create or change any other file, also not package.json or a README: name in your report what is missing there.' : 'Change others only where the step cannot work without it, and as little as possible.'}` : '';
   const page = run.steps.some((s) => s.files?.some((f) => /\.html$/i.test(f))) && step.files?.some((f) => /\.(html|js)$/i.test(f)) ? SCRIPTS : '';
+  const kit = run.kit && step.files?.some((f) => /\.(html?|css|m?jsx?|tsx?)$/i.test(f)) ? section(`Parts that Milo put into "${run.kit.at}"`, kitGuide(run.kit)) : '';
   if (known)
     return join(
       '---',
@@ -402,6 +406,7 @@ export function workerRules(run: AutoRun, step: AutoStep, known = false, map = '
     `Work thriftily: everything you read is sent again with each of your requests. Start from the map above, search for names, and read only the parts that you need, each one once. Make related edits together, and run the checks when the work is complete, not after every edit. Keep each file to one concern and below about 300 lines; a new part gets files of its own. If you have a planning or to-do tool, keep it updated as you work through multi-step tasks.`,
     own,
     page,
+    kit,
     run.options.free ? 'Write one file per answer and wait for its result: a long answer with several files is often cut off, and then nothing of it arrives.' : '',
     `You work in the project folder without the user. ${POLICY(run.options.installs)} If something is refused, find another way.`,
     run.material ? `The user’s own films, recordings and pictures in this folder are never changed, moved, renamed or deleted. Save everything you make into the folder "Milo results". Look into the files with look_at_material, and put films together with make_film: it cuts, writes captions, mixes the music and shows you the result, so look at that and make it again when something is wrong. Do not write scripts for what these tools do.` : '',

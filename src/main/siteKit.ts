@@ -1,0 +1,112 @@
+import { copyFile, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+/**
+ * What Milo puts into a website: a tested 3D scene that moves with scrolling (src/sitekit) and free fonts. The model
+ * chooses and fills in numbers and words, and never writes a shader. Everything lands in the project's folder "kit".
+ */
+export const KIT = 'kit';
+
+type SiteFont = { id: string; family: string; about: string; weight: string; stretch?: string; italic?: boolean };
+/** All under the SIL Open Font License, Latin letters. scripts/make-sitekit.mjs copies the files. */
+export const SITE_FONTS: SiteFont[] = [
+  { id: 'archivo', family: 'Archivo', about: 'a clear sans that can be made very wide or narrow (font-stretch 62% to 125%)', weight: '100 900', stretch: '62% 125%' },
+  { id: 'fraunces', family: 'Fraunces', about: 'a soft old-style serif with character, warm and a little playful', weight: '100 900', italic: true },
+  { id: 'bricolage-grotesque', family: 'Bricolage Grotesque', about: 'a lively sans with odd details, for makers and culture', weight: '200 800' },
+  { id: 'instrument-serif', family: 'Instrument Serif', about: 'a narrow, elegant serif, only for large titles', weight: '400', italic: true },
+  { id: 'newsreader', family: 'Newsreader', about: 'a serif made for reading, calm and literary', weight: '200 800', italic: true },
+  { id: 'hanken-grotesk', family: 'Hanken Grotesk', about: 'a quiet sans for running text and controls', weight: '100 900', italic: true },
+  { id: 'unbounded', family: 'Unbounded', about: 'a wide, round display sans, loud and futuristic', weight: '200 900' },
+  { id: 'big-shoulders', family: 'Big Shoulders', about: 'tall, narrow poster letters, for sport, music and industry', weight: '100 900' },
+  { id: 'martian-mono', family: 'Martian Mono', about: 'a sturdy monospace for technical things and numbers', weight: '100 800' },
+  { id: 'gloock', family: 'Gloock', about: 'a heavy serif with sharp contrast, for large, confident titles', weight: '400' },
+  { id: 'young-serif', family: 'Young Serif', about: 'a strong, friendly serif, for food, craft and places', weight: '400' },
+  { id: 'schibsted-grotesk', family: 'Schibsted Grotesk', about: 'a newspaper sans, direct and matter-of-fact', weight: '400 900', italic: true },
+];
+
+/** A page that tells or sells something, other than a tool that is used. */
+export const isWebsite = (text: string) =>
+  /\b(web ?sites?|landing ?pages?|home ?pages?|web pages?|portfolios?|one-?pagers?|micro ?sites?)\b|\b(page|site) (for|about|that (sells|shows|tells|presents))\b|\b(product|event|launch|company|brand|shop|campaign|wedding|conference|festival|restaurant|hotel|band) (page|site)\b/i.test(text) && !/\b(dashboard|admin|internal tool|web ?app)\b/i.test(text);
+
+export const SITE_RULES = `For a website, which tells or presents something, these rules come before the ones for apps:
+- One idea that only this subject could have, and the first screen shows it. Everything else stays quiet. A test: with another name on it, the page must no longer make sense.
+- Scrolling moves one thing along, from a beginning to an end. Nothing fades in on every section.
+- Words have a place of their own and never lie over the picture or slide under the menu. Few words: a title of two to seven, then one or two sentences that say something true and exact. On a phone they stand below the picture.
+- Colours come from the subject and its scene: one ground, one light, one accent, calm and a little muted unless the user says otherwise. At most three shades of light: where it comes from, what it falls on, what it leaves dark.
+- There is something to touch that answers at once and changes something real: a form, a colour, a size, a date, a view.
+- No invented customers, quotes, prizes or statistics, no row of three identical cards, no "Learn more" that leads nowhere.
+- It works with less motion, without 3D, on a phone on its side and with the keyboard.
+- CSS does the movement (transitions, scroll-driven animations). A library only for a real timeline, and none for smooth scrolling.`;
+
+/** For whoever plans a website. */
+export const kitOffer = (ids = SITE_FONTS) => `Milo can put tested parts into the project, in the folder "${KIT}", when the answer names them: "kit": {"scene": true or false, "fonts": ["id", …], "at": "${KIT}"}. Nobody writes or changes files in that folder. "at" is the folder next to the page, such as "public/${KIT}" when the page is public/index.html.
+- "fonts": one or two families for titles and text, by the subject and not by habit: ${ids.map((f) => `${f.id} (${f.about})`).join('; ')}. They replace the system fonts for a website and work offline.
+- "scene": one real 3D scene behind the whole page that scrolling moves, with light, shadows and materials, on phones too. Take it when the subject has a thing, a place or an idea that can be shown: a product that opens into its parts, a lantern on the sea at night, thousands of points that form a word and then a shape. Leave it out (false) for a page that is mainly text, photographs or a list. It can show: an object built out of simple parts (boxes, balls, cylinders, rings, tubes, turned forms like a vase, cut-out outlines) in wood, metal, glass, paper, fabric, stone, gloss or glowing; on a table in a room, on an open ground, floating over the page, among hills with firs, in dunes or on the sea; from bright day to night.
+With a scene, "design" decides for every section what the scene shows there and how it gets there from the section before, and plans one step for the page with its scene, so that words and scene come from one hand. The step's files are index.html, style.css and scene.js.`;
+
+const GUIDE = `The 3D scene of this page is ready in "KIT": load it, never change or copy it, and write no three.js of your own. The page then needs exactly this:
+<link rel="stylesheet" href="KIT/site3d.css"> before your own style.css.
+<main> with one <section id="…" data-scene><div class="say">…</div></section> for each moment of the scene, 4 to 7 of them, each with few words: the page holds the scene while they are read. On a wide screen class "right", "middle" or "below" on the section moves the words (they stand left without one), and the object goes to the other side. A section with a form or a table also gets class "tall". Ordinary content after the scene goes into <div class="after"> behind the last section, not into a data-scene section.
+At the end of the body <script src="KIT/site3d.js"></script> and then <script src="scene.js"></script>, which holds the numbers:
+const scene = site3d({
+  place: 'table',      // table (wall and table in one colour), open (endless ground), air (floats over the page's own background), hills, dunes, sea
+  light: 'window',     // window (sun through a window and leaves), blinds, spot, plain
+  color: '#5d6f6b',    // the colour of the room, ground or water. --ground in your CSS is a darker tone of it. Also sky: '#…' for hills, dunes and sea
+  accent: '#c98d4b',
+  object: [ …parts… ], // what stands there, or points: { shapes: [ … ], colors: ['#…', '#…'] }, or both
+  sections: { top: { side: 1, hour: 0.3, turn: -20 }, parts: { side: 0, open: 1 }, … } // one row for each section id
+});
+A section's row, every value a number that glides to the next one while the visitor scrolls. What a row leaves out stays as it was in the row before:
+side -1 left, 0 middle, 1 right (opposite to the words); up -1 to 1 (0.35 with words "below"); near 1 fits well, 1.4 is close, 0.6 far; turn the object's turn in degrees; around the camera's way round it in degrees; high the camera's height in degrees (5 level, 60 from above); open 0 closed to 1 taken apart; glow 0 to 1.5 for glowing parts; hour 0 bright day, 0.5 low sun, 1 night; along 0 to 1 a walk forward through hills, dunes or over the sea; shape which of the points' shapes is formed (0, 1, 2 …). phone: { … } inside a row holds other values for phones. Phones put the object above the words by themselves.
+Let at least two different things change over the page (open and turn, hour and around), so that it tells something. hour suits the words: dark text needs a light scene.
+A part: { name: 'shade', shape, finish, color: '#…', at: [x, y, z], tilt: [degrees x, y, z], apart: [x, y, z], spin: turns per minute, repeat: { count: 8, around: 1.2 } in a circle of that radius or { count: 5, step: [0, 0.3, 0] } in a row }. y points up, and "at" is the middle of the part, except for turned, which stands on its "at". Any scale works, because the whole is fitted. apart is how far the part moves when the object opens: choose it so that the parts line up in order with gaps.
+shape and its sizes: box size [w, h, d] round; ball size (width) squash; cylinder size [w, h] top (upper width) hollow (wall, such as 0.08, for a cup); cone size [w, h]; ring size (width) thick; turned profile [[distance from the middle, height], …] from the bottom up, like on a potter's wheel, smooth false for edges; tube path [[x, y, z], …] thick closed; plate outline 'M…Z' (the d of an SVG path) size thick.
+finish: matte, satin, gloss, metal, glass, paper, wood, fabric, stone, glow.
+Build the object with care: 8 to 25 parts in true proportions, with the details that make people recognise it, thin edges, feet, seams, screws, and no part floating or cutting through another by accident. Real colours of real materials, not pure ones.
+Shapes for points: 'cloud', 'ball', 'wave', 'ring', { text: 'two words' }, { outline: 'M…Z' }, { object: [ …parts… ] }.
+From your own script: scene.change('shade', { color: '#…', finish: 'paper', size: 1.1 or [1, 1.2, 1], hidden: true }) changes named parts at once; scene.set({ hour: 1 }) holds a value everywhere and scene.set({ hour: null }) gives it back; scene.turn(30); scene.on3d is false where a computer has no 3D. Use them for something to touch. The visitor can already turn the object by dragging.
+The kit does the fading of the words, the menu's aria-current, less motion, slow computers and a page without 3D (html then has the class no-3d: give --ground a colour on which every word can be read). Do not write scroll listeners, and no position, height or opacity for section[data-scene] and .say. The menu is a fixed <header> with transparent ground, at most four links.`;
+
+const fontsPart = (fonts: string[], at: string) => {
+  const chosen = SITE_FONTS.filter((f) => fonts.includes(f.id));
+  return chosen.length ? `Fonts are ready: <link rel="stylesheet" href="${at}/fonts.css"> gives ${chosen.map((f) => `font-family "${f.family}" (weights ${f.weight.replace(' ', ' to ')}${f.stretch ? `, font-stretch ${f.stretch.replace(' ', ' to ')}` : ''}${f.italic ? ', with italics' : ''})`).join(' and ')}. Put a system font behind each as a fallback.` : '';
+};
+export type SiteKit = { scene: boolean; fonts: string[]; at: string };
+/** For whoever builds a page with it. */
+export const kitGuide = (kit: SiteKit) => [kit.scene ? GUIDE.replaceAll('KIT', path.posix.basename(kit.at)) : '', fontsPart(kit.fonts, path.posix.basename(kit.at))].filter(Boolean).join('\n\n');
+
+/** The plan's wish, put right: only fonts that there are, and a folder inside the project. */
+export function readKit(wish: { scene?: boolean | null; fonts?: string[] | null; at?: string | null } | null | undefined): SiteKit | null {
+  if (!wish) return null;
+  const fonts = SITE_FONTS.filter((f) => wish.fonts?.some((w) => w.toLowerCase().replace(/\s+/g, '-') === f.id)).map((f) => f.id).slice(0, 3);
+  const at = (wish.at || KIT).replaceAll('\\', '/').replace(/^\.\/|\/+$/g, '');
+  const fine = /^(?:[\w-]+\/){0,3}kit$/.test(at);
+  return wish.scene || fonts.length ? { scene: Boolean(wish.scene), fonts, at: fine ? at : KIT } : null;
+}
+
+const face = (f: SiteFont, style: string, file: string) => `@font-face { font-family: '${f.family}'; src: url(fonts/${file}) format('woff2'); font-weight: ${f.weight}; font-style: ${style};${f.stretch ? ` font-stretch: ${f.stretch};` : ''} font-display: swap; }`;
+/** Puts the chosen parts into the project. `source` is resources/sitekit. Returns the files, from the project folder. */
+export async function putKit(root: string, source: string, kit: SiteKit): Promise<string[]> {
+  let folder = root;
+  for (const part of [...kit.at.split('/'), ...(kit.fonts.length ? ['fonts'] : [])]) {
+    folder = path.join(folder, part);
+    const info = await lstat(folder).catch(() => null);
+    if (info && (info.isSymbolicLink() || !info.isDirectory())) throw Error(`"${part}" is not a folder of the project.`);
+    if (!info) await mkdir(folder);
+  }
+  const files: string[] = [];
+  const at = (name: string) => path.join(root, ...kit.at.split('/'), ...name.split('/'));
+  const copy = async (from: string, name: string) => { await copyFile(path.join(source, from), at(name)); files.push(`${kit.at}/${name}`); };
+  if (kit.scene) for (const f of ['site3d.js', 'site3d.css', 'LICENSE.txt']) await copy(f, f);
+  const css: string[] = [], rights: string[] = [];
+  for (const f of SITE_FONTS.filter((x) => kit.fonts.includes(x.id)))  {
+    for (const style of f.italic ? ['normal', 'italic'] : ['normal']) { await copy(`fonts/${f.id}-${style}.woff2`, `fonts/${f.id}-${style}.woff2`); css.push(face(f, style, `${f.id}-${style}.woff2`)); }
+    rights.push(`${f.family}\n\n${await readFile(path.join(source, 'fonts', `${f.id}.txt`), 'utf8')}`);
+  }
+  if (css.length) {
+    await writeFile(at('fonts.css'), `/* Free fonts (SIL Open Font License, see fonts/LICENSES.txt), put here by Milo. */\n${css.join('\n')}\n`);
+    await writeFile(at('fonts/LICENSES.txt'), rights.join('\n\n----\n\n'));
+    files.push(`${kit.at}/fonts.css`, `${kit.at}/fonts/LICENSES.txt`);
+  }
+  return files;
+}
