@@ -1,3 +1,4 @@
+import { useLook } from '../support/ui';
 // Live task list across Codex, Claude Code, no-plan actions, stop, failure, quick reply, and chat switching. Stand-ins only.
 import { expect, test, _electron as electron } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
@@ -134,6 +135,7 @@ test('live task list updates in place, folds when done, settles on stop/failure,
       await page.getByRole('button', { name: /^Settings/ }).first().click();
       await page.getByRole('button', { name: 'Appearance', exact: true }).click();
       await page.getByRole('button', { name: 'Light', exact: true }).click();
+      await useLook(page);
       await page.getByRole('button', { name: /^Codex task list/ }).first().click();
       await page.locator('.message .task-list').first().locator('summary').click();
       await page.locator('.message .task-list.has-failed').first().locator('summary').click();

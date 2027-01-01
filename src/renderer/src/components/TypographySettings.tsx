@@ -209,7 +209,7 @@ export function TypographySettings() {
       icon={<Type size={20} />}
       title="Typography"
       id="typography"
-      description="A font for each part of Milo: fonts installed on this computer, fonts bundled with Milo, open-license fonts you download and font files you import. Changes apply immediately and are kept after a restart."
+      description="A font for each part of Milo, from your computer, from Milo or as a download."
     >
       <div className="quick-fonts" role="group" aria-label="Quick fonts">
         {QUICK_FONTS.map((f) => {

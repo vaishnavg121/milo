@@ -8,6 +8,7 @@ import { NoTools } from '../../src/renderer/src/agentState';
 import { ErrorBoundary } from '../../src/renderer/src/components/ui';
 import { MiloProvider } from '../../src/renderer/src/state';
 import { App } from './App';
+import { Selects } from './Selects';
 import { start } from './bridge';
 
 void start();
@@ -17,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
       <MiloProvider>
         <NoTools>
           <App />
+          <Selects />
         </NoTools>
       </MiloProvider>
     </ErrorBoundary>

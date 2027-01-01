@@ -1537,11 +1537,6 @@ html,
 }
 
 /* The computer's own pages, on this screen. */
-.phone-ways { padding: 0; }
-.phone-ways > button { display: flex; width: 100%; min-height: 60px; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border: 0; background: none; color: inherit; text-align: start; }
-.phone-ways > button + button { border-top: 1px solid var(--border); }
-.phone-ways span { display: grid; gap: 2px; min-width: 0; }
-.phone-ways small { color: var(--muted); }
 .phone-code { font: 600 1.7rem/1.4 var(--font-mono, monospace); letter-spacing: 0.08em; text-align: center; user-select: all; }
 .phone-paste { display: flex; gap: 8px; }
 .phone-paste input { flex: 1; min-width: 0; }
@@ -1563,7 +1558,6 @@ html,
 #root .phone-same .settings-content .free-models li > * { min-width: 0; }
 #root .phone-same .control-group :is(.control-card, .control-card > *, .free-source) { min-width: 0; max-width: 100%; }
 #root .phone-same .control-card { grid-template-columns: minmax(0, 1fr); }
-#root .phone-same .settings-content .group-description { padding-inline: 0; }
 #root .phone-same .plugins-head h1, #root .phone-same .plugins-head h1 + p { margin: 0; }
 #root .phone-same .plugins-head h1:has(svg) { display: none; }
 #root :is(.phone-same, .phone-skills) .plugins-tabs { margin: 0 -16px 12px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
@@ -1602,3 +1596,70 @@ html,
 .phone-scroll .folder-mark { display: none; }
 .phone-scroll .folder-top h1 { font-size: 22px; }
 .phone-scroll .folder-top > .button { width: 100%; min-height: 46px; justify-content: center; }
+
+/* ---------- Settings: one left and one right edge, and everything large enough for a finger ---------- */
+#root .phone-page > .phone-scroll:is(.settings-content, .phone-computer) { width: auto; max-width: none; margin: 0; padding: 4px 16px 32px !important; overflow-x: hidden; }
+#root .phone-computer :is(.settings-page, .settings-content, .settings-content > div, .theme-studio) { width: 100%; margin: 0; padding: 0; }
+#root .phone-computer .settings-navigation { display: flex; flex-wrap: wrap; gap: 8px; }
+#root .phone-computer .settings-navigation > .pick-button { flex: 1 1 0; }
+#root .phone-computer .settings-find { flex: 1 0 100%; }
+#root .phone-computer .settings-find input { width: 100%; max-width: none; min-height: 46px; margin: 0; padding: 0 18px; border-radius: 23px; }
+#root .phone-computer .settings-search-results { top: 54px; max-height: 60vh; border-radius: 20px; }
+/* The two menus above already say where one is. */
+#root .phone-computer :is(.settings-title, .page-head h2) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+#root .phone-computer .page-head { margin: 0 0 14px; }
+#root .phone-computer .page-head .page-icon { display: none; }
+/* Titles and words stand where the words inside the cards do. */
+#root .phone-page .settings-content :is(.group-description, .page-list-title, .control-group > h2), #root .phone-page > .settings-content :is(.group-description, .control-group > h2) { margin-inline: 0; padding-inline: 20px; }
+#root .phone-page .control-group > h2 { margin-bottom: 0; font-size: 15px; }
+#root .phone-page .control-row { min-height: 60px; padding: 14px 16px; }
+#root .phone-page .control-label { flex-basis: 190px; }
+#root .phone-page .control-row:has(.base-options, .font-picker, .choice-select, .control-value > select ~ select) .control-label { flex-basis: 232px; }
+#root .phone-page .control-value { justify-content: flex-start; }
+#root .phone-page .control-value:has(> :is(select, .base-options, .pick-button, .choice-select, .font-picker):first-child) { flex-grow: 1; }
+#root .phone-page .control-value > :is(select, .base-options, .pick-button, .choice-select) { flex: 1 1 auto; max-width: 100%; min-height: 46px; border-radius: 23px; }
+#root .phone-page .control-value > select ~ select, #root .phone-page .control-value > select:has(~ select), #root .phone-page .control-value > .font-picker, #root .phone-page .font-picker > select { flex: 1 0 100%; width: 100%; max-width: none; min-height: 46px; border-radius: 23px; }
+#root .phone-page .diagnostic-filters > input { flex: 1 0 100%; max-width: none; }
+#root .phone-page .control-value > .base-options { min-height: 0; }
+#root .phone-page .base-options button { min-height: 42px; padding-inline: 12px; font-size: 14px; white-space: nowrap; }
+#root .phone-page .look-view { height: 210px; }
+#root .phone-page .look-chooser .base-options button { flex: 1 1 auto; padding-inline: 4px; }
+#root .phone-page .look-actions > .button { flex: 1; min-height: 48px; }
+#root .phone-page .settings-content .button:not(.icon-button) { min-height: 42px; padding-inline: 16px; }
+#root .phone-page .settings-content .button-ghost { background: var(--raised); color: var(--text); }
+#root .phone-page .settings-content .settings-actions > * { margin-left: 0 !important; }
+#root .phone-page .account-status-line > :is(.button, .settings-actions) { margin-left: 0 !important; }
+#root .phone-page summary { min-height: 44px; display: flex; align-items: center; gap: 8px; }
+#root .phone-page summary::before { flex: none; width: 8px; height: 8px; margin: 0 4px 0 2px; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: -45deg; content: ''; transition: rotate 160ms var(--ease); }
+#root .phone-page details[open] > summary::before { rotate: 45deg; }
+#root .phone-page .settings-links { display: grid; gap: 0; }
+#root .phone-page .settings-links button { min-height: 44px; text-align: left; }
+#root .phone-internet summary { font-weight: 600; }
+
+#root .phone-page > .phone-scroll.settings-content { grid-template-columns: minmax(0, 1fr); }
+#root .phone-page .phone-ways { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 3px; }
+#root .phone-ways > .page-row { width: 100%; }
+#root .phone-ways > .page-row:first-child { border-radius: 24px 24px 6px 6px; }
+#root .phone-ways > .page-row:last-child { border-radius: 6px 6px 24px 24px; }
+/* The sheet has a search field of its own. */
+#root .phone-page .font-picker > input[type='search'] { display: none; }
+#root .phone-page :is(.font-star, .check-row, label:has(> input:is([type='checkbox']:not([role='switch']), [type='radio']))) { min-width: 40px; min-height: 40px; }
+#root .phone-page .settings-content :is(button, select):not([role='switch'], [role='option']) { min-height: 40px; }
+
+/* Choices come up as a sheet. */
+body.on-phone:is(#root, body) dialog.dialog.pick-sheet[open] { display: flex; flex-direction: column; width: 100%; max-width: none; max-height: min(78vh, 720px); margin: auto 0 0; padding: 6px 12px calc(12px + var(--edge-bottom)); border-radius: 28px 28px 0 0; overflow: hidden; animation: sheet-up 240ms var(--ease); }
+/* A low one leaves the preview above it in sight. */
+body.on-phone:is(#root, body) dialog.dialog.pick-sheet.is-low[open] { max-height: 50vh; }
+body.on-phone:is(#root, body) dialog.dialog.pick-sheet.is-low[open]::backdrop { background: none; backdrop-filter: none; }
+body.on-phone:is(#root, body) dialog.dialog.pick-sheet.is-low[open] { box-shadow: 0 -10px 40px #0006; }
+:is(#root, body) .pick-sheet .dialog-header { flex: none; margin: 0; padding: 8px 4px 8px 12px; }
+:is(#root, body) .pick-sheet .dialog-header h2 { font-size: 17px; }
+:is(#root, body) .pick-sheet .pick-list button { min-height: 52px; padding: 8px 14px; font-size: 15.5px; }
+:is(#root, body) .pick-sheet .pick-list.is-tiles > [role='group'] { grid-template-columns: 1fr 1fr; }
+:is(#root, body) .pick-sheet .pick-search { min-height: 48px; }
+:is(#root, body) .pick-sheet .pick-search input[type='search'] { font-size: 16px; }
+@keyframes sheet-up { from { translate: 0 40px; opacity: 0; } }
+/* A list stays short: the page itself has all the words. */
+#root .phone-page .page-row-text small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* The phone has none of these fonts, and a sample in another one would be wrong. */
+.on-phone .font-sample { display: none; }

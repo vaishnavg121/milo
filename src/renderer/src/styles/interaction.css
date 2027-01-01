@@ -508,7 +508,7 @@ button:active:not(:disabled):not(.recent-item):not(.chat-row-menu):not([role='me
     display: none;
   }
   .settings-mobile-navigation {
-    display: block;
+    display: flex;
     min-width: 0;
     height: 38px;
     font-size: 13px;

@@ -57,7 +57,7 @@ export function SettingsGroup({
   const shown = path[depth] === key;
   const last = shown && path.length === depth + 1;
   return (
-    <section className={`control-group is-page${shown ? ' is-open' : ''}`} id={id} data-page={key} tabIndex={-1}>
+    <section className={`control-group is-page${shown ? ' is-open' : ''}`} id={id} data-page={key} data-title={title} tabIndex={-1}>
       {!shown && path.length <= depth && (
         <button type="button" className="page-row" onClick={() => open([...path.slice(0, depth), key])}>
           {icon && <span className="page-icon" aria-hidden="true">{icon}</span>}

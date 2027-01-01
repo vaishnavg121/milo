@@ -15,6 +15,10 @@ import {
   type OldStudio,
   type PlainStudio,
   calmFor,
+  studioForOlder,
+  studioWithNewer,
+  THEME_IDS,
+  type ThemeStudio,
 } from '../../src/shared/appearance';
 import { blend, LOOK_IDS, lookGroups, lookColours } from '../../src/shared/looks';
 import { WAY_NAMES, WAYS } from '../../src/shared/ways';
@@ -200,4 +204,15 @@ test('all 69 ways of moving are there, and only known ones can be saved', () => 
   const save = (moving: object) => schemas['preferences.update'].safeParse({ themeStudio: { ...defaultStudio, moving: { ...defaultStudio.moving, ...moving } } }).success;
   assert.ok(save({ way: 'Milk in tea', strength: 'calm', dots: 'finer', speed: 'slow', on: false }));
   assert.ok(!save({ way: 'v=1.;}' }) && !save({ speed: 9 }));
+});
+
+test('a theme also goes to a computer with an older Milo, and the phone keeps what that one does not know', () => {
+  const studio = { ...defaultStudio, palette: THEME_IDS.find((id) => !(PALETTE_IDS as readonly string[]).includes(id))!, colors: ['#111111', '#222222', '#333333'] } as ThemeStudio;
+  const older = studioForOlder(studio);
+  assert.deepEqual(Object.keys(older).sort(), ['accentMode', 'base', 'colors', 'glass', 'palette', 'version']);
+  assert.equal(older.version, 4);
+  assert.equal(older.palette, 'custom');
+  assert.deepEqual(studioWithNewer({ ...defaultStudio, ...older, version: studio.version } as ThemeStudio, studio), studio);
+  // Colours that were changed on that computer win over the palette that was chosen here.
+  assert.equal(studioWithNewer({ ...studio, palette: 'custom', colors: ['#444444', '#222222', '#333333'] } as ThemeStudio, studio).palette, 'custom');
 });

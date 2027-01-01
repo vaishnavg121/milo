@@ -107,6 +107,23 @@ function parts(name: SpreadName, colours: string[]): [mask: string, mix: string,
 }
 
 let sheet: HTMLStyleElement | null = null;
+function rules() {
+  if (sheet) return;
+  document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+  sheet = document.head.appendChild(document.createElement('style'));
+}
+/** The same change inside a small picture of Milo: how its box, its old layer and its new layer look on the way. */
+export function smallSpread({ name, x, y, width, height, ms, colours }: { name: SpreadName; x: number; y: number; width: number; height: number; ms: number; colours: string[] }) {
+  rules();
+  const [mask, mix, old, between, edge] = parts(name, colours);
+  const far = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
+  const soft = far * edge;
+  return {
+    box: { '--x': `${x}px`, '--y': `${y}px`, '--w': `${soft}px`, '--end': `${far + soft * (name.startsWith('Colour') ? 1.3 : 1.02)}px`, background: between, animation: `milo-spread ${ms}ms cubic-bezier(.45,.05,.45,.95) both` },
+    old: { mask: old },
+    now: { mask, maskComposite: mix },
+  };
+}
 let running: ViewTransition | null = null;
 /** Changes the look with `change`, which has to be done when it returns. A press in the meantime ends the change that is on its way. */
 export async function spread({ name, x, y, ms, colours, change }: { name: SpreadName; x: number; y: number; ms: number; colours: string[]; change: () => void }) {
@@ -117,17 +134,14 @@ export async function spread({ name, x, y, ms, colours, change }: { name: Spread
   }
   const root = document.documentElement;
   if (!document.startViewTransition || root.dataset.reducedMotion === 'true' || document.hidden) return change();
-  if (!sheet) {
-    document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
-    sheet = document.head.appendChild(document.createElement('style'));
-  }
+  rules();
   const [mask, mix, old, between, edge] = parts(name, colours);
   const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   const soft = far * edge;
   const vars = { '--x': `${x}px`, '--y': `${y}px`, '--w': `${soft}px`, '--end': `${far + soft * (name.startsWith('Colour') ? 1.3 : 1.02)}px`, '--time': `${ms}ms` };
   for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value);
   // The masks stand in rules of their own: as variables of the page they would be worked out once, with --r still at zero.
-  sheet.textContent = `html[data-spread]::view-transition-new(root){mask:${mask};mask-composite:${mix}}html[data-spread]::view-transition-old(root){mask:${old}}html[data-spread]::view-transition{background:${between}}`;
+  sheet!.textContent = `html[data-spread]::view-transition-new(root){mask:${mask};mask-composite:${mix}}html[data-spread]::view-transition-old(root){mask:${old}}html[data-spread]::view-transition{background:${between}}`;
   root.dataset.spread = name;
   let done = false;
   const once = () => {
@@ -143,6 +157,6 @@ export async function spread({ name, x, y, ms, colours, change }: { name: Spread
   if (running !== now) return;
   running = null;
   delete root.dataset.spread;
-  sheet.textContent = '';
+  sheet!.textContent = '';
   for (const key of Object.keys(vars)) root.style.removeProperty(key);
 }

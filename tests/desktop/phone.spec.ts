@@ -1,5 +1,6 @@
 // Milo on the phone against Milo's real main process: pairing with the code, chats, approvals and Milo mode through the
 // encrypted connection. The phone app runs in Chromium at the size of a phone; only the CLIs are stand-ins.
+import { defaultStudio } from '../../src/shared/appearance';
 import { layoutFaults } from '../support/layoutCheck';
 import qrcode from 'qrcode-generator';
 import { createHash } from 'node:crypto';
@@ -547,7 +548,7 @@ test('The settings of the computer on the phone: changed on one, seen on the oth
       await phone.getByRole('button', { name: 'Open menu' }).click();
       await menu.getByRole('button', { name: /^Settings/ }).click();
       await phone.getByRole('main').getByRole('button', { name }).click();
-      await expect(phone.getByRole('heading', { name: 'Your computer', level: 1 })).toBeVisible();
+      await expect(phone.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
     };
     /** What makes the page wider than the phone. */
     const wide = () =>
@@ -970,8 +971,7 @@ test('The sidebar, the files of a project and the settings', async () => {
 
     await phone.getByRole('button', { name: 'Open menu' }).click();
     await menu.getByRole('button', { name: /^Settings/ }).click();
-    await expect(phone.getByRole('heading', { name: 'Plan usage' })).toBeVisible();
-    await expect(phone.getByRole('main')).toContainText('Codex');
+    await expect(phone.getByRole('main').getByRole('button', { name: /^Usage and limits/ })).toBeVisible();
     await shot('phone-settings');
     expect(faults).toEqual([]);
   } finally {
@@ -1797,6 +1797,121 @@ test('A shared chat on the phone: read there, and answered in a chat of one’s 
     expect(faults).toEqual([]);
   } finally {
     await closeMilo(asha);
+    await end(s);
+  }
+});
+
+test('Every page of the settings fits the phone: nothing overlaps, is cut off or too small to tap', async () => {
+  test.setTimeout(420_000);
+  const s = await setup('milo-phone-all-');
+  const { page, phone, web, faults } = s;
+  const there = (op: string, input?: unknown) => page.evaluate(async ([op, input]) => (await (window as any).milo.invoke(op, input)).value, [op, input] as const);
+  const found: string[] = [];
+  let n = 0;
+  /** The page as a whole, as if the phone were as long as it. */
+  const look = async (name: string) => {
+    await phone.waitForTimeout(700);
+    const high = await phone.evaluate(() => { const m = document.querySelector('main.phone-scroll'); return m ? m.scrollHeight + m.getBoundingClientRect().top : 0; });
+    await phone.setViewportSize({ width: 412, height: Math.min(4200, Math.max(915, Math.ceil(high) + 10)) });
+    await phone.waitForTimeout(250);
+    for (const f of await layoutFaults(phone)) found.push(`${name}: ${f.kind} ${f.detail}`);
+    found.push(...(await phone.locator('main.phone-scroll').evaluate((main, name) => {
+      const out: string[] = [];
+      for (const e of main.querySelectorAll('.control-card, .page-row, .look-view, .settings-navigation')) {
+        const b = e.getBoundingClientRect();
+        if (b.width && e.checkVisibility() && (Math.abs(b.left - 16) > 1 || Math.abs(innerWidth - b.right - 16) > 1) && !e.parentElement!.closest('.control-card')) out.push(`${name}: ${e.className} stands at ${Math.round(b.left)} and ${Math.round(innerWidth - b.right)}`);
+      }
+      if (main.scrollWidth - main.clientWidth > 1) out.push(`${name}: wider than the phone`);
+      for (const e of main.querySelectorAll<HTMLElement>('button, select, [role=switch], input:not([type=hidden]), summary, a[href]')) {
+        const b = (e.matches('input[type=checkbox]:not([role=switch]), input[type=radio], input[type=color]') ? e.closest('label') || e : e).getBoundingClientRect();
+        if (b.width && b.height && e.checkVisibility() && !e.closest('p') && b.height < 38 && !e.matches('[role=switch]')) out.push(`${name}: “${(e.getAttribute('aria-label') || e.innerText || e.tagName).slice(0, 40)}” is only ${Math.round(b.height)} high`);
+      }
+      return out;
+    }, name)));
+    if (shots) await phone.screenshot({ path: path.join(shots, `set-${process.env.MILO_LOOK_NAME || ''}${String(++n).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 50)}.png`) });
+    await phone.setViewportSize({ width: 412, height: 915 });
+  };
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    phone.setDefaultTimeout(10_000);
+    if (process.env.MILO_LOOK_THEME) await there('preferences.update', { themeStudio: { ...defaultStudio, ...JSON.parse(process.env.MILO_LOOK_THEME) } });
+    if (process.env.MILO_LOOK_THEME) await expect(phone.locator('html')).toHaveAttribute('data-theme', JSON.parse(process.env.MILO_LOOK_THEME).base);
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await phone.getByRole('complementary', { name: 'Menu' }).getByRole('button', { name: /^Settings/ }).click();
+    await look('settings');
+    const main = phone.getByRole('main');
+    const ways = await main.locator('.phone-ways > button strong').allTextContents();
+    for (const way of ways.filter((w) => !process.env.MILO_LOOK_ONLY || new RegExp(process.env.MILO_LOOK_ONLY).test(w))) {
+      await main.locator('.phone-ways > button').filter({ hasText: way }).first().click();
+      await phone.waitForTimeout(900);
+      await look(way);
+      /** Each row opens a page, which may hold rows of its own. */
+      const inside = async (trail: string, depth: number) => {
+        const rows = await main.locator('.page-row:visible strong').allTextContents();
+        for (const row of rows) {
+          await main.locator('.page-row:visible').filter({ has: phone.locator('strong', { hasText: row }) }).first().click();
+          await look(`${trail} - ${row}`);
+          if (depth < 2) await inside(`${trail} - ${row}`, depth + 1);
+          await phone.getByRole('banner').getByRole('button', { name: 'Back', exact: true }).click();
+          await phone.waitForTimeout(200);
+        }
+      };
+      await inside(way, 0);
+      await phone.goBack();
+      await expect(main.locator('.phone-ways')).toBeVisible();
+    }
+    writeFileSync(path.join(shots || s.root, 'settings-faults.txt'), found.join('\n'));
+    expect(found).toEqual([]);
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
+test('A look is tried in the small window on the phone first, and both change only with “Use this look”', async () => {
+  test.setTimeout(120_000);
+  const s = await setup('milo-phone-try-');
+  const { page, phone, web, faults } = s;
+  const shot = async (name: string) => shots && (await phone.waitForTimeout(500), await phone.screenshot({ path: path.join(shots, `try-${name}.png`) }));
+  const html = (p: typeof phone) => p.locator('html');
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    phone.setDefaultTimeout(10_000);
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await phone.getByRole('complementary', { name: 'Menu' }).getByRole('button', { name: /^Settings/ }).click();
+    await phone.getByRole('main').getByRole('button', { name: /^Appearance/ }).click();
+    const was = await html(phone).getAttribute('data-palette');
+    await phone.getByRole('button', { name: /^Palette: / }).click();
+    const sheet = phone.getByRole('dialog', { name: 'Palette' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('option', { name: 'Sunset', exact: true }).click();
+    // The sheet stays open below the small window, so that one can try several.
+    await expect(sheet).toBeVisible();
+    const view = (await phone.getByRole('group', { name: 'Preview' }).boundingBox())!, over = (await sheet.boundingBox())!;
+    expect(view.y + view.height).toBeLessThanOrEqual(over.y + 1);
+    expect(view.y).toBeGreaterThanOrEqual(0);
+    await shot('palette');
+    expect(await html(phone).getAttribute('data-palette')).toBe(was);
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await phone.getByRole('button', { name: /^Moving background: / }).click();
+    await phone.getByRole('dialog', { name: 'Moving background' }).getByRole('option', { name: 'Dissolve', exact: true }).click();
+    await shot('moving');
+    await phone.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await phone.getByRole('button', { name: /^Light and dark change: / }).click();
+    await phone.getByRole('dialog', { name: 'Light and dark change' }).getByRole('option', { name: /^Ink/ }).click();
+    await phone.waitForTimeout(600);
+    if (shots) await phone.screenshot({ path: path.join(shots, 'try-change.png') });
+    await phone.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(phone.locator('.look-layer')).toHaveCount(1, { timeout: 8000 });
+    await shot('ready');
+    expect(await html(phone).getAttribute('data-palette')).toBe(was);
+    await phone.getByRole('button', { name: 'Use this look' }).click();
+    await expect(html(phone)).toHaveAttribute('data-palette', 'sunset', { timeout: 8000 });
+    await expect(html(page)).toHaveAttribute('data-palette', 'sunset', { timeout: 8000 });
+    await shot('used');
+    await expect(phone.getByRole('button', { name: 'Use this look' })).toBeDisabled();
+    expect(faults).toEqual([]);
+  } finally {
     await end(s);
   }
 });

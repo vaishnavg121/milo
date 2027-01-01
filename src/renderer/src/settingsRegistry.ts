@@ -78,9 +78,9 @@ export const settingsRegistry = [
   {section:'appearance',label:'Light and dark',keywords:'light dark sun moon button change spread ink wave duration',selector:'#light-dark'},
   {
     section: 'appearance',
-    label: 'Theme presets',
-    keywords: 'palette one two three tones forest aurora oceanic sunset cosmic arctic obsidian custom',
-    selector: '.palette-row button',
+    label: 'Palette',
+    keywords: 'theme presets colours one two three tones forest aurora oceanic sunset cosmic arctic obsidian custom',
+    selector: '#theme-palette .pick-button',
   },
   {
     section: 'appearance',

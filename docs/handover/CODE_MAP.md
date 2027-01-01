@@ -125,7 +125,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `mascot/`: `Milo.tsx`, `sprite.ts`, `reactions.ts`, `Sitter.tsx` on the message box, `Landscape.tsx`, `Robot.tsx`, `PixelIcon.tsx`, `story.ts` scenes from the log
 
 **components/**
-- Frame: `Shell.tsx`, `SidebarMenu.tsx`, `SearchDialog.tsx`, `ui.tsx`, `useMenu.ts`, `MoreMenu.tsx`, `AnchoredPopover.tsx`, `ComposerPopover.tsx`, `ChoiceSelect.tsx`,
+- Frame: `Shell.tsx`, `SidebarMenu.tsx`, `SearchDialog.tsx`, `ui.tsx`, `useMenu.ts`, `MoreMenu.tsx`, `AnchoredPopover.tsx`, `ComposerPopover.tsx`, `ChoiceSelect.tsx`, `PickMenu.tsx` a menu on the computer and a sheet on the phone,
   `NumberSetting.tsx`, `Hints.tsx`, `ResizeHandle.tsx`, `RightDock.tsx`, `KeyboardShortcuts.tsx`, `ReadyDot.tsx`
 - Conversation: `ConversationFrame.tsx`, `ConversationMessage.tsx`, `CliRuntimePanel.tsx`, `AgentPanel.tsx`, `AutoTextarea.tsx`, `AttachmentTray.tsx`, `Markdown.tsx`,
   `AgentEventView.tsx`, `AgentSteps.tsx`, `QuestionCard.tsx`, `AgentApproval.tsx` and `ApprovalCard.tsx` (what an agent asks), `ChatNotice.tsx`, `ChatKind.tsx`, `ChatRecord.tsx`, `NextMessages.tsx`, `MemoryCard.tsx`,
@@ -142,7 +142,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - The user's vault: `VaultSettings.tsx`, `VaultCard.tsx` (the question and the notes used, in the conversation)
 - Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window, `KeyEnds.tsx` when a key runs out, `FreeNotices.tsx` the reminders in the sidebar.
   `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,
-  `ProjectIntelSettings.tsx`, `PhoneSettings.tsx`, `VoiceSettings.tsx`, `MediaSettings.tsx` pictures, voices and FFmpeg, `DataSettings.tsx`, `MiloUpdate.tsx`, `ThemeStudio.tsx`, `PaletteList.tsx`, `MovingSettings.tsx`, `MovingBackground.tsx` when and where the dots move, `phoneMoving.ts` the phone's own switch, `DayNight.tsx` sun and moon, `TypographySettings.tsx`,
+  `ProjectIntelSettings.tsx`, `PhoneSettings.tsx`, `VoiceSettings.tsx`, `MediaSettings.tsx` pictures, voices and FFmpeg, `DataSettings.tsx`, `MiloUpdate.tsx`, `ThemeStudio.tsx`, `LookChooser.tsx` the small window to try a look in, `WayPicture.tsx` its moving pictures, `PaletteList.tsx`, `MovingSettings.tsx`, `MovingBackground.tsx` when and where the dots move, `phoneMoving.ts` the phone's own switch, `DayNight.tsx` sun and moon, `TypographySettings.tsx`,
   `ConnectionManager.tsx`, `ConnectionRecovery.tsx`, `AntigravityAccountCard.tsx`, `AntigravityConnect.tsx`, `AntigravityPanel.tsx`, `AntigravitySettings.tsx`
 
 **styles/** (imported in order; later files settle what earlier ones say)
@@ -154,7 +154,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 
 ## phone and relay
 
-- `phone/src`: `main.tsx`, `App.tsx`, `pages.ts` where the user is, `Connect.tsx` adding the phone, `Computer.tsx` the computer's settings, plugins and videos, `manage.ts` their requests, the lock and sign-ins, `Asked.tsx` the computer's questions, `Start.tsx`, `Widgets.tsx` home cards, `Sidebar.tsx`, `Shared.tsx` what others share, `Bar.tsx`,
+- `phone/src`: `main.tsx`, `App.tsx`, `pages.ts` where the user is, `Connect.tsx` adding the phone, `Computer.tsx` the computer's settings, plugins and videos, `manage.ts` their requests, the lock and sign-ins, `Asked.tsx` the computer's questions, `Start.tsx`, `Widgets.tsx` home cards, `Selects.tsx` opens every drop-down as a sheet, `Sidebar.tsx`, `Shared.tsx` what others share, `Bar.tsx`,
   `Projects.tsx` Milo's section, `Files.tsx`, `saveFiles.ts`, `filesStandIn.ts`, `Settings.tsx`, `Conversation.tsx`, `AgentSheet.tsx`, `Trouble.tsx`, `Away.tsx` the line while the computer is away,
   `seen.ts` what was seen last, `older.ts` what is said when Milo on the computer is too old, `bridge.ts`
   (`window.milo` answered by the computer), `native.ts`, `network.ts`, `networkStandIn.ts`, `release.ts`, `update.ts`, `updateStandIn.ts`, `phone.css`, `vite.d.ts`

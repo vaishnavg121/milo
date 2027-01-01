@@ -132,6 +132,17 @@ export function studioForLegacy(theme: 'obsidian' | 'warm', studio?: ThemeStudio
   }
   return theme === 'warm' ? { ...defaultStudio, palette: 'sunset', colors: [...palettes.find((p) => p.id === 'sunset')!.colors], accentMode: 'single' } : defaultStudio;
 }
+/** What only newer versions know. The phone keeps it while the computer's Milo is older than its app. */
+export type NewerStudio = Pick<ThemeStudio, 'palette' | 'colors' | 'night' | 'moving' | 'change'>;
+/** The theme as Milo up to a.66 understands it: a palette it has never heard of goes along as its three colours. */
+export function studioForOlder({ base, palette, accentMode, colors, glass }: ThemeStudio): PlainStudio {
+  return { version: 4, base, palette: (PALETTE_IDS as readonly string[]).includes(palette) ? palette : 'custom', accentMode, colors, glass };
+}
+/** An older computer's theme, with what this phone keeps of the newer settings. */
+export function studioWithNewer(studio: ThemeStudio, kept: NewerStudio): ThemeStudio {
+  const same = studio.palette === 'custom' && kept.colors.join() === studio.colors.join();
+  return { ...studio, palette: same ? kept.palette : studio.palette, night: kept.night, moving: kept.moving, change: kept.change };
+}
 function channels(hex: string) {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 }

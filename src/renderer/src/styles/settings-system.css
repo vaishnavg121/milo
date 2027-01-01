@@ -125,11 +125,6 @@
 }
 
 /* ---------------------------------------------------------------- cards */
-.settings-page :is(.control-card, .connection-card, .studio-group) {
-  border: 1px solid var(--border);
-  border-radius: var(--set-radius);
-  background: var(--surface);
-}
 .settings-page .control-card {
   padding: 0;
   overflow: visible;
@@ -167,9 +162,6 @@
   padding: var(--set-4);
   gap: var(--set-2);
   min-width: 0;
-}
-.settings-page .studio-group {
-  padding: var(--set-4);
 }
 
 /* ---------------------------------------------------------------- text inside cards */

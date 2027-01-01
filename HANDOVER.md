@@ -61,12 +61,12 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.67**. Windows `v0.11.0-stage-a.67` and Android `phone-v0.1.284` are published and visible to the two update checks.
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68** (not published yet). Windows `v0.11.0-stage-a.67` and Android `phone-v0.1.284` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.67 (PR 81, merge `30cf9ca`). |
-| Working branch | `claude/websites` (a check that scrolls through pages, then a 3D kit) on top of `claude/elevenlabs` (voices of ElevenLabs as a choice): the next version. PR 81 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
+| Working branch | `claude/settings-pages` (a.68: trying a look first, and the settings page by page) from `main`; it waits for the owner's yes to the pictures. After it: `claude/websites` (a check that scrolls through pages, then a 3D kit) on top of `claude/elevenlabs` (voices of ElevenLabs as a choice): the next version. PR 81 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
 | a.58 | The nightly diary, folders, incognito, Usage & Limits, Notifications, the phone's bottom row. See “a.58” below. |
 | a.57 | Better videos, plugins where they help, the phone's sidebar. See “a.57” below. |
 | a.56 | Videos, a voice that acts, the computer's settings on the phone. See “a.56” below. |
@@ -104,6 +104,13 @@ Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.67**. Wind
 | Phone app | Published as `phone-v0.1.284` from `30cf9ca` on main. Milo-phone.apk, 9,209,915 bytes, SHA-256 `b847c40a7c01dd08aae32e44bca5b94866f95822e170dea71830905c63b7d411`. Downloaded again: package ID, version and the same signing key as 281. A physical update still needs a trial. |
 
 ### In progress
+
+**Branch `claude/settings-pages`, version a.68 (2 January 2027), not published:** the owner asked for it on 1 January: a live preview in which one chooses easily, a few minimal menus, one round button for light and dark,
+the ways of changing between them to choose from, and every page of the settings in order, on the phone first. Built: FEATURES.md 21 “Trying a look”. `settings-pages.spec.ts` opens every page of the computer's settings in three window sizes
+and the walk in `phone.spec.ts` opens every page on the phone; both measure overlaps, cut-off words, edges and the size of buttons, and both pass in dark, light and true black. **Waits for:** the owner's look at the pictures, then the release.
+**Not tested:** a real phone. That Android's own drop-down stays away there is only tried in a browser window.
+
+**A checking stage, wanted by the owner (2 January 2027):** once the features are in and before the big comparison, Playwright for what Milo does, and CodeRabbit with a security check for the code. CodeRabbit needs the owner, who connects it at GitHub.
 
 **Branch `claude/github-sharing`, went into a.66 (1 January 2027), on top of `claude/better-editor`:** collaborators through a private repository at GitHub as a third way (docs/architecture/SHARING.md, “At GitHub”; `gitLink.ts`). The cases of the other two ways and one of its own pass against a stand-in for GitHub (`tests/fixtures/githubRepositories.ts`). The window test `sharing-github.spec.ts` passes. **Not yet:** the owner's look at the pictures, and the real GitHub, which needs the owner's yes because it makes a repository in their account.
 

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
-import { openPage } from '../support/ui';
+import { openPage, useLook } from '../support/ui';
 import { pickAgent } from '../support/choices';
 
 const out = process.env.MILO_UI_AUDIT_OUT || 'artifacts/ui-polish/audit';
@@ -172,6 +172,7 @@ test('UI audit: screenshots and measured layout defects', async () => {
     const setBase = async (label: string) => {
       await nav.getByRole('button', { name: 'Appearance', exact: true }).click();
       await page.getByRole('group', { name: 'Appearance mode' }).getByRole('button', { name: label, exact: true }).click();
+      await useLook(page);
       await nav.getByRole('button', { name: 'AI & Agents', exact: true }).click();
     };
     await setBase('Light');
