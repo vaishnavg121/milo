@@ -713,19 +713,28 @@
   .chat-header {
     container-type: inline-size;
   }
-  @container (max-width: 760px) {
+  @container (max-width: 900px) {
     .interface-mode .button {
       padding: 9px 15px;
     }
     .chat-header-actions .tools-trigger {
       width: 40px;
       min-width: 0;
+      margin: 0;
       padding: 0;
       gap: 0;
       font-size: 0;
     }
+    /* Chat, Work and Milo stay over the middle of the message box. */
+    .chat-header-actions {
+      gap: 0;
+    }
     .chat-header-actions .icon-button {
       width: 34px;
+    }
+    .chat-header-actions .day-night {
+      width: 36px;
+      height: 36px;
     }
   }
   @container (max-width: 500px) {

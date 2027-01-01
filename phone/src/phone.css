@@ -604,6 +604,12 @@ html,
   max-width: 100%;
   min-height: 28px;
 }
+/* On a small phone the name of the chat and its project need the room. The same button is on Home. */
+@media (max-width: 379px) {
+  #root .phone-chat .phone-top .day-night {
+    display: none;
+  }
+}
 /* Held sideways a phone is as wide as a small window, and its message box still goes from edge to edge. */
 #root .phone-chat .conversation-agent {
   --chat-gap: 16px;
@@ -1612,7 +1618,7 @@ html,
 /* Titles and words stand where the words inside the cards do. */
 #root .phone-page .settings-content :is(.group-description, .page-list-title, .control-group > h2), #root .phone-page > .settings-content :is(.group-description, .control-group > h2) { margin-inline: 0; padding-inline: 20px; }
 #root .phone-page .control-group > h2 { margin-bottom: 0; font-size: 15px; }
-#root .phone-page .control-row { min-height: 60px; padding: 14px 16px; }
+#root .phone-page .control-row { min-height: 60px; padding: 14px 20px; }
 #root .phone-page .control-label { flex-basis: 190px; }
 #root .phone-page .control-row:has(.base-options, .font-picker, .choice-select, .control-value > select ~ select) .control-label { flex-basis: 232px; }
 #root .phone-page .control-value { justify-content: flex-start; }
