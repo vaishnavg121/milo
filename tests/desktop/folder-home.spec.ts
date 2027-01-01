@@ -34,26 +34,40 @@ test('a folder has a home page, chats can be started in it, and Milo asks in its
     }
     const folder = (await ask('folder.save', { name: 'University', chatId: made['Essay outline'] })) as unknown;
     expect(folder).toBeTruthy();
+    await ask('folder.save', { name: 'Work' });
     await page.reload();
     const sidebar = page.locator('.sidebar');
     const row = sidebar.locator('.folder-item', { hasText: 'University' });
     for (const title of ['Lab report on lenses', 'Explain photosynthesis']) await sidebar.locator('.sidebar-chat-row').filter({ hasText: title }).dragTo(row);
     await expect(row.locator('em')).toHaveText('3');
 
-    // The pill is there while the pointer is on the name, and for the keyboard.
+    // The pill comes with a click on the name, not with the pointer, and stays in the row of the name.
     const pill = sidebar.getByRole('group', { name: 'University' });
-    await page.mouse.move(900, 600);
-    await expect(pill).toHaveCSS('opacity', '0');
+    const inside = sidebar.locator('.folder-inside');
     await row.hover();
-    await expect(pill).toHaveCSS('opacity', '1');
-    await shot(page, 'folder-pill');
-    // It stays in the row of the name when the folder is open.
+    await expect(pill).toHaveCount(0);
+    await expect(row.locator('em')).toBeVisible();
+    await row.click({ position: { x: 60, y: 12 } });
+    await expect(inside).toBeVisible();
+    await expect(pill).toBeVisible();
+    await page.mouse.move(900, 600);
+    await shot(page, 'folder-pill-open');
     const middle = async (l: ReturnType<Page['locator']>) => { const b = (await l.boundingBox())!; return b.y + b.height / 2; };
     expect(Math.abs((await middle(pill)) - (await middle(row)))).toBeLessThan(2);
+    // The next click closes both. The keyboard opens them again, and reaches the pill next.
     await row.click({ position: { x: 60, y: 12 } });
-    await expect(sidebar.locator('.folder-inside')).toBeVisible();
-    expect(Math.abs((await middle(pill)) - (await middle(row)))).toBeLessThan(2);
-    await shot(page, 'folder-pill-open');
+    await expect(inside).toHaveCount(0);
+    await expect(pill).toHaveCount(0);
+    await shot(page, 'folder-pill-shut');
+    await row.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(pill.getByRole('button', { name: 'Home page of University' })).toBeFocused();
+    // Another folder takes the pill over, and a click on an open folder brings it back before anything is closed.
+    await sidebar.locator('.folder-item', { hasText: 'Work' }).click();
+    await expect(pill).toHaveCount(0);
+    await row.click({ position: { x: 60, y: 12 } });
+    await expect(inside.first()).toBeVisible();
+    await expect(pill).toBeVisible();
     await pill.getByRole('button', { name: 'Home page of University' }).click();
     const home = page.locator('.folder-page');
     await expect(home.getByRole('heading', { name: 'University' })).toBeVisible();

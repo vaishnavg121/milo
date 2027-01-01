@@ -137,16 +137,17 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
   };
   const folderRow = (f: ChatFolder) => (
     <div key={f.id} className="folder-block">
-      <div className="sidebar-folder-head">
-        <FolderRow folder={f} chats={parts.inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c)} />
-        {/* The pill of the computer. No pointer hovers here, so it is always there. */}
-        {ready && (
-          <div className="folder-pill" role="group" aria-label={f.name}>
-            <button type="button" aria-label={`Home page of ${f.name}`} onClick={() => to({ page: 'folder', id: f.id })}><House size={17} aria-hidden="true" /></button>
-            <button type="button" aria-label={`New chat in ${f.name}`} onClick={() => startIn(f)}><MessageSquarePlus size={17} aria-hidden="true" /></button>
-            <button type="button" aria-label={`Actions for the folder ${f.name}`} onClick={() => setActing({ folder: f.id })}><MoreHorizontal size={17} aria-hidden="true" /></button>
-          </div>
-        )}
+      <div className={`sidebar-folder-head${ready && opened.pill(f.id) ? ' has-pill' : ''}`}>
+        <FolderRow
+          folder={f} chats={parts.inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.click(f.id)} row={(c) => row(c)}
+          pill={ready && opened.pill(f.id) && (
+            <div className="folder-pill" role="group" aria-label={f.name}>
+              <button type="button" aria-label={`Home page of ${f.name}`} onClick={() => to({ page: 'folder', id: f.id })}><House size={17} aria-hidden="true" /></button>
+              <button type="button" aria-label={`New chat in ${f.name}`} onClick={() => startIn(f)}><MessageSquarePlus size={17} aria-hidden="true" /></button>
+              <button type="button" aria-label={`Actions for the folder ${f.name}`} onClick={() => setActing({ folder: f.id })}><MoreHorizontal size={17} aria-hidden="true" /></button>
+            </div>
+          )}
+        />
       </div>
     </div>
   );

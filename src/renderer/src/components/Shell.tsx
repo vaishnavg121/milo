@@ -218,13 +218,17 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     };
     return (
       <div className={`folder-block${over === f.id ? ' is-over' : ''}`} key={f.id} data-folder-id={f.id} {...drop(f.id)} onContextMenu={at}>
-        <div className={`sidebar-folder-head${route.page === 'folder' && route.id === f.id ? ' is-here' : ''}`}>
-          <FolderRow folder={f} shared={sharedGroup(f.id)} chats={inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c, f.id)} />
-          <div className="folder-pill" role="group" aria-label={f.name}>
-            <button type="button" title="Home page of this folder" aria-label={`Home page of ${f.name}`} onClick={() => navigate({ page: 'folder', id: f.id })}><House size={15} aria-hidden="true" /></button>
-            <button type="button" title="New chat in this folder" aria-label={`New chat in ${f.name}`} onClick={() => startIn(f)}><MessageSquarePlus size={15} aria-hidden="true" /></button>
-            <button type="button" title={`Actions for ${f.name}`} aria-label={`Actions for the folder ${f.name}`} onClick={at}><MoreHorizontal size={15} aria-hidden="true" /></button>
-          </div>
+        <div className={`sidebar-folder-head${opened.pill(f.id) ? ' has-pill' : ''}${route.page === 'folder' && route.id === f.id ? ' is-here' : ''}`}>
+          <FolderRow
+            folder={f} shared={sharedGroup(f.id)} chats={inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.click(f.id)} row={(c) => row(c, f.id)}
+            pill={opened.pill(f.id) && (
+            <div className="folder-pill" role="group" aria-label={f.name}>
+              <button type="button" title="Home page of this folder" aria-label={`Home page of ${f.name}`} onClick={() => navigate({ page: 'folder', id: f.id })}><House size={15} aria-hidden="true" /></button>
+              <button type="button" title="New chat in this folder" aria-label={`New chat in ${f.name}`} onClick={() => startIn(f)}><MessageSquarePlus size={15} aria-hidden="true" /></button>
+              <button type="button" title={`Actions for ${f.name}`} aria-label={`Actions for the folder ${f.name}`} onClick={at}><MoreHorizontal size={15} aria-hidden="true" /></button>
+            </div>
+            )}
+          />
         </div>
       </div>
     );

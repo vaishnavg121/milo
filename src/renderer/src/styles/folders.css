@@ -5,13 +5,13 @@
 .folder-item > span { flex: 1; min-width: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
 .folder-item > em { color: var(--muted); font-size: 12px; font-style: normal; font-weight: 500; }
 .folder-item > svg:last-child { flex: none; color: var(--muted); }
-/* Over the count and the arrow while the pointer or the keyboard is on the folder. */
-.folder-pill { position: absolute; top: 4px; right: 6px; display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 99px; background: var(--raised); box-shadow: var(--raised-part); opacity: 0; pointer-events: none; transition: opacity .12s; }
-.sidebar-folder-head:is(:hover, :focus-within) > .folder-pill { opacity: 1; pointer-events: auto; }
+/* In the place of the count and the arrow, for the folder whose name was clicked last. */
+.folder-pill { position: absolute; top: 4px; right: 6px; display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 99px; background: var(--raised); box-shadow: var(--raised-part); animation: folder-pill .12s; }
+@keyframes folder-pill { from { opacity: 0; } }
 .sidebar .folder-pill > button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 99px; background: none; color: var(--secondary); }
 .sidebar .folder-pill > button:hover { background: var(--selected); color: var(--text); }
-.sidebar-folder-head:is(:hover, :focus-within) > .folder-item { padding-right: 92px; }
-.sidebar-folder-head:is(:hover, :focus-within) > .folder-item > :is(em, svg:last-child, .folder-shared) { display: none; }
+.sidebar-folder-head.has-pill > .folder-item { padding-right: 92px; }
+.sidebar-folder-head.has-pill > .folder-item > :is(em, svg:last-child, .folder-shared) { display: none; }
 .sidebar-folder-head.is-here > .folder-item { background: var(--selected); }
 .folder-inside { margin-inline-start: 20px; border-inline-start: 1.5px solid var(--border); padding-inline-start: 4px; }
 .folder-inside > .sidebar-hint { margin: 0; padding: 6px 12px; }

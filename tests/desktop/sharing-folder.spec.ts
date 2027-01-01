@@ -49,7 +49,7 @@ test('a folder is shared: what is in it, a chat kept out, a new one, and an answ
     await shot(a.page, '0-project');
     await first.getByRole('button', { name: 'Cancel' }).click();
 
-    await a.page.locator('.folder-item', { hasText: 'Bakery' }).hover();
+    await a.page.locator('.folder-item', { hasText: 'Bakery' }).click();
     await a.page.getByRole('button', { name: 'Actions for the folder Bakery' }).click();
     await a.page.getByRole('menuitem', { name: 'Share folder' }).click();
     const dialog = a.page.getByRole('dialog', { name: 'Share this folder' });
@@ -117,7 +117,6 @@ test('a folder is shared: what is in it, a chat kept out, a new one, and an answ
     await expect(list.getByRole('button')).toHaveCount(2);
 
     // The folder goes, its chats stay, and the others get nothing new.
-    await a.page.locator('.folder-item', { hasText: 'Bakery' }).hover();
     await a.page.getByRole('button', { name: 'Actions for the folder Bakery' }).click();
     await a.page.getByRole('menuitem', { name: 'Remove folder, keep its chats' }).click();
     await expect(page).toContainText('Asha stopped sharing. What you received stays here.');

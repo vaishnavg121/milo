@@ -1592,12 +1592,11 @@ html,
 .phone-chat .share-answer .button { min-height: 40px; }
 
 /* The two ways of an open folder, and its home page. */
-/* The same pill as on the computer, always there, with room for a finger. */
-#root .sidebar-folder-head > .folder-pill { top: -1px; right: 2px; opacity: 1; pointer-events: auto; }
+/* The same pill as on the computer, with room for a finger. */
+#root .sidebar-folder-head > .folder-pill { top: -1px; right: 2px; }
 #root .folder-pill > button { width: 38px; height: 36px; }
 #root .folder-pill > button:active { background: var(--selected); color: var(--text); }
-#root .sidebar-folder-head > .folder-item { padding-right: 128px; }
-#root .sidebar-folder-head > .folder-item > :is(em, svg:last-child, .folder-shared) { display: none; }
+#root .sidebar-folder-head.has-pill > .folder-item { padding-right: 128px; }
 #root .phone-scroll > .folder-page { padding: 18px 16px 28px; }
 .phone-scroll .folder-top { flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
 .phone-scroll .folder-mark { display: none; }

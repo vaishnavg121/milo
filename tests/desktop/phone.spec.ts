@@ -401,10 +401,12 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     await phone.getByRole('button', { name: 'Open menu' }).click();
     const folder = menu.locator('.folder-item', { hasText: 'University' });
     await expect(folder).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu.getByRole('group', { name: 'University' })).toHaveCount(0);
+    await shot('phone-folder-no-pill');
     await folder.click();
     await expect(menu.locator('.folder-inside')).toContainText('Essay outline');
 
-    // The pill of the computer stands in the row of the folder, without a pointer.
+    // The tap that opened the folder also brought the pill of the computer.
     await menu.getByRole('group', { name: 'University' }).getByRole('button', { name: 'Home page of University' }).click();
     const home = phone.locator('.folder-page');
     await expect(home.getByRole('heading', { name: 'University' })).toBeVisible();
