@@ -89,6 +89,7 @@ requests and the lessons.
 | 77 | a.63: sharing folders and projects, shared chats on the phone | merged |
 | 78 | a.64: Ask Milo answers at once | merged |
 | 79 | a.65: films from your own folder, answers to try out, Share for anybody | merged |
+| 80 | a.66: videos in the style of anime, photos with depth, collaborators through GitHub | merged |
 | 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
 | 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |
