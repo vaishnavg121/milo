@@ -1,7 +1,7 @@
 import { Check, Copy, MessagesSquare, UserPlus, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ListedChat } from '../../../shared/contracts';
-import type { MyShare, SharePreview, ShareState, ShareView } from '../../../shared/share';
+import type { MyShare, SharePreview, ShareWay, ShareState, ShareView } from '../../../shared/share';
 import { fullDate, request, useMilo } from '../state';
 import { Button, Dialog } from './ui';
 
@@ -132,7 +132,7 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
   );
   return (
     <div className="share-one">
-      <p className="muted" role="status">{stateWords(share)}{share.state === 'ready' && !share.error && ` · ${share.waiting ? `${share.waiting} to send` : 'Everything is sent'}`} · {sizeWords(share.size)} online</p>
+      <p className="muted" role="status">{stateWords(share)}{share.state === 'ready' && !share.error && ` · ${share.waiting ? `${share.waiting} to send` : 'Everything is sent'}`} · {sizeWords(share.size)} {share.way === 'own' ? 'on this computer' : 'online'}</p>
       <Invited share={share} set={set} />
       <WithFiles on={share.files} change={(on) => act(() => request('share.files', { chatId: share.chatId, on }))} />
       {share.people.length > 0 && (
@@ -155,7 +155,7 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
       </div>
       {ending && (
         <div className="share-end" role="group" aria-label="Stop sharing?">
-          <p>Milo deletes the whole online copy. Your own chat stays as it is. {share.people.length ? 'The others keep what they already received.' : ''}</p>
+          <p>Milo deletes the whole {share.way === 'own' ? 'copy for the others' : 'online copy'}. Your own chat stays as it is. {share.people.length ? 'The others keep what they already received.' : ''}</p>
           <Button variant="danger" onClick={() => act(() => request('share.stop', { box: share.box }))}>Stop and delete</Button>
           <Button onClick={() => setEnding(false)}>Keep sharing</Button>
         </div>
@@ -171,13 +171,14 @@ export function ShareDialog({ chat, close }: { chat: Pick<ListedChat, 'id' | 'ti
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState(false);
+  const [way, setWay] = useState<ShareWay>('cloud');
   useEffect(() => void request('share.preview', { chatId: chat.id }).then(setAbout).catch((e: Error) => setWhy(e.message)), [chat.id]);
   const share = view?.mine.find((m) => m.chatId === chat.id);
   return (
     <Dialog title={share ? 'Shared chat' : 'Share this chat'} close={close}>
       <div className="share-dialog">
         {why ? <p role="alert">{why}</p> : !view || !about ? <p role="status">Looking at the chat…</p> : share ? <SharedChat share={share} set={set} /> : <>
-          <p>People you invite read “{chat.title}” in their own Milo, and new messages reach them when they are finished. They cannot write in it: if they want to go on from it, they do that in a chat of their own, which all of you can read. Nobody reaches your computer or your accounts.</p>
+          <p>People you invite read “{chat.title}” in their own Milo, and new messages reach them when they are finished. They cannot write in it: if they want to go on from it, they do that in a chat of their own, which all of you can read. Nobody reaches {way === 'own' ? 'anything else on your computer' : 'your computer'} or your accounts.</p>
           <dl className="share-about">
             <div><dt>Goes along</dt><dd>{about.messages} {about.messages === 1 ? 'message' : 'messages'} ({sizeWords(about.size)}), with the commands and the names of files that agents changed</dd></div>
             <div><dt>Stays here</dt><dd>{about.files && !files ? `${about.files} attached ${about.files === 1 ? 'file' : 'files'}, side` : 'Side'} chats, your memory and diary, accounts, keys, and where things lie on your computer</dd></div>
@@ -185,10 +186,15 @@ export function ShareDialog({ chat, close }: { chat: Pick<ListedChat, 'id' | 'ti
           </dl>
           <WithFiles on={files} change={setFiles} about={about.files ? `${about.files}, ${sizeWords(about.fileSize)}` : ''} />
           {!view.name && <ShareName view={view} set={set} />}
-          {view.name && !view.address && <ShareAddress key={view.address} view={view} set={set} />}
+          <fieldset className="share-ways">
+            <legend>Where the copy for the others lies</legend>
+            <label><input type="radio" name="share-way" checked={way === 'cloud'} onChange={() => setWay('cloud')} /><span><strong>In your Cloudflare</strong><small>They can read it at any time, from anywhere. It needs your free account there.</small></span></label>
+            <label><input type="radio" name="share-way" checked={way === 'own'} onChange={() => setWay('own')} /><span><strong>Only on this computer</strong><small>For people in the same network, or in a private one such as Tailscale. New messages reach them while Milo runs here. Windows may ask whether Milo may be reached.</small></span></label>
+          </fieldset>
+          {view.name && way === 'cloud' && !view.address && <ShareAddress key={view.address} view={view} set={set} />}
           <div className="dialog-actions">
             <Button type="button" onClick={close}>Cancel</Button>
-            <Button variant="primary" disabled={busy || !view.name || !view.address} onClick={() => { setBusy(true); void attempt(async () => set(await request('share.start', { chatId: chat.id, files }))).finally(() => setBusy(false)); }}><Users size={15} aria-hidden="true" /> Share and invite</Button>
+            <Button variant="primary" disabled={busy || !view.name || (way === 'cloud' && !view.address)} onClick={() => { setBusy(true); void attempt(async () => set(await request('share.start', { chatId: chat.id, files, way }))).finally(() => setBusy(false)); }}><Users size={15} aria-hidden="true" /> Share and invite</Button>
           </div>
         </>}
       </div>

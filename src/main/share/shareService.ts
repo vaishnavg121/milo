@@ -4,9 +4,10 @@ import path from 'node:path';
 import { boxOf, CLOSED, FILE_PART, LARGEST_FILE, textOf, tokenOf, type Entry, type Knock, type Lock } from '../../../relay/src/shareProtocol';
 import type { Message } from '../../shared/contracts';
 import { relayAddress } from '../../shared/phone';
-import { INVITE_MS, LARGEST_SHOWN, plainName, readShareLink, shareContent, shareLink, type ShareContent, type SharedBranch, type SharedFile, type SharedMessage, type SharePerson, type SharePreview, type ShareView, type TheirShare } from '../../shared/share';
+import { INVITE_MS, LARGEST_SHOWN, nearAddresses, plainName, readShareLink, shareContent, shareLink, type ShareContent, type SharedBranch, type SharedFile, type SharedMessage, type SharePerson, type SharePreview, type ShareWay, type ShareView, type TheirShare } from '../../shared/share';
 import { BoxLink } from './boxLink';
 import { pictureType } from '../files/kinds';
+import type { OwnBoxes } from './ownBox';
 import { attachedTo, mark, pieceOf, withoutFolders, type PieceDeps } from './pieces';
 import { answerText, digitsOf, doorOf, epochKey, fileKey, identityOf, inviteCode, isSigned, lockFor, newNumber, openEntry, openKnock, openPart, promiseOf, sealEntry, sealKnock, sealPart, sign, unlock, type Identity } from './seal';
 
@@ -19,11 +20,12 @@ type Branch = { id: string; chatId: string; after: string | null; at: string; fi
 type Mine = Out & {
   box: string; salt: string; chatId: string; title: string; address: string; made: boolean; epoch: number;
   people: (SharePerson & { lock: string })[]; /** The list of people is newer here than online. */ dirty: boolean;
-  invites: Invite[]; next: number; size: number; ending: boolean; lost: boolean; branches?: Branch[]; news?: boolean; withFiles?: boolean;
+  invites: Invite[]; next: number; size: number; ending: boolean; lost: boolean; branches?: Branch[]; news?: boolean; withFiles?: boolean; /** None: in Cloudflare. */ way?: ShareWay;
 };
 type Theirs = {
   box: string; address: string; owner: { sign: string; lock: string }; by: string; title: string; at: string;
   phase: TheirShare['phase']; code: string; number: string; ask: string; digits: string | null; why: string;
+  /** The box lies on the other's computer, which is there. */ near?: string[];
   locks: Lock[]; news: boolean; branches?: Branch[]; out?: Out;
 };
 /** What others wrote, as it was read from a box. `people`: everybody the owner ever let in, by their key. */
@@ -46,6 +48,8 @@ type Deps = {
   original: (id: string) => Promise<Buffer | null>;
   clean: PieceDeps['clean'];
   label: PieceDeps['label'];
+  /** Boxes on this computer. */
+  own: Pick<OwnBoxes, 'open' | 'drop' | 'close' | 'here' | 'near'>;
   /** The address that phones use, unless the user has one only for sharing. */
   relay: () => string;
   changed: () => void;
@@ -93,7 +97,11 @@ export class ShareService {
     if (!this.me || this.closed) return;
     for (const s of [...this.saved.mine, ...this.saved.theirs]) await this.copy(s.box);
     if (this.closed) return;
-    for (const m of this.saved.mine) this.openMine(m);
+    for (const m of this.saved.mine) {
+      // Without the door others cannot come, and everything else goes on.
+      if (m.way === 'own') await this.deps.own.open(m.box).catch((e: Error) => console.warn('Milo sharing:', e.message));
+      this.openMine(m);
+    }
     for (const t of this.saved.theirs) if (live(t)) this.openTheirs(t);
     this.watch();
   }
@@ -138,7 +146,7 @@ export class ShareService {
       mine: this.saved.mine.map((m) => {
         const link = this.links.get(m.box);
         return {
-          box: m.box, chatId: m.chatId, title: m.title, address: m.address.replace(/^ws/, 'http'), ending: m.ending, size: m.size,
+          box: m.box, chatId: m.chatId, title: m.title, address: m.address.replace(/^ws/, 'http'), way: m.way || 'cloud', ending: m.ending, size: m.size,
           people: m.people.map(({ key, name, at }) => ({ key, name, at })),
           invites: m.invites.map((i) => ({ token: i.token, until: i.until, link: i.guest ? null : this.linkOf(m, i), guest: i.guest && { name: i.guest.name, digits: i.guest.digits } })),
           state: m.lost ? 'wrong' : link?.state || 'away', error: m.lost ? 'The online copy is gone.' : link?.error || '',
@@ -152,7 +160,7 @@ export class ShareService {
   private shown(t: Theirs): TheirShare {
     const link = this.links.get(t.box);
     const canAnswer = t.phase === 'reading' && Boolean(this.me && this.copies.get(t.box)?.people[this.me.sign]);
-    return { own: false, canAnswer, box: t.box, title: t.title, by: t.by, at: t.at, phase: t.phase, digits: t.digits, news: t.news, state: link?.state || 'away', error: t.why || link?.error || '' };
+    return { own: false, way: t.near ? 'own' : 'cloud', canAnswer, box: t.box, title: t.title, by: t.by, at: t.at, phase: t.phase, digits: t.digits, news: t.news, state: link?.state || 'away', error: t.why || link?.error || '' };
   }
   private address = () => this.saved.address || this.deps.relay();
   set({ name, address }: { name?: string; address?: string }) {
@@ -190,20 +198,27 @@ export class ShareService {
     if (!m) throw Error('This is not shared any more.');
     return m;
   }
-  async share(chatId: string, withFiles = false) {
+  async share(chatId: string, withFiles = false, way: ShareWay = 'cloud') {
     const why = this.deps.refuse(chatId);
     if (why) throw Error(why);
     if (!this.saved.name) throw Error('Write the name that the others should see first.');
     if (this.saved.mine.some((m) => m.chatId === chatId && !m.ending)) return this.view();
     if (this.saved.mine.length >= MOST_SHARES) throw Error(`Milo shares up to ${MOST_SHARES} chats at once.`);
-    const address = this.address();
-    if (!address) throw Error('Set up your Cloudflare address first.');
+    const address = way === 'own' ? '' : this.address();
+    if (!address && way !== 'own') throw Error('Set up your Cloudflare address first.');
     const me = await this.identity();
     const salt = textOf(new Uint8Array(randomBytes(16)));
     const m: Mine = {
       box: await boxOf(me.sign, salt), salt, chatId, title: this.deps.chat(chatId)!.title, address, made: false, epoch: 1, seq: 0, people: [], dirty: false,
-      invites: [], next: 1, told: {}, pending: null, size: 0, ending: false, lost: false, withFiles,
+      invites: [], next: 1, told: {}, pending: null, size: 0, ending: false, lost: false, withFiles, ...(way === 'own' ? { way } : {}),
     };
+    if (way === 'own') {
+      await this.deps.own.open(m.box);
+      if (!this.deps.own.near.length) {
+        await this.deps.own.drop(m.box);
+        throw Error('This computer is in no network now, so nobody could reach it.');
+      }
+    }
     this.saved.mine.push(m);
     await this.newInvite(m);
     this.openMine(m);
@@ -217,7 +232,7 @@ export class ShareService {
     m.invites.push({ n, token: await tokenOf(doorOf(inviteCode(this.me!, m.box, n))), until: Date.now() + INVITE_MS, sent: false, guest: null });
   }
   private linkOf(m: Mine, i: Invite) {
-    return this.me && shareLink({ name: this.saved.name, address: m.address, box: m.box, sign: this.me.sign, lock: this.me.lock, code: inviteCode(this.me, m.box, i.n) });
+    return this.me && shareLink({ name: this.saved.name, ...(m.way === 'own' ? { address: '', near: this.deps.own.near } : { address: m.address }), box: m.box, sign: this.me.sign, lock: this.me.lock, code: inviteCode(this.me, m.box, i.n) });
   }
   async invite(box: string) {
     const m = this.need(box);
@@ -293,13 +308,14 @@ export class ShareService {
     void rm(`${this.place(m.box)}.files`, { recursive: true, force: true }).catch(() => {});
     this.links.get(m.box)?.close();
     this.links.delete(m.box);
+    if (m.way === 'own') void this.deps.own.drop(m.box).catch((e: Error) => console.warn('Milo sharing:', e.message));
     this.saved.mine = this.saved.mine.filter((x) => x !== m);
     this.keep();
   }
   private openMine(m: Mine) {
     if (this.closed || this.links.has(m.box)) return;
     this.links.set(m.box, new BoxLink({
-      address: m.address, box: m.box, me: this.me!, firstPauseMs: this.deps.firstPauseMs, changed: this.deps.changed,
+      addresses: () => [m.way === 'own' ? this.deps.own.here : m.address], box: m.box, me: this.me!, firstPauseMs: this.deps.firstPauseMs, changed: this.deps.changed,
       as: () => ({ as: 'owner', salt: m.salt, make: !m.made && !m.ending }),
       entered: (said) => {
         m.made = true;
@@ -343,7 +359,7 @@ export class ShareService {
       const now = this.pieces(s.chatId, s.withFiles ? m.files : undefined);
       if (!now) return [];
       s.title = now.chat.title;
-      all.push({ id: ABOUT, content: { t: 'about', title: now.title, by: this.saved.name || 'Someone', people: s.people.map(({ key, name }) => ({ key, name })) } }, ...now.list.map((p) => ({ id: p.id, content: p })));
+      all.push({ id: ABOUT, content: { t: 'about', title: now.title, by: this.saved.name || 'Someone', people: s.people.map(({ key, name }) => ({ key, name })), ...(s.way === 'own' ? { near: this.deps.own.near } : {}) } }, ...now.list.map((p) => ({ id: p.id, content: p })));
     }
     for (const b of only ? [only] : s.branches || []) {
       const now = this.pieces(b.chatId, b.files ? m.files : undefined);
@@ -586,7 +602,7 @@ export class ShareService {
     const t: Theirs = {
       box: link.box, address: link.address, owner: { sign: link.sign, lock: link.lock }, by: link.name, title: `A chat of ${link.name}`, at: new Date().toISOString(),
       phase: 'asking', code: link.code, number, ask: sealKnock(link.code, link.box, 'ask', { name: this.saved.name, sign: me.sign, lock: me.lock, promise: promiseOf(number) }), digits: null, why: '',
-      locks: [], news: false,
+      locks: [], news: false, ...(link.near ? { near: link.near } : {}),
     };
     this.saved.theirs.unshift(t);
     this.keep();
@@ -606,7 +622,7 @@ export class ShareService {
     const branches = [...c.branches.map(({ writer, ...b }) => ({ ...b, by: this.nameOf(s, c, writer) })), ...mine.filter((b) => b.messages.length)].sort((a, b) => a.at.localeCompare(b.at));
     if (!m) return { share: this.shown(s as Theirs), messages: c.list, branches };
     const link = this.links.get(box);
-    const share: TheirShare = { box, title: m.title, by: this.saved.name, at: '', state: link?.state || 'away', error: link?.error || '', phase: 'reading', digits: null, news: false, own: true, canAnswer: true };
+    const share: TheirShare = { box, title: m.title, by: this.saved.name, at: '', state: link?.state || 'away', error: link?.error || '', phase: 'reading', digits: null, news: false, own: true, way: m.way || 'cloud', canAnswer: true };
     return { share, messages: own(m.chatId, m.withFiles), branches };
   }
   private nameOf(s: Mine | Theirs, c: Copy, writer: string) {
@@ -696,7 +712,7 @@ export class ShareService {
       return true;
     };
     this.links.set(t.box, new BoxLink({
-      address: t.address, box: t.box, me: this.me!, firstPauseMs: this.deps.firstPauseMs, changed: this.deps.changed,
+      addresses: () => (t.near?.length ? t.near : [t.address]), box: t.box, me: this.me!, firstPauseMs: this.deps.firstPauseMs, changed: this.deps.changed,
       as: () => (member ? { as: 'member' } : { as: 'guest', token: doorOf(t.code) }),
       entered: (said) => {
         if (said.as === 'guest') return void this.links.get(t.box)?.ask({ t: 'knock', text: t.ask }).catch(() => {});
@@ -800,6 +816,9 @@ export class ShareService {
       if (!owner || isMine(s)) return false;
       s.title = said.title.replace(/[\p{C}\p{Z}]+/gu, ' ').trim() || s.title;
       s.by = plainName(said.by) || s.by;
+      // The other computer got another address. Its key stays the same, so nobody else can take its place.
+      const near = s.near && nearAddresses(said.near || []);
+      if (near?.length) s.near = near;
       for (const p of said.people || []) c.people[p.key] = plainName(p.name) || 'Someone';
       return false;
     }
@@ -833,6 +852,7 @@ export class ShareService {
     if (this.timer) clearInterval(this.timer);
     for (const link of this.links.values()) link.close();
     this.links.clear();
+    this.deps.own.close();
   }
 }
 const live = (t: Theirs) => t.phase === 'asking' || t.phase === 'reading';

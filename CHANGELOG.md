@@ -6,8 +6,9 @@
 - **Everybody in the shared chat sees it under the original,** with the name of who wrote it. You can answer an answer too. Or choose “Only for me”, and nobody sees it.
 - **Pictures and documents go along if you switch it on.** Pictures are shown, everything else can be saved. Files with passwords or keys stay with you, and switching it off takes the files out of the online copy.
 - **Nothing is written into the original.** Each chat has one writer. A line above your chat says who reads it, and “Keep it to myself” takes it back.
+- **Choose where the copy for the others lies.** In your Cloudflare, as before, or only on your own computer. That needs no account anywhere. The others then have to be in the same network, or in a private one such as Tailscale, and Milo has to run on your computer.
 - **Free services that learn from chats stay out** of such a chat, because other people's words are in it.
-- Whoever shares a chat has to set up the relay once more for this. Until then reading works as before.
+- Whoever shares a chat through Cloudflare has to set up the relay once more for this. Until then reading works as before.
 
 ## 0.11.0-stage-a.61
 

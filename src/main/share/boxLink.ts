@@ -6,7 +6,8 @@ import { proof, type Identity } from './seal';
 type In = Extract<FromBox, { t: 'in' }>;
 type Ask = ToBox extends infer M ? (M extends { id: number } ? Omit<M, 'id'> : never) : never;
 export type BoxDeps = {
-  address: string; box: string; me: Identity;
+  /** Where the box may be. They are tried in turn. */
+  addresses: () => string[]; box: string; me: Identity;
   /** Asked at every start, because a guest becomes a member. */
   as: () => { as: 'owner'; salt: string; make: boolean } | { as: 'member' } | { as: 'guest'; token: string };
   entered: (said: In) => void;
@@ -43,10 +44,12 @@ export class BoxLink {
     clearTimeout(this.again);
     clearInterval(this.beat);
     if (this.over) return;
-    const { address, box, me } = this.deps;
+    const { box, me } = this.deps;
+    const all = this.deps.addresses();
+    const address = all[this.tries % all.length];
     let ws: WebSocket;
     try {
-      ws = new WebSocket(`${address}/share/${box}`, { maxPayload: LARGEST_ENTRY * 4, perMessageDeflate: false, handshakeTimeout: 15_000, followRedirects: false });
+      ws = new WebSocket(`${address}/share/${box}`, { maxPayload: LARGEST_ENTRY * 4, perMessageDeflate: false, handshakeTimeout: all.length > 1 ? 5000 : 15_000, followRedirects: false });
     } catch {
       return this.to('wrong', 'That address cannot be used.');
     }
@@ -96,7 +99,7 @@ export class BoxLink {
       if (this.over) return;
       if (code >= 4400 && code !== CLOSED.again && this.deps.closed(code)) return this.close();
       this.to(old ? 'old' : 'away', this.error);
-      const pause = Math.min(5 * 60_000, (this.deps.firstPauseMs ?? 1000) * 2 ** Math.min(this.tries++, 9));
+      const pause = Math.min(5 * 60_000, (this.deps.firstPauseMs ?? 1000) * 2 ** Math.min(Math.floor(this.tries++ / all.length), 9));
       this.again = setTimeout(() => this.connect(), pause * (0.75 + Math.random() / 2));
       this.again.unref();
     });

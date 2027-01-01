@@ -124,7 +124,7 @@ export function SharedView({ box, left, open }: { box: string; left: () => void;
             <p>For example on a call. If their Milo shows the same one, they let you in. A different number means that somebody stands in between.</p>
           </> : <p role="status">{share.state === 'ready' ? `Waiting for ${share.by}. Their Milo has to be open.` : stateWords(share)}</p>}
         </article>
-      ) : (share.phase !== 'reading' || share.state !== 'ready' || share.error) && <p className="shared-note" role="status">{share.error || stateWords(share)}{(share.phase === 'ended' || share.phase === 'removed') && messages.length ? ' What you received stays here.' : ''}</p>}
+      ) : (share.phase !== 'reading' || share.state !== 'ready' || share.error) && <p className="shared-note" role="status">{share.phase === 'reading' && share.way === 'own' && share.state !== 'ready' ? `${share.by}’s computer does not answer. Milo has to run there, and both of you have to be in the same network.` : share.error || stateWords(share)}{(share.phase === 'ended' || share.phase === 'removed') && messages.length ? ' What you received stays here.' : ''}</p>}
       {(share.own ? branches.some((b) => !b.chatId) : messages.length > 0) && <p className="shared-note">{share.own ? 'The answers are other people’s text.' : 'This is somebody else’s text.'} Be careful with links and commands in it.</p>}
       <div className="shared-messages">
         {show(messages, '', share.by)}

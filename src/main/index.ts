@@ -89,6 +89,7 @@ import type { ChatPage } from './vault/vaultWriter';
 import { Notebook } from './notebook';
 import { Recipes } from './recipes';
 import { ShareService } from './share/shareService';
+import { OwnBoxes } from './share/ownBox';
 import { redactSecrets } from './secretRedaction';
 import { SkillService } from './skillService';
 import { ChatSkills } from './chatSkills';
@@ -1029,6 +1030,7 @@ function createSharing() {
     clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
     label: (runtime) => (runtime?.startsWith('milo:') ? 'Milo' : runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode')),
     original: (id) => attachments.original(id),
+    own: new OwnBoxes(join(app.getPath('userData'), 'shared', 'own'), { get: () => store.get('share.port', 0), set: (port) => store.set('share.port', port) }),
     begin: async (title, file, text) => {
       const { id } = repository.createChat(title);
       // What other people wrote goes to no free service that learns from it.
@@ -1154,7 +1156,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'share.view': return s.view();
       case 'share.set': return s.set(input);
       case 'share.preview': return s.preview(input.chatId);
-      case 'share.start': return s.share(input.chatId, input.files);
+      case 'share.start': return s.share(input.chatId, input.files, input.way);
       case 'share.files': return s.files(input.chatId, input.on);
       case 'share.picture': return s.picture(input.box, input.place, input.file);
       case 'share.save': {

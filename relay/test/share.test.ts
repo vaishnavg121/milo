@@ -9,6 +9,7 @@ import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import type { Message } from '../../src/shared/contracts';
 import { readShareLink } from '../../src/shared/share';
 import { ShareService } from '../../src/main/share/shareService';
+import { OwnBoxes } from '../../src/main/share/ownBox';
 
 // The real box in Cloudflare's own runtime, and three Milos of three people.
 let relay: Miniflare;
@@ -49,6 +50,7 @@ function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<str
     chat: (id) => chats[id] || null, refuse: (id) => (chats[id] ? null : 'This chat is gone.'), clean: (t) => t.replace(/hunter2/g, '[redacted]'), label: () => 'Codex',
     relay: () => url.replace(/^http/, 'ws'), changed: () => {}, asked: (who) => asked.push(who), lookMs: 40,
     original: async (id) => attached.get(id) || null,
+    own: new OwnBoxes(path.join(folder, `${name}-own`), { get: () => 0, set: () => {} }),
     begin: async (title, file, text) => {
       const id = `own${++nr}`;
       chats[id] = { title, updatedAt: '1', folder: null, messages: [] };
@@ -232,12 +234,12 @@ test('the box refuses strangers, and what is not the writer’s own', async () =
   assert.deepEqual(await (await fetch(`${url}/share`)).json(), { milo: 'share', version: 2 });
 });
 
-test('who wants to write goes on in a chat of their own, and the others see it under the original', async () => {
+for (const way of ['cloud', 'own'] as const) test(`who wants to write goes on in a chat of their own, and the others see it under the original (${way})`, async () => {
   const chat: Chat = { title: 'Shop: a page', updatedAt: '1', folder: null, messages: [message('user', 'First'), message('assistant', 'Second'), message('user', 'Third')] };
   const owner = milo('Una', { c: chat });
   const riya = milo('Rita');
   const ben = milo('Bo');
-  const { box } = (await owner.service.share('c')).mine[0];
+  const { box } = (await owner.service.share('c', false, way)).mine[0];
   await until(() => owner.service.view().mine[0].state === 'ready' && owner.service.view().mine[0].waiting === 0);
   await letIn(owner, riya, box);
   await owner.service.invite(box);
@@ -308,7 +310,7 @@ test('who wants to write goes on in a chat of their own, and the others see it u
   await owner.service.stop(box);
 });
 
-test('attached files go along only when the user wants it, arrive whole, and leave again', async () => {
+for (const way of ['cloud', 'own'] as const) test(`attached files go along only when the user wants it, arrive whole, and leave again (${way})`, async () => {
   const picture = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), randomBytes(900)]);
   const film = randomBytes(1_500_000);
   const file = (id: string, name: string, size: number) => ({ id, name, size, mime: '', kind: 'file' });
@@ -317,7 +319,7 @@ test('attached files go along only when the user wants it, arrive whole, and lea
   const chat: Chat = { title: 'Files', updatedAt: '1', folder: null, messages: [message('user', 'Look', { contextRefs: [file('p1', 'C:\\a\\shop: one.png', picture.length), file('f1', 'film.mp4', film.length), file('k1', 'id_rsa', 9)] })] };
   const owner = milo('Uma', { c: chat });
   const riya = milo('Rhea');
-  const { box } = (await owner.service.share('c')).mine[0];
+  const { box } = (await owner.service.share('c', false, way)).mine[0];
   const mine = () => owner.service.view().mine[0];
   await until(() => mine().state === 'ready' && mine().waiting === 0);
   await letIn(owner, riya, box);
@@ -362,4 +364,36 @@ test('attached files go along only when the user wants it, arrive whole, and lea
   await until(async () => !(await first()).files && (await first()).kept === 3);
   await until(() => (riya.service as any).links.get(box).ask({ t: 'load', writer: b.ref && (owner.service as any).me.sign, file: 'f1', part: 0 }).then(() => false, () => true));
   await owner.service.stop(box);
+});
+
+test('a chat that lies on the own computer comes back at the same place, and its file goes with the end of it', async () => {
+  const kept = new Map<string, unknown>();
+  const chats = { c: { title: 'Near', updatedAt: '1', folder: null, messages: [message('user', 'Here')] } as Chat };
+  let owner = milo('Ona', chats, kept);
+  owner.service.set({ name: 'Ona' });
+  const riya = milo('Rika');
+  const view = await owner.service.share('c', false, 'own');
+  const { box } = view.mine[0];
+  assert.ok(!view.mine[0].invites[0].link!.includes('wss'));
+  const near = readShareLink(view.mine[0].invites[0].link!)!.near!;
+  assert.ok(near.length && near.every((a) => /^ws:\/\/\d+\./.test(a)));
+  await until(() => owner.service.view().mine[0].state === 'ready');
+  await letIn(owner, riya, box);
+  await until(async () => (await texts(riya, box)).length === 1);
+  const file = path.join(folder, 'Ona-own', `${box}.sqlite3`);
+  assert.ok((await readFile(file)).length > 0);
+  // A web page, and a box that is not there, stay outside.
+  const { default: WebSocket } = await import('ws');
+  for (const [address, options] of [[`${near[0]}/share/${box}`, { origin: 'https://example.com' }], [`${near[0]}/share/${'0'.repeat(40)}`, {}]] as const)
+    assert.equal(await new Promise((done) => new WebSocket(address, options).on('unexpected-response', (_q, a) => done(a.statusCode)).on('open', () => done('open')).on('error', () => {})), 404);
+  owner.service.close();
+  await until(() => riya.service.view().theirs[0].state === 'away');
+  owner = milo('Ona', chats, kept);
+  await owner.service.start();
+  say(chats.c, message('assistant', 'Again'));
+  // Another port: in the test nothing keeps it, so the friend hears of it only with a new invitation. The owner goes on.
+  await until(() => owner.service.view().mine[0].state === 'ready' && owner.service.view().mine[0].waiting === 0);
+  await owner.service.stop(box);
+  await until(() => readFile(file).then(() => false, () => true));
+  assert.equal(owner.service.view().mine.length, 0);
 });

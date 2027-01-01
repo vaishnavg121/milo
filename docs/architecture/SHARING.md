@@ -1,12 +1,14 @@
 # Sharing a chat
 
-Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading** (a.61), the second **answers in chats of one's own**, and the third **attached files** (both a.62). Still open: from PC to PC, GitHub, folders and projects, and the phone.
+Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading** (a.61), the second **answers in chats of one's own**, and the third **attached files** (both a.62), and **from one's own computer** as a second way (a.62). Still open: GitHub, folders and projects, and the phone.
 
 ## Parts
 
 | Where | What |
 |---|---|
-| `relay/src/share.ts` | The box: one Durable Object with storage for each shared chat, in the sharer's own Cloudflare account. |
+| `relay/src/box.ts` | The box: what it keeps, who may do what. It knows nothing of the place it runs in. |
+| `relay/src/share.ts` | The box as a Durable Object with storage, one for each shared chat, in the sharer's own Cloudflare account. |
+| `src/main/share/ownBox.ts` | The same box in a file of this computer, and the door to it. |
 | `relay/src/shareProtocol.ts` | What Milo and the box say to each other. |
 | `src/main/share/shareService.ts` | Both sides in Milo: the user's own shared chats and those of others. |
 | `src/main/share/boxLink.ts` | The line to a box, which comes back by itself. |
@@ -16,7 +18,7 @@ Somebody with Milo reads a chat of somebody else in their own Milo. Plan approve
 
 The relay for phones (`Room`) is as before and still stores nothing. A relay from before sharing answers 404 for `/share`; Milo says that it has to be set up once more. Connections to boxes are counted apart, so they never keep a phone out.
 
-**A friend is not a phone.** They never reach the other's computer: both only talk to the box. The identity for sharing (`credentials/share.key`) is not the one that phones know.
+**A friend is not a phone.** Both only talk to the box. Where it lies on the sharer's own computer, its door (port 47822) knows only boxes, and is open only while a chat is shared this way. The identity for sharing (`credentials/share.key`) is not the one that phones know.
 
 ## The way in
 
@@ -56,10 +58,18 @@ One member may keep 200 MB in the box and show 50 answers. When somebody is remo
 - A picture is shown when its bytes are PNG, JPEG, WebP or GIF, up to 10 MB. Everything else is only saved, with Windows' mark for files from outside. Milo opens nothing by itself.
 - Switching it off, or deleting the message, takes the files out of the box. Nothing leaves by itself after some days yet; the share window shows the size.
 
+## Two ways (a.62)
+
+The sharer chooses for each chat: **Cloudflare** (the default) or **only on this computer**. Both run the same `Box`, so everything above holds for both, and the tests run the same cases on both.
+
+On the own computer the box is a SQLite file in `shared/own/`. The invitation holds the addresses of the computer in its networks instead of one online, and only private ones are accepted (`nearAddresses`). The line is not TLS: who sits in the same network sees the sizes, times and public keys that Cloudflare would see otherwise, never a word. When the computer gets another address, members who are connected hear of it (`about.near`); who was away at that moment needs a new invitation. Windows' firewall may have to let Milo in, as for the phone.
+
+The way of a chat cannot be changed while it is shared: stop, and share again.
+
 ## The end
 
 "Stop and delete" empties the whole box, tables too, and the box confirms it. Without a connection the chat stays on the list as "not deleted yet" and Milo does it later. Deleting the chat in Milo does the same. Others keep what they received.
 
 ## Tests
 
-`relay/test/share.test.ts` runs three Milos against the real box in Cloudflare's own runtime on this computer: in, along, removed, closed and opened again, turned off without a connection, strangers, answers and answers to answers, and that nobody can change what another wrote. `tests/unit/share.test.ts`: what may leave, and the locks. `tests/desktop/sharing.spec.ts`: two real windows. **Not tried: a real Cloudflare account, two people, two computers.**
+`relay/test/share.test.ts` runs three Milos against the real box in Cloudflare's own runtime on this computer, and the newer cases against a box on the own computer too: in, along, removed, closed and opened again, turned off without a connection, strangers, answers and answers to answers, and that nobody can change what another wrote. `tests/unit/share.test.ts`: what may leave, and the locks. `tests/desktop/sharing.spec.ts`: two real windows. **Not tried: a real Cloudflare account, two people, two computers.**

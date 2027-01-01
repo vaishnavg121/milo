@@ -51,6 +51,13 @@
 .share-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; width: min(100% - 40px, 720px); margin: 4px auto 0; padding: 10px 16px; border-radius: 16px; background: var(--raised); color: var(--secondary); font-size: 13.5px; }
 .share-answer p { flex: 1 1 260px; margin: 0; }
 .share-answer svg { flex: none; }
+.share-ways { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
+.share-ways legend { margin-bottom: 8px; padding: 0; color: var(--muted); }
+.share-ways label { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.share-ways input { flex: none; margin-top: 3px; accent-color: var(--accent); }
+.share-ways span { display: grid; gap: 2px; }
+.share-ways strong { font-weight: 600; }
+.share-ways small { color: var(--muted); }
 .share-files { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
 .share-files input { flex: none; }
 .share-files span { display: grid; gap: 2px; }

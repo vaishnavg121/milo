@@ -25,9 +25,9 @@ async function milo(data: string) {
   page.on('pageerror', (e) => errors.push(e.message));
   return { app, page, errors };
 }
-const shot = async (page: Page, name: string) => void (shots && (await page.screenshot({ path: path.join(shots, `share-${name}.png`) })));
+const taken = async (page: Page, name: string) => void (shots && (await page.screenshot({ path: path.join(shots, `share-${name}.png`) })));
 
-test('two people share one chat: invitation, six digits, reading along, and the end of it', async () => {
+for (const way of ['cloud', 'own'] as const) test(`two people share one chat (${way}): invitation, six digits, reading along, answers, files, and the end of it`, async () => {
   test.setTimeout(180_000);
   const root = await mkdtemp(path.join(tmpdir(), 'milo-sharing-'));
   const [mine, theirs] = [path.join(root, 'asha'), path.join(root, 'riya')];
@@ -47,7 +47,8 @@ test('two people share one chat: invitation, six digits, reading along, and the 
   });
   repo.saveSetting('ui.route', { page: 'chat', id: chat.id });
   repo.close();
-  const far = await relay();
+  const far = way === 'cloud' ? await relay() : null;
+  const shot = (page: Page, name: string) => taken(page, way === 'cloud' ? name : `own-${name}`);
   const a = await milo(mine);
   const b = await milo(theirs);
   try {
@@ -60,9 +61,16 @@ test('two people share one chat: invitation, six digits, reading along, and the 
     await expect(dialog.getByRole('button', { name: 'Share and invite' })).toBeDisabled();
     await dialog.getByLabel('Your name, as the others see it').fill('Asha');
     await dialog.getByRole('button', { name: 'Save name' }).click();
-    await dialog.getByLabel('Your Cloudflare address').fill(far.url);
-    await shot(a.page, '1-before');
-    await dialog.getByRole('button', { name: 'Save address' }).click();
+    await expect(dialog.getByRole('radio', { name: /In your Cloudflare/ })).toBeChecked();
+    if (far) {
+      await dialog.getByLabel('Your Cloudflare address').fill(far.url);
+      await shot(a.page, '1-before');
+      await dialog.getByRole('button', { name: 'Save address' }).click();
+    } else {
+      await dialog.getByRole('radio', { name: /Only on this computer/ }).check();
+      await expect(dialog.getByLabel('Your Cloudflare address')).toHaveCount(0);
+      await shot(a.page, '1-before');
+    }
     await dialog.getByRole('button', { name: 'Share and invite' }).click();
     const shared = a.page.getByRole('dialog', { name: 'Shared chat' });
     await expect(shared).toContainText('Everything is sent');
@@ -149,7 +157,7 @@ test('two people share one chat: invitation, six digits, reading along, and the 
   } finally {
     await closeMilo(a.app);
     await closeMilo(b.app);
-    far.stop();
+    far?.stop();
     await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
   }
 });
