@@ -394,7 +394,7 @@ test('music and videos are saved, and slow ones go on between the calls of an ag
   try {
     let music = await s.use('make_music', { prompt: 'calm piano', file: 'theme.wav', seconds: 5 });
     // On a busy computer even this one takes longer than a call.
-    for (let i = 0; i < 40 && /^Still being made/.test(music.text); i++) music = await s.use('wait_for_media', {});
+    for (let i = 0; i < 200 && /^Still being made/.test(music.text); i++) music = await s.use('wait_for_media', {});
     assert.match(music.text, /5 seconds of music.*Powered by Stability AI/);
     const wave = await readFile(path.join(s.root, 'theme.wav'));
     assert.deepEqual([wave.readUInt16LE(22), wave.readUInt32LE(24), wave.length], [2, 8000, 44 + 5 * 8000 * 4]);
@@ -405,7 +405,7 @@ test('music and videos are saved, and slow ones go on between the calls of an ag
     assert.match(first.text, /Still being made: “sea\.webm”.*wait_for_media/);
     assert.match((await s.use('make_video', { prompt: 'slow waves again', file: 'SEA.webm' })).text, /Still being made|Saved/, 'the same file is not made twice');
     let last = first.text;
-    for (let i = 0; i < 40 && !/^Saved/.test(last); i++) last = (await s.use('wait_for_media', {})).text;
+    for (let i = 0; i < 200 && !/^Saved/.test(last); i++) last = (await s.use('wait_for_media', {})).text;
     assert.match(last, /^Saved sea\.webm \(2 seconds, 480 x 832, without sound\)/);
     const asked = JSON.parse(await readFile(path.join(s.base, 'asked.json'), 'utf8')) as string[];
     assert.deepEqual(['--video-frames', '-W', '-H'].map((k) => asked[asked.indexOf(k) + 1]), ['49', '480', '832']);
@@ -500,7 +500,7 @@ test('a model that is missing: the user is asked where they can be, the work wai
   /** An agent that hears "still being made" asks again; on a busy computer that can happen in between. */
   const end = async (call: Promise<{ text: string }>, asks = true) => {
     let { text } = await call;
-    for (let i = 0; i < 40 && /Still being made/.test(text); i++) ({ text } = await s.use('wait_for_media', {}, asks, asks));
+    for (let i = 0; i < 200 && /Still being made/.test(text); i++) ({ text } = await s.use('wait_for_media', {}, asks, asks));
     return text;
   };
   try {
