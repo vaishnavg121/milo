@@ -113,7 +113,7 @@ test('pictures: a plan says what is missing, the key is connected, the project g
     const media = page.getByRole('region', { name: 'The plan' }).getByRole('group', { name: 'Plugins' }).getByRole('listitem').filter({ hasText: 'A picture of the receipt' });
     await expect(media).toContainText('This project wants pictures', { timeout: 30_000 });
     await expect(media.getByRole('button', { name: 'Connect a free service' })).toBeVisible();
-    await media.getByText('2 of 9 tools').click();
+    await media.getByText('2 of 11 tools').click();
     await expect(media.getByRole('checkbox', { name: 'make_picture' })).toBeDisabled();
     await media.scrollIntoViewIfNeeded();
     await shoot('media-plan');
@@ -134,7 +134,7 @@ test('pictures: a plan says what is missing, the key is connected, the project g
     await shoot('media-settings');
 
     await page.getByRole('button', { name: /tip calculator/i }).first().click();
-    await media.getByText('3 of 9 tools').click();
+    await media.getByText('3 of 11 tools').click();
     await expect(media.getByRole('checkbox', { name: 'make_picture' })).toBeChecked();
     await page.getByRole('button', { name: 'Approve and build' }).click();
     await expect(page.locator('.auto-status')).toContainText('Ready to try', { timeout: 60_000 });
