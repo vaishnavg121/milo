@@ -5,7 +5,7 @@ import { VIDEO_CUES, VIDEO_KINDS, VIDEO_LIMITS, VIDEO_TUNES, videoTurnSchema, sc
 import type { SkillOffer } from '../skillService';
 import type { Fact } from './facts';
 import { DIRECTING, GUIDES, MOTION } from './guides';
-import { LAYOUTS, PALETTES, type Layout } from './layouts';
+import { LAYOUTS, PALETTES, PEOPLE_LAYOUT, type Layout } from './layouts';
 import { SIZE } from './shape';
 import type { Said } from './words';
 
@@ -213,9 +213,9 @@ It ${GUIDES[v.kind || 'explain'].is}.
 This is scene ${v.scenes.indexOf(scene) + 1} of ${v.scenes.length}, “${scene.title}”, ${scene.seconds!.toFixed(1)} seconds long.
 What should be seen: ${scene.show}
 ${said.length ? `The voice says: “${scene.say}”` : 'Nobody speaks in this scene.'}
-${scene.wish ? `The person asked for this change: ${scene.wish}\n` : ''}${used.length ? `The other scenes use: ${used.join(', ')}. Take another arrangement or at least another place, so that no two scenes look alike.\n` : ''}
+${scene.wish ? `The person asked for this change: ${scene.wish}\n` : ''}${used.length ? `The other scenes use: ${used.join(', ')}. Take another arrangement or at least another place, so that no two scenes look alike.\n` : ''}${v.style === 'anime' ? 'This video is in the style of anime: people carry it. Take the arrangement “people” for the first scene, the last one and about every second between them, and keep the same one or two people in the whole video. What the picture itself has to explain gets another arrangement.\n' : ''}
 The arrangements:
-${LAYOUTS}
+${v.style === 'anime' ? `${PEOPLE_LAYOUT}\n` : ''}${LAYOUTS}
 
 Rules:
 - Show the one thing that the voice explains here, so that somebody understands it without sound. A place where it really happens is better than an arrangement of things.

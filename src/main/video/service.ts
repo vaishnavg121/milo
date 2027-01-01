@@ -12,7 +12,7 @@ import type { AutoOptions } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
 import type { VoiceId } from '../../shared/media';
 import { SKILL_LIMITS, skillId, type SkillText } from '../../shared/skills';
-import { VIDEO_LIMITS, isActor, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type VideoLook, type VideoMix, type VideoStyle, type VideoWork } from '../../shared/videos';
+import { VIDEO_LIMITS, isActor, isDeep, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type VideoLook, type VideoMix, type VideoStyle, type VideoWork } from '../../shared/videos';
 import type { RoutineModels } from '../../shared/routines';
 import { Wait, type AutoService } from '../autoService';
 import type { ConversationProjects } from '../conversationProjects';
@@ -47,6 +47,8 @@ type Deps = {
   band: () => string;
   /** Draws arrangements in 3D, inside a scene's page. */
   solid: () => string;
+  /** The folder with the people of the anime style. */
+  people: () => string;
   /** Blender with Milo's script for it, or null when it is not here. */
   blender?: () => Blender | null;
   /** A picture as data, no larger than so many pixels: a page may not hand a file to the graphics card. */
@@ -358,7 +360,7 @@ export class VideoService {
     if (drawn && (speed || other || learned)) {
       const ready = v.state === 'done';
       return this.work(v, { kind: 'scenes', text: 'Draws the scenes again', done: 0, all: v.scenes.length }, async (signal) => {
-        await this.remember(v, learned ? `The look “${learned.name}”` : other ? (style === 'solid' ? 'In 3D' : 'Flat pictures') : 'Another speed');
+        await this.remember(v, learned ? `The look “${learned.name}”` : other ? (style === 'solid' ? 'In 3D' : style === 'anime' ? 'In the style of anime' : 'Flat pictures') : 'Another speed');
         Object.assign(v, rest, { style: style ?? v.style, mix: { ...v.mix, ...mix } });
         if (ready) v.state = 'stills';
         if (learned) await this.dressed(v, learned);
@@ -633,7 +635,7 @@ export class VideoService {
     const own = Boolean(paletteOf(look));
     const next = changes.filter((c) => {
       if (['colours', 'letters', 'movement'].includes(c.what)) return own;
-      return c.what !== 'camera' || v.style === 'solid';
+      return c.what !== 'camera' || isDeep(v.style);
     });
     return next.length === changes.length ? changes : [...next.filter((c) => c.what !== 'content'), { what: 'content', to: text }];
   }
@@ -648,7 +650,7 @@ export class VideoService {
     const parts = path.join(this.root(v), 'parts');
     const file = path.join(parts, 'look.css');
     let look = await readFile(file, 'utf8').catch(() => null);
-    if (v.style === 'solid' && look !== null && !paletteOf(look)) {
+    if (isDeep(v.style) && look !== null && !paletteOf(look)) {
       await rm(file, { force: true });
       look = null;
       v.lookRev++;
@@ -658,8 +660,10 @@ export class VideoService {
       signal.throwIfAborted();
       this.step(v, { kind: 'scenes', text: `Draws “${s.title}” again`, done: i, all: v.scenes.length });
       const plan = v.kept[s.id]?.plan;
-      if (!plan || !look) {
-        if (s.still && v.style === 'solid') s.wish = 'It is drawn in 3D now.';
+      // People are there only in the style of anime.
+      const fits = plan?.layout !== 'people' || v.style === 'anime';
+      if (!plan || !look || !fits) {
+        if (s.still && (isDeep(v.style) || !fits)) s.wish = `It is drawn ${v.style === 'anime' ? 'in the style of anime' : v.style === 'solid' ? 'in 3D' : 'flat'} now.`;
         continue;
       }
       const page = path.join(parts, `${s.id}.html`);
@@ -677,7 +681,7 @@ export class VideoService {
   }
   /** A computer whose graphics cannot do 3D still gets its video. */
   private flatInstead(v: Own, faults: string[]) {
-    if (v.style !== 'solid' || !faults.some((f) => /WebGL/i.test(f))) return false;
+    if (!isDeep(v.style) || !faults.some((f) => /WebGL/i.test(f))) return false;
     v.style = 'flat';
     v.talk.push({ by: 'milo', text: 'The graphics of this computer cannot draw in 3D, so the pictures are flat.' });
     return true;
@@ -692,8 +696,11 @@ export class VideoService {
       if (name && all[name]) await writeFile(path.join(parts, 'art', `${name}.svg`), svgOf(all[name]));
     }
     const { palette, font } = paletteOf(look)!;
-    const solid = v.style === 'solid';
+    const solid = isDeep(v.style);
     if (solid) await copyFile(this.deps.solid(), path.join(parts, 'solid.js'));
+    // A page on the disk may load scripts from its folder, and no other files.
+    if (plan.layout === 'people')
+      for (const { who } of plan.people) await writeFile(path.join(parts, `people-${who}.js`), `(window.people??={}).${who}="${(await readFile(path.join(this.deps.people(), `${who}.vrm`))).toString('base64')}"`);
     const again = v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && kindOf(v.kept[x.id].plan!) === kindOf(plan)).length;
     const page = pageOf(plan, v.shape, s.seconds!, this.words(v, s), palette, (t) => {
       const name = known(t);
@@ -775,7 +782,7 @@ export class VideoService {
   /** What lies over the drawn page. A page that a model drew keeps its moments, so its clock follows the voice. */
   private over(v: Own, s: VideoScene): PageChange {
     const { light, warmth } = tweakOf(v, s);
-    return { pace: (v.mix?.speed ?? 1) / (v.kept[s.id]?.pace ?? 1), light: v.style === 'solid' ? 1 : light, warmth };
+    return { pace: (v.mix?.speed ?? 1) / (v.kept[s.id]?.pace ?? 1), light: isDeep(v.style) ? 1 : light, warmth };
   }
   private async draw(v: Own, signal: AbortSignal) {
     await this.speak(v, signal);
@@ -813,7 +820,7 @@ export class VideoService {
       at.clear();
     }
     // An arrangement is a short answer, and each has to know the others.
-    const free = (v.models.team === 'free' || v.style === 'solid') && paletteOf(await readFile(lookFile, 'utf8').catch(() => null));
+    const free = (v.models.team === 'free' || isDeep(v.style)) && paletteOf(await readFile(lookFile, 'utf8').catch(() => null));
     await Promise.all([v.chatId, ...lanes].slice(0, free ? 1 : wait.length).map(lane));
     // Not every service answers several questions at once. What failed beside others gets a second try, alone.
     if (failed.size) {
@@ -937,8 +944,8 @@ export class VideoService {
     let { now } = from;
     let look = await readFile(lookFile, 'utf8').catch(() => null);
     // Free models arrange a scene well and draw it badly. A video whose look they drew by hand stays as it is.
-    if (v.style === 'solid' && look !== null && !paletteOf(look)) look = null;
-    if (v.style === 'solid' || (v.models.team === 'free' && (look === null || paletteOf(look)))) return this.arranged(v, s, chatId, parts, lookFile, look, signal, from.seen, doing);
+    if (isDeep(v.style) && look !== null && !paletteOf(look)) look = null;
+    if (isDeep(v.style) || (v.models.team === 'free' && (look === null || paletteOf(look)))) return this.arranged(v, s, chatId, parts, lookFile, look, signal, from.seen, doing);
     const guides = this.taught(v);
     const things = await this.things(s, parts);
     let problems: string[] = [];
@@ -988,6 +995,7 @@ export class VideoService {
     const dull = (l: Layout) => !s.wish && used.filter((u) => kindOf(u) === kindOf(l)).length >= (v.scenes.length > 5 ? 2 : 1);
     let told = false;
     const missing = (l: Layout) => {
+      if (l.layout === 'people' && v.style !== 'anime') return 'the arrangement “people” is only for videos in the style of anime. Take another one.';
       const none = thingsOf(l).filter((t) => !known(t));
       if (!none.length && !told && dull(l)) {
         told = true;

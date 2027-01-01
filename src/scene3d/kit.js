@@ -8,11 +8,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import LETTERS from './letters.json';
+import { person } from './people.js';
 
 /**
  * Draws a scene of Milo's videos as real 3D: light, shadows, reflections and glass. `solid.ts` says what stands where, in the
  * pixels of the picture. The camera is made so that the plane where things stand (z = 0) always lies exactly on those pixels,
- * however it moves, so labels and captions of the page fit.
+ * however it moves, so labels and captions of the page fit. People (people.js) are VRM files.
  */
 const D = window.solid;
 const { W, H, c, seconds } = D;
@@ -596,6 +597,20 @@ if (D.number) {
   });
 }
 
+// ---------- people ----------
+/** Their files come as scripts beside the page (window.people), because a page on the disk may not read other files. */
+const cast = [];
+const arrive = (async () => {
+  for (const [i, p] of (D.people || []).entries()) {
+    const file = Uint8Array.from(atob(window.people[p.who]), (ch) => ch.charCodeAt(0)).buffer;
+    const one = await person({ ...p, file, seed: i + 1 + D.again });
+    one.group.scale.setScalar(p.size / UNIT);
+    one.group.position.set(X(p.x), Y(p.foot), 0);
+    S.add(one.group);
+    cast.push(one);
+  }
+})();
+
 // ---------- film ----------
 const target = new T.WebGLRenderTarget(W, H, { type: T.HalfFloatType, samples: 4 });
 const comp = new EffectComposer(R, target);
@@ -614,9 +629,10 @@ const move = (t) => {
   eye.z = mix(30, 24, k);
   look();
   for (const f of ticks) f(t);
+  for (const one of cast) one.at(t);
   for (const [g, x, v] of puffs) g.position.x = x + t * v;
 };
-window.draw = (t) => { move(t); comp.render(); };
+window.draw = D.people ? async (t) => { await arrive; move(t); comp.render(); } : (t) => { move(t); comp.render(); };
 look();
 
 // ---------- for Blender ----------

@@ -16,9 +16,11 @@ export type VideoTune = keyof typeof VIDEO_TUNES;
 /** How one scene becomes the next. */
 export const VIDEO_TURNS = { cut: 'Straight cut', slide: 'Slides away', wipe: 'Wipes across', open: 'Opens in a circle', fade: 'Fades' } as const;
 export type VideoTurn = keyof typeof VIDEO_TURNS;
-/** How the pictures are made. `solid`: real light, glass, shadows and reflections. */
-export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D' } as const;
+/** How the pictures are made. `solid`: real light, glass, shadows and reflections. `anime`: the same with people. */
+export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D', anime: 'Anime' } as const;
 export type VideoStyle = keyof typeof VIDEO_STYLES;
+/** Drawn in 3D: `anime` is that too, with people who speak the words. */
+export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime';
 /** Changes to the finished sound and its tempo: loudness in decibels, the others as factors. */
 export type VideoMix = { voice?: number; music?: number; effects?: number; speed?: number; /** The size of the captions. */ words?: number };
 /** Changes to how it looks, on top of what is drawn. `warmth` goes from -1 to 1, the others are factors. */

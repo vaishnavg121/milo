@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 // The parts of the video maker that need no window: word times, captions, music, joining, and the steps with the user's yes.
@@ -14,7 +14,7 @@ import { EFFECTS } from '../../src/main/video/effects';
 import { fitting } from '../../src/main/video/drawings';
 import { drawnByBlender, findBlender } from '../../src/main/video/blender';
 import { lookUp, passages } from '../../src/main/video/facts';
-import { layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, thingsOf, type Palette } from '../../src/main/video/layouts';
+import { layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, PEOPLE, PEOPLE_LAYOUT, thingsOf, type Palette } from '../../src/main/video/layouts';
 import { cardOf, coloursFrom, contrast, look, lookRequest, tempo } from '../../src/main/video/learn';
 import { publicSite } from '../../src/main/video/publicSite';
 import { applied, asChanges, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
@@ -235,6 +235,7 @@ test('clear wishes for a finished video are understood without a model, and anyt
   assert.deepEqual(of('Make the last scene much brighter'), [{ what: 'light', to: 'much more', scene: 5 }]);
   assert.deepEqual(of('darker', 2), [{ what: 'light', to: 'less', scene: 2 }]);
   assert.deepEqual(of('Make it a bit faster and the captions bigger'), [{ what: 'speed', to: 'more' }, { what: 'caption size', to: 'more' }]);
+  assert.deepEqual(of('Make it anime'), [{ what: 'style', to: 'anime' }]);
   assert.deepEqual(of('Make it in 3D'), [{ what: 'style', to: '3d' }]);
   assert.deepEqual(of('no music'), [{ what: 'music volume', to: 'off' }]);
   assert.deepEqual(of('turn the captions off'), [{ what: 'captions', to: 'off' }]);
@@ -326,4 +327,28 @@ test('the newest Blender that is good enough is found, and a page without 3D is 
   assert.equal(findBlender({ USERPROFILE: base }), null);
   rmSync(base, { recursive: true });
   assert.equal(await drawnByBlender({ program: 'none', script: 'none' }, { ask: async () => null } as never, base, 3, 30, 1, new AbortController().signal), false);
+});
+
+test('people of the anime style speak the words, point at the thing, and are there only in that style', () => {
+  const scene = (more: object) => layoutSchema.parse({ scene: { layout: 'people', place: 'room', ...more } }).scene;
+  const one = scene({ people: [{ who: 'vita', act: 'wave', face: 'happy', on: 'ice' }, { who: 'nobody', act: 'dance' }, { who: 'vivi' }], thing: 'iceberg', on: 'floats' });
+  assert.ok(one.layout === 'people');
+  assert.deepEqual([one.place, one.people.map((p) => [p.who, p.act])], ['studio', [['vita', 'wave'], ['vita', 'tell']]], 'what is not known becomes something that is');
+  const said = [{ text: 'The', from: 0.3 }, { text: 'ice', from: 0.6 }, { text: 'floats', from: 1 }];
+  const art = (n: string) => `art/${n}.svg`;
+  const solid = { of: () => ({ thing: 'iceberg', svg: '<svg></svg>' }), font: 'Inter' };
+  const alone = pageOf(scene({ people: [{ who: 'vita', act: 'point', on: 'ice' }], thing: 'iceberg', on: 'floats' }), 'tall', 8, said, 'ice', art, 0, solid);
+  const [vita] = alone.scene!.people!;
+  assert.deepEqual([vita.talks.length, vita.talks[0][0], vita.does[0].act, vita.does[0].side], [3, 0.3, 'point', 1]);
+  assert.ok(vita.talks.every(([a, b], i) => b > a && b <= (vita.talks[i + 1]?.[0] ?? 99)), 'the mouth closes between words');
+  assert.ok(alone.scene!.things[0].x > vita.x, 'the thing is where the arm points');
+  assert.match(alone.html, /<script src="people-vita\.js"><\/script><script>window\.solid=/);
+  const both = pageOf(one, 'wide', 8, said, 'ice', art, 0, solid).scene!;
+  assert.deepEqual([both.people!.map((p) => p.talks.length), both.things.length], [[3, 0], 0], 'one voice, one who speaks');
+  assert.deepEqual(both.people![0].does.map((d) => d.act), ['wave', 'tell'], 'after the wave the speaker goes on');
+  // From nearer the second time, on the same ground.
+  const near = (again: number) => pageOf(scene({ people: [{ who: 'vivi' }] }), 'tall', 5, said, 'clay', art, again, solid).scene!;
+  assert.ok(near(1).people![0].size > near(0).people![0].size && near(1).line === near(0).line);
+  for (const who of Object.keys(PEOPLE)) assert.ok(existsSync(`resources/people/${who}.vrm`), who);
+  assert.ok(!LAYOUTS.includes('"people"') && PEOPLE_LAYOUT.includes('"people"'));
 });

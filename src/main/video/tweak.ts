@@ -17,7 +17,7 @@ export const CHANGES = {
   'music volume': VOLUMES, 'voice volume': [...WAYS], 'effects volume': VOLUMES,
   music: Object.keys(VIDEO_TUNES), voice: [...VOICES.map((v) => v.id), ...Object.keys(VIDEO_ACTORS), 'none'],
   speed: [...WAYS], captions: [...ONOFF], 'caption size': [...WAYS], cut: Object.keys(VIDEO_TURNS),
-  style: ['flat', '3d'], colours: Object.keys(PALETTES), letters: [...LETTERS],
+  style: ['flat', '3d', 'anime'], colours: Object.keys(PALETTES), letters: [...LETTERS],
   light: [...WAYS], warmth: [...WAYS], camera: [...WAYS], movement: [...WAYS],
 } as const satisfies Record<string, readonly string[]>;
 export type What = keyof typeof CHANGES;
@@ -52,7 +52,7 @@ export const tweakRequest = (v: Video, wish: string, scene?: VideoScene) => `A s
 
 The video: ${v.name}. Its scenes:
 ${v.scenes.map((s, i) => `${i + 1}. ${s.title}: ${s.show.slice(0, 160)}`).join('\n')}
-Now: music ${v.music}, voice ${v.voice}, ${v.style === 'solid' ? '3D' : 'flat'} pictures, ${v.captions ? 'with' : 'without'} captions.
+Now: music ${v.music}, voice ${v.voice}, ${v.style === 'solid' ? '3D' : v.style === 'anime' ? 'anime' : 'flat'} pictures, ${v.captions ? 'with' : 'without'} captions.
 
 The person says${scene ? ` about scene ${v.scenes.indexOf(scene) + 1}` : ''}:
 """
@@ -100,10 +100,10 @@ export function plainly(wish: string, scenes: number, here?: number): Change[] |
     t = t.replace(/\b(?:much|a lot|far|way)\b/g, ' ').replace(FILL, ' ').replace(/\s+/g, ' ').trim();
     // A mere “please”.
     if (!t && !named) continue;
-    const own = /^(3d|flat|2d)$/.exec(t);
+    const own = /^(3d|flat|2d|anime)$/.exec(t);
     if (own) {
       if (scene) return null;
-      found.push({ what: 'style', to: own[1] === '3d' ? '3d' : 'flat' });
+      found.push({ what: 'style', to: own[1] === '2d' ? 'flat' : own[1] });
       continue;
     }
     const gone = /^(?:no|without|remove|(.+) (?:off|away)|off|mute) ?(.*)$/.exec(t);
@@ -202,7 +202,7 @@ export function applied(v: Pick<Video, 'mix' | 'tweak' | 'scenes' | 'music' | 'v
       const was = mix.words ?? 1;
       same(was, (mix.words = times(was, to, 1.15, 0.75, 1.35)), to === 'normal' ? 'The captions have their usual size' : SAID[what][down ? 0 : 1]);
     } else if (what === 'cut') v.turn = to as Video['turn'], reach.film = true, said.push(`Between scenes: ${VIDEO_TURNS[to as keyof typeof VIDEO_TURNS].toLowerCase()}`);
-    else if (what === 'style') v.style = to === '3d' ? 'solid' : 'flat', reach.pages = reach.film = true, said.push(to === '3d' ? 'It is in 3D' : 'The pictures are flat');
+    else if (what === 'style') v.style = to === '3d' ? 'solid' : to === 'anime' ? 'anime' : 'flat', reach.pages = reach.film = true, said.push(to === '3d' ? 'It is in 3D' : to === 'anime' ? 'It is in the style of anime' : 'The pictures are flat');
     else if (what === 'colours') palette = to as Palette, reach.pages = reach.film = true, said.push('The colours are different');
     else if (what === 'letters') font = to, reach.pages = reach.film = true, said.push(`The letters are ${to}`);
     else {

@@ -1,0 +1,8 @@
+The people of Milo's videos in the style of anime: shino.vrm, fumiriya.vrm, vivi.vrm, vita.vrm, victoria.vrm.
+
+Made by the VRoid Project (pixiv Inc.) as sample models of VRoid Studio and released by it under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/). Taken from "VRoid Studio CC0 models",
+https://opengameart.org/content/vroid-studio-cc0-models
+The conditions inside each file say the same: everyone may use, change and pass it on, also in business, without a credit.
+
+Changed for Milo: smaller pictures (WebP), no preview picture (scripts/make-people.mjs).

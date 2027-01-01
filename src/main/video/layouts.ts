@@ -37,6 +37,12 @@ const item = z.object({
   count: num.nullish().catch(null).transform((n) => Math.max(1, Math.min(4, Math.round(n || 1)))),
 });
 const title = word(48);
+/** The people of Milo's videos in the style of anime (resources/people). */
+export const PEOPLE = { vita: 'a girl from the future, short white hair, blue suit: technology, space, science', victoria: 'a lady with long blond and pink hair, a pale dress: stories, art, history', fumiriya: 'a young man with brown hair, vest and tie: business, study, sport', shino: 'a young woman with long black hair, vest and bow: study, language, daily life', vivi: 'a cook with brown hair and an apron: food, home, nature' } as const;
+export type Who = keyof typeof PEOPLE;
+const WHO = Object.keys(PEOPLE) as [Who, ...Who[]];
+const ACTS = ['tell', 'wave', 'point', 'cheer', 'think', 'rest'] as const;
+const MOODS = ['happy', 'calm', 'plain', 'surprised', 'sad', 'angry'] as const;
 const layout = z.discriminatedUnion('layout', [
   z.object({ layout: z.literal('place'), title, place: pick(['water', 'ice', 'land', 'room'], 'land'), items: z.array(item).min(1).transform((i) => i.slice(0, 5)) }),
   z.object({ layout: z.literal('balance'), title, left: thing, right: thing, heavier: pick(['left', 'right', 'same'], 'same') }),
@@ -45,6 +51,10 @@ const layout = z.discriminatedUnion('layout', [
   z.object({ layout: z.literal('number'), title, sign: word(4), number: num, unit: word(10), words: word(60), thing: word(60), on }),
   z.object({ layout: z.literal('bars'), title, unit: word(10), bars: z.array(z.object({ label: z.string().trim().min(1).max(22), value: num.refine((n) => n >= 0), on })).min(2).transform((b) => b.slice(0, 5)) }),
   z.object({ layout: z.literal('steps'), title, steps: z.array(thing).min(2).transform((s) => s.slice(0, 4)) }),
+  z.object({
+    layout: z.literal('people'), title, place: pick(['land', 'studio'], 'studio'), thing: word(60), label: word(28), on,
+    people: z.array(z.object({ who: pick(WHO, 'vita'), act: pick(ACTS, 'tell'), face: pick(MOODS, 'happy'), on })).min(1).transform((p) => p.slice(0, 2)),
+  }),
   z.object({ layout: z.literal('words'), words: z.string().trim().min(2).max(60), mark: word(30), thing: word(60), on }),
 ]);
 export const layoutSchema = z.object({
@@ -71,6 +81,11 @@ export const LAYOUTS = `- place: a real place with things in it, for what happen
   { "layout": "steps", "title": "", "steps": [{ "thing": "seedling", "label": "Plant it", "on": "…" }] }
 - words: one short sentence, very large, with one thing. Only for a first or last scene.
   { "layout": "words", "words": "Ice floats", "mark": "floats", "thing": "ice", "on": "…" }`;
+
+/** Only for videos in the style of anime. */
+export const PEOPLE_LAYOUT = `- people: one or two people in the style of anime. The first one speaks the words of the voice, with a moving mouth; a second one listens and reacts.
+  { "layout": "people", "title": "", "place": "studio", "people": [{ "who": "vita", "act": "point", "face": "happy", "on": "…" }], "thing": "rocket", "label": "", "on": "…" }
+  "who": ${Object.entries(PEOPLE).map(([k, p]) => `${k} (${p})`).join('; ')}. "place": studio or land (hills and a meadow). "act" begins at the word in "on" of that person: tell (explains with open hands), wave, point (at the thing beside them), cheer, think, rest. "face": ${MOODS.join(', ')}. "thing" is what they speak of: it stands large beside one person. Leave it empty with two people.`;
 
 /** Milo's own drawings of what is missing among the flat ones, on the same field of 32 by 32. */
 export const OWN: Record<string, string> = {
@@ -124,7 +139,11 @@ export const thingsOf = (l: Layout): string[] => {
 };
 
 /** What kind of picture it is, for telling scenes apart. */
-export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout);
+export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout === 'people' ? `people ${l.people.map((p) => p.who).join(' and ')} ${l.people[0].act}` : l.layout);
+
+/** When a mouth moves: with each word, for about as long as it takes to say it. */
+const mouth = (said: Said[]): [number, number][] => said.map((w, i) => [r2(w.from), r2(Math.min(said[i + 1]?.from ?? Infinity, w.from + 0.14 + w.text.length * 0.065))]);
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The page of one scene. `art` gives the file of a thing, or null when there is no drawing of it. */
 export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette | Colours, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0, /** In 3D: gives what a thing is made of. The arrangement and its times are the same as in flat. */ solid?: { of: (file: string) => Pick<SolidThing, 'thing' | 'svg' | 'photo'>; font: string }, tweak: VideoTweak = {}): { html: string; sounds: VideoCue[]; scene?: SolidScene } {
@@ -269,6 +288,36 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     }
     if (wet && l.place === 'ice') front += shapes(`<rect x="-10" y="${line - 14}" width="${W + 20}" height="${lid}" rx="18" fill="#eaf7fe"/><rect x="-10" y="${line + lid * 0.42}" width="${W + 20}" height="${lid * 0.4}" rx="14" fill="#b5dff5"/><path fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" d="M${W * 0.12} ${line + 8}h120M${W * 0.55} ${line + 6}h190M${W * 0.42} ${line + 14}h40"/>`);
     body += front + words + head.html;
+  } else if (l.layout === 'people') {
+    const two = l.people.length > 1, thing = !two && l.thing && art(l.thing) ? l.thing : '';
+    const head = headline(l.title, TOP, 2, tall ? 104 : 84, 0.1);
+    const top = tall ? Math.max(head.end + 60, l.title ? 400 : 330) : Math.max(head.end + 24, 130);
+    // Every second time somebody who stands alone is seen from nearer, down to the knees.
+    const ground = tall ? 1590 : 985, foot = ground + (!two && !thing && again % 2 ? (tall ? 560 : 600) : 0);
+    const place = (i: number) => (two ? (i ? 0.73 : 0.27) : thing ? 0.5 + (again % 2 ? 1 : -1) * (tall ? 0.21 : 0.16) : 0.5);
+    const way = again % 2 ? -1 : 1;
+    Object.assign(deep, { place: l.place, line: ground, top: head.end, bare: false });
+    deep.people = l.people.map((p, i) => {
+      const at = time(p.on, i, l.people.length);
+      const end = p.act === 'wave' || p.act === 'cheer' ? Math.min(seconds + 1, at + 2.4) : seconds + 1;
+      const towards = (two ? (i ? -1 : 1) : way) as 1 | -1;
+      const does: NonNullable<SolidScene['people']>[number]['does'] = p.act === 'rest' ? [] : [{ act: p.act, side: p.act === 'wave' ? (-towards as 1 | -1) : towards, at: r(Math.max(0, at - 0.2)), until: r(end) }];
+      // Whoever speaks goes on with an open hand.
+      if (i === 0 && said.length && end < seconds - 1.2) does.push({ act: 'tell', side: towards, at: r(end - 0.2), until: r(seconds + 1) });
+      return { who: p.who, x: r(W * place(i)), foot, size: r((foot - top) * (two ? (tall ? 0.84 : 0.95) : 1)), face: p.face, turn: two || thing ? towards * 0.45 : 0, talks: i ? [] : mouth(said), does };
+    });
+    if (thing) {
+      before = -1;
+      const at = time(l.on, 0, 2);
+      cue(at);
+      const size = tall ? 380 : 430;
+      const x = W * (0.5 + way * (tall ? 0.24 : 0.17)), y = top + size / 2 + (l.label ? letters * 1.9 : 20);
+      img(thing, x, y, size, at, 'fx-bob', '--y:14px');
+      // Behind the hand that points at it.
+      deep.things.at(-1)!.z = -0.9;
+      body += tag(l.label, x, y - size / 2 - letters * 1.8, r(at + 0.25), W * 0.46);
+    }
+    body += head.html;
   } else if (l.layout === 'words') {
     const at = 0.1;
     const head = headline(l.words, tall ? 180 : 110, tall ? 4 : 2, l.words.length > 22 ? (tall ? 128 : 120) : tall ? 168 : 170, at, l.mark);
@@ -404,5 +453,5 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     for (const t of deep.things) for (const k of ['bob', 'way', 'turn'] as const) if (t[k]) t[k] = r(t[k]! * move);
   }
   if (solid) deep.tweak = { light: tweak.light ?? 1, camera: tweak.camera ?? 1 };
-  return { sounds, ...(solid ? { scene: deep } : {}), html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body>${body}${solid ? `<script>window.solid=${JSON.stringify(deep).replace(/</g, '\\u003c')}</script><script src="solid.js"></script>` : ''}</body></html>` };
+  return { sounds, ...(solid ? { scene: deep } : {}), html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body>${body}${solid ? `${[...new Set(deep.people?.map((p) => p.who))].map((w) => `<script src="people-${w}.js"></script>`).join('')}<script>window.solid=${JSON.stringify(deep).replace(/</g, '\\u003c')}</script><script src="solid.js"></script>` : ''}</body></html>` };
 }
