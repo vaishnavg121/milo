@@ -90,6 +90,8 @@ export const PEOPLE_LAYOUT = `- people: one or two people in the style of anime.
   { "layout": "people", "title": "", "place": "studio", "people": [{ "who": "shino", "act": "point", "face": "happy", "on": "…" }], "thing": "rocket", "label": "", "on": "…" }
   "who": ${Object.entries(PEOPLE).map(([k, p]) => `${k} (${p})`).join('; ')}. "place": studio or land (hills and a meadow). "act" begins at the word in "on" of that person: tell (explains with open hands), wave, point (at the thing beside them), cheer, think, rest. "face": ${MOODS.join(', ')}. "thing" is what they speak of: it stands large beside one person. Leave it empty with two people.`;
 
+/** A sun or a moon that is told about takes the place of the one in the background. */
+const LIT = /^(sun|sunrise|sunset)$|moon$/;
 const PERSON = new RegExp('\\b(wom[ae]n|m[ae]n|girls?|boys?|lady|guide|person|people|presenter|character|somebody|someone|she|he|' + WHO.join('|') + ')\\b', 'i');
 /** In anime somebody has to be there at the start, at the end, where the person asks for it (always), and never longer than one drawn scene away (unless a photo or a clip fills the screen). */
 export const needsPeople = ({ at, of, before, wish }: { at: number; of: number; /** The scene before, when it is drawn. */ before?: Layout; wish?: string }): '' | 'always' | 'drawn' =>
@@ -266,8 +268,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     const line = wet ? (tall ? (dive ? 250 : swims ? 620 : 740) : dive ? 130 : swims ? 450 : 540) : l.place === 'room' ? (tall ? 960 : 770) : (tall ? 960 : 770);
     const head = headline(l.title, TOP, 2, tall ? 104 : 92, 0.1);
     const sun = c.sky === PALETTES.night.sky ? '#f4f0d8' : '#ffd25e';
-    // A sun or a moon that is told about takes the place of the one in the background.
-    const lit = l.items.some((i) => /^(sun|sunrise|sunset)$|moon$/.test(i.thing));
+    const lit = l.items.some((i) => LIT.test(i.thing));
     Object.assign(deep, { bare: lit, place: l.place, line: l.place === 'land' ? line - 20 : line, top: head.end });
     if (l.place === 'room') body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/><rect x="${W * 0.58}" y="${tall ? 420 : 170}" width="${tall ? 330 : 460}" height="${tall ? 400 : 420}" rx="24" fill="${c.paper}"/><rect x="${W * 0.58 + 24}" y="${(tall ? 420 : 170) + 24}" width="${(tall ? 330 : 460) - 48}" height="${(tall ? 400 : 420) - 48}" rx="10" fill="${c.water}" opacity=".45"/><path stroke="${c.paper}" stroke-width="18" d="M${W * 0.58 + (tall ? 165 : 230)} ${tall ? 420 : 170}v${tall ? 400 : 420}"/><rect y="${line - 6}" width="${W}" height="${H}" fill="${c.ground}"/><rect y="${line - 6}" width="${W}" height="26" fill="${c.main}"/><rect x="${W * 0.08}" y="${line + 20}" width="${W * 0.84}" height="${tall ? 200 : 90}" fill="${c.back}" opacity=".35"/>${tall ? [0.08, 0.52].map((x) => `<rect x="${W * x}" y="1330" width="${W * 0.4}" height="430" rx="20" fill="${c.back}" opacity=".55"/><circle cx="${W * (x + 0.2)}" cy="1430" r="24" fill="${c.main}"/>`).join('') : ''}`);
     else body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/>${lit ? '' : `<circle cx="${W * 0.84}" cy="${Math.max(head.end + 70, tall ? 300 : 200)}" r="${tall ? 78 : 84}" fill="${sun}"/>`}${cloud(W * 0.06, Math.max(head.end + 40, tall ? 260 : 130), tall ? 1.1 : 1.3, 70)}${cloud(W * 0.5, Math.max(head.end + 90, tall ? 400 : 240), 0.8, -60)}${hill(line + 10, tall ? 210 : 190, c.back)}${wet ? hill(line + 10, tall ? 90 : 80, l.place === 'ice' ? c.ground : PALETTES.meadow.back, 0.2) : ''}`, true);
@@ -330,7 +331,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     const ground = tall ? 1590 : 985, foot = ground + (two ? 0 : meadow ? (again % 2 && !thing ? 300 : 170) : again % 2 && !thing ? (tall ? 760 : 560) : tall ? 460 : 330);
     const place = (i: number) => (two ? (i ? 0.73 : 0.27) : thing ? 0.5 + (again % 2 ? 1 : -1) * (tall ? 0.21 : 0.16) : 0.5);
     const way = again % 2 ? -1 : 1;
-    Object.assign(deep, { place: l.place, line: meadow ? ground : foot, top: head.end, bare: false });
+    Object.assign(deep, { place: l.place, line: meadow ? ground : foot, top: head.end, bare: LIT.test(thing) });
     deep.people = l.people.map((p, i) => {
       const at = time(p.on, i, l.people.length);
       const end = p.act === 'wave' || p.act === 'cheer' ? Math.min(seconds + 1, at + 2.4) : seconds + 1;
