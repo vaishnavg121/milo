@@ -79,6 +79,7 @@ requests and the lessons.
 | 71 | a.56: videos, a voice that acts, and the computer's settings on the phone | merged |
 | 72 | a.57: better videos, plugins where they help, and the phone's sidebar | merged |
 | 73 | a.58: a diary in the Obsidian vault, folders, incognito chats, usage and notifications | merged |
+| 74 | a.59: real 3D, better sound, changes by words and learned looks for videos | merged |
 | 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
 | 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |
