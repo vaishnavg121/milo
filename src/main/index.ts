@@ -108,7 +108,7 @@ import { MediaService } from './media/service';
 import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
 import { Depth } from './video/depth';
-import { DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
+import { ANIME, DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
 import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
@@ -1982,7 +1982,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'media.connect': return mediaChanged(media.connect(input.service, input.key, input.account));
     case 'media.video': return mediaChanged(media.connectVideo(input.key));
     case 'media.forget': return mediaChanged(media.forget(input.service));
-    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : input.page === 'voices-licence' ? 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE' : input.page === 'agnes' ? ONLINE_SOURCES.find((s) => s.id === 'agnes')!.url : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
+    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : input.page === 'anime-licence' ? 'https://huggingface.co/circlestone-labs/Anima/blob/main/LICENSE.md' : input.page === 'voices-licence' ? 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE' : input.page === 'agnes' ? ONLINE_SOURCES.find((s) => s.id === 'agnes')!.url : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
     case 'media.download': return media.download(input.part, input.action);
     case 'media.answer': return media.answer(input.part, input.yes);
     case 'media.remove': return mediaChanged(media.remove(input.part));
@@ -3071,7 +3071,7 @@ if (ownInstance)
         moods: new Moods(mediaModel('qwen3-tts-1.7b', 'moods', MOODS_MODEL), mediaTest?.spoken ? (text) => humming(text, 24_000) : undefined),
         music: new Music(tuneModel, mediaProcess('music.js', 'Milo music')),
         effects: new Music(effectModel, mediaProcess('music.js', 'Milo sound effects'), undefined, EFFECTS),
-        painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaTest?.painter && [process.execPath, mediaTest.painter]),
+        painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaModel('anima-turbo-1.1', 'anime', ANIME), mediaTest?.painter && [process.execPath, mediaTest.painter]),
         changed: () => mediaMoved(),
         card: async () => (mediaTest && 'card' in mediaTest ? mediaTest.card : findCard()),
         free: async () => {
@@ -3274,6 +3274,7 @@ if (ownInstance)
         drawings: () => (app.isPackaged ? join(process.resourcesPath, 'drawings.json') : join(app.getAppPath(), 'resources', 'drawings.json')),
         band: () => (app.isPackaged ? join(process.resourcesPath, 'band.ogg') : join(app.getAppPath(), 'resources', 'band.ogg')),
         photo: (file, stop) => depth.photo(file, stop),
+        paint: { by: () => media?.painters() ?? [], make: (...a) => media.paint(...a) },
         clips: { by: () => media?.filmers() ?? [], make: (...a) => media.clip(...a) },
         people: () => (app.isPackaged ? join(process.resourcesPath, 'people') : join(app.getAppPath(), 'resources', 'people')),
         solid: () => (app.isPackaged ? join(process.resourcesPath, 'solid.js') : join(app.getAppPath(), 'resources', 'solid.js')),

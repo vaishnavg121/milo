@@ -754,7 +754,7 @@ export const schemas = {
   'media.connect': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']), key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.'), account: z.string().trim().max(40).optional() }),
   'media.forget': z.strictObject({ service: z.enum(['cloudflare', 'nvidia']) }),
   'media.video': z.strictObject({ key: z.string().trim().min(10).max(400).regex(/^[\x21-\x7e]+$/, 'This is not a key.').nullable() }),
-  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'agnes', 'ffmpeg', 'music-licence', 'voices-licence']) }),
+  'media.page': z.strictObject({ page: z.enum(['cloudflare', 'nvidia', 'agnes', 'ffmpeg', 'music-licence', 'voices-licence', 'anime-licence']) }),
   'media.download': z.strictObject({ part: z.enum(MEDIA_PARTS), action: z.enum(['start', 'cancel']) }),
   'media.answer': z.strictObject({ part: z.enum(MEDIA_PARTS), yes: z.boolean() }),
   'media.remove': z.strictObject({ part: z.enum(MEDIA_PARTS) }),

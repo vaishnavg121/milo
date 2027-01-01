@@ -127,6 +127,8 @@ and the walk in `phone.spec.ts` opens every page on the phone; both measure over
 
 **Branch `claude/share-page`, went into a.65 (1 January 2027), on top of `claude/rich-answers`:** Share as a link or a file that anybody opens in a browser, and “Collaborators” as the new name of today's sharing (docs/architecture/SHARING.md). `relay/test/page.test.ts` passes in Cloudflare's own runtime, and `share-page.spec.ts` opens the link and the file in an empty browser window, moves an example, and turns the link off; the tests of collaborators pass with the new names. **Not yet:** the phone, the owner's yes to the pictures, a real Cloudflare account.
 
+**Branch `claude/painted-anime`, on top of `claude/skill-kinds`, not released (2 January 2027):** the style “Painted anime” for videos (docs/architecture/VIDEOS.md, “Painted anime”) and Anima Turbo as an optional download in Settings. Pictures by a model, moved by Milo. A sword fight of 8 seconds was made with the same code by hand and sent to the owner. Unit tests pass. **Not yet:** a whole film made by Milo itself, window tests, the owner's word on the look.
+
 **Branch `claude/moving-look`, on top of `claude/anime-better`, went into a.67 (1 January 2027):** 146 calm palettes, a moving background of dots, a pill for light
 and dark whose change spreads over the window, and a clear mark on the open chat in the sidebar (FEATURES.md 21, DECISIONS.md "Look"). All unit tests pass; the full window tests
 ran (196 passed, 6 skipped, 11 failed), and what failed is repaired and passes on the new build. The owner saw the pictures and said “You can push whatever is done”. Not tried on a real phone.

@@ -11,16 +11,18 @@ export type VideoShape = keyof typeof VIDEO_SHAPES;
 export const VIDEO_KINDS = { explain: 'Explains something', product: 'Shows a product or an app', numbers: 'Numbers and comparisons', story: 'Tells a story' } as const;
 export type VideoKind = keyof typeof VIDEO_KINDS;
 export const VIDEO_LENGTHS = [20, 30, 45, 60, 90] as const;
-export const VIDEO_TUNES = { bright: 'Bright', steady: 'Steady', calm: 'Calm', warm: 'Warm', none: 'No music' } as const;
+export const VIDEO_TUNES = { bright: 'Bright', steady: 'Steady', calm: 'Calm', warm: 'Warm', battle: 'Drums and flute', none: 'No music' } as const;
 export type VideoTune = keyof typeof VIDEO_TUNES;
 /** How one scene becomes the next. */
 export const VIDEO_TURNS = { cut: 'Straight cut', slide: 'Slides away', wipe: 'Wipes across', open: 'Opens in a circle', fade: 'Fades' } as const;
 export type VideoTurn = keyof typeof VIDEO_TURNS;
-/** How the pictures are made. `solid`: real light, glass, shadows and reflections. `anime`: the same with people. */
-export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D', anime: 'Anime' } as const;
+/** How the pictures are made. `solid`: real light, glass, shadows and reflections. `anime`: the same with people. `painted`: each shot is a picture by a model, and Milo moves it. */
+export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D', anime: 'Anime', painted: 'Painted anime' } as const;
 export type VideoStyle = keyof typeof VIDEO_STYLES;
-/** Drawn in 3D: `anime` is that too, with people who speak the words. */
-export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime';
+/** It needs the graphics of the computer, and Milo makes it after the plan of a model. `anime` is 3D too, with people who speak the words. */
+export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime' || s === 'painted';
+/** How everything looks in a painted film: the same words go into each picture. */
+export type VideoPainted = { manner: string; place: string; people: { name: string; looks: string }[] };
 /** Who films up to two scenes as short clips by AI. Without one, nobody does. */
 export const VIDEO_CLIPS = { here: 'By this computer (takes long)', agnes: 'By Agnes (free, may learn from the description)' } as const;
 export type VideoClips = keyof typeof VIDEO_CLIPS;
@@ -84,6 +86,7 @@ export type Video = {
   /** Blender draws the 3D of the finished film, when it is on this computer. */
   blender?: boolean;
   clips?: VideoClips;
+  painted?: VideoPainted;
   /** The learned look it follows, as it was then. */
   learned?: VideoLook;
   mix?: VideoMix;
@@ -115,7 +118,7 @@ export type Video = {
   createdAt: string;
 };
 export type VideoShown = Omit<Video, 'chatId'> & { /** The last change that can be taken back, in the words it was asked for. */ back: string | null; folder: string | null; /** Something was changed after the film was made. */ old: boolean };
-export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** Who can make clips now. */ clips?: VideoClips[]; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
+export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** Who can make clips now. */ clips?: VideoClips[]; /** Who can paint pictures now, by name. */ painters?: string[]; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 export const videoVoiceSchema = z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]) as unknown as z.ZodType<VideoVoice>;

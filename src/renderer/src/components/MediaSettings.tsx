@@ -92,6 +92,7 @@ const PARTS: Record<MediaPart, { name: string; about: string }> = {
   music: { name: 'Music', about: 'Up to two minutes without singing, on the processor. Stable Audio 3 Small.' },
   effects: { name: 'Sound effects', about: 'Real sounds from a description, such as a creaking door or thunder, up to 30 seconds, on the processor. Stable Audio 3 Small SFX. It shares files with the music model, so the second of the two is a smaller download.' },
   drawing: { name: 'Pictures without a service', about: 'Takes over when no service above can make a picture, also for private projects. Uses the graphics card. Z-Image-Turbo, Apache 2.0, run by stable-diffusion.cpp.' },
+  anime: { name: 'Pictures like an anime film', about: 'Paints the shots of “Painted anime” videos, in 15 to 45 seconds each. Uses the graphics card, and nothing leaves this computer. Without it, a service above or the model for pictures paints them. Anima Turbo, run by stable-diffusion.cpp.' },
   depth: { name: 'Depth for photos', about: 'Your own photos in the videos that Milo makes become deep: the camera moves past what is near. A second or two for a photo, on the processor. Depth Anything V2 Small, Apache 2.0.' },
   video: { name: 'Videos', about: 'Up to 5 seconds without sound. Uses the graphics card for several minutes. FastWan 2.2, Apache 2.0, run by stable-diffusion.cpp.' },
 };
@@ -100,7 +101,7 @@ const PEOPLE: [VoiceId, string][] = [['heart', 'A woman'], ['bella', 'A woman, h
 const busy = (view: PartView) => view.state === 'downloading' || view.state === 'checking';
 
 /** One model on this computer: why it cannot run here, its download, or that it is there. */
-function Part({ part, view, act, open, children }: { part: MediaPart; view: PartView; act: (work: Promise<MediaView>) => void; open: (page: 'music-licence' | 'voices-licence') => void; children?: ReactNode }) {
+function Part({ part, view, act, open, children }: { part: MediaPart; view: PartView; act: (work: Promise<MediaView>) => void; open: (page: 'music-licence' | 'voices-licence' | 'anime-licence') => void; children?: ReactNode }) {
   const { name, about } = PARTS[part];
   return (
     <div className="free-source">
@@ -109,6 +110,12 @@ function Part({ part, view, act, open, children }: { part: MediaPart; view: Part
           <h3>{name}{view.state === 'ready' && !view.blocked && <span className="free-on">Ready</span>}</h3>
           <p>{about}</p>
           {part === 'voices' && <p>You may also use it to earn money, but not to harm or deceive anybody. Downloading it means that you accept its <button type="button" className="media-link" onClick={() => open('voices-licence')}>licence</button> (OpenRAIL-M).</p>}
+          {part === 'anime' && (
+            <p>
+              The pictures may be used for anything. The model itself is only for uses that earn no money. Downloading it from Hugging Face means that you accept its{' '}
+              <button type="button" className="media-link" onClick={() => open('anime-licence')}>licence</button>. <small>The CircleStone Model is licensed by CircleStone Labs LLC under the CircleStone Non-Commercial License. Copyright CircleStone Labs LLC. IN NO EVENT SHALL CIRCLESTONE LABS LLC BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH USE OF THIS MODEL. Here in a smaller form (GGUF). Built on NVIDIA Cosmos.</small>
+            </p>
+          )}
           {(part === 'music' || part === 'effects') && (
             <p>
               Powered by Stability AI. Free for people and companies below 1 million US dollars of income a year; whoever earns money with it has to register there, which costs nothing. Downloading it means that you accept its{' '}
@@ -269,7 +276,7 @@ export function MediaSettings() {
     setError('');
     void work.then(setView).catch((e: Error) => setError(e.message));
   }, [setView]);
-  const page = (to: PictureService | 'agnes' | 'ffmpeg' | 'music-licence' | 'voices-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
+  const page = (to: PictureService | 'agnes' | 'ffmpeg' | 'music-licence' | 'voices-licence' | 'anime-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
   const cloudflare = view?.services.find((s) => s.id === 'cloudflare')?.connected;
   return (
     <SettingsGroup

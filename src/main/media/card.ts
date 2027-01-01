@@ -22,7 +22,7 @@ export async function findCard(): Promise<Card | null> {
 }
 
 /** What the models need, with a little room: a card of “8 GB” often reports slightly less. */
-const NEEDS: Partial<Record<MediaPart, { card: number; memory: number }>> = { moods: { card: 4, memory: 8 }, drawing: { card: 4, memory: 8 }, video: { card: 8, memory: 16 } };
+const NEEDS: Partial<Record<MediaPart, { card: number; memory: number }>> = { moods: { card: 4, memory: 8 }, drawing: { card: 4, memory: 8 }, anime: { card: 4, memory: 8 }, video: { card: 8, memory: 16 } };
 /** Why this computer cannot do it, or nothing. */
 export function tooSmall(part: MediaPart, card: Card | null, memory = totalmem()): string {
   const need = NEEDS[part];

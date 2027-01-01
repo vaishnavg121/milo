@@ -130,11 +130,11 @@ export function VideosPage() {
 }
 
 /** How the pictures are made. Blender takes longer and looks better, and is offered only where it is on the computer. */
-function Drawn({ value, blender, there, disabled, change }: { value: VideoStyle; blender?: boolean; there?: boolean; disabled: boolean; change: (style: VideoStyle, blender: boolean) => void }) {
+function Drawn({ value, blender, there, paints, disabled, change }: { /** A model for pictures is there. */ paints: boolean; value: VideoStyle; blender?: boolean; there?: boolean; disabled: boolean; change: (style: VideoStyle, blender: boolean) => void }) {
   const by = value === 'solid' && Boolean(blender);
   return (
     <select value={by ? 'blender' : value} disabled={disabled} onChange={(e) => change(e.target.value === 'blender' ? 'solid' : (e.target.value as VideoStyle), e.target.value === 'blender')}>
-      {Object.entries(VIDEO_STYLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+      {Object.entries(VIDEO_STYLES).map(([k, t]) => <option key={k} value={k} disabled={k === 'painted' && !paints && value !== k}>{k === 'painted' && !paints ? `${t} (needs a model for pictures, see Settings)` : t}</option>)}
       {(there || by) && <option value="blender">3D by Blender (slower, finest)</option>}
     </select>
   );
@@ -165,7 +165,7 @@ function NewVideo({ given, create, last, view, act }: { view: VideosView; act: A
       <div className="routine-models">
         <label><span>Kind</span><select value={kind} onChange={(e) => setKind(e.target.value as VideoKind | '')}><option value="">Milo decides</option>{Object.entries(VIDEO_KINDS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Look</span><select value={learned ? look : ''} onChange={(e) => setLook(e.target.value)}><option value="">Milo decides</option>{view.looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
-        <label><span>Pictures</span><Drawn value={learned ? learned.style : style} blender={!learned && blender} there={view.blender} disabled={Boolean(learned)} change={(s, b) => (setStyle(s), setBlender(b))} /></label>
+        <label><span>Pictures</span><Drawn value={learned ? learned.style : style} blender={!learned && blender} there={view.blender} paints={Boolean(view.painters?.length)} disabled={Boolean(learned)} change={(s, b) => (setStyle(s), setBlender(b))} /></label>
         <label><span>Shape</span><select value={shape} onChange={(e) => setShape(e.target.value as VideoShape)}>{Object.entries(VIDEO_SHAPES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Length</span><select value={length} onChange={(e) => setLength(Number(e.target.value))}>{VIDEO_LENGTHS.map((n) => <option key={n} value={n}>about {n} seconds</option>)}</select></label>
       </div>
@@ -251,7 +251,7 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
       <header>
         <div>
           <h1>{v.name}</h1>
-          <p className="muted">{v.shape === 'tall' ? 'Upright' : 'Wide'}, {v.film && !v.old ? clock(v.film.seconds) : `about ${v.length} seconds`}{v.kind ? `. ${VIDEO_KINDS[v.kind]}` : ''}{v.style === 'solid' ? '. In 3D' : v.style === 'anime' ? '. Anime' : ''}</p>
+          <p className="muted">{v.shape === 'tall' ? 'Upright' : 'Wide'}, {v.film && !v.old ? clock(v.film.seconds) : `about ${v.length} seconds`}{v.kind ? `. ${VIDEO_KINDS[v.kind]}` : ''}{v.style === 'solid' ? '. In 3D' : v.style === 'anime' ? '. Anime' : v.style === 'painted' ? '. Painted anime' : ''}</p>
         </div>
       </header>
       {v.work && (
@@ -427,8 +427,8 @@ function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) 
       <h2><Captions size={16} aria-hidden="true" /> Pictures, voice and music</h2>
       <div className="routine-models">
         {(view.looks.length > 0 || v.learned) && <label><span>Look</span><select value={v.learned?.id || ''} disabled={busy} onChange={(e) => e.target.value && set({ look: e.target.value })}>{!v.learned && <option value="">Milo’s own</option>}{v.learned && !view.looks.some((l) => l.id === v.learned!.id) && <option value={v.learned.id}>{v.learned.name}</option>}{view.looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
-        <label><span>Pictures</span><Drawn value={v.style || 'flat'} blender={v.blender} there={view.blender} disabled={busy} change={(style, blender) => set({ style, blender })} /></label>
-        {(isDeep(v.style) || v.models.team === 'free') && (view.clips?.length || v.clips) && <label><span>Short clips by AI, at most two</span><select value={v.clips || 'none'} disabled={busy} onChange={(e) => set({ clips: e.target.value as 'none' })}><option value="none">None</option>{Object.entries(VIDEO_CLIPS).map(([k, t]) => (view.clips?.includes(k as 'here') || v.clips === k) && <option key={k} value={k}>{t}</option>)}</select></label>}
+        <label><span>Pictures</span><Drawn value={v.style || 'flat'} blender={v.blender} there={view.blender} paints={Boolean(view.painters?.length)} disabled={busy} change={(style, blender) => set({ style, blender })} /></label>
+        {v.style !== 'painted' && (isDeep(v.style) || v.models.team === 'free') && (view.clips?.length || v.clips) && <label><span>Short clips by AI, at most two</span><select value={v.clips || 'none'} disabled={busy} onChange={(e) => set({ clips: e.target.value as 'none' })}><option value="none">None</option>{Object.entries(VIDEO_CLIPS).map(([k, t]) => (view.clips?.includes(k as 'here') || v.clips === k) && <option key={k} value={k}>{t}</option>)}</select></label>}
         <label><span>Voice</span><select value={v.voice} disabled={busy || !(view.speech || view.acts)} onChange={(e) => set({ voice: e.target.value as VideoShown['voice'] })}>{VOICES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{Object.entries(VIDEO_ACTORS).map(([k, t]) => <option key={k} value={k} disabled={!view.acts}>{t}{view.acts ? '' : ' (a download in Settings)'}</option>)}<option value="none">Nobody speaks</option></select></label>
         <label><span>Music</span><select value={v.music} disabled={busy} onChange={(e) => set({ music: e.target.value as VideoShown['music'] })}>{Object.entries(VIDEO_TUNES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Between scenes</span><select value={v.turn || 'cut'} disabled={busy} onChange={(e) => set({ turn: e.target.value as VideoShown['turn'] })}>{Object.entries(VIDEO_TURNS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>

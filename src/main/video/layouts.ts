@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { VideoCue, VideoTweak } from '../../shared/videos';
 import { SIZE, type Shape } from './shape';
+import { paintedBody, type Painted } from './paint';
+import { kindOfPainted, paintedLayout, soundsOf } from './painted';
 import { photoBody, WAYS, type Photo } from './photo';
 import type { SolidScene, SolidThing } from './solid';
 import type { Said } from './words';
@@ -62,6 +64,7 @@ const layout = z.discriminatedUnion('layout', [
   }),
   z.object({ layout: z.literal('photo'), title, picture: z.string().trim().min(1).max(200), move: pick(WAYS, 'in') }),
   z.object({ layout: z.literal('clip'), title, prompt: z.string().trim().min(12).max(900) }),
+  paintedLayout,
   z.object({ layout: z.literal('words'), words: z.string().trim().min(2).max(60), mark: word(30), thing: word(60), on }),
 ]);
 export const layoutSchema = z.object({
@@ -170,7 +173,7 @@ export const thingsOf = (l: Layout): string[] => {
     case 'balance': case 'dots': case 'versus': return [l.left.thing, l.right.thing].filter(Boolean);
     case 'steps': case 'cycle': return l.steps.map((s) => s.thing).filter(Boolean);
     case 'photo': return [l.picture];
-    case 'bars': case 'clip': return [];
+    case 'bars': case 'clip': case 'painted': return [];
     default: return [l.thing].filter(Boolean);
   }
 };
@@ -191,14 +194,14 @@ const speaking = (said: Said[], from: number, seconds: number, side: 1 | -1, see
     return act === 'rest' ? [] : [{ act, side: hand, at: r(Math.max(0, at - 0.25)), until: r((starts[i + 1] ?? seconds + 1) + 0.15) }];
   });
 };
-export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout === 'people' ? `people ${l.people.map((p) => p.who).join(' and ')} ${l.people[0].act}` : l.layout === 'photo' ? `photo ${l.picture}` : l.layout);
+export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout === 'people' ? `people ${l.people.map((p) => p.who).join(' and ')} ${l.people[0].act}` : l.layout === 'photo' ? `photo ${l.picture}` : l.layout === 'painted' ? kindOfPainted(l) : l.layout);
 
 /** When a mouth moves: with each word, for about as long as it takes to say it. */
 const mouth = (said: Said[]): [number, number][] => said.map((w, i) => [r2(w.from), r2(Math.min(said[i + 1]?.from ?? Infinity, w.from + 0.14 + w.text.length * 0.065))]);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The page of one scene. `art` gives the file of a thing, or null when there is no drawing of it. */
-export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette | Colours, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0, /** In 3D: gives what a thing is made of. The arrangement and its times are the same as in flat. */ solid?: { of: (file: string) => Pick<SolidThing, 'thing' | 'svg' | 'photo'>; font: string }, tweak: VideoTweak = {}, /** The pictures of a clip, in a folder beside the page. */ film?: { folder: string; frames: number }, photo?: Photo): { html: string; sounds: VideoCue[]; scene?: SolidScene } {
+export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette | Colours, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0, /** In 3D: gives what a thing is made of. The arrangement and its times are the same as in flat. */ solid?: { of: (file: string) => Pick<SolidThing, 'thing' | 'svg' | 'photo'>; font: string }, tweak: VideoTweak = {}, /** The pictures of a clip, in a folder beside the page. */ film?: { folder: string; frames: number }, photo?: Photo, painted?: Painted[]): { html: string; sounds: VideoCue[]; scene?: SolidScene } {
   const { width: W, height: H } = SIZE[shape];
   const tall = shape === 'tall';
   const c = typeof palette === 'string' ? PALETTES[palette] : palette;
@@ -264,6 +267,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
   const above = (text: string) => (text ? `<div style="color:#fff;text-shadow:0 2px 6px #000a,0 0 40px #0009">${headline(text, TOP, 2, tall ? 104 : 92, 0.1).html}</div>` : '');
   const filled = (body: string) => ({ sounds: [], html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body style="background:#000">${body}</body></html>` });
   if (l.layout === 'photo') return filled(photoBody(photo!, shape, seconds, l.move, again) + above(l.title));
+  if (l.layout === 'painted') return { ...filled(paintedBody(painted!, shape, seconds) + above(l.title)), sounds: soundsOf(painted!) };
   if (l.layout === 'clip') {
     const { folder, frames } = film!;
     // The whole clip lasts as long as the scene. The picture before the next one is there already.

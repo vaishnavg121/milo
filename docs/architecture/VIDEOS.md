@@ -75,6 +75,18 @@ real bodies. The plane where things stand lies exactly on the pixels of the pict
 - A page on the disk may load scripts but no other files, so each person lies beside it as `people-<name>.js`.
 - Another style later: a scene with people is marked to be drawn again, the others are kept.
 
+## Painted anime
+
+The owner's wish of 2 January 2027: films like Your Name or Demon Slayer, with their own people. Code alone does not draw that, so a model for pictures paints each shot and Milo moves it (`paint.ts`, `painted.ts`).
+
+1. **The people.** Before the first scene a model chooses the manner (`MANNERS`: feature, tender, thriller, battle), the place, and a description of each person. The same words go into every picture (`promptOf`), which is what keeps a person the same. No name of an existing work, figure or artist may be in it.
+2. **The shots.** For each scene a model writes one to six shots: what the picture shows, the camera, the weather, and for fights `dash`, `slash` or `impact`. A shot may begin at a word of the voice (`times`).
+3. **The pictures.** `MediaService.paint`: Anima Turbo on this computer, else a connected service, else Z-Image-Turbo. They lie in `parts/painted` under the hash of their words, so nothing is painted twice. Asking for a scene again paints new ones.
+4. **The look at them.** A model that sees pictures says whether something is broken (then it is painted again, twice at most) and where hair, cloth, sky, water and lights are. Without one only the camera and the weather move.
+5. **The movement.** One WebGL shader: the camera past what is near (depth as for photos), hair and cloth in waves on every second frame, drifting sky, shimmering water, grain. Fights get drums, smears and short black-and-white frames: **three flashes a second at most** (`flashing`), because more can harm people.
+
+Colours and camera lie in the pictures, so changing them means new pictures; words, voice, music and captions change as in every video. Blender and 3D are not used.
+
 ## Photos with depth
 
 The arrangement `photo` shows one of the person's own photos over the whole screen, and the camera moves through it (`photo.ts`, a small shader of its own, in flat videos too). How near everything is comes from

@@ -85,7 +85,7 @@ async function setup({ editor = null as string | null, speech = true, models = '
     voices: new Tongues(s.tongues as never, () => { throw Error('no process in tests'); }, (text, language) => (said.push(`${language}: ${text}`), { samples: new Float32Array(/\p{L}/u.test(text) ? 4410 : 0).fill(0.2), rate: 44_100 })),
     effects: new Music(s.effects as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 }), EFFECTS),
     depth: { model: pretend(base, models) as never, close: () => {}, remove: async () => {} },
-    painter: new Painter(s.drawing as never, s.video as never, [process.execPath, PAINTER]),
+    painter: new Painter(s.drawing as never, s.video as never, s.drawing as never, [process.execPath, PAINTER]),
     card: async () => card, free: async () => s.free, changed: () => void s.changes++, waitMs, pollMs: 5,
     fetch: async (url, init) => {
       asked.push({ url, type: String(((init.headers || {}) as Record<string, string>)['content-type'] || ''), body: init.body ? Buffer.from(init.body as never).toString('latin1') : '' });

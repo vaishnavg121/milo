@@ -29,6 +29,10 @@ export const frames = (seconds: number) => Math.round((seconds * FPS) / 4) * 4 +
 const files = (folder: string, text: string) => ['--diffusion-model', path.join(folder, 'model.gguf'), '--vae', path.join(folder, 'vae.safetensors'), text, path.join(folder, 'text.gguf')];
 export const pictureArgs = (folder: string, prompt: string, [w, h]: [number, number], out: string, seed: number) =>
   ['-M', 'img_gen', ...files(folder, '--llm'), '-p', plain(prompt), '--cfg-scale', '1', '--steps', '8', '-W', String(w), '-H', String(h), '--seed', String(seed), ...LIGHT, '--disable-image-metadata', '-o', out];
+/** Ten steps. The first words are those that its makers advise for clean pictures that everybody may see. */
+export const animeArgs = (folder: string, prompt: string, [w, h]: [number, number], out: string, seed: number) =>
+  ['-M', 'img_gen', '--diffusion-model', path.join(folder, 'model.gguf'), '--vae', path.join(folder, 'vae.safetensors'), '--llm', path.join(folder, 'text.safetensors'), '-p', `masterpiece, best quality, score_7, safe. ${plain(prompt)}`, '--cfg-scale', '1', '--steps', '10', '--sampling-method', 'euler',
+    '-W', String(w), '-H', String(h), '--seed', String(seed), '--diffusion-fa', '--vae-tiling', ...LIGHT, '--disable-image-metadata', '-o', out];
 export const videoArgs = (folder: string, prompt: string, [w, h]: [number, number], seconds: number, out: string, seed: number, start?: string) =>
   ['-M', 'vid_gen', ...files(folder, '--t5xxl'), '-p', plain(prompt), '--cfg-scale', '1', '--sampling-method', 'lcm', '--steps', '3', '--sigmas', '1,0.757,0.522,0', '-W', String(w), '-H', String(h), '--video-frames', String(frames(seconds)), '--fps', String(FPS),
     '--seed', String(seed), '--vae-tiling', '--vae-tile-size', '256x256', ...LIGHT, '--disable-image-metadata', ...(start ? ['--init-img', start] : []), '-o', out];
@@ -38,7 +42,7 @@ export class Painter {
   private last: Promise<unknown> = Promise.resolve();
   private stop = new AbortController();
   /** `test` stands in for the program. */
-  constructor(readonly drawing: VoiceModel, readonly video: VoiceModel, private test?: string[]) {}
+  constructor(readonly drawing: VoiceModel, readonly video: VoiceModel, readonly anime: VoiceModel, private test?: string[]) {}
 
   /** The program from its archive. It gets its name only when it is whole. */
   private async engine(model: VoiceModel): Promise<string[]> {
@@ -91,6 +95,10 @@ export class Painter {
   picture(prompt: string, width: number, height: number, signal: AbortSignal): Promise<Buffer> {
     return this.make(this.drawing, 'png', 10 * MINUTE, (out) => pictureArgs(this.drawing.folder, prompt, localSize(width, height), out, randomInt(2 ** 31)), (file) => readFile(file), signal);
   }
+  /** A picture like one of an anime film. */
+  painted(prompt: string, width: number, height: number, signal: AbortSignal): Promise<Buffer> {
+    return this.make(this.anime, 'png', 10 * MINUTE, (out) => animeArgs(this.anime.folder, prompt, localSize(width, height), out, randomInt(2 ** 31)), (file) => readFile(file), signal);
+  }
   /** `start` is the first picture, already in the size of the video. `take` gets a file of this type. */
   film<T>(prompt: string, shape: VideoShape, seconds: number, start: Buffer | null, type: 'avi' | 'webm', take: (file: string) => Promise<T>, signal: AbortSignal): Promise<T> {
     const args = async (out: string, folder: string) => {
@@ -104,7 +112,7 @@ export class Painter {
     this.stop.abort();
     this.stop = new AbortController();
   }
-  async remove(part: 'drawing' | 'video') {
+  async remove(part: 'drawing' | 'anime' | 'video') {
     this.close();
     await this.last.catch(() => {});
     await this[part].remove();

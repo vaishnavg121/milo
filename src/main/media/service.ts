@@ -259,6 +259,19 @@ export class MediaService {
     if (!this.can('video')) throw Error('The video model is not on this computer.');
     await this.deps.painter.film(prompt, form, Math.min(MOST_VIDEO_SECONDS, seconds), null, 'avi', (made) => edit(program, { action: 'convert', inputs: [made], output: out }, path.dirname(out), stop), stop);
   }
+  /** Who can paint the shots of a film now, the best for it first. */
+  painters(): string[] {
+    return [...(this.can('anime') ? [MEDIA_WORDS.anime.model] : []), ...PICTURE_SERVICES.filter((s) => this.connected.includes(s.id)).map((s) => s.name), ...(this.can('drawing') ? [MEDIA_WORDS.drawing.model] : [])];
+  }
+  /** One painted picture as a PNG file. `share`: services that may learn from the words take part too. */
+  async paint(prompt: string, width: number, height: number, out: string, share: boolean, signal: AbortSignal): Promise<void> {
+    if (this.can('anime')) return void (await this.save(out, await this.deps.painter.painted(prompt, width, height, signal)));
+    const why: string[] = [];
+    const made = await this.online({ prompt, width, height, shown: [] }, !share, why, signal);
+    if (made) return void (await this.save(out, await shape(made.data, width, height, 'png')));
+    if (this.can('drawing')) return void (await this.save(out, await this.deps.painter.picture(prompt, width, height, signal)));
+    throw Error(`No picture was painted. ${why.join(' ') || 'No model for pictures is there.'}`);
+  }
   private mayFilmThere(place: MediaPlace) {
     return this.films && !place.secret;
   }
@@ -277,7 +290,7 @@ export class MediaService {
     return (this.card ??= await this.deps.card().catch(() => null));
   }
   private model(part: MediaPart) {
-    return { speech: this.deps.speech.model, voices: this.deps.voices.model, moods: this.deps.moods.model, music: this.deps.music.model, effects: this.deps.effects.model, drawing: this.deps.painter.drawing, depth: this.deps.depth.model, video: this.deps.painter.video }[part];
+    return { speech: this.deps.speech.model, voices: this.deps.voices.model, moods: this.deps.moods.model, music: this.deps.music.model, effects: this.deps.effects.model, drawing: this.deps.painter.drawing, anime: this.deps.painter.anime, depth: this.deps.depth.model, video: this.deps.painter.video }[part];
   }
   private blocked(part: MediaPart) {
     return this.card === undefined ? '' : tooSmall(part, this.card);
@@ -599,24 +612,12 @@ export class MediaService {
 
   // ------------------------------------------------------------- tools
 
-  private async picture(turn: Turn, args: Record<string, any>): Promise<Content[]> {
-    const { place, signal } = turn;
-    const file = await this.file(place.root, args.file, PICTURE, true);
-    const running = this.already(turn, file);
-    if (running) return running;
-    const prompt = String(args.prompt || '').trim();
-    if (prompt.length < 3 || prompt.length > 2000) throw new Told('Describe the picture in 3 to 2,000 characters.');
-    const size = (n: unknown) => Math.min(1920, Math.max(16, Math.round(Number(n) || 1024)));
-    const [width, height] = [size(args.width), size(args.height)];
-    if (Math.max(width, height) / Math.min(width, height) > 4) throw new Told('A picture is at most four times as wide as high, or the other way round.');
-    const names: unknown[] = Array.isArray(args.look_at) ? args.look_at.slice(0, 4) : [];
-    const shown = await Promise.all(names.map(async (n) => small(await this.held(place.root, n, PICTURE), 511)));
-    const why: string[] = [];
-    let made: { data: Buffer; by: string } | null = null;
+  /** A picture from the first connected service that makes one, or null. `why` gets what was in the way. */
+  private async online({ prompt, width, height, shown }: Wish, secret: boolean | undefined, why: string[], signal: AbortSignal): Promise<{ data: Buffer; by: string } | null> {
     for (const service of PICTURE_SERVICES) {
       const access = await this.key(service.id);
       if (!access) continue;
-      if (place.secret && !service.private) {
+      if (secret && !service.private) {
         why.push(`${service.name} is left out, because this project is private.`);
         continue;
       }
@@ -630,8 +631,7 @@ export class MediaService {
       // Counted before it is made: two at the same time must not go over the end together.
       if (units) this.use(units);
       try {
-        made = { data: await this.ask(service.id, access, wish, signal), by: service.name };
-        break;
+        return { data: await this.ask(service.id, access, wish, signal), by: service.name };
       } catch (e) {
         if (signal.aborted) throw e;
         if (!(e instanceof NoPicture)) {
@@ -644,6 +644,22 @@ export class MediaService {
         why.push(e.message);
       }
     }
+    return null;
+  }
+  private async picture(turn: Turn, args: Record<string, any>): Promise<Content[]> {
+    const { place, signal } = turn;
+    const file = await this.file(place.root, args.file, PICTURE, true);
+    const running = this.already(turn, file);
+    if (running) return running;
+    const prompt = String(args.prompt || '').trim();
+    if (prompt.length < 3 || prompt.length > 2000) throw new Told('Describe the picture in 3 to 2,000 characters.');
+    const size = (n: unknown) => Math.min(1920, Math.max(16, Math.round(Number(n) || 1024)));
+    const [width, height] = [size(args.width), size(args.height)];
+    if (Math.max(width, height) / Math.min(width, height) > 4) throw new Told('A picture is at most four times as wide as high, or the other way round.');
+    const names: unknown[] = Array.isArray(args.look_at) ? args.look_at.slice(0, 4) : [];
+    const shown = await Promise.all(names.map(async (n) => small(await this.held(place.root, n, PICTURE), 511)));
+    const why: string[] = [];
+    const made = await this.online({ prompt, width, height, shown }, place.secret, why, signal);
     const saved = async (data: Buffer, by: string, more = ''): Promise<Content[]> => {
       const type: PictureType = /\.png$/i.test(file) ? 'png' : /\.webp$/i.test(file) ? 'webp' : 'jpeg';
       await this.save(file, await shape(data, width, height, type));
