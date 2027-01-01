@@ -30,7 +30,8 @@ export function formula(text: string, known: string[]): (names: Names) => number
   const local = [...known];
   const wrong = (what: string) => Error(`${what} in “${text.slice(0, 80)}”`);
   const take = (w: string) => words[i] === w && (i++, true);
-  const need = (w: string) => { if (!take(w)) throw wrong(`“${w}” is missing`); };
+  // Models forget the last brackets now and then. Where nothing follows, it is clear what was meant.
+  const need = (w: string) => { if (!take(w) && !(w === ')' && i >= words.length)) throw wrong(`“${w}” is missing`); };
   const two = (next: () => Node, signs: Record<string, (a: number, b: number) => number>): (() => Node) => () => {
     let a = next();
     while (words[i] !== undefined && own(signs, words[i])) {
@@ -110,9 +111,13 @@ const chart = z.object({
 });
 const example = z.object({
   title: words(160), text: z.string().max(1500).optional(),
-  inputs: z.array(z.object({ id: name, label: words(80), value: number, min: number, max: number, step: number.positive().optional(), unit: z.string().max(16).default('') })).min(1).max(8),
+  inputs: z.array(z.object({
+    id: name, label: words(80), value: number, min: number.optional(), max: number.optional(), step: number.positive().optional(), unit: z.string().max(16).default(''),
+    /** Only these values, by their names. */ choices: z.array(z.object({ value: number, label: words(60) })).min(2).max(12).optional(),
+  })).min(1).max(8),
   results: z.array(z.object({ id: name.optional(), label: words(100), formula: worked, unit: z.string().max(16).default(''), digits: z.number().int().min(0).max(8).optional(), /** How it is worked out, in words. */ why: z.string().max(400).optional() })).min(1).max(10),
-  chart: z.object({ x: z.object({ label: z.string().max(80).default(''), from: worked, to: worked }), y: z.object({ label: z.string().max(80).default('') }).default({ label: '' }), lines: z.array(z.object({ label: z.string().max(60).default(''), formula: worked })).min(1).max(4) }).optional(),
+  chart: z.object({ x: z.object({ label: z.string().max(80).default(''), from: worked, to: worked }), y: z.object({ label: z.string().max(80).default('') }).default({ label: '' }), lines: z.array(z.object({ label: z.string().max(60).default(''), formula: worked })).min(1).max(6) }).optional(),
+  /** Said by Milo: a graph or a line of it did not work out and is left out. */ left: z.boolean().default(false).catch(false),
 });
 const question = z.object({ question: words(1200), choices: z.array(z.union([words(400), number.transform(String)])).min(2).max(6).optional(), answer: z.union([number, words(400)]), /** How far off a number may be. */ tolerance: number.min(0).optional(), unit: z.string().max(16).optional(), why: z.string().max(1500).default('') });
 const quiz = z.object({ title: z.string().max(160).default('Test yourself'), questions: z.array(question).min(1).max(20) });
@@ -194,15 +199,32 @@ export function readRich(kind: RichKind, text: string): { rich: Rich } | { wrong
     } else {
       const { data } = rich;
       for (const i of data.inputs) {
-        if (i.min >= i.max) throw Error(`${i.label} has no room between its smallest and its largest value.`);
-        i.value = between(i.value, i.min, i.max);
+        if (i.choices) {
+          if (!i.choices.some((c) => c.value === i.value)) i.value = i.choices[0].value;
+          continue;
+        }
+        const [min, max] = [(i.min ??= Math.min(0, i.value * 3)), (i.max ??= Math.max(1, i.value * 3))];
+        if (min >= max) throw Error(`${i.label} has no room between its smallest and its largest value.`);
+        i.value = between(i.value, min, max);
       }
       const ids = [...data.inputs.map((i) => i.id), ...data.results.flatMap((r) => r.id || [])];
       if (new Set(ids).size !== ids.length) throw Error('Two values have the same name.');
       const { names, results } = workOut(data, starting(data));
       const bad = results.findIndex((v) => !Number.isFinite(v));
       if (bad >= 0) throw Error(`${data.results[bad].label} cannot be worked out.`);
-      if (data.chart && !lines(data, names, 24).some((l) => l.points.filter((p) => p.every(Number.isFinite)).length > 1)) throw Error('The lines of the graph cannot be worked out.');
+      if (data.chart) {
+        // The numbers are right without the graph too, so a faulty line costs only itself.
+        const all = data.chart.lines;
+        const fine = all.filter((line) => {
+          try {
+            return lines({ ...data, chart: { ...data.chart!, lines: [line] } }, names, 24)[0].points.filter((p) => p.every(Number.isFinite)).length > 1;
+          } catch {
+            return false;
+          }
+        });
+        data.left = fine.length < all.length;
+        data.chart = fine.length ? { ...data.chart, lines: fine } : undefined;
+      }
     }
   } catch (e) {
     return { wrong: (e as Error).message, half: false };
@@ -240,7 +262,7 @@ type is line, bar or scatter. For scatter, or numbers on both axes, a series has
 \`\`\`milo-example
 {"title":"Compound interest","text":"How money grows when the interest stays in.","inputs":[{"id":"P","label":"Starting amount","value":1000,"min":100,"max":10000,"step":100,"unit":"€"},{"id":"r","label":"Interest per year","value":5,"min":0,"max":15,"step":0.5,"unit":"%"},{"id":"n","label":"Years","value":10,"min":1,"max":40,"step":1}],"results":[{"id":"FV","label":"After these years","formula":"P*(1+r/100)^n","unit":"€","digits":2,"why":"Each year the whole amount grows by r percent."}],"chart":{"x":{"label":"Years","from":0,"to":"n"},"y":{"label":"Amount (€)"},"lines":[{"label":"With interest","formula":"P*(1+r/100)^x"}]}}
 \`\`\`
-Formulas know + - * / ^ ( ), the ids of inputs and of results before them, pi, sqrt, exp, ln, log, sin, cos, tan (in radians; rad(x) turns degrees), min, max, abs, round, if(a>b, c, d) and sum(t, 1, n, C/(1+r/100)^t). In the lines of the chart, x is the place on the axis.
+Formulas know + - * / ^ ( ), the ids of inputs and of results before them, pi, sqrt, exp, ln, log, sin, cos, tan (in radians; rad(x) turns degrees), min, max, abs, round, if(a>b, c, d) and sum(t, 1, n, C/(1+r/100)^t). In the lines of the chart, x is the place on the axis. An input with a few fixed values has "choices":[{"value":1,"label":"Yearly"},{"value":12,"label":"Monthly"}] instead of min and max.
 \`\`\`milo-quiz
 {"title":"Test yourself","questions":[{"question":"What does a higher interest rate do to the present value?","choices":["It rises","It falls","Nothing"],"answer":"It falls","why":"Later money is discounted more."},{"question":"1000 € at 5% for 2 years, with compound interest?","answer":1102.5,"unit":"€","why":"1000 × 1.05² = 1102.50"}]}
 \`\`\`

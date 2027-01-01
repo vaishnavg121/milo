@@ -41,6 +41,10 @@ circle.rich-dot, .rich-dot circle { stroke: var(--surface); stroke-width: 2; }
 
 .rich-inputs { display: grid; gap: 8px; }
 .rich-input { display: grid; grid-template-columns: minmax(110px, 190px) minmax(80px, 1fr) 132px; align-items: center; gap: 14px; min-height: 34px; }
+.rich-input.has-choices { grid-template-columns: minmax(110px, 190px) 1fr; }
+.rich-input.has-choices > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.rich-input.has-choices button { min-height: 32px; padding: 0 14px; border-radius: 99px; background: var(--raised); font-size: 13px; }
+.rich-input.has-choices button[aria-pressed='true'] { background: var(--text); color: var(--surface); }
 .rich-input input[type='range'] { width: 100%; accent-color: var(--accent); cursor: pointer; }
 .rich-input label, .rich-answer label { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 99px; background: var(--raised); }
 .rich-card .rich-input label input, .rich-large .rich-input label input, .rich-card .rich-answer label input { flex: 1; min-width: 0; width: 100%; height: auto; min-height: 0; border: 0; border-radius: 0; padding: 0; background: none !important; box-shadow: none !important; outline: 0; color: var(--text); font: inherit; text-align: right; font-variant-numeric: tabular-nums; }
@@ -85,5 +89,6 @@ circle.rich-dot, .rich-dot circle { stroke: var(--surface); stroke-width: 2; }
 @media (hover: hover) { .rich-foot button:hover, .rich-choices button:not([aria-disabled='true']):hover, .rich-end li button:hover, .rich-card > header button:hover { background: color-mix(in srgb, var(--text) 13%, var(--surface)); } }
 @container (max-width: 520px) {
   .rich-input { grid-template-columns: 1fr 124px; gap: 4px 12px; }
+  .rich-input.has-choices { grid-template-columns: 1fr; }
   .rich-input input[type='range'] { grid-column: 1 / -1; grid-row: 2; height: 30px; }
 }

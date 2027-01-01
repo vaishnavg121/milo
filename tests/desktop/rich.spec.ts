@@ -83,6 +83,13 @@ test('an answer holds an example with values to change, a graph that can be read
     await quiz.getByRole('button', { name: 'Try it again' }).click();
     await expect(quiz.getByText('Question 1 of 2')).toBeVisible();
 
+    // What a free model really wrote: an input with a few values to choose from, and a bracket forgotten.
+    const real = page.getByRole('region', { name: 'Bond Duration Calculator' });
+    await expect(real.locator('dd').nth(6)).toHaveText('7.7217');
+    await real.getByRole('group', { name: 'Coupons per year' }).getByRole('button', { name: 'Semi-annual' }).click();
+    await expect(real.locator('dd').nth(6)).toHaveText('7.7946');
+    await shot(real, 'rich-real');
+
     await expect(page.getByText('The model wrote an example that Milo cannot draw.')).toBeVisible();
     // Nothing is wider than the answer.
     expect(await page.locator('.history-scroll').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);

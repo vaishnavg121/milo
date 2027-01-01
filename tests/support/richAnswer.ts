@@ -1,3 +1,5 @@
+import { DURATION } from '../fixtures/richReal';
+
 /** An answer as a model writes it when it teaches something: an example to play with, a graph and a quiz. */
 const block = (kind: string, data: object) => `\`\`\`${kind}\n${JSON.stringify(data)}\n\`\`\``;
 export const TAUGHT = [
@@ -17,5 +19,6 @@ export const TAUGHT = [
       { question: 'What is $1000 in two years worth today, at 5% a year?', answer: 907.03, tolerance: 0.5, unit: '$', why: '$\\frac{1000}{1.05^2} = 907.03$' },
     ],
   }),
+  `\`\`\`milo-example\n${DURATION}\n\`\`\``,
   block('milo-example', { title: 'Broken', inputs: [{ id: 'a', label: 'A', value: 1, min: 0, max: 2 }], results: [{ label: 'B', formula: 'window.close()' }] }),
 ].join('\n\n');

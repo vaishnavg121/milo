@@ -48,13 +48,20 @@ function Example({ data, large, Text }: Part<RichExample>) {
       {data.text && <div className="rich-words"><Text content={data.text} /></div>}
       <div className="rich-inputs">
         {data.inputs.map((i) => {
-          const step = i.step ?? Number(((i.max - i.min) / 200).toPrecision(1));
+          if (i.choices)
+            return (
+              <div className="rich-input has-choices" key={i.id}>
+                <span>{i.label}</span>
+                <div role="group" aria-label={i.label}>{i.choices.map((c) => <button type="button" key={c.value} aria-pressed={values[i.id] === c.value} onClick={() => put(i.id, c.value)}>{c.label}</button>)}</div>
+              </div>
+            );
+          const min = i.min!, max = i.max!, step = i.step ?? Number(((max - min) / 200).toPrecision(1));
           return (
             <div className="rich-input" key={i.id}>
               <span id={`${i.id}-name`}>{i.label}</span>
-              <input type="range" aria-label={i.label} min={i.min} max={i.max} step={step} value={values[i.id]} onChange={(e) => { put(i.id, Number(e.target.value)); setTyped(({ [i.id]: _gone, ...rest }) => rest); }} />
+              <input type="range" aria-label={i.label} min={min} max={max} step={step} value={values[i.id]} onChange={(e) => { put(i.id, Number(e.target.value)); setTyped(({ [i.id]: _gone, ...rest }) => rest); }} />
               <label><input inputMode="decimal" aria-label={`${i.label}, as a number`} value={typed[i.id] ?? String(values[i.id])}
-                onChange={(e) => { setTyped({ ...typed, [i.id]: e.target.value }); const v = asNumber(e.target.value); if (Number.isFinite(v)) put(i.id, Math.min(i.max, Math.max(i.min, v))); }} onBlur={() => setTyped(({ [i.id]: _gone, ...rest }) => rest)} />{i.unit && <em>{i.unit}</em>}</label>
+                onChange={(e) => { setTyped({ ...typed, [i.id]: e.target.value }); const v = asNumber(e.target.value); if (Number.isFinite(v)) put(i.id, Math.min(max, Math.max(min, v))); }} onBlur={() => setTyped(({ [i.id]: _gone, ...rest }) => rest)} />{i.unit && <em>{i.unit}</em>}</label>
             </div>
           );
         })}
@@ -70,6 +77,7 @@ function Example({ data, large, Text }: Part<RichExample>) {
         ))}
       </dl>
       {plot && <RichPlot kind="line" lines={plot} xLabel={data.chart!.x.label} yLabel={data.chart!.y.label} title={data.title} height={large ? 420 : 240} />}
+      {data.left && <p className="rich-how">A line of the graph did not work out, so it is not shown.</p>}
       {changed && <div className="rich-foot"><button type="button" onClick={() => { setValues(starting(data)); setTyped({}); }}><RotateCcw size={14} aria-hidden="true" />Back to the first values</button></div>}
     </>
   );
