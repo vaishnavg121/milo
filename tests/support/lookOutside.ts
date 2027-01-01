@@ -9,7 +9,7 @@ import type { PageLook } from '../../src/main/pageLook';
 /** Milo's own look at a page (src/main/pageLook.ts), for a test that runs outside the app: in an Electron of its own. */
 export function lookOutside() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'milo-look-'));
-  for (const part of ['pageLook', 'pageCss', 'pageTry'])
+  for (const part of ['pageLook', 'pageCss', 'pageTry', 'pageWalk'])
     writeFileSync(path.join(dir, `${part}.js`), ts.transpileModule(readFileSync(path.resolve(`src/main/${part}.ts`), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText);
   const main = path.join(dir, 'main.cjs');
   writeFileSync(main, `const exports_ = require('./pageLook.js');\nconst { app } = require('electron');\napp.setPath('userData', ${JSON.stringify(path.join(dir, 'data'))});\napp.on('window-all-closed', () => {});\napp.whenReady().then(() => exports_.lookAtPage(process.env.MILO_LOOK)).then((r) => { require('node:fs').writeFileSync(process.env.MILO_LOOK_RESULT, JSON.stringify(r)); app.exit(0); }, () => app.exit(1));\n`);
