@@ -937,7 +937,7 @@ export class VideoService {
       console.warn('Milo: a scene was not made better:', first(e));
     }
   }
-  /** Null: no model that sees pictures is there. */
+  /** Null: no model that sees pictures is there. A scene that Milo arranged is right without a look, so nobody is waited for. */
   private async seen(v: Own, s: VideoScene, d: Drawn, chatId: string, parts: string, signal: AbortSignal): Promise<Seen | null> {
     const trial = path.join(parts, `.${s.id}.html`);
     const file = path.join(parts, `look-${s.id}.jpg`);
@@ -945,7 +945,7 @@ export class VideoService {
     try {
       await writeFile(trial, d.html);
       await this.on(v, s, trial, parts, async (stage) => writeFile(file, await stage.sheet(moments, v.shape === 'tall' ? 480 : 760)));
-      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], PATIENCE_LOOK);
+      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], d.plan ? 0 : PATIENCE_LOOK);
     } catch (e) {
       signal.throwIfAborted();
       console.warn('Milo: nobody looked at a scene:', first(e));
