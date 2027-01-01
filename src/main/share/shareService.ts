@@ -80,6 +80,8 @@ export class ShareService {
   private links = new Map<string, BoxLink>();
   private working = new Map<string, Promise<void>>();
   private seen = new Map<string, string>();
+  /** After an error Milo waits longer each time, so that a full box is not sent the same film again and again. */
+  private rests = new Map<string, { until: number; n: number }>();
   private copies = new Map<string, Copy>();
   private timer: NodeJS.Timeout | null = null;
   private closed = false;
@@ -376,7 +378,7 @@ export class ShareService {
   }
   /** A cheap look whether the conversation changed. */
   private look(s: Mine | Theirs) {
-    if (this.links.get(s.box)?.state !== 'ready') return;
+    if (this.links.get(s.box)?.state !== 'ready' || (this.rests.get(s.box)?.until ?? 0) > Date.now()) return;
     const chats = [...(isMine(s) ? [s.chatId] : []), ...(s.branches || []).map((b) => b.chatId)];
     if (!chats.length && !Object.keys(outOf(s).told).length) return;
     const now = chats.map((id) => this.deps.chat(id)).map((chat) => `${chat?.updatedAt} ${chat?.title} ${chat?.messages.length} ${chat?.messages.at(-1)?.state}`).join() + this.saved.name;
@@ -386,8 +388,10 @@ export class ShareService {
   }
   /** One after another, and always with what holds at that moment. */
   private work(m: Mine | Theirs) {
-    const next = (this.working.get(m.box) || Promise.resolve()).then(() => (isMine(m) ? this.bring(m) : this.answer(m))).catch((e: Error) => {
+    const next = (this.working.get(m.box) || Promise.resolve()).then(() => (isMine(m) ? this.bring(m) : this.answer(m))).then(() => void this.rests.delete(m.box)).catch((e: Error) => {
       this.seen.delete(m.box);
+      const n = this.rests.get(m.box)?.n ?? 0;
+      this.rests.set(m.box, { n: n + 1, until: Date.now() + Math.min(5 * 60_000, (this.deps.lookMs ?? 4000) * 2 ** n) });
       const link = this.links.get(m.box);
       // A relay of a.61 lets only the owner write.
       if (link?.state === 'ready') link.error = !isMine(m) && e.message === 'Not allowed.' ? `Your answer is not with the others yet: ${m.by} has to set up the relay once more.` : e.message;
