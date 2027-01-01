@@ -46,7 +46,7 @@ test('a folder is shared: what is in it, a chat kept out, a new one, and an answ
     await a.page.locator('.project-actions').getByRole('button', { name: 'Share', exact: true }).click();
     const first = a.page.getByRole('dialog', { name: 'Share this project' });
     await expect(first.getByRole('checkbox', { name: /The lease/ })).toBeChecked();
-    await shot(a.page, 'folder-0-project');
+    await shot(a.page, '0-project');
     await first.getByRole('button', { name: 'Cancel' }).click();
 
     await a.page.getByRole('button', { name: 'Actions for the folder Bakery' }).click();
