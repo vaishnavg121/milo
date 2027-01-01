@@ -288,7 +288,7 @@ const SHOTS = {
     look({ shade: '#17143a', tint: '#dfe9ff', shift: -0.02, line: 0.003 });
     light(mix(-5, 2.6, ease(q, 0.2, 1.2)), 1.6, 3);
     body((z) => ({ ...STAND, head: [0.1 - 0.1 * open + Math.sin(z) * 0.01, 0.06 + 0.1 * ease(q, L - 1, L), 0.05] }), t, [0.5, -0.15, 0.1], { ...FACES[s.face], blink: Math.max(1 - open, q > 1.2 ? blinking(q + 1) : 0) });
-    const e = eyes(), m = TALL ? H * 0.44 : H * 0.42, near = TALL ? 0.62 : 0.5; see([e.x + 0.05, e.y + 0.01, e.z + near - q * 0.035], [e.x, e.y + (TALL ? 0.02 : 0.005), e.z], TALL ? 25 : 16, s.v % 2 ? 0.05 : -0.05);
+    const e = eyes(), m = TALL ? H * 0.44 : H * 0.42, near = TALL ? 0.62 : 0.5; see([e.x + 0.05, e.y + 0.01, e.z + near - q * 0.035], [e.x, e.y - (TALL ? 0.012 : 0.008), e.z], TALL ? 25 : 16, s.v % 2 ? 0.05 : -0.05);
     sky(B, [[0, '#0a0820'], [far(700), '#100d2e'], [far(1300), '#17123d']]);
     const h = mix(40, TALL ? 420 : 300, out(q, 0, 0.9)), slant = s.v % 2 ? -60 : 60;
     F.fillStyle = '#05040c';
