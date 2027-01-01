@@ -7,6 +7,7 @@
 - **Short clips by AI in a video, at most two.** You choose for each video whether Milo may use them, and who films them.
 - **Collaborators through GitHub.** As a third way, a shared chat can go through a private repository in your own GitHub account. It is encrypted before it leaves your computer, and when you stop sharing, Milo deletes the repository, or empties it where GitHub does not let it.
 - Scripts fill their time better, and Milo never makes up where a photo of yours was taken.
+- **Fixed:** a wish about one scene could change the voice or the captions of the whole video.
 
 ## 0.11.0-stage-a.65
 
