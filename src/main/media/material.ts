@@ -466,7 +466,7 @@ export class Material {
       const model = plan.like ? open.get(plan.like) : undefined;
       if (!plan.sure && frame) {
         const used = new Set(names.map((n) => found.get(n)!.name));
-        const other = files.filter((f) => (f.kind === 'film' || f.kind === 'picture') && !used.has(f.name) && !/(^|\/)Milo results\//i.test(f.name)).map((f) => f.name);
+        const other = files.filter((f) => (f.kind === 'film' || f.kind === 'picture') && !used.has(f.name) && f.name !== plan.like && !/(^|\/)(Milo results|references?|examples?|inspiration)\//i.test(f.name)).map((f) => f.name);
         const spare = [...new Set([...other, ...plan.parts.flatMap((p) => (p.over || []).map((o) => o.file))])];
         for (const [i, p] of placed.entries()) {
           if (!p.o?.words.length || p.part.mute || p.kind !== 'film' && p.kind !== 'sound') continue;
