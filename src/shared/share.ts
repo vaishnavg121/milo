@@ -15,6 +15,8 @@ export type MyShare = {
   box: string; chatId: string; title: string; people: SharePerson[]; invites: ShareInvite[]; state: ShareState; error: string;
   /** Bytes in the user's Cloudflare, and messages that still wait to go. */
   size: number; waiting: number; address: string;
+  /** Conversations in which others went on from this one, and whether something in them is new. */
+  answers: number; news: boolean;
   /** Turned off, and the online copy is not confirmed to be gone yet. */
   ending: boolean;
 };
@@ -22,9 +24,21 @@ export type MyShare = {
 export type TheirShare = {
   box: string; title: string; by: string; at: string; state: ShareState; error: string;
   phase: 'asking' | 'reading' | 'ended' | 'removed' | 'declined'; digits: string | null; news: boolean;
+  /** The user's own conversation, read together with the answers of the others. */
+  own: boolean;
+  /** The others can see what the user writes: the owner's Milo named them as a member. */
+  canAnswer: boolean;
 };
 export type SharedMessage = { id: string; role: 'user' | 'assistant'; by: string; text: string; at: string; did?: { commands: string[]; files: string[] }; /** Attachments that stayed with their owner. */ kept?: number };
-export type ShareView = { name: string; address: string; mine: MyShare[]; theirs: TheirShare[] };
+/** A conversation in which somebody went on from a shared one. Each has one writer: who started it. */
+export type SharedBranch = {
+  /** `<writer>.<id>`, as `after` of other branches and with a message behind a second dot, names a place. */
+  ref: string; /** The message it goes on from: an id in the shared conversation, or `<ref>.<id>` in a branch. */ after: string | null;
+  by: string; title: string; at: string; messages: SharedMessage[]; /** The user's own conversation. */ chatId?: string;
+};
+/** A conversation of the user that others see as an answer. */
+export type MyBranch = { chatId: string; box: string; title: string; by: string; waiting: number };
+export type ShareView = { name: string; address: string; mine: MyShare[]; theirs: TheirShare[]; branches: MyBranch[] };
 export type SharePreview = { messages: number; hidden: number; files: number; size: number };
 export type ShareOperations = {
   'share.view': { input: undefined; output: ShareView };
@@ -38,7 +52,11 @@ export type ShareOperations = {
   /** `anyway`: takes it off the list although the online copy could not be deleted. */
   'share.stop': { input: { box: string; anyway?: true }; output: ShareView };
   'share.join': { input: { link: string }; output: { box: string } };
-  'share.read': { input: { box: string }; output: { share: TheirShare; messages: SharedMessage[] } };
+  'share.read': { input: { box: string }; output: { share: TheirShare; messages: SharedMessage[]; branches: SharedBranch[] } };
+  /** A new conversation of the user's own, with everything up to this message as a document. `back`: the others see it. */
+  'share.branch': { input: { box: string; after: string | null; back: boolean }; output: { chatId: string } };
+  /** The others do not see it any more. The conversation itself stays. */
+  'share.unbranch': { input: { chatId: string }; output: ShareView };
   'share.leave': { input: { box: string }; output: ShareView };
 };
 
@@ -46,9 +64,10 @@ const text = (most: number) => z.string().max(most);
 const key = z.string().regex(/^[\w-]{43}$/);
 /** What a member's Milo puts into the box, before it is encrypted. Read as strictly as anything from outside. */
 export const shareContent = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('about'), title: text(300), by: text(60) }),
+  z.object({ t: z.literal('about'), title: text(300), by: text(60), people: z.array(z.object({ key, name: text(60) })).max(40).optional() }),
+  z.object({ t: z.literal('branch'), id: text(80), title: text(300), after: text(220).nullable(), at: text(40) }),
   z.object({
-    t: z.literal('message'), id: text(80), role: z.enum(['user', 'assistant']), by: text(60), text: text(LONGEST_MESSAGE + 200), at: text(40),
+    t: z.literal('message'), /** The branch it belongs to; none: the shared conversation itself. */ branch: text(80).optional(), id: text(80), role: z.enum(['user', 'assistant']), by: text(60), text: text(LONGEST_MESSAGE + 200), at: text(40),
     did: z.object({ commands: z.array(text(300)).max(20), files: z.array(text(300)).max(40) }).optional(), kept: z.number().int().min(0).max(1000).optional(),
   }),
   z.object({ t: z.literal('gone'), ids: z.array(text(80)).max(500) }),

@@ -126,7 +126,7 @@ const operations: Operation[] = [
   'message.save',
   'search',
   'preferences.update',
-  'share.view', 'share.set', 'share.preview', 'share.start', 'share.invite', 'share.uninvite', 'share.decide', 'share.remove', 'share.stop', 'share.join', 'share.read', 'share.leave',
+  'share.view', 'share.set', 'share.preview', 'share.start', 'share.invite', 'share.uninvite', 'share.decide', 'share.remove', 'share.stop', 'share.join', 'share.read', 'share.leave', 'share.branch', 'share.unbranch',
   'phone.view', 'phone.configure', 'phone.deploy', 'phone.invite', 'phone.confirm', 'phone.remove', 'phone.windows',
   'app.info',
   'app.storage',

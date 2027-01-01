@@ -1028,6 +1028,11 @@ function createSharing() {
     refuse: (id) => (repository.isIncognito(id) ? 'An incognito chat is not shared.' : SideChatService.isSide(repository, id) ? 'A side chat is not shared.' : null),
     clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
     label: (runtime) => (runtime?.startsWith('milo:') ? 'Milo' : runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode')),
+    begin: async (title, file, text) => {
+      const { id } = repository.createChat(title);
+      await attachments.shared(id, file, text);
+      return id;
+    },
     relay: () => repository.setting('phone.relay', '') || (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
     changed: () => push({ type: 'share' }),
     asked: (name, title) => notify('always', `Let ${name} read a chat?`, `“${title}”. Compare the number in the chat’s menu, Share.`),
@@ -1155,6 +1160,8 @@ async function dispatch(operation: Operation, input: any) {
       case 'share.join': return s.join(input.link);
       case 'share.read': return s.read(input.box);
       case 'share.leave': return s.leave(input.box);
+      case 'share.branch': return s.branch(input.box, input.after, input.back);
+      case 'share.unbranch': return s.unbranch(input.chatId);
     }
   }
   if (operation.startsWith('phone.')) {

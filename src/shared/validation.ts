@@ -983,6 +983,8 @@ export const schemas = {
   'share.join': z.strictObject({ link: z.string().max(4000) }),
   'share.read': z.strictObject({ box: shareBox }),
   'share.leave': z.strictObject({ box: shareBox }),
+  'share.branch': z.strictObject({ box: shareBox, after: z.string().max(220).nullable(), back: z.boolean() }),
+  'share.unbranch': z.strictObject({ chatId: id }),
   'phone.view': empty,
   'phone.deploy': empty,
   'phone.configure': z.strictObject({ on: z.boolean().optional(), manages: z.boolean().optional(), relay: z.string().trim().max(200).optional(), reconnect: z.literal(true).optional() }),

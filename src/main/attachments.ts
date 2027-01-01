@@ -531,6 +531,10 @@ export class AttachmentService {
     const body = text.trim().replace(/\r\n/g, '\n');
     return this.store(chatId, `From ${from === 'main' ? 'Main' : 'Side'} Chat (${source})`, Buffer.from(body), 'text/plain', 'text', { preview: body.slice(0, MAX_EXCERPT_PREVIEW) });
   }
+  /** What somebody else shared, as a document: text to read, never the user's own words. */
+  async shared(chatId: string, name: string, text: string) {
+    return this.store(chatId, name, Buffer.from(text), 'text/markdown', 'text', { preview: text.slice(0, MAX_EXCERPT_PREVIEW) });
+  }
   async pasteImage(chatId: string, mime: string, base64: string) {
     if (mime !== 'image/png' || !base64 || base64.length > 28 * MB)
       throw Error('Pasted image exceeds supported PNG size.');

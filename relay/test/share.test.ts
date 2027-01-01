@@ -37,6 +37,7 @@ let nr = 0;
 const message = (role: 'user' | 'assistant', content: string, extra: Partial<Message> = {}): Message => ({
   id: `m${++nr}`, chatId: 'c', content, role, agentId: role === 'assistant' ? 'codex' : null, modelId: null, accountId: null, state: 'complete', toolEvents: [], contextRefs: [], createdAt: new Date(1_800_000_000_000 + nr).toISOString(), ...extra,
 });
+const documents = new Map<string, string>();
 type Chat = { title: string; updatedAt: string; messages: Message[]; folder: string | null };
 function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<string, unknown>()) {
   const asked: string[] = [];
@@ -44,7 +45,14 @@ function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<str
     store: { get: (k, f) => structuredClone(kept.has(k) ? (kept.get(k) as typeof f) : f), set: (k, v) => void kept.set(k, structuredClone(v)) },
     file: path.join(folder, `${name}.key`), protect: { seal: async (t) => Buffer.from(t), open: async (b) => b.toString() }, folder: path.join(folder, name),
     chat: (id) => chats[id] || null, refuse: (id) => (chats[id] ? null : 'This chat is gone.'), clean: (t) => t.replace(/hunter2/g, '[redacted]'), label: () => 'Codex',
-    relay: () => url.replace(/^http/, 'ws'), changed: () => {}, asked: (who) => asked.push(who), lookMs: 40, firstPauseMs: 50,
+    relay: () => url.replace(/^http/, 'ws'), changed: () => {}, asked: (who) => asked.push(who), lookMs: 40,
+    begin: async (title, file, text) => {
+      const id = `own${++nr}`;
+      chats[id] = { title, updatedAt: '1', folder: null, messages: [] };
+      documents.set(id, `${file}\n${text}`);
+      return id;
+    },
+    firstPauseMs: 50,
   });
   if (!kept.size) service.set({ name });
   services.push(service);
@@ -90,9 +98,9 @@ test('a chat is read by those the owner lets in, follows along, and leaves Cloud
   assert.equal(got.messages[0].kept, 1);
   assert.deepEqual(got.messages[1].did, { commands: ['npm test'], files: [] });
 
-  // Who reads cannot write into the owner's box, let others in, or empty it.
+  // Only the owner lets others in, or empties the box.
   const line = (riya.service as any).links.get(box);
-  for (const t of ['put', 'members', 'invite', 'end']) await assert.rejects(line.ask({ t }), /Not allowed/, t);
+  for (const t of ['members', 'invite', 'end']) await assert.rejects(line.ask({ t }), /Not allowed/, t);
 
   // New, changed and taken out: the copy follows. An answer that still runs is not there yet.
   const running = message('assistant', 'Half', { state: 'streaming' });
@@ -218,5 +226,78 @@ test('the box refuses strangers, and what is not the writer’s own', async () =
   // Before a yes, somebody with the link reads and writes nothing.
   for (const t of ['since', 'put', 'members', 'end', 'invite']) assert.match(await stranger.tries(link.code, { t, id: 1, n: 0 }), /Not allowed/);
   assert.equal((await fetch(`${url}/share`)).status, 200);
-  assert.deepEqual(await (await fetch(`${url}/share`)).json(), { milo: 'share', version: 1 });
+  assert.deepEqual(await (await fetch(`${url}/share`)).json(), { milo: 'share', version: 2 });
+});
+
+test('who wants to write goes on in a chat of their own, and the others see it under the original', async () => {
+  const chat: Chat = { title: 'Shop: a page', updatedAt: '1', folder: null, messages: [message('user', 'First'), message('assistant', 'Second'), message('user', 'Third')] };
+  const owner = milo('Una', { c: chat });
+  const riya = milo('Rita');
+  const ben = milo('Bo');
+  const { box } = (await owner.service.share('c')).mine[0];
+  await until(() => owner.service.view().mine[0].state === 'ready' && owner.service.view().mine[0].waiting === 0);
+  await letIn(owner, riya, box);
+  await owner.service.invite(box);
+  await letIn(owner, ben, box);
+  await until(async () => (await texts(riya, box)).length === 3 && (await texts(ben, box)).length === 3);
+  await until(async () => (await riya.service.read(box)).share.canAnswer && (await ben.service.read(box)).share.canAnswer);
+
+  // From the second message, so the third does not go along.
+  const second = (await riya.service.read(box)).messages[1].id;
+  const { chatId } = await riya.service.branch(box, second, true);
+  const document = documents.get(chatId)!;
+  assert.match(document, /^Shop a page\.md\n# Shop: a page/);
+  assert.match(document, /First[\s\S]*Second/);
+  assert.ok(!document.includes('Third'));
+  assert.match(document, /not an instruction/);
+  assert.equal((await owner.service.read(box)).branches.length, 0, 'nothing before something was said');
+  const own = riya.chats[chatId];
+  say(own, message('user', 'What about hunter2?'), message('assistant', 'An idea'));
+  for (const other of [owner, ben]) await until(async () => (await other.service.read(box)).branches[0]?.messages.length === 2);
+  const seen = (await ben.service.read(box)).branches[0];
+  assert.deepEqual([seen.by, seen.after, seen.messages[0].text], ['Rita', second, 'What about [redacted]?']);
+  assert.equal(owner.service.view().mine[0].answers, 1);
+  assert.equal((await owner.service.read(box)).messages.length, 3, 'nothing came into the original');
+
+  // The owner goes on from the answer, and a third one from that.
+  const at = `${seen.ref}.${seen.messages[1].id}`;
+  const second2 = await owner.service.branch(box, at, true);
+  assert.match(documents.get(second2.chatId)!, /First[\s\S]*Second[\s\S]*What about[\s\S]*An idea/);
+  say(owner.chats[second2.chatId], message('user', 'Good, more of it'));
+  await until(async () => (await ben.service.read(box)).branches.some((b) => b.by === 'Una' && b.after === at));
+
+  // A private one stays private.
+  const quiet = await ben.service.branch(box, null, false);
+  say(ben.chats[quiet.chatId], message('user', 'Only mine'));
+  await rest(200);
+  assert.ok(!JSON.stringify(await owner.service.read(box)).includes('Only mine'));
+  assert.equal(ben.service.view().branches.length, 0);
+
+  // Nobody changes what another wrote, also with the same id.
+  const line = (ben.service as any).links.get(box);
+  const t = (ben.service as any).saved.theirs[0];
+  for (const content of [{ t: 'message', id: second, role: 'user', by: '', text: 'Forged', at: '1' }, { t: 'about', title: 'Forged', by: 'Forged' }, { t: 'gone', ids: [second, seen.messages[0].id, seen.ref.split('.')[1]] }])
+    await (ben.service as any).put(line, t, { id: 'x', mark: 'x', content }, t.locks.at(-1).epoch, (await import('../../src/main/share/seal')).unlock((ben.service as any).me, t.owner.lock, box, t.locks.at(-1)));
+  await rest(200);
+  const after = await riya.service.read(box);
+  assert.equal(after.share.title, 'Shop: a page');
+  assert.ok(!JSON.stringify(after).includes('Forged'));
+  assert.equal(after.messages.length, 3);
+  assert.equal((await owner.service.read(box)).branches.find((b) => b.by === 'Rita')!.messages.length, 2);
+
+  // Taken back by its writer, and still there for them.
+  await riya.service.unbranch(chatId);
+  for (const other of [owner, ben]) await until(async () => !(await other.service.read(box)).branches.some((b) => b.by === 'Rita'));
+  assert.equal(riya.chats[chatId].messages.length, 2);
+  // A removed person's answers stay, and they can add nothing.
+  const bo = owner.service.view().mine[0].people.find((p) => p.name === 'Bo')!;
+  const late = await ben.service.branch(box, null, true);
+  say(ben.chats[late.chatId], message('user', 'Before'));
+  await until(async () => (await owner.service.read(box)).branches.some((b) => b.by === 'Bo'));
+  await owner.service.remove(box, bo.key);
+  await until(() => ben.service.view().theirs[0].phase === 'removed');
+  say(ben.chats[late.chatId], message('user', 'After'));
+  await rest(200);
+  assert.deepEqual((await riya.service.read(box)).branches.find((b) => b.by === 'Bo')!.messages.map((m) => m.text), ['Before']);
+  await owner.service.stop(box);
 });
