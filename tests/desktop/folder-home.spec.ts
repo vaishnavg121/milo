@@ -47,6 +47,13 @@ test('a folder has a home page, chats can be started in it, and Milo asks in its
     await row.hover();
     await expect(pill).toHaveCSS('opacity', '1');
     await shot(page, 'folder-pill');
+    // It stays in the row of the name when the folder is open.
+    const middle = async (l: ReturnType<Page['locator']>) => { const b = (await l.boundingBox())!; return b.y + b.height / 2; };
+    expect(Math.abs((await middle(pill)) - (await middle(row)))).toBeLessThan(2);
+    await row.click({ position: { x: 60, y: 12 } });
+    await expect(sidebar.locator('.folder-inside')).toBeVisible();
+    expect(Math.abs((await middle(pill)) - (await middle(row)))).toBeLessThan(2);
+    await shot(page, 'folder-pill-open');
     await pill.getByRole('button', { name: 'Home page of University' }).click();
     const home = page.locator('.folder-page');
     await expect(home.getByRole('heading', { name: 'University' })).toBeVisible();

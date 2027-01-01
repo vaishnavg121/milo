@@ -404,8 +404,8 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     await folder.click();
     await expect(menu.locator('.folder-inside')).toContainText('Essay outline');
 
-    // An open folder shows its two ways: its home page, and a chat that starts in it.
-    await menu.getByRole('group', { name: 'University' }).getByRole('button', { name: 'Home page' }).click();
+    // The pill of the computer stands in the row of the folder, without a pointer.
+    await menu.getByRole('group', { name: 'University' }).getByRole('button', { name: 'Home page of University' }).click();
     const home = phone.locator('.folder-page');
     await expect(home.getByRole('heading', { name: 'University' })).toBeVisible();
     await expect(home.locator('.chat-library-row')).toHaveCount(1);
@@ -420,7 +420,10 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     await away.getByRole('button', { name: 'Move to folder' }).click();
     await shot('phone-move');
     await away.getByRole('button', { name: 'University' }).click();
-    await expect(folder.locator('em')).toHaveText('2');
+    await expect(menu.locator('.folder-inside .recent-item')).toHaveCount(2);
+    const [own, name] = [(await menu.getByRole('group', { name: 'University' }).boundingBox())!, (await folder.boundingBox())!];
+    expect(Math.abs(own.y + own.height / 2 - name.y - name.height / 2)).toBeLessThan(2);
+    await shot('phone-folder-pill');
     await menu.getByRole('button', { name: 'New folder' }).click();
     await away.getByLabel('Name', { exact: true }).fill('Milo work');
     await away.getByRole('button', { name: 'Create folder' }).click();

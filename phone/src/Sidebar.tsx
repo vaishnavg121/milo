@@ -139,15 +139,15 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
     <div key={f.id} className="folder-block">
       <div className="sidebar-folder-head">
         <FolderRow folder={f} chats={parts.inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c)} />
-        {ready && <button type="button" className="phone-folder-more" aria-label={`Actions for the folder ${f.name}`} onClick={() => setActing({ folder: f.id })}><MoreHorizontal size={18} aria-hidden="true" /></button>}
+        {/* The pill of the computer. No pointer hovers here, so it is always there. */}
+        {ready && (
+          <div className="folder-pill" role="group" aria-label={f.name}>
+            <button type="button" aria-label={`Home page of ${f.name}`} onClick={() => to({ page: 'folder', id: f.id })}><House size={17} aria-hidden="true" /></button>
+            <button type="button" aria-label={`New chat in ${f.name}`} onClick={() => startIn(f)}><MessageSquarePlus size={17} aria-hidden="true" /></button>
+            <button type="button" aria-label={`Actions for the folder ${f.name}`} onClick={() => setActing({ folder: f.id })}><MoreHorizontal size={17} aria-hidden="true" /></button>
+          </div>
+        )}
       </div>
-      {/* No pointer hovers here: an open folder shows its two ways. */}
-      {ready && opened.isOpen(f.id) && (
-        <div className="phone-folder-pill" role="group" aria-label={f.name}>
-          <button type="button" onClick={() => to({ page: 'folder', id: f.id })}><House size={16} aria-hidden="true" /> Home page</button>
-          <button type="button" onClick={() => startIn(f)}><MessageSquarePlus size={16} aria-hidden="true" /> New chat</button>
-        </div>
-      )}
     </div>
   );
   // The pill grows only when it has something to say, and "New chat" makes room for it.
