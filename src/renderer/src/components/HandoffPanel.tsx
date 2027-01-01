@@ -1,3 +1,4 @@
+import { sure } from './Asks';
 import { useEffect, useRef, useState } from 'react';
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { HANDOFF_LAYERS, HANDOFF_LAYER_LABEL, HANDOFF_STRATEGIES, type HandoffLayer, type HandoffOptions, type HandoffPreview, type HandoffStrategy } from '../../../shared/handoff';
@@ -90,7 +91,7 @@ export function HandoffPanel({
   }
   async function stopAndSwitch() {
     const source = preview?.checkpoint.source.runtime;
-    if (!source || !window.confirm(`Stop ${LABEL[source]} now? Its partial work is kept and listed as possibly incomplete for ${to}.`)) return;
+    if (!source || !(await sure(`Stop ${LABEL[source]} now?`, 'Stop it', `Its partial work is kept and listed as possibly incomplete for ${to}.`))) return;
     setError('');
     try {
       if (CLI.has(source)) await request('cliRuntime.stop', { runtime: source as 'codex', chatId, ...(workspace ? { workspaceId: workspace.id } : {}) });

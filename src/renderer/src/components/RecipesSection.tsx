@@ -1,3 +1,4 @@
+import { sure } from './Asks';
 import { BookMarked } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { RECIPE_MOST, type Recipe } from '../../../shared/notebook';
@@ -19,7 +20,7 @@ function One({ recipe, change }: { recipe: Recipe; change: (work: Promise<Recipe
         <textarea aria-label="How it is made" rows={12} maxLength={RECIPE_MOST} value={text} onChange={(e) => setText(e.target.value)} />
         <div className="memory-actions">
           <Button type="button" variant="primary" disabled={!title.trim() || !text.trim() || (title === recipe.title && text === recipe.text)} onClick={() => void change(request('recipe.change', { action: 'edit', id: recipe.id, title, text })).then((ok) => ok && notify('Saved.'))}>Save</Button>
-          <Button type="button" data-tone="destructive" onClick={() => window.confirm(`Delete the recipe “${recipe.title}”?`) && void change(request('recipe.change', { action: 'remove', id: recipe.id }))}>Delete</Button>
+          <Button type="button" data-tone="destructive" onClick={async () => void ((await sure(`Delete the recipe “${recipe.title}”?`, 'Delete recipe')) && change(request('recipe.change', { action: 'remove', id: recipe.id })))}>Delete</Button>
         </div>
       </div>
     </details>

@@ -1,7 +1,12 @@
+import type { Ask } from './asks';
+
 /** What the main process tells the window by itself. */
 export type Push =
   /** The user clicked a notification, or a conversation in the menu by the clock. */
   | { type: 'open'; chatId: string; auto: boolean }
+  /** A question of Milo for its own window; `ask-over`: it is not wanted any more. */
+  | { type: 'ask'; ask: Ask }
+  | { type: 'ask-over'; id: string }
   /** The same, for something on a page of its own. */
   | { type: 'page'; page: 'routines' | 'videos' }
   /** A routine changed: its plan, a run or a question. */

@@ -1,4 +1,4 @@
-import { Clapperboard, FolderInput, FolderPlus, GraduationCap, MessagesSquare, MoreHorizontal, PenLine, Pin, PinOff, Plug, Repeat, Search, Settings as Gear, SquarePen, Trash2, Users } from 'lucide-react';
+import { Clapperboard, FolderInput, FolderPlus, GraduationCap, House, MessageSquarePlus, MessagesSquare, MoreHorizontal, PenLine, Pin, PinOff, Plug, Repeat, Search, Settings as Gear, SquarePen, Trash2, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListedChat } from '../../src/shared/contracts';
 import type { ChatFolder } from '../../src/shared/folders';
@@ -130,12 +130,24 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
       await refresh();
     });
   };
+  const startIn = (f: ChatFolder) => {
+    setActing(null);
+    opened.set(f.id, true);
+    void attempt(async () => to({ page: 'chat', id: (await request('chat.create', { draft: true, fresh: true, folder: f.id })).id }));
+  };
   const folderRow = (f: ChatFolder) => (
     <div key={f.id} className="folder-block">
       <div className="sidebar-folder-head">
         <FolderRow folder={f} chats={parts.inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c)} />
         {ready && <button type="button" className="phone-folder-more" aria-label={`Actions for the folder ${f.name}`} onClick={() => setActing({ folder: f.id })}><MoreHorizontal size={18} aria-hidden="true" /></button>}
       </div>
+      {/* No pointer hovers here: an open folder shows its two ways. */}
+      {ready && opened.isOpen(f.id) && (
+        <div className="phone-folder-pill" role="group" aria-label={f.name}>
+          <button type="button" onClick={() => to({ page: 'folder', id: f.id })}><House size={16} aria-hidden="true" /> Home page</button>
+          <button type="button" onClick={() => startIn(f)}><MessageSquarePlus size={16} aria-hidden="true" /> New chat</button>
+        </div>
+      )}
     </div>
   );
   // The pill grows only when it has something to say, and "New chat" makes room for it.
@@ -237,6 +249,8 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
       {actedFolder && (
         <Dialog title={actedFolder.name} close={() => setActing(null)}>
           <div className="folder-choice">
+            <button type="button" onClick={() => (setActing(null), to({ page: 'folder', id: actedFolder.id }))}><House size={17} aria-hidden="true" /> <span>Home page</span></button>
+            <button type="button" onClick={() => startIn(actedFolder)}><MessageSquarePlus size={17} aria-hidden="true" /> <span>New chat in this folder</span></button>
             <button type="button" onClick={() => change(() => request('folder.pin', { id: actedFolder.id, pinned: !actedFolder.pinned }))}>{actedFolder.pinned ? <PinOff size={17} aria-hidden="true" /> : <Pin size={17} aria-hidden="true" />} <span>{actedFolder.pinned ? 'Unpin folder' : 'Pin folder'}</span></button>
             <button type="button" onClick={() => (setActing(null), setNaming({ folder: actedFolder }))}><PenLine size={17} aria-hidden="true" /> <span>Rename folder</span></button>
             <button type="button" onClick={() => change(() => request('folder.remove', { id: actedFolder.id }))}><Trash2 size={17} aria-hidden="true" /> <span>Remove folder, keep its chats</span></button>

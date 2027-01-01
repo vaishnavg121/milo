@@ -105,6 +105,12 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.63**. Wind
 
 ### In progress
 
+**Branch `claude/ask-milo-folder`, unfinished, no version yet (1 January 2027):** the owner's wishes of that day. Written, types clean,
+not yet shown or tested in a window: Milo's own questions in its window (`asks.ts`, `Asks.tsx`), a home page and new chats for
+folders (`views/Folder.tsx`, phone `Folder.tsx`), the incognito note at the side, today's contributions, a notice before an update
+closes the window, and the hub's Git tab without sideways overflow (`FilePath.tsx`). Next: pictures of all of it for the owner,
+tests, then a yes before publishing. Look changes wait for that; the repair of Ask Milo goes out first on its own branch.
+
 **a.63** is published (PR 77, 2027-01-01). **Installer:** built from `a778262`, 228,704,683 bytes, unsigned, SHA-256 `9ABA0932BC0978CF1F8CF3022629EB8A1E7D87F1D723369AA1297973361BA03C`, downloaded again and identical, never run by an agent. After it only one test changed. **Checks:** 1,057 unit tests (1 skipped), 12 of the relay; 195 window tests passed, 6 skipped, 1 failed (`ui-polish.spec.ts` went back before the window “Connect all free services” had opened; it waits for it now and passed four times); all 51 tests of the packaged program passed, 5 skipped.
 
 **a.63, sharing** (docs/architecture/SHARING.md): a whole folder or project is shared, chat by chat (`Repository.chatsIn`, `share.room`). A new or empty chat in it goes along; one with messages that is moved in later stays private until the owner says yes; any chat can be kept out. On the phone shared chats are read and answered (`phone/src/Shared.tsx`); inviting, letting in and saving files stay on the computer. Tried between two windows on this PC and with the phone app in a browser. Open: the same as for a.62, and a physical phone. Next: GitHub as a third way, project files.

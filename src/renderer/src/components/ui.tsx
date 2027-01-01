@@ -89,11 +89,13 @@ export function Dialog({
   children,
   close,
   wide = false,
+  className = '',
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
   wide?: boolean;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(close);
@@ -115,7 +117,7 @@ export function Dialog({
   return createPortal(
     <dialog
       ref={ref}
-      className={`dialog ${wide ? 'dialog-wide' : ''}`}
+      className={`dialog ${wide ? 'dialog-wide' : ''} ${className}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}

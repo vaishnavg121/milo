@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Folder,
   FolderPlus,
+  House,
   GraduationCap,
   Clapperboard,
   Repeat,
@@ -42,7 +43,8 @@ type Props = {
   news?: React.ReactNode;
   route: Route;
   navigate: (route: Route) => void;
-  newChat: () => void;
+  /** With a folder: the chat belongs to it from the start. */
+  newChat: (folder?: string) => void;
   search: () => void;
   openSidebarSettings?:()=>void;
 };
@@ -192,6 +194,20 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           ? 'Previous 7 Days'
           : 'Older';
   };
+  // The home page of a folder opens the same menu as its row here.
+  useEffect(() => {
+    const at = (e: Event) => {
+      const { id, x, y } = (e as CustomEvent<{ id: string; x: number; y: number }>).detail;
+      const folder = data.folders?.find((f) => f.id === id);
+      if (folder) setLayoutMenu({ x, y, folder });
+    };
+    window.addEventListener('milo:folder-menu', at);
+    return () => window.removeEventListener('milo:folder-menu', at);
+  }, [data.folders]);
+  const startIn = (f: ChatFolder) => {
+    opened.set(f.id, true);
+    newChat(f.id);
+  };
   const folderRow = (f: ChatFolder) => {
     const at = (e: React.MouseEvent) => {
       e.preventDefault();
@@ -202,9 +218,13 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     };
     return (
       <div className={`folder-block${over === f.id ? ' is-over' : ''}`} key={f.id} data-folder-id={f.id} {...drop(f.id)} onContextMenu={at}>
-        <div className="sidebar-folder-head">
+        <div className={`sidebar-folder-head${route.page === 'folder' && route.id === f.id ? ' is-here' : ''}`}>
           <FolderRow folder={f} shared={sharedGroup(f.id)} chats={inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c, f.id)} />
-          <button className="chat-row-menu" title={`Actions for ${f.name}`} aria-label={`Actions for the folder ${f.name}`} onClick={at}>···</button>
+          <div className="folder-pill" role="group" aria-label={f.name}>
+            <button type="button" title="Home page of this folder" aria-label={`Home page of ${f.name}`} onClick={() => navigate({ page: 'folder', id: f.id })}><House size={15} aria-hidden="true" /></button>
+            <button type="button" title="New chat in this folder" aria-label={`New chat in ${f.name}`} onClick={() => startIn(f)}><MessageSquarePlus size={15} aria-hidden="true" /></button>
+            <button type="button" title={`Actions for ${f.name}`} aria-label={`Actions for the folder ${f.name}`} onClick={at}><MoreHorizontal size={15} aria-hidden="true" /></button>
+          </div>
         </div>
       </div>
     );
@@ -377,6 +397,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           items={
             layoutMenu.folder
               ? [
+                  { label: 'Home page', action: () => navigate({ page: 'folder', id: layoutMenu.folder!.id }) },
+                  { label: 'New chat in this folder', action: () => startIn(layoutMenu.folder!) },
                   { label: 'Rename folder', action: () => setNaming({ folder: layoutMenu.folder }) },
                   {
                     label: layoutMenu.folder.pinned ? 'Unpin folder' : 'Pin folder',
@@ -479,7 +501,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
             className="nav-item new-chat-action"
             aria-label="New chat"
             title="New chat · Ctrl+N"
-            onClick={newChat}
+            onClick={() => newChat()}
           >
             <MessageSquarePlus size={18} />
             <span>New chat</span>
@@ -709,6 +731,7 @@ export function TitleBar({ route }: { route: Route }) {
               settings: 'Settings',
               plugins: 'Plugins',
               shared: 'A shared chat',
+              folder: 'Folder',
             } as Record<string, string>
           )[route.page];
   const control = (action: 'minimize' | 'maximize' | 'close') =>

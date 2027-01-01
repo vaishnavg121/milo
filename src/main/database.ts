@@ -227,12 +227,14 @@ export class Repository {
         if (!this.get('SELECT id FROM chats WHERE id=?', c.id)) this.drafts.set(c.id, c);
       }
   }
-  beginChat(projectId: string | null = null, fresh = false): Chat {
+  /** An empty conversation is used again, unless it was begun in another folder of the sidebar. */
+  beginChat(projectId: string | null = null, fresh = false, folder: string | null = null): Chat {
     this.readDrafts();
     if (projectId) this.project(projectId);
     const preferences = this.preferences();
     const secret = this.incognitoId();
-    const existing = [...this.drafts.values()].reverse().find((c) => c.projectId === projectId && c.id !== secret);
+    const places = this.setting<Record<string, string>>('ui.folderOf', {});
+    const existing = [...this.drafts.values()].reverse().find((c) => c.projectId === projectId && c.id !== secret && (places[c.id] || null) === folder);
     if (
       existing &&
       !(
@@ -795,7 +797,8 @@ export class Repository {
     let route = this.setting<SavedRoute>('ui.route', { page: 'home' });
     if (
       (route.page === 'chat' && !this.get('SELECT id FROM chats WHERE id=?', route.id)) ||
-      (route.page === 'project' && !this.get('SELECT id FROM projects WHERE id=?', route.id))
+      (route.page === 'project' && !this.get('SELECT id FROM projects WHERE id=?', route.id)) ||
+      (route.page === 'folder' && !known.has(route.id))
     )
       route = { page: 'home' };
     return {

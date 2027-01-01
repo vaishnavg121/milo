@@ -457,7 +457,7 @@ export const schemas = {
     z.strictObject({
       page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills', 'routines', 'videos']),
     }),
-    z.strictObject({ page: z.enum(['chat', 'project']), id }),
+    z.strictObject({ page: z.enum(['chat', 'project', 'folder']), id }),
   ]),
   'project.pin': z.strictObject({ id, pinned: z.boolean() }),
   'project.create': z.strictObject({ name, description, directoryToken: id.optional() }),
@@ -513,6 +513,7 @@ export const schemas = {
     projectId: projectId.optional(),
     draft: z.boolean().optional(),
     fresh: z.boolean().optional(),
+    folder: id.optional(),
   }),
   'chat.update': z.strictObject({
     id,
@@ -520,6 +521,8 @@ export const schemas = {
     pinned: z.boolean().optional(),
     projectId: projectId.optional(),
   }),
+  'ask.seen': z.strictObject({ id }),
+  'ask.answer': z.strictObject({ id, response: z.number().int().min(0).max(9), checked: z.boolean() }),
   'folder.save': z.strictObject({ id: id.optional(), name: z.string().trim().min(1).max(60), chatId: id.optional() }),
   'folder.pin': z.strictObject({ id, pinned: z.boolean() }),
   'folder.move': z.strictObject({ chatId: id, folder: id.nullable() }),

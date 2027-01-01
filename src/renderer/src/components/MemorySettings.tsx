@@ -1,3 +1,4 @@
+import { sure } from './Asks';
 import { BookOpen, Folder, Pencil, RotateCcw, Pin, PinOff, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ABOUT_MOST, MEMORY_LABEL, PAST_LABEL, memoryLine, type MainChange, type MemoryKind, type MemoryPage, type MemoryProposal, type PastLine, type ProjectMemoryChange, type UserMemoryChange } from '../../../shared/projectMemory';
@@ -266,7 +267,7 @@ export function MemorySettings() {
                 </div>
               ))}
               {p.entries.length > 0 ? (
-                <Button type="button" data-tone="destructive" onClick={() => window.confirm(`Forget everything agents remember about ${p.name}? Your rules stay.`) && void change({ action: 'clear' })}>Forget everything</Button>
+                <Button type="button" data-tone="destructive" onClick={async () => void ((await sure(`Forget everything agents remember about ${p.name}?`, 'Forget it', 'Your rules stay.')) && change({ action: 'clear' }))}>Forget everything</Button>
               ) : <p className="muted">Nothing yet.</p>}
               <Past all={p.past} restore={(id) => void change({ action: 'restore', id })} drop={(id) => void change({ action: 'drop', id })} />
             </section>

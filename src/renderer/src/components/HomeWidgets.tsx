@@ -203,6 +203,8 @@ const dayOf = (iso: string) => {
   return new Date(y, m - 1, d);
 };
 const said = (d: GitHubDay) => `${d.count === 0 ? 'No contributions' : `${d.count} contribution${d.count === 1 ? '' : 's'}`} on ${dayOf(d.date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}`;
+/** Today as this computer counts days. GitHub may not have begun it yet: then there is nothing in it. */
+export const dayHere = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 const GAP = 3;
 
 function Contributions() {
@@ -245,12 +247,13 @@ export function Calendar({ graph, account }: { graph: Pick<GitHubGraph, 'weeks' 
     const month = week[0] && dayOf(week[0].date).getMonth();
     return week[0] && (x === 0 || dayOf(weeks[x - 1][0].date).getMonth() !== month) ? [{ x, text: dayOf(week[0].date).toLocaleDateString(undefined, { month: 'short' }) }] : [];
   }).filter((m, i, all) => (all[i + 1]?.x ?? weeks.length) - m.x > 2);
+  const today = graph.weeks.flat().find((d) => d.date === dayHere())?.count ?? 0;
   const total = `${graph.total.toLocaleString()} contribution${graph.total === 1 ? '' : 's'} in the last year`;
   return (
     <>
       <div ref={watch} className="home-graph">
         {width > 0 && (
-          <svg width={weeks.length * step - GAP} height={18 + 7 * step - GAP} role="img" aria-label={`${total}${row > 1 ? `, ${row} days in a row` : ''}`} onPointerLeave={() => setOver(null)}>
+          <svg width={weeks.length * step - GAP} height={18 + 7 * step - GAP} role="img" aria-label={`${today} today, ${total}${row > 1 ? `, ${row} days in a row` : ''}`} onPointerLeave={() => setOver(null)}>
             {months.map((m) => <text key={m.x} x={m.x * step} y={11}>{m.text}</text>)}
             {weeks.map((week, x) => week.map((d) => (
               <g key={d.date} onPointerEnter={() => setOver(d)}>
@@ -264,7 +267,7 @@ export function Calendar({ graph, account }: { graph: Pick<GitHubGraph, 'weeks' 
       </div>
       <footer>
         {account}
-        <span>{over ? said(over) : `${total}${row > 1 ? ` · ${row} days in a row` : ''}`}</span>
+        <span>{over ? said(over) : <><strong className="home-today">{today.toLocaleString()} today</strong>{` · ${total}${row > 1 ? ` · ${row} days in a row` : ''}`}</>}</span>
       </footer>
     </>
   );

@@ -17,7 +17,9 @@ export type Page =
   | { page: 'computer'; section?: string; target?: string }
   | { page: 'plugins'; tab?: string; id?: string }
   | { page: 'videos' }
-  | { page: 'shared'; id: string };
+  | { page: 'shared'; id: string }
+  /** The home page of a folder of the sidebar. */
+  | { page: 'folder'; id: string };
 export const NEW_CHAT: Page = { page: 'start' };
 /** How many steps back the first page is. */
 type Kept = Page & { depth: number };

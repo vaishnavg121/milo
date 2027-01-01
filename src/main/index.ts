@@ -1,4 +1,5 @@
 import { AntigravityInstaller } from './antigravityInstaller';
+import { Asks } from './asks';
 import { AntigravitySetup } from './antigravitySetup';
 import { RecoveryService } from './recoveryService';
 import { studioForLegacy, type ThemeStudio } from '../shared/appearance';
@@ -177,7 +178,8 @@ import { INSTALLER_ARGS, RELEASES_PAGE, Updater } from './updater';
 import { forPhone, isAway } from './phone/away';
 import { changes } from './phone/managed';
 
-const { dialog, shell, clipboard } = forPhone(computerDialog, computerShell, computerClipboard);
+const asks = new Asks(() => mainWindow, (ask) => push({ type: 'ask', ask }), (id) => push({ type: 'ask-over', id }));
+const { dialog, shell, clipboard } = forPhone(computerDialog, computerShell, computerClipboard, (options, native) => asks.ask(options, native));
 
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName('Milo');
@@ -510,6 +512,8 @@ function stayOpen() {
 async function quitMilo(update = false) {
   const running = atWork();
   if (running.length) {
+    // The question stands in Milo's own window.
+    if (windowHidden) openMilo();
     const answer = await dialog.showMessageBox({
       type: 'warning',
       title: update ? 'Update Milo?' : 'Quit Milo?',
@@ -525,7 +529,14 @@ async function quitMilo(update = false) {
   // Unsaved files and open terminals are asked about in the window itself.
   if (!dirtyFiles && !terminals.count) approvedClose = true;
   else if (windowHidden) openMilo();
+  if (approvedClose) await goodbye();
   app.quit();
+}
+/** Before an update closes the window, it says so: otherwise Milo seems to have vanished. */
+async function goodbye() {
+  if (!installer || !mainWindow || mainWindow.isDestroyed() || windowHidden) return;
+  push({ type: 'ask', ask: { id: 'update', title: 'Milo is updating', message: '', detail: 'This window closes now and opens again by itself in about a minute. Your conversations and settings stay.', buttons: [], first: 0, cancel: 0, serious: false } });
+  await new Promise((done) => setTimeout(done, process.env.MILO_TEST_DATA ? 300 : 3000));
 }
 let hub: HubService;
 let phone: PhoneService;
@@ -1677,13 +1688,16 @@ async function dispatch(operation: Operation, input: any) {
     case 'incognito.close': return incognito.close(input.id);
     case 'chat.create': {
       const chat = input.draft
-        ? repository.beginChat(input.projectId, input.fresh)
+        ? repository.beginChat(input.projectId, input.fresh, input.folder)
         : repository.createChat(input.title, input.projectId);
       conversationProjects.adopt(chat.id, chat.projectId);
+      if (input.folder) folders.move(chat.id, input.folder);
       return chat;
     }
     case 'chat.update':
       return repository.updateChat(input);
+    case 'ask.seen': return asks.seen(input.id);
+    case 'ask.answer': return asks.answer(input.id, input.response, input.checked);
     case 'folder.save':
       return folders.save(input);
     case 'folder.pin':
@@ -2478,6 +2492,7 @@ function createWindow() {
     terminals.closeAll();
     void agents.disconnect().catch(() => {});
     dirtyFiles = 0;
+    asks.drop();
     // Opening the hidden window again loads it afresh.
     if (!window.isDestroyed() && !windowHidden)
       dialog.showErrorBox(
@@ -2544,7 +2559,7 @@ function createWindow() {
       .then((result) => {
         if (result.response === 1) {
           approvedClose = true;
-          window.close();
+          void goodbye().then(() => window.close());
         } else stayOpen();
       });
   });
@@ -3217,6 +3232,10 @@ if (ownInstance)
           repository.db.prepare('DELETE FROM activity WHERE itemId=?').run(id);
           repository.saveSetting('auto.all', [...repository.setting<string[]>('auto.all', []), id]);
           repository.saveSetting(`chat.autoTitle/${id}`, false);
+          // An agent works only in a folder. This one stays empty.
+          const folder = join(app.getPath('userData'), 'guide');
+          mkdirSync(folder, { recursive: true });
+          conversationProjects.set(id, { kind: 'path', path: folder });
           return { chatId: id, done: () => void removeChat(id, false).catch(() => {}) };
         },
         state: async () => {

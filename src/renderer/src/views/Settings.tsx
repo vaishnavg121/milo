@@ -1,3 +1,4 @@
+import { sure } from '../components/Asks';
 import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
 import { CircleArrowUp, Code2, Globe, MessagesSquare, Monitor, Mountain, PanelsTopLeft, Power, ShieldCheck, SquareTerminal } from 'lucide-react';
@@ -452,8 +453,8 @@ export function SettingsView({
               >
                 <Button
                   data-tone="destructive"
-                  onClick={() => {
-                    if (!window.confirm('Sign out of every site in Milo’s browser? This also clears their cookies and saved data.')) return;
+                  onClick={async () => {
+                    if (!(await sure('Sign out of every site in Milo’s browser?', 'Sign out', 'This also clears their cookies and saved data.'))) return;
                     void attempt(async () => {
                       await request('preview.clearData', undefined);
                       notify('Browser logins and site data cleared.');

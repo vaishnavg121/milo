@@ -52,8 +52,8 @@ export function IncognitoButton({ incognito, here, size }: { incognito: NonNulla
 export function IncognitoNote() {
   return (
     <aside className="incognito-note" aria-label="About this chat">
-      <p>It is not in your chats, search, Milo’s memory or your Obsidian diary. Closing it, or closing Milo, deletes it from this computer.</p>
-      <p>The AI service still gets your messages under its own rules. Files that an agent changes stay changed.</p>
+      <p><strong>Not kept.</strong> It is not in your chats, search, memory or diary. Closing it, or Milo, deletes it from this computer.</p>
+      <p>The AI service still gets your messages. Files that an agent changes stay changed.</p>
     </aside>
   );
 }
