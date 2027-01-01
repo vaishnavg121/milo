@@ -71,6 +71,13 @@
     }
   }
 
+  /* Beside wide tools the name of the chat needs the room. Settings has the same pill. */
+  @container (max-width: 600px) {
+    .chat-header .day-night {
+      display: none;
+    }
+  }
+
   /* A low window has no room to spare for a second row. */
   @media (max-height: 520px) {
     @container (min-width: 460px) {
