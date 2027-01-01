@@ -144,6 +144,8 @@ type Working = Omit<AutoLive, 'role'> & {
 /** A project that waits longer than this for a limit lets others work. */
 const SOON_MS = 10 * 60_000;
 /** Longer than this no model needs for one part of a skill. */
+/** So long OpenCode stays after a question that somebody waited for. */
+const STAYS_MS = 3 * 60_000;
 const READ_MS = 4 * 60_000;
 /** What reading a skill is, for the choice of a model. */
 const READING: AutoStep = { id: 'reading', title: 'Read a skill', goal: 'Say what a guide teaches and whether it can be trusted.', kind: 'test', difficulty: 'normal', checks: [], attempts: [], status: 'waiting' } as unknown as AutoStep;
@@ -980,6 +982,7 @@ export class AutoService {
    */
   async think<T>(chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<T>, wrong: (answer: T) => string, signal: AbortSignal, /** Only a model that sees pictures answers. */ pictures: string[] = [], /** For an answer that is not one JSON object. Null: it is read as JSON after all. */ taken?: (text: string) => object | null): Promise<T> {
     const run = this.aside(chatId, options, text);
+    this.asides++;
     let why = 'no agent is free.';
     // Some services count by the minute: what is over in a moment is waited for, and no answer is lost.
     let patience = 6;
@@ -1033,7 +1036,18 @@ export class AutoService {
       }
       throw Error(`No model could answer: ${why}`);
     } finally {
-      this.forgetAside(chatId);
+      this.asides--;
+      this.forgetAside(chatId, options.quick);
+    }
+  }
+  /** Somebody is about to ask something: finds out who answers now, so that the question itself is quick. */
+  async whoAnswers(chatId: string, options: AutoOptions) {
+    this.asides++;
+    try {
+      await this.candidates(this.aside(chatId, options, ''), null, true);
+    } finally {
+      this.asides--;
+      this.forgetAside(chatId, options.quick);
     }
   }
   /** Skills for a routine that is being planned. Only the words go out. */
@@ -1052,11 +1066,17 @@ export class AutoService {
     };
   }
   /** It was no project: nothing of it is kept, and its programs may rest. */
-  private forgetAside(chatId: string) {
+  private asides = 0;
+  private resting: ReturnType<typeof setTimeout> | undefined;
+  private forgetAside(chatId: string, /** The next question often follows soon, and starting the program anew takes seconds. */ soon = false) {
     this.runs.delete(chatId);
     if (this.closed) return;
     this.repo.saveSetting(RUN(chatId), null);
-    if (!this.anyActive()) this.deps.active?.(false);
+    const rest = () => void (!this.closed && !this.asides && !this.anyActive() && this.deps.active?.(false));
+    clearTimeout(this.resting);
+    if (!soon) return rest();
+    this.resting = setTimeout(rest, STAYS_MS);
+    this.resting.unref?.();
   }
 
   /** The user's yes: from the talk to the plan, or from the plan to the work. */
@@ -2593,7 +2613,7 @@ export class AutoService {
       const used = usable.map((a) => a.usedPercent).filter((n): n is number => n !== null);
       for (const { route } of usable) {
         const { allow, kept } = this.allow(run, seeing);
-        const models = await this.deps.cli.models(runtime, route, run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45, paid).catch((e: Error) => {
+        const models = await this.deps.cli.models(runtime, route, run.chatId, allow, (m) => this.scores.points('opencode', m) ?? 45, paid || Boolean(run.options.quick), run.options.quick).catch((e: Error) => {
           problem = e.message;
           if (e instanceof NoFree && e.until) tight.push(e.until);
           return [];

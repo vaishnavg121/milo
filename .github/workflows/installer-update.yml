@@ -1,0 +1,41 @@
+# Builds the installer on a rented Windows computer, updates an older Milo with it as Milo does by itself, and checks that
+# the Start menu entry stays. Nothing of it is published.
+name: Update keeps shortcuts
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - resources/installer.nsh
+      - electron-builder.yml
+      - src/main/updater.ts
+      - scripts/update-keeps-shortcut.ps1
+      - .github/workflows/installer-update.yml
+permissions:
+  contents: read
+concurrency:
+  group: installer-update-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Fetch Electron
+        run: pnpm exec install-electron --no
+        continue-on-error: true
+      - run: pnpm build
+      - run: pnpm exec electron-builder --win nsis --x64 --publish never -c.directories.output=made
+      - name: Fetch an older Milo
+        shell: pwsh
+        run: Invoke-WebRequest 'https://github.com/vaishnavg121/milo/releases/download/v0.11.0-stage-a.62/Milo-Setup-0.11.0-stage-a.62-x64.exe' -OutFile old.exe
+      - name: Update it
+        shell: powershell
+        run: |
+          $new = (Get-ChildItem made -Filter 'Milo-Setup-*-x64.exe' | Select-Object -First 1).FullName
+          ./scripts/update-keeps-shortcut.ps1 -Old (Resolve-Path old.exe).Path -New $new

@@ -512,7 +512,8 @@ Somebody says what they want to get done, and Milo names the way (`Guide` in `gu
 
 - **Cards** (`GUIDE` in `src/shared/guide.ts`): one for each thing Milo can do, with what it is for, what it is not for, what it needs, where it is, its limits, and whether it was used for real. **Change the card with the feature.** `guide.test.ts` fails when a page, a setting or a tool has no card, or a card names something that is gone.
 - **Picking:** Milo's code finds the six cards that fit the words. The model gets those in full and all others by name, and which needed things are missing here. No names of accounts, keys or projects go along.
-- **Who answers:** only free models whose services do not learn from it (`reads: 'strict'`), or one on this computer. Never Codex or Claude. After a minute, or without one, the three best cards are shown as they are.
+- **Who answers:** only free models whose services do not learn from it (`reads: 'strict'`), or one on this computer that answered a moment ago. Never Codex or Claude. No model of this computer is loaded for it (`quick`).
+- **Nobody waits:** the three best cards are there at once. A model's answer takes their place; after 30 seconds, or when no allowed service is open, they stay.
 - **Checked:** an unknown id, or a number that stands neither in the wish nor on a card, sends the answer back once.
 - **The button** (`askStart.ts`) opens the page, a new conversation or the project box with the words filled in. It starts nothing.
 - It is on Home (computer and phone), as “Milo” in the list behind `@`, and opens anywhere with the event `milo:ask`.

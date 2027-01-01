@@ -35,6 +35,7 @@ const operations: Operation[] = [
   'skills.chat', 'skills.search', 'skills.fetch', 'skills.use', 'skills.unuse', 'skills.view', 'skills.find', 'skills.open', 'skills.keep', 'skills.look', 'skills.news', 'skills.update', 'skills.quick', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
   'videos.view', 'videos.create', 'videos.go', 'videos.say', 'videos.set', 'videos.skill', 'videos.scene', 'videos.pictures', 'videos.back', 'videos.learn', 'videos.learnPicture', 'videos.forget', 'videos.stop', 'videos.open', 'videos.remove', 'videos.file', 'videos.addPicture',
   'guide.ask',
+  'guide.begin',
   'cuts.view', 'cuts.create', 'cuts.bring', 'cuts.go', 'cuts.say', 'cuts.set', 'cuts.back', 'cuts.file', 'cuts.stop', 'cuts.open', 'cuts.remove',
   'routines.view', 'routines.create', 'routines.say', 'routines.answer', 'routines.set', 'routines.source', 'routines.deliver', 'routines.approve', 'routines.switch', 'routines.run', 'routines.again', 'routines.stop', 'routines.decide', 'routines.open', 'routines.read', 'routines.skill', 'routines.remove', 'routines.windows',
   'posts.save', 'posts.send', 'posts.set', 'posts.picture', 'posts.page', 'posts.connect', 'posts.cancel', 'posts.disconnect', 'posts.money', 'posts.console',

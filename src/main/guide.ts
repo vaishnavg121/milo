@@ -1,4 +1,7 @@
+import { mkdirSync } from 'node:fs';
 import { z } from 'zod';
+import type { ConversationProjects } from './conversationProjects';
+import type { Repository } from './database';
 import { GUIDE, GUIDE_NEEDS, type GuideAnswer, type GuideCard, type GuideNeed, type GuideWay } from '../shared/guide';
 import type { AutoOptions } from '../shared/auto';
 
@@ -7,6 +10,8 @@ export type GuideState = Record<GuideNeed, boolean>;
 /** So many cards go to the model in full. All others only by name. */
 const FULL = 6;
 const MOST_WAYS = 3;
+/** The fitting cards stand there already, so a better answer is worth only a short wait. */
+const PATIENCE_MS = 30_000;
 const TOO_COMMON = new Set('a an and are as at be but by can could do does for from get give have how i if in into is it like make me my need of on one or our please should some something that the them then there these this to use using want was we what when where which who will with would you your milo'.split(' '));
 /** The same word in its forms: cutting, cuts, cut. */
 const stem = (w: string) => w.replace(/(ings?|ers?|ed|es|s)$/, (end, _m, at: number) => (at > 2 ? '' : end)).replace(/(.)\1$/, '$1').replace(/e$/, '');
@@ -87,15 +92,30 @@ export const wayOfCard = (c: GuideCard, now: GuideState, why?: string): GuideWay
   missing: missing(c, now).map((n) => GUIDE_NEEDS[n]), better: absent(c, now).map((n) => GUIDE_NEEDS[n]),
 });
 
+const HOW: AutoOptions = { installs: false, free: true, openCode: true, share: false, reads: 'strict', picker: 'milo', agents: 1, quick: true };
+/** The conversation that nobody sees. An agent works only in a folder, so it gets one that stays empty. */
+export function guideRoom(repo: Repository, projects: Pick<ConversationProjects, 'set'>, folder: string): string {
+  const { id } = repo.createChat('Ask Milo');
+  repo.db.prepare('DELETE FROM activity WHERE itemId=?').run(id);
+  repo.saveSetting('auto.all', [...repo.setting<string[]>('auto.all', []), id]);
+  repo.saveSetting(`chat.autoTitle/${id}`, false);
+  mkdirSync(folder, { recursive: true });
+  projects.set(id, { kind: 'path', path: folder });
+  return id;
+}
 /** “Ask Milo”. Only free models that do not learn from the question answer. If none does, the fitting cards are shown as they are. */
 export class Guide {
   private stop: AbortController | null = null;
   constructor(
     private deps: {
       think: (chatId: string, options: AutoOptions, title: string, text: string, schema: z.ZodType<GuideSaid>, wrong: (a: GuideSaid) => string, signal: AbortSignal) => Promise<GuideSaid>;
+      /** Finds out who answers now. */
+      ready?: (chatId: string, options: AutoOptions) => Promise<void>;
       state: () => Promise<GuideState>;
       /** A conversation that nobody sees, for the time of one answer. */
       room: () => { chatId: string; done: () => void };
+      /** Whether a service that may answer is connected and not at its limit. Without one nobody is asked, and nobody waits. */
+      open: () => boolean;
       patience?: number;
     },
   ) {}
@@ -104,22 +124,38 @@ export class Guide {
     this.stop?.abort();
     const stop = (this.stop = new AbortController());
     const now = await this.deps.state();
-    const plain = (): GuideAnswer => ({ id, question, can: 'yes', text: null, ways: cardsFor(question, MOST_WAYS).map((c) => wayOfCard(c, now)) });
-    if (!now.free) return plain();
+    if (!this.deps.open() || stop.signal.aborted) return this.plain(id, question, now);
     const room = this.deps.room();
-    const late = setTimeout(() => stop.abort(), this.deps.patience ?? 60_000);
+    const late = setTimeout(() => stop.abort(), this.deps.patience ?? PATIENCE_MS);
+    // What a model is asked through may be in the middle of something that it cannot leave. The person does not wait for that.
+    const over = new Promise<never>((_, reject) => stop.signal.addEventListener('abort', () => reject(Error('it took too long.')), { once: true }));
+    const thought = this.deps.think(room.chatId, HOW, 'Ask Milo', guideRequest(question, now), guideSchema, (a) => wrongGuide(a, question), stop.signal);
+    void thought.catch(() => {}).finally(room.done);
     try {
-      const said = await this.deps.think(room.chatId, { installs: false, free: true, openCode: true, share: false, reads: 'strict', picker: 'milo', agents: 1 }, 'Ask Milo', guideRequest(question, now), guideSchema, (a) => wrongGuide(a, question), stop.signal);
+      const said = await Promise.race([thought, over]);
       return { id, question, can: said.can, text: said.text, ways: said.ways.map((w) => wayOfCard(GUIDE.find((c) => c.id === w.id)!, now, w.why)) };
     } catch (e) {
       console.warn('Milo: no free model answered “Ask Milo”:', (e as Error).message?.split('\n')[0].slice(0, 160));
-      return plain();
+      return this.plain(id, question, now);
     } finally {
       clearTimeout(late);
       if (this.stop === stop) this.stop = null;
-      room.done();
     }
   }
+  /** The window opened: while the person writes, Milo already looks who could answer. */
+  private looking = false;
+  begin() {
+    if (this.looking || !this.deps.ready || !this.deps.open()) return true;
+    this.looking = true;
+    const room = this.deps.room();
+    void this.deps.ready(room.chatId, HOW).catch(() => {}).finally(() => ((this.looking = false), room.done()));
+    return true;
+  }
+  /** What fits the words, at once: it stands there while a model thinks. */
+  async cards(id: string, question: string): Promise<GuideAnswer> {
+    return this.plain(id, question, await this.deps.state());
+  }
+  private plain = (id: string, question: string, now: GuideState): GuideAnswer => ({ id, question, can: 'yes', text: null, ways: cardsFor(question, MOST_WAYS).map((c) => wayOfCard(c, now)) });
   close() {
     this.stop?.abort();
   }

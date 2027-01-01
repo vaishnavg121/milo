@@ -10,6 +10,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { ConversationProjects } from '../../src/main/conversationProjects';
+import { guideRoom } from '../../src/main/guide';
 import { HubService } from '../../src/main/hubService';
 import { projectFolderName, projectKey } from '../../src/shared/conversationProject';
 
@@ -415,4 +416,16 @@ test('folder names that Windows accepts', () => {
   assert.equal(projectFolderName('AUX.txt'), 'AUX project');
   assert.equal(projectFolderName('पैसा 💰'), 'पैसा 💰');
   assert.ok(projectFolderName('x'.repeat(79) + ' y').length <= 80);
+});
+
+test('the hidden conversation of “Ask Milo” has a folder, without which no model can be asked', async () => {
+  const { root, repo, projects } = await setup();
+  try {
+    const project = projects.get(guideRoom(repo, projects, path.join(root, 'guide')));
+    assert.ok(project.kind === 'folder' && project.available);
+    assert.ok(!repo.snapshot().chats.some((c) => c.title === 'Ask Milo'));
+  } finally {
+    repo.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

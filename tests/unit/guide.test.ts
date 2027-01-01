@@ -52,7 +52,8 @@ test('what is missing goes to the model in words, and nothing personal does', ()
 test('only free models that do not learn are asked, and without them the cards stand for themselves', async () => {
   const asked: unknown[] = [];
   let closed = 0;
-  const make = (think: () => Promise<never> | Promise<object>, state = all) => new Guide({
+  const make = (think: () => Promise<never> | Promise<object>, open = true, state = all) => new Guide({
+    open: () => open,
     think: async (_chat, options, _title, _text, schema, wrong) => {
       asked.push(options);
       const a = schema.parse(await think());
@@ -61,13 +62,33 @@ test('only free models that do not learn are asked, and without them the cards s
     },
     state: async () => state, room: () => ({ chatId: 'c', done: () => closed++ }),
   });
-  const good = await make(async () => ({ can: 'yes', text: 'Milo cuts your talk to the best parts.', ways: [{ id: 'edit-recording', why: 'It is yours.' }] }), { ...all, ffmpeg: false }).ask('1', 'a reel from my talk');
+  const good = await make(async () => ({ can: 'yes', text: 'Milo cuts your talk to the best parts.', ways: [{ id: 'edit-recording', why: 'It is yours.' }] }), true, { ...all, ffmpeg: false }).ask('1', 'a reel from my talk');
   assert.deepEqual([good.ways[0].id, good.ways[0].missing, good.ways[0].why, good.ways[0].go], ['edit-recording', ['FFmpeg'], 'It is yours.', { videos: 'edit' }]);
-  assert.deepEqual(asked, [{ installs: false, free: true, openCode: true, share: false, reads: 'strict', picker: 'milo', agents: 1 }]);
+  assert.deepEqual(asked, [{ installs: false, free: true, openCode: true, share: false, reads: 'strict', picker: 'milo', agents: 1, quick: true }]);
   const none = await make(async () => { throw Error('all rest'); }).ask('2', 'a reel from my talk');
   assert.equal(none.text, null);
   assert.ok(none.ways.some((w) => w.id === 'edit-recording'));
   assert.equal(closed, 2);
-  await make(async () => ({}), { ...all, free: false }).ask('3', 'a reel');
+  await make(async () => ({}), false).ask('3', 'a reel');
   assert.equal(asked.length, 2);
+});
+
+test('nobody waits for a model that does not end, and the fitting cards are there without one', async () => {
+  let closed = 0;
+  const guide = new Guide({ open: () => true, think: () => new Promise<never>(() => {}), state: async () => all, room: () => ({ chatId: 'c', done: () => closed++ }), patience: 40 });
+  const near = await guide.cards('1', 'a reel from my talk');
+  assert.ok(near.text === null && near.ways.some((w) => w.id === 'edit-recording'));
+  const began = Date.now();
+  const late = await guide.ask('2', 'a reel from my talk');
+  assert.deepEqual([late.text, late.ways], [null, near.ways]);
+  assert.ok(Date.now() - began < 1000);
+  // A newer question ends the older one at once.
+  const slow = new Guide({ open: () => true, think: () => new Promise<never>(() => {}), state: async () => all, room: () => ({ chatId: 'c', done: () => closed++ }), patience: 60_000 });
+  const first = slow.ask('3', 'a reel from my talk');
+  await new Promise((r) => setTimeout(r, 5));
+  void slow.ask('4', 'a website');
+  assert.equal((await first).text, null);
+  slow.close();
+  // Its hidden conversation stays until the model is really done with it.
+  assert.equal(closed, 0);
 });

@@ -88,7 +88,10 @@ export type GuideAnswer = {
 };
 export type GuideOperations = {
   /** Which way in Milo fits a wish. Free models that do not learn from it answer. */
-  'guide.ask': { input: { id: string; question: string }; output: GuideAnswer };
+  /** Its window opened. */
+  'guide.begin': { input: undefined; output: boolean };
+  /** `cards`: only what fits the words, at once and without a model. */
+  'guide.ask': { input: { id: string; question: string; cards?: boolean }; output: GuideAnswer };
 };
 export type GuideWay = {
   id: string; name: string; what: string; where: string; go: GuideGo;
