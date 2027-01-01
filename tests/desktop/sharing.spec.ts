@@ -53,8 +53,8 @@ for (const way of ['cloud', 'own'] as const) test(`two people share one chat (${
   const b = await milo(theirs);
   try {
     await a.page.getByRole('button', { name: 'Chat actions' }).click();
-    await a.page.getByRole('menuitem', { name: 'Share', exact: true }).click();
-    const dialog = a.page.getByRole('dialog', { name: 'Share this chat' });
+    await a.page.getByRole('menuitem', { name: 'Collaborators', exact: true }).click();
+    const dialog = a.page.getByRole('dialog', { name: 'Add collaborators' });
     await expect(dialog).toContainText('2 messages');
     await expect(dialog).toContainText('Attached files go along too (1, ');
     await expect(dialog.getByRole('switch')).not.toBeChecked();
@@ -72,7 +72,7 @@ for (const way of ['cloud', 'own'] as const) test(`two people share one chat (${
       await shot(a.page, '1-before');
     }
     await dialog.getByRole('button', { name: 'Share and invite' }).click();
-    const shared = a.page.getByRole('dialog', { name: 'Shared chat' });
+    const shared = a.page.getByRole('dialog', { name: 'Collaborators', exact: true });
     await expect(shared).toContainText('Everything is sent');
     await shot(a.page, '2-invite');
     const link = await a.page.evaluate(async () => (await (window as any).milo.invoke('share.view', undefined)).value.mine[0].invites[0].link as string);
@@ -147,7 +147,7 @@ for (const way of ['cloud', 'own'] as const) test(`two people share one chat (${
     const rest = a.page.locator('.share-one');
     await rest.getByRole('button', { name: 'Stop sharing' }).click();
     await rest.getByRole('button', { name: 'Stop and delete' }).click();
-    await expect(a.page.locator('.sharing-settings')).toContainText('You share nothing now.');
+    await expect(a.page.locator('.sharing-settings')).toContainText('You have no collaborators now.');
     await expect(page).toContainText('Asha stopped sharing. What you received stays here.');
     await shot(b.page, '8-ended');
     await page.getByRole('button', { name: 'Remove from my list' }).click();

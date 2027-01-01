@@ -43,16 +43,16 @@ test('a folder is shared: what is in it, a chat kept out, a new one, and an answ
     // A project has the same dialog on its page.
     await a.page.getByRole('button', { name: 'Projects', exact: true }).click();
     await a.page.locator('.project-card').filter({ hasText: 'Second shop' }).click();
-    await a.page.locator('.project-actions').getByRole('button', { name: 'Share', exact: true }).click();
-    const first = a.page.getByRole('dialog', { name: 'Share this project' });
+    await a.page.locator('.project-actions').getByRole('button', { name: 'Collaborators', exact: true }).click();
+    const first = a.page.getByRole('dialog', { name: 'Add collaborators' });
     await expect(first.getByRole('checkbox', { name: /The lease/ })).toBeChecked();
     await shot(a.page, '0-project');
     await first.getByRole('button', { name: 'Cancel' }).click();
 
     await a.page.locator('.folder-item', { hasText: 'Bakery' }).click();
     await a.page.getByRole('button', { name: 'Actions for the folder Bakery' }).click();
-    await a.page.getByRole('menuitem', { name: 'Share folder' }).click();
-    const dialog = a.page.getByRole('dialog', { name: 'Share this folder' });
+    await a.page.getByRole('menuitem', { name: 'Add collaborators' }).click();
+    const dialog = a.page.getByRole('dialog', { name: 'Add collaborators' });
     await expect(dialog).toContainText('A new chat that you start in this folder is shared from its first message.');
     await dialog.getByRole('checkbox', { name: /Salaries/ }).uncheck();
     await expect(dialog).toContainText('4 messages (');
@@ -61,7 +61,7 @@ test('a folder is shared: what is in it, a chat kept out, a new one, and an answ
     await dialog.getByRole('radio', { name: /Only on this computer/ }).check();
     await shot(a.page, '1-before');
     await dialog.getByRole('button', { name: 'Share and invite' }).click();
-    const shared = a.page.getByRole('dialog', { name: 'Shared folder' });
+    const shared = a.page.getByRole('dialog', { name: 'Collaborators', exact: true });
     await expect(shared).toContainText('Everything is sent');
     await expect(shared).toContainText('2 of 3 chats go along');
     const link = await a.page.evaluate(async () => (await (window as any).milo.invoke('share.view', undefined)).value.mine[0].invites[0].link as string);
