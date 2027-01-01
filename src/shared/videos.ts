@@ -11,16 +11,16 @@ export type VideoShape = keyof typeof VIDEO_SHAPES;
 export const VIDEO_KINDS = { explain: 'Explains something', product: 'Shows a product or an app', numbers: 'Numbers and comparisons', story: 'Tells a story' } as const;
 export type VideoKind = keyof typeof VIDEO_KINDS;
 export const VIDEO_LENGTHS = [20, 30, 45, 60, 90] as const;
-export const VIDEO_TUNES = { bright: 'Bright', steady: 'Steady', calm: 'Calm', warm: 'Warm', none: 'No music' } as const;
+export const VIDEO_TUNES = { bright: 'Bright', steady: 'Steady', calm: 'Calm', warm: 'Warm', battle: 'Drums and flute', none: 'No music' } as const;
 export type VideoTune = keyof typeof VIDEO_TUNES;
 /** How one scene becomes the next. */
 export const VIDEO_TURNS = { cut: 'Straight cut', slide: 'Slides away', wipe: 'Wipes across', open: 'Opens in a circle', fade: 'Fades' } as const;
 export type VideoTurn = keyof typeof VIDEO_TURNS;
-/** How the pictures are made. `solid`: real light, glass, shadows and reflections. `anime`: the same with people. */
-export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D', anime: 'Anime' } as const;
+/** How the pictures are made. `solid`: real light, glass, shadows and reflections. `anime`: the same with people. `drawn`: like a series drawn by hand, with ink lines, cuts and speed. */
+export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D', anime: 'Anime', drawn: 'Drawn anime' } as const;
 export type VideoStyle = keyof typeof VIDEO_STYLES;
-/** Drawn in 3D: `anime` is that too, with people who speak the words. */
-export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime';
+/** It needs the graphics of the computer, and Milo draws it after the plan of a model, whichever that is. */
+export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime' || s === 'drawn';
 /** Who films up to two scenes as short clips by AI. Without one, nobody does. */
 export const VIDEO_CLIPS = { here: 'By this computer (takes long)', agnes: 'By Agnes (free, may learn from the description)' } as const;
 export type VideoClips = keyof typeof VIDEO_CLIPS;

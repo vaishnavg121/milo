@@ -3,6 +3,7 @@ import type { VideoCue, VideoTweak } from '../../shared/videos';
 import { SIZE, type Shape } from './shape';
 import { photoBody, WAYS, type Photo } from './photo';
 import type { SolidScene, SolidThing } from './solid';
+import { SHOTS_LAYOUT, kindOfShots, plan, shotsLayout, type InkScene } from './ink';
 import type { Said } from './words';
 
 /**
@@ -60,6 +61,7 @@ const layout = z.discriminatedUnion('layout', [
     layout: z.literal('people'), title, place: pick(['land', 'studio'], 'studio'), thing: word(60), label: word(28), on,
     people: z.array(z.object({ who: pick(WHO, 'shino'), act: pick(ACTS, 'tell'), face: pick(MOODS, 'happy'), on })).min(1).transform((p) => p.slice(0, 2)),
   }),
+  shotsLayout,
   z.object({ layout: z.literal('photo'), title, picture: z.string().trim().min(1).max(200), move: pick(WAYS, 'in') }),
   z.object({ layout: z.literal('clip'), title, prompt: z.string().trim().min(12).max(900) }),
   z.object({ layout: z.literal('words'), words: z.string().trim().min(2).max(60), mark: word(30), thing: word(60), on }),
@@ -97,6 +99,9 @@ export const LAYOUTS = `- place: a real place with things in it, for what happen
 export const PEOPLE_LAYOUT = `- people: one or two people in the style of anime. The first one speaks the words of the voice, with a moving mouth; a second one listens and reacts.
   { "layout": "people", "title": "", "place": "studio", "people": [{ "who": "shino", "act": "point", "face": "happy", "on": "…" }], "thing": "rocket", "label": "", "on": "…" }
   "who": ${Object.entries(PEOPLE).map(([k, p]) => `${k} (${p})`).join('; ')}. "place": studio or land (hills and a meadow). "act" begins at the word in "on" of that person: tell (explains with open hands), wave, point (at the thing beside them), cheer, think, open (both hands, for something large), heart (a hand on the heart), one (a raised finger: now listen), rest. Take another "act" in each scene. "face": ${MOODS.join(', ')}. "thing" is what they speak of: it stands large beside one person. Leave it empty with two people.`;
+
+/** Only for videos drawn like an anime series, and there nearly alone. */
+export const INK_LAYOUT = SHOTS_LAYOUT(Object.entries(PEOPLE).map(([k, p]) => `${k} (${p.split(':')[0]})`).join('; '));
 
 /** A sun or a moon that is told about takes the place of the one in the background. */
 const LIT = /^(sun|sunrise|sunset)$|moon$/;
@@ -170,6 +175,7 @@ export const thingsOf = (l: Layout): string[] => {
     case 'balance': case 'dots': case 'versus': return [l.left.thing, l.right.thing].filter(Boolean);
     case 'steps': case 'cycle': return l.steps.map((s) => s.thing).filter(Boolean);
     case 'photo': return [l.picture];
+    case 'shots': return l.shots.flatMap((s) => (s.shot === 'thing' && s.thing ? [s.thing] : []));
     case 'bars': case 'clip': return [];
     default: return [l.thing].filter(Boolean);
   }
@@ -191,14 +197,14 @@ const speaking = (said: Said[], from: number, seconds: number, side: 1 | -1, see
     return act === 'rest' ? [] : [{ act, side: hand, at: r(Math.max(0, at - 0.25)), until: r((starts[i + 1] ?? seconds + 1) + 0.15) }];
   });
 };
-export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout === 'people' ? `people ${l.people.map((p) => p.who).join(' and ')} ${l.people[0].act}` : l.layout === 'photo' ? `photo ${l.picture}` : l.layout);
+export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout === 'people' ? `people ${l.people.map((p) => p.who).join(' and ')} ${l.people[0].act}` : l.layout === 'photo' ? `photo ${l.picture}` : l.layout === 'shots' ? kindOfShots(l) : l.layout);
 
 /** When a mouth moves: with each word, for about as long as it takes to say it. */
 const mouth = (said: Said[]): [number, number][] => said.map((w, i) => [r2(w.from), r2(Math.min(said[i + 1]?.from ?? Infinity, w.from + 0.14 + w.text.length * 0.065))]);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The page of one scene. `art` gives the file of a thing, or null when there is no drawing of it. */
-export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette | Colours, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0, /** In 3D: gives what a thing is made of. The arrangement and its times are the same as in flat. */ solid?: { of: (file: string) => Pick<SolidThing, 'thing' | 'svg' | 'photo'>; font: string }, tweak: VideoTweak = {}, /** The pictures of a clip, in a folder beside the page. */ film?: { folder: string; frames: number }, photo?: Photo): { html: string; sounds: VideoCue[]; scene?: SolidScene } {
+export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette | Colours, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0, /** In 3D: gives what a thing is made of. The arrangement and its times are the same as in flat. */ solid?: { of: (file: string) => Pick<SolidThing, 'thing' | 'svg' | 'photo'>; font: string }, tweak: VideoTweak = {}, /** The pictures of a clip, in a folder beside the page. */ film?: { folder: string; frames: number }, photo?: Photo): { html: string; sounds: VideoCue[]; scene?: SolidScene; ink?: InkScene } {
   const { width: W, height: H } = SIZE[shape];
   const tall = shape === 'tall';
   const c = typeof palette === 'string' ? PALETTES[palette] : palette;
@@ -263,6 +269,14 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
   /** A headline over a moving picture. */
   const above = (text: string) => (text ? `<div style="color:#fff;text-shadow:0 2px 6px #000a,0 0 40px #0009">${headline(text, TOP, 2, tall ? 104 : 92, 0.1).html}</div>` : '');
   const filled = (body: string) => ({ sounds: [], html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body style="background:#000">${body}</body></html>` });
+  if (l.layout === 'shots') {
+    const { shots, sounds } = plan(l, seconds, time, again);
+    const ink: InkScene = { W, H, seconds: r(seconds), talks: mouth(said), shots, pictures: Object.fromEntries(thingsOf(l).flatMap((t) => { const file = art(t); return file ? [[t, file]] : []; })), ...(tweak.light ? { tweak: { light: tweak.light } } : {}) };
+    const size = l.title ? Math.min(tall ? 210 : 180, (W - 2 * SIDE) / (l.title.length * 0.47)) : 0;
+    const name = l.title ? `<h1 class="title" style="z-index:5;left:0;width:${W}px;top:${r((tall ? 1310 : 890) - size * 1.15)}px;font:400 ${r(size)}px/1.1 Titles,Inter,sans-serif;letter-spacing:.02em;text-transform:uppercase;color:#fff;-webkit-text-stroke:${r(size * 0.14)}px #07060d;paint-order:stroke fill"><span class="fx-in" style="display:inline-block;--at:${r(Math.min(0.5, seconds * 0.1))};--y:50px">${esc(l.title)}</span></h1>` : '';
+    const cast = [...new Set(shots.flatMap((s) => [s.who, s.other]).filter(Boolean))];
+    return { sounds, ink, html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"><style>@font-face{font-family:Titles;src:url(titles.ttf)}</style></head><body style="background:#07060d">${name}${cast.map((w) => `<script src="people-${w}.js"></script>`).join('')}<script>window.ink=${JSON.stringify(ink).replace(/</g, '\\u003c')}</script><script src="ink.js"></script></body></html>` };
+  }
   if (l.layout === 'photo') return filled(photoBody(photo!, shape, seconds, l.move, again) + above(l.title));
   if (l.layout === 'clip') {
     const { folder, frames } = film!;

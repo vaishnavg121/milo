@@ -48,6 +48,8 @@ extraResources:
     to: titles.LICENSE.txt
   - from: resources/solid.js
     to: solid.js
+  - from: resources/ink.js
+    to: ink.js
   - from: resources/people
     to: people
   - from: resources/solid.LICENSE.txt

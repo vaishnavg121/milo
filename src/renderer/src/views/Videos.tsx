@@ -251,7 +251,7 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
       <header>
         <div>
           <h1>{v.name}</h1>
-          <p className="muted">{v.shape === 'tall' ? 'Upright' : 'Wide'}, {v.film && !v.old ? clock(v.film.seconds) : `about ${v.length} seconds`}{v.kind ? `. ${VIDEO_KINDS[v.kind]}` : ''}{v.style === 'solid' ? '. In 3D' : v.style === 'anime' ? '. Anime' : ''}</p>
+          <p className="muted">{v.shape === 'tall' ? 'Upright' : 'Wide'}, {v.film && !v.old ? clock(v.film.seconds) : `about ${v.length} seconds`}{v.kind ? `. ${VIDEO_KINDS[v.kind]}` : ''}{v.style === 'solid' ? '. In 3D' : v.style === 'anime' ? '. Anime' : v.style === 'drawn' ? '. Drawn anime' : ''}</p>
         </div>
       </header>
       {v.work && (

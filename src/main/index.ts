@@ -3277,6 +3277,7 @@ if (ownInstance)
         clips: { by: () => media?.filmers() ?? [], make: (...a) => media.clip(...a) },
         people: () => (app.isPackaged ? join(process.resourcesPath, 'people') : join(app.getAppPath(), 'resources', 'people')),
         solid: () => (app.isPackaged ? join(process.resourcesPath, 'solid.js') : join(app.getAppPath(), 'resources', 'solid.js')),
+        ink: () => (app.isPackaged ? join(process.resourcesPath, 'ink.js') : join(app.getAppPath(), 'resources', 'ink.js')),
         blender: () => {
           const program = (blenderAt ??= { program: findBlender() }).program;
           return program ? { program, script: app.isPackaged ? join(process.resourcesPath, 'blender', 'render.py') : join(app.getAppPath(), 'resources', 'blender', 'render.py') } : null;

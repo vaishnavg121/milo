@@ -75,6 +75,18 @@ real bodies. The plane where things stand lies exactly on the pixels of the pict
 - A page on the disk may load scripts but no other files, so each person lies beside it as `people-<name>.js`.
 - Another style later: a scene with people is marked to be drawn again, the others are kept.
 
+## Drawn anime
+
+`Video.style` `drawn` looks like a series drawn by hand: ink lines, two tones with a hard edge, twelve new pictures a second, and quick cuts.
+
+- `src/main/video/ink.ts` holds the one arrangement `shots`: one to four shots for a scene (`SHOTS`: eyes, stand, back, portrait, think, run, strike, versus, thing), each with who, face, place (`INK_PLACES`), power (`POWERS`) and the spoken word at which it begins. A scene of this style takes nothing else, apart from a photo that fills the screen.
+- `plan` decides what a model forgets: the same person and place go on, no shot is shorter than 0.9 seconds, and one that would stand longer than 3.4 seconds is cut once more to another view (`v`). The small sounds come from the shots.
+- `src/scene2d/ink.js` draws it, bundled to `resources/ink.js` by `node scripts/make-solid.mjs ink`. People are the figures of the anime style, painted in two tones with lines around them. Everything else, such as skies, clouds, towns, rain, water and fire, is painted on two canvases behind and before them. Everything depends on the number of the picture alone.
+- Faces are lit as if they were balls, so the shadow on them has one clean edge. Cloth of one colour is painted flat.
+- The title is written large in the letters of `resources/titles.ttf`, white with a dark line.
+- The music `battle` is played by Milo's own band: its bass drum and snare played lower and longer sound like temple drums, with strings and a flute.
+- The people are Milo's own cast. Nobody from an existing series is drawn.
+
 ## Photos with depth
 
 The arrangement `photo` shows one of the person's own photos over the whole screen, and the camera moves through it (`photo.ts`, a small shader of its own, in flat videos too). How near everything is comes from
@@ -124,7 +136,7 @@ made by `scripts/make-band.mjs`; `band.ts` reads them). `joinArgs.ts` cleans the
 
 `src/shared/videos.ts` types and operations · `src/main/video/service.ts` the steps and what is kept · `maker.ts` what models
 are asked · `stage.ts`, `film.ts`, `joinArgs.ts`, `shape.ts` filming · `measure.ts`, `look.ts` the checks · `words.ts` word times,
-captions, `.srt` · `tune.ts`, `band.ts` music and sounds · `solid.ts`, `src/scene3d/` 3D · `tweak.ts` changes · `learn.ts`, `publicSite.ts`, `site.ts` looks · `src/main/servedPart.ts` films and pictures for Milo's window ·
+captions, `.srt` · `tune.ts`, `band.ts` music and sounds · `solid.ts`, `src/scene3d/` 3D · `ink.ts`, `src/scene2d/` drawn anime · `tweak.ts` changes · `learn.ts`, `publicSite.ts`, `site.ts` looks · `src/main/servedPart.ts` films and pictures for Milo's window ·
 `views/Videos.tsx` the page. Each video has a folder in `Documents\Milo Videos` with the film, `cover.jpg`, the captions,
 `description.txt`, and `parts`.
 

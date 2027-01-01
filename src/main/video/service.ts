@@ -22,6 +22,7 @@ import { tellsTooMuch } from '../../shared/miloPlugins';
 import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
 import { layoutSchema, lookOf, OWN, pageOf, kindOf, needsPeople, paletteOf, thingsOf, wrongPeople, type Colours, type Layout, type Palette } from './layouts';
+import { castOf } from './ink';
 import type { Blender } from './blender';
 import type { Photo } from './photo';
 import { clip, clipName, MOST_CLIPS, type Clips } from './clips';
@@ -49,6 +50,8 @@ type Deps = {
   band: () => string;
   /** Draws arrangements in 3D, inside a scene's page. */
   solid: () => string;
+  /** resources/ink.js, which draws like an anime series. */
+  ink(): string;
   /** The folder with the people of the anime style. */
   people: () => string;
   /** Blender with Milo's script for it, or null when it is not here. */
@@ -369,7 +372,7 @@ export class VideoService {
     if (drawn && (speed || other || learned)) {
       const ready = v.state === 'done';
       return this.work(v, { kind: 'scenes', text: 'Draws the scenes again', done: 0, all: v.scenes.length }, async (signal) => {
-        await this.remember(v, learned ? `The look “${learned.name}”` : other ? (style === 'solid' ? 'In 3D' : style === 'anime' ? 'In the style of anime' : 'Flat pictures') : 'Another speed');
+        await this.remember(v, learned ? `The look “${learned.name}”` : other ? (style === 'solid' ? 'In 3D' : style === 'anime' ? 'In the style of anime' : style === 'drawn' ? 'Drawn like an anime series' : 'Flat pictures') : 'Another speed');
         Object.assign(v, rest, { style: style ?? v.style, mix: { ...v.mix, ...mix } });
         if (ready) v.state = 'stills';
         if (learned) await this.dressed(v, learned);
@@ -670,10 +673,10 @@ export class VideoService {
       signal.throwIfAborted();
       this.step(v, { kind: 'scenes', text: `Draws “${s.title}” again`, done: i, all: v.scenes.length });
       const plan = v.kept[s.id]?.plan;
-      // People are there only in the style of anime.
-      const fits = plan?.layout !== 'people' || v.style === 'anime';
+      // People are there only in the style of anime, and a series drawn by hand has shots and no charts.
+      const fits = (plan?.layout !== 'people' || v.style === 'anime') && (!plan || ['photo', 'clip'].includes(plan.layout) || (plan.layout === 'shots') === (v.style === 'drawn'));
       if (!plan || !look || !fits) {
-        if (s.still && (isDeep(v.style) || !fits)) s.wish = `It is drawn ${v.style === 'anime' ? 'in the style of anime' : v.style === 'solid' ? 'in 3D' : 'flat'} now.`;
+        if (s.still && (isDeep(v.style) || !fits)) s.wish = `It is drawn ${v.style === 'anime' ? 'in the style of anime' : v.style === 'drawn' ? 'like an anime series' : v.style === 'solid' ? 'in 3D' : 'flat'} now.`;
         continue;
       }
       const page = path.join(parts, `${s.id}.html`);
@@ -710,7 +713,7 @@ export class VideoService {
       if (name && all[name]) await writeFile(path.join(parts, 'art', `${name}.svg`), svgOf(all[name]));
     }
     const { palette, font } = paletteOf(look)!;
-    const solid = isDeep(v.style) && plan.layout !== 'clip' && plan.layout !== 'photo';
+    const solid = isDeep(v.style) && !['clip', 'photo', 'shots'].includes(plan.layout);
     const photo = plan.layout === 'photo' ? await this.deps.photo?.(path.join(parts, known(plan.picture) || ''), signal) : undefined;
     if (plan.layout === 'photo' && !photo) throw Error('the photo cannot be read.');
     let film: Awaited<ReturnType<typeof clip>> | undefined;
@@ -722,8 +725,13 @@ export class VideoService {
     }
     if (solid) await copyFile(this.deps.solid(), path.join(parts, 'solid.js'));
     // A page on the disk may load scripts from its folder, and no other files.
-    if (plan.layout === 'people')
-      for (const { who } of plan.people) await writeFile(path.join(parts, `people-${who}.js`), `(window.people??={}).${who}="${(await readFile(path.join(this.deps.people(), `${who}.vrm`))).toString('base64')}"`);
+    if (plan.layout === 'shots') {
+      await copyFile(this.deps.ink(), path.join(parts, 'ink.js'));
+      // The letters of the title lie beside it.
+      await copyFile(path.join(path.dirname(this.deps.ink()), 'titles.ttf'), path.join(parts, 'titles.ttf'));
+    }
+    if (plan.layout === 'people' || plan.layout === 'shots')
+      for (const who of plan.layout === 'people' ? plan.people.map((p) => p.who) : castOf(plan)) await writeFile(path.join(parts, `people-${who}.js`), `(window.people??={}).${who}="${(await readFile(path.join(this.deps.people(), `${who}.vrm`))).toString('base64')}"`);
     const again = v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && (plan.layout === 'people' ? v.kept[x.id].plan!.layout === 'people' : kindOf(v.kept[x.id].plan!) === kindOf(plan))).length;
     const page = pageOf(plan, v.shape, s.seconds!, this.words(v, s), palette, (t) => {
       const name = known(t);
@@ -1026,6 +1034,12 @@ export class VideoService {
     const missing = (l: Layout) => {
       if (l.layout === 'photo' && !v.pictures.some((p) => `pictures/${p.file}` === l.picture)) return `“${l.picture}” is not one of the person's pictures (${v.pictures.map((p) => `pictures/${p.file}`).join(', ') || 'there are none'}).`;
       if (l.layout === 'clip' && clips < 1) return 'this video may have no more clips by AI. Take another arrangement.';
+      if (v.style === 'drawn') {
+        if (l.layout !== 'shots' && l.layout !== 'photo') return 'this video is drawn like an anime series: take the arrangement “shots”.';
+        const cast = new Set(used.flatMap((u) => (u.layout === 'shots' ? castOf(u) : [])));
+        const strangers = l.layout === 'shots' ? castOf(l).filter((w) => !cast.has(w)) : [];
+        if (!s.wish && cast.size > 1 && strangers.length && insisted++ < 2) return `the people of this video are ${[...cast].join(' and ')}. Show them, and nobody else.`;
+      } else if (l.layout === 'shots') return 'the arrangement “shots” is only for videos drawn like an anime series. Take another one.';
       if (l.layout === 'people' && v.style !== 'anime') return 'the arrangement “people” is only for videos in the style of anime. Take another one.';
       const cast = v.style === 'anime' && insisted < 2 ? wrongPeople(l, needed, speaker?.layout === 'people' ? speaker.people[0].who : undefined, s.wish || '') : '';
       if (cast) return insisted++, cast;

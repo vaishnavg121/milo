@@ -1,4 +1,4 @@
-resources/solid.js holds three.js and @pixiv/three-vrm.
+resources/solid.js and resources/ink.js hold three.js and @pixiv/three-vrm.
 
 The MIT License
 
