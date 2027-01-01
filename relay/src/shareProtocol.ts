@@ -45,7 +45,7 @@ export const textOf = (bytes: Uint8Array) => {
   return btoa(out).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 };
 export const bytesOf = (text: string) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
-const digest = async (text: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(text)));
+export const digest = async (text: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', utf8.encode(text)));
 
 /** The name of a box: only who holds the owner's private key can prove that it is theirs. */
 export const boxOf = async (owner: string, salt: string) => [...(await digest(`milo share box 1 ${owner} ${salt}`))].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);

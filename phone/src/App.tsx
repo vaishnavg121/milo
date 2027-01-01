@@ -1,3 +1,5 @@
+import { Folder } from './Folder';
+import { Asks } from '../../src/renderer/src/components/Asks';
 import { useEffect, useRef, useState } from 'react';
 import type { PhoneFile } from '../../src/shared/phone';
 import { AskMilo } from '../../src/renderer/src/components/AskMilo';
@@ -161,6 +163,8 @@ export function App() {
           <Videos back={back} connect={connect} />
         ) : page.page === 'shared' ? (
           <Shared key={page.id} box={page.id} back={back} open={openChat} connect={connect} />
+        ) : page.page === 'folder' ? (
+          <Folder key={page.id} id={page.id} back={back} open={openChat} />
         ) : (
           <Start menu={openMenu} go={go} error={start.error} connect={connect} />
         )}
@@ -176,6 +180,7 @@ export function App() {
         />
         {sections && !keyboard && <Bar at={at} go={go} />}
         <Asked />
+        <Asks />
       </div>
     </Sidebar>
   );

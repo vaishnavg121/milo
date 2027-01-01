@@ -13,6 +13,8 @@ export const SOUNDS = {
   error: [note(0, 220, 0.18, { wave: 'triangle' }), note(0.16, 165, 0.35, { wave: 'triangle' })],
   notify: [note(0, 880, 0.3), note(0.12, 1174.66, 0.5)],
   whoosh: [{ at: 0, long: 0.45, from: 300, to: 3500, noise: true, fade: 2.5 }],
+  swish: [{ at: 0, long: 0.34, from: 500, to: 2600, noise: true, fade: 1.2, loud: 0.8 }, { at: 0.16, long: 0.3, from: 2600, to: 500, noise: true, fade: 4, loud: 0.5 }],
+  boom: [note(0, 88, 1.5, { to: 34, fade: 4 }), note(0, 176, 0.35, { to: 50, fade: 7, loud: 0.35 }), { at: 0, long: 0.5, from: 700, to: 70, noise: true, fade: 7, loud: 0.5 }],
   coin: [note(0, 987.77, 0.08, { wave: 'square', loud: 0.5 }), note(0.08, 1318.5, 0.4, { wave: 'square', loud: 0.5 })],
   jump: [note(0, 260, 0.22, { to: 780, wave: 'square', loud: 0.5, fade: 3 })],
   laser: [note(0, 1600, 0.22, { to: 180, wave: 'saw', loud: 0.5, fade: 3 })],

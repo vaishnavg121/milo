@@ -1,5 +1,17 @@
 # Sharing a chat
 
+Two ways (the owner's wish of 1 January 2027): **Share** makes a copy that anybody reads in a browser, without Milo. **Collaborators** is what this page calls sharing from “Parts” on: people with their own Milo who read along and answer.
+
+## Share: a link or a file
+
+- **A copy of one moment.** “Bring it up to date” replaces it at the same link. “Turn the link off” deletes it online.
+- **Locked.** Milo packs the chat, encrypts it (AES-256-GCM) and puts it into the sharer's own relay (`relay/src/page.ts`). The key stands behind the `#` of the link, which a browser never sends. It is derived from the key for sharing, so it is not kept anywhere.
+- **The page** (`page/`) is one file with Milo's own Markdown, formulas, graphs, examples and quizzes. Its security policy allows exactly the one program in it and a connection to nobody but the relay. Nothing that somebody wrote is run.
+- **One owner for each relay.** The link tells everybody the relay's address. So the first Milo that puts a page there is the only one that may, and from then on nobody else begins a box for collaborators there either.
+- **What goes along:** the same filter as for collaborators, without commands and file names. Attached files only when ticked, up to 16 MB together. Incognito and side chats never.
+- **A file** is the same page with the chat in it, not locked. It needs no account.
+- Diagrams (Mermaid) show their text only: the program for them is four times as large as the page.
+
 Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading**, the second **answers in chats of one's own**, and the third **attached files**, and **from one's own computer** as a second way. All of it came with a.62. **Folders and projects** and **the phone** came with a.63. Still open: GitHub.
 
 ## Parts

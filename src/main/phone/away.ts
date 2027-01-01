@@ -49,7 +49,9 @@ const instead = <T extends object>(thing: T, own: Record<string, (...args: any[]
   });
 type Asking = { showMessageBox: any; showOpenDialog: any; showSaveDialog: any };
 /** Electron's own `dialog`, `shell` and `clipboard`, with the phone in mind. */
-export function forPhone<D extends Asking, S extends { openExternal: any; openPath: any }, C extends { writeText: any }>(dialog: D, shell: S, clipboard: C) {
+/** `inWindow`: where the computer itself asks. */
+export function forPhone<D extends Asking, S extends { openExternal: any; openPath: any }, C extends { writeText: any }>(dialog: D, shell: S, clipboard: C, inWindow?: (options: MessageBoxOptions, native: () => Promise<any>) => Promise<any>) {
+  const box = dialog.showMessageBox;
   const only = (what: 'showOpenDialog' | 'showSaveDialog') => async (...args: any[]) => {
     if (here()) throw new Error('Choose this on your computer: it is about a file or folder there.');
     return dialog[what](...args);
@@ -58,7 +60,8 @@ export function forPhone<D extends Asking, S extends { openExternal: any; openPa
     dialog: instead(dialog, {
       showMessageBox: async (...args: any[]) => {
         const phone = here();
-        if (!phone) return dialog.showMessageBox(...args);
+        // A test that answers in place of Windows is asked as before.
+        if (!phone) return inWindow && dialog.showMessageBox === box ? inWindow(args.at(-1), () => dialog.showMessageBox(...args)) : dialog.showMessageBox(...args);
         const { title = '', message = '', detail = '', buttons = ['OK'], cancelId = 0, type } = args.at(-1) as MessageBoxOptions;
         const answer = phone.answers[phone.asked++];
         if (answer === undefined) throw new AsksPhone({ title: title || message, message: title === message ? '' : message, detail, buttons, cancel: cancelId, serious: type === 'warning' });

@@ -26,3 +26,14 @@
   .ask-milo-ways > li { flex-direction: column; }
   .ask-milo-ways .button { width: 100%; justify-content: center; }
 }
+
+/* Milo's own questions, in place of the boxes of Windows. */
+.ask-box { width: min(440px, calc(100vw - 40px)); }
+.ask-box .dialog-header { margin-bottom: 14px; }
+.ask-box .dialog-header h2 { margin-top: 0; overflow-wrap: anywhere; font-weight: 600; }
+.ask-words { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+.ask-words > :first-child { flex: none; }
+.ask-words > p { margin: 0; color: var(--secondary); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ask-check { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; font-size: 14px; }
+.ask-box.is-note .icon-button { display: none; }
+.home-today { color: var(--text); font-weight: 600; }

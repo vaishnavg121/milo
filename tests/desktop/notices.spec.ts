@@ -83,6 +83,6 @@ test('interruptions, failures, agent switches, project changes and a lost connec
     await expect(notice('error').last().getByText('rate_limit_exceeded')).toBeVisible();
   } finally {
     await closeMilo(app);
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
 });

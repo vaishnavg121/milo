@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { CutFile, CutPart } from '../../src/shared/cuts';
-import { EAR, levels, loud, parts, pieces as heardIn, type Word } from '../../src/main/cuts/listen';
+import { joined, EAR, levels, loud, parts, pieces as heardIn, type Word } from '../../src/main/cuts/listen';
 import { frameOf, pieceArgs } from '../../src/main/cuts/make';
 import { applied, begin, certain, lengthIn, lies, pieces, plainly, planRequest, planSchema, ranges, spoken, wrongPlan } from '../../src/main/cuts/plan';
 import { CutService } from '../../src/main/cuts/service';
@@ -31,6 +31,17 @@ test('pauses are found by what is quiet in this recording', () => {
   assert.deepEqual(loud(levels(new Float32Array(EAR))), [], 'silence is nothing');
   // Long pieces make the speech model leave out sentences.
   for (const p of heardIn([{ from: 0, to: 5 }, { from: 5.4, to: 9 }, { from: 11, to: 40 }], 41)) assert.ok(p.to - p.from <= 12.5);
+});
+
+test('somebody who never pauses is cut between two words, and no word is heard twice at the seam', () => {
+  const level = new Float32Array(50 * 30).fill(-20);
+  level.fill(-45, 50 * 9.5, 50 * 9.7);
+  const [one, two] = heardIn([{ from: 0, to: 30 }], 30, 12, level);
+  assert.ok(Math.abs(one.to - 0.25 - 9.6) < 0.1 && Math.abs(two.from + 0.15 - 9.6) < 0.1, JSON.stringify([one, two]));
+  assert.deepEqual(joined([{ text: 'at', at: 9 }, { text: 'night.', at: 9.4 }], [{ text: 'Night', at: 9.5 }, { text: 'and', at: 9.8 }]).map((w) => w.text), ['at', 'night', 'and']);
+  assert.deepEqual(joined(at(1, 'We can all look up and see.'), at(2.3, 'Up and see that moon.').map((w, i) => ({ ...w, at: 2.3 + i * 0.3 }))).map((w) => w.text).join(' '), 'We can all look up and see that moon.');
+  assert.deepEqual(joined([{ text: 'no', at: 1 }, { text: 'process.', at: 1.4 }], [{ text: 'Processes', at: 1.5 }, { text: 'of', at: 2 }]).map((w) => w.text), ['no', 'processes', 'of']);
+  assert.deepEqual(joined([{ text: 'No.', at: 1 }], [{ text: 'No,', at: 3 }]).length, 2, 'said twice, and not heard twice');
 });
 
 test('a recording becomes numbered sentences, and a second try is noticed', () => {

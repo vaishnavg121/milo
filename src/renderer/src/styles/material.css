@@ -569,13 +569,17 @@
     font-size: 16px;
   }
   .hub-tabs {
-    gap: 4px;
-    padding: 4px 14px 12px;
+    gap: 2px;
+    padding: 4px 12px 12px;
     border: 0;
   }
+  /* They share the room there is, so that all fit into a narrow panel too. */
   .hub-tabs button {
+    flex: 1 0 auto;
+    justify-content: center;
+    max-width: 110px;
     min-height: 34px;
-    padding: 5px 11px;
+    padding: 5px;
     border-radius: 17px;
     font-size: 13px;
     font-weight: 500;

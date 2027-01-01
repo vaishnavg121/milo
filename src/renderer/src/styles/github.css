@@ -1,7 +1,8 @@
 /* GitHub: the bar in the Git tool, the page with repositories, and the questions before something goes there. */
 .github-bar {
   display: grid;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   margin: 10px 0;
   padding: 12px 14px;
   border-radius: var(--radius);
@@ -40,12 +41,22 @@ p.github-bar {
 .github-save,
 .github-token {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .github-save input,
 .github-token input {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
+}
+.github-save > .button {
+  flex: 1 0 auto;
+  justify-content: center;
+}
+@container (min-width: 520px) {
+  .github-save > .button {
+    flex: none;
+  }
 }
 .github-bar .muted,
 .github-signin .muted,

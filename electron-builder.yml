@@ -40,6 +40,12 @@ extraResources:
     to: captions.ttf
   - from: resources/captions.LICENSE.txt
     to: captions.LICENSE.txt
+  - from: resources/titles.ttf
+    to: titles.ttf
+  - from: resources/titles-small.ttf
+    to: titles-small.ttf
+  - from: resources/titles.LICENSE.txt
+    to: titles.LICENSE.txt
   - from: resources/solid.js
     to: solid.js
   - from: resources/solid.LICENSE.txt

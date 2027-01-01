@@ -1,3 +1,4 @@
+import { sure } from './Asks';
 import { ExternalLink, NotebookText, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { DiaryView, VaultAnswer, VaultView } from '../../../shared/vault';
@@ -84,7 +85,7 @@ export function VaultSettings() {
     >
       <SettingsRow title={view.folder ? 'Vault' : 'Connect a vault'} description={view.folder || 'The folder that you open in Obsidian. Milo reads nothing in it until you choose folders.'}>
         <Button type="button" variant={view.folder ? undefined : 'primary'} onClick={() => act(request('vault.choose', undefined))}>{view.folder ? 'Change' : 'Choose your vault'}</Button>
-        {view.folder && <Button type="button" variant="ghost" onClick={() => window.confirm('Disconnect the vault? Milo forgets what it read there. Your notes and the folder “Milo” stay as they are.') && act(request('vault.forget', undefined))}>Disconnect</Button>}
+        {view.folder && <Button type="button" variant="ghost" onClick={async () => (await sure('Disconnect the vault?', 'Disconnect', 'Milo forgets what it read there. Your notes and the folder “Milo” stay as they are.')) && act(request('vault.forget', undefined))}>Disconnect</Button>}
       </SettingsRow>
       {view.folder && (
         <>

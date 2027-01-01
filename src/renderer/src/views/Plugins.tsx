@@ -1,3 +1,4 @@
+import { sure } from '../components/Asks';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, ExternalLink, FileJson, Play, Plug, RefreshCw, Search, ShieldCheck, Square, Trash2, TriangleAlert } from 'lucide-react';
 import { request, useMilo } from '../state';
@@ -594,7 +595,7 @@ function PluginCard({ p, support, reload, open, care }: { p: PluginRecord; suppo
       return notify('Arguments must be JSON, for example {"text": "hello"}.', true);
     }
     const readOnly = p.readOnlyTools.includes(tool);
-    if (!readOnly && !window.confirm(`${tool} is not confirmed read-only. Run it once anyway?`)) return;
+    if (!readOnly && !(await sure(`Run ${tool} once anyway?`, 'Run it once', 'It is not confirmed that it only reads.'))) return;
     setBusy('Running…');
     setResult(null);
     try {

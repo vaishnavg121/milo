@@ -8,6 +8,7 @@ import { INVITE_MS, LARGEST_SHOWN, nearAddresses, plainName, readShareLink, shar
 import { BoxLink } from './boxLink';
 import { pictureType } from '../files/kinds';
 import type { OwnBoxes } from './ownBox';
+import type { PageChat } from './pageService';
 import { attachedTo, mark, pieceOf, withoutFolders, type PieceDeps } from './pieces';
 import { answerText, digitsOf, doorOf, epochKey, fileKey, identityOf, inviteCode, isSigned, lockFor, newNumber, openEntry, openKnock, openPart, promiseOf, sealEntry, sealKnock, sealPart, sign, unlock, type Identity } from './seal';
 
@@ -20,7 +21,7 @@ type Branch = { id: string; chatId: string; after: string | null; at: string; fi
 type Mine = Out & {
   box: string; salt: string; chatId: string; title: string; address: string; made: boolean; epoch: number;
   people: (SharePerson & { lock: string })[]; /** The list of people is newer here than online. */ dirty: boolean;
-  invites: Invite[]; next: number; size: number; ending: boolean; lost: boolean; branches?: Branch[]; news?: boolean; withFiles?: boolean; /** None: in Cloudflare. */ way?: ShareWay;
+  invites: Invite[]; next: number; size: number; ending: boolean; lost: boolean; refused?: boolean; branches?: Branch[]; news?: boolean; withFiles?: boolean; /** None: in Cloudflare. */ way?: ShareWay;
   /** A folder or a project. Then `chatId` is its id, `rooms` are its conversations, and `out` those that stay here. */
   group?: ShareGroup; rooms?: Branch[]; out?: Record<string, 'chosen' | 'came'>;
 };
@@ -118,6 +119,20 @@ export class ShareService {
     for (const t of this.saved.theirs) if (live(t)) this.openTheirs(t);
     this.watch();
   }
+  /** For pages that anybody with a link reads (pageService.ts): the same key, address and filter. */
+  readonly forPages = {
+    identity: () => this.identity(),
+    address: () => this.address(),
+    chat: (chatId: string): PageChat | null => {
+      const why = this.deps.refuse(chatId);
+      if (why) throw Error(why);
+      const now = this.pieces(chatId);
+      if (!now) return null;
+      const known = new Map(now.chat.messages.map((m) => [m.id, m]));
+      const messages = now.list.map((p) => ({ role: p.role, by: p.by, text: p.text, at: p.at, files: attachedTo(known.get(p.id)!).map((a) => ({ id: a.id, name: plainFile(a.name) })) }));
+      return { title: now.title, messages: messages.filter((m) => m.text.trim() || m.files.length) };
+    },
+  };
   private identity() {
     return (this.starting ??= (async () => {
       const kept = await readFile(this.deps.file).catch((e: NodeJS.ErrnoException) => {
@@ -163,7 +178,7 @@ export class ShareService {
           box: m.box, chatId: m.chatId, title: m.title, address: m.address.replace(/^ws/, 'http'), way: m.way || 'cloud', ending: m.ending, size: m.size,
           people: m.people.map(({ key, name, at }) => ({ key, name, at })),
           invites: m.invites.map((i) => ({ token: i.token, until: i.until, link: i.guest ? null : this.linkOf(m, i), guest: i.guest && { name: i.guest.name, digits: i.guest.digits } })),
-          state: m.lost ? 'wrong' : link?.state || 'away', error: m.lost ? 'The online copy is gone.' : link?.error || '',
+          state: m.lost ? 'wrong' : link?.state || 'away', error: m.refused ? 'Another Milo shares at this address, and only that one can. Set up a relay of your own with another name.' : m.lost ? 'The online copy is gone.' : link?.error || '',
           waiting: m.ending ? 0 : this.news(m).length + this.missing(m).length, files: Boolean(m.withFiles), group: m.group || null, chats: m.group ? [...(m.rooms || []).map((r) => r.chatId), ...Object.keys(m.out || {})].map((id) => ({ chatId: id, title: this.deps.chat(id)?.title || '', on: !m.out?.[id] })) : [], answers: this.copies.get(m.box)?.branches.length || 0, news: Boolean(m.news),
         };
       }),
@@ -406,7 +421,10 @@ export class ShareService {
         if (said.t === 'knock') void this.knocked(m, said.token, said.knock).catch((e: Error) => console.warn('Milo sharing:', e.message));
       },
       closed: (code) => {
-        if (code !== CLOSED.gone) return false;
+        // Somebody else's Milo shares pages at this address, so only theirs begins something new there.
+        const refused = code === CLOSED.denied && !m.made;
+        if (code !== CLOSED.gone && !refused) return false;
+        m.refused = refused;
         if (m.ending) this.dropMine(m);
         else {
           m.lost = true;

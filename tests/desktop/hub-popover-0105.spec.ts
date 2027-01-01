@@ -185,7 +185,7 @@ test('Workspace Hub pop-up: anchored, dismissible, no layout shift, Git with bra
     if (!(await pop.getByRole('button', { name: 'Track origin/remote-only' }).isVisible())) await pop.getByText(/^Remote branches \(/).click();
     await pop.getByRole('button', { name: 'Track origin/remote-only' }).click();
     await pop.getByRole('group', { name: 'Confirm branch switch' }).getByRole('button', { name: 'Switch branch' }).click();
-    await expect(pop.locator('.hub-branch-chip')).toHaveText('remote-only', { timeout: 15000 });
+    await expect(pop.getByLabel('Git status').locator('strong')).toHaveText('remote-only', { timeout: 15000 });
     expect(execFileSync('git', ['-C', s.project, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim()).toBe('remote-only');
     expect(execFileSync('git', ['-C', s.project, 'rev-parse', '--abbrev-ref', '@{u}'], { encoding: 'utf8' }).trim()).toBe('origin/remote-only');
 

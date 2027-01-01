@@ -3,9 +3,11 @@
   "name": "milo-relay",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "SHARES", "class_name": "Share" }] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "SHARES", "class_name": "Share" }, { "name": "PAGES", "class_name": "Page" }] },
   // The free plan has Durable Objects with this kind of storage only. A room for phones stores nothing; a box for a shared chat holds its encrypted messages.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Share"] }],
-  "ratelimits": [{ "name": "CALLS", "namespace_id": "7201", "simple": { "limit": 60, "period": 60 } }, { "name": "SHARE_CALLS", "namespace_id": "7202", "simple": { "limit": 60, "period": 60 } }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Share"] }, { "tag": "v3", "new_sqlite_classes": ["Page"] }],
+  "ratelimits": [{ "name": "CALLS", "namespace_id": "7201", "simple": { "limit": 60, "period": 60 } }, { "name": "SHARE_CALLS", "namespace_id": "7202", "simple": { "limit": 60, "period": 60 } }, { "name": "PAGE_CALLS", "namespace_id": "7203", "simple": { "limit": 300, "period": 60 } }],
+  // page.html is the page for shared chats, made from page/ in Milo's own folder. It is text here.
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
   "observability": { "enabled": false }
 }

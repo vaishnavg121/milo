@@ -13,13 +13,14 @@ import type { ConversationProjects } from '../conversationProjects';
 import type { Repository } from '../database';
 import { band } from '../video/band';
 import { ffmpeg, whole } from '../video/run';
+import { listened, type Ear } from '../media/listen';
 import { gain, measureArgs, mixArgs } from '../video/joinArgs';
 import { RATE, tune, wav } from '../video/tune';
 import { captions, srt } from '../video/words';
-import { EAR, levels, loud, parts as partsOf, pieces as heardIn, type Word } from './listen';
+import { parts as partsOf, type Word } from './listen';
 import { finishArgs, frameOf, framesOf, pieceArgs } from './make';
 import { applied, begin, certain, lies, moved, pieces, plainly, planRequest, planSchema, spoken, wrongPlan, type Planned } from './plan';
-import { hear, moments, probe, shots } from './probe';
+import { moments, probe, shots } from './probe';
 import { overlay } from './titles';
 
 type Deps = {
@@ -30,7 +31,7 @@ type Deps = {
   /** The letters of the captions, as FFmpeg reads them. */
   letters: () => string;
   editor: () => string | null;
-  hear: { ready: () => boolean; words: (sound: { samples: Float32Array; rate: number }) => Promise<Word[]> };
+  hear: Ear;
   tell: (title: string, text: string) => void;
   changed: () => void;
   forget?: (chatId: string) => void;
@@ -305,16 +306,7 @@ export class CutService {
     if (c.files.reduce((n, f) => n + f.seconds, 0) > CUT_LIMITS.seconds) throw Error('All of it together is longer than an hour. Choose less at once.');
     const all: CutPart[] = [];
     for (const [i, f] of c.files.entries()) {
-      const samples = f.sound ? await hear(program, f.path, f.seconds, signal) : new Float32Array();
-      const spans = loud(levels(samples));
-      const words: Word[] = [];
-      const some = heardIn(spans, samples.length / EAR);
-      if (knows) for (const [k, p] of some.entries()) {
-        signal.throwIfAborted();
-        this.step(c, { kind: 'voice', text: c.files.length > 1 ? `Listens to ${f.name}` : 'Listens to it', done: i + k / some.length, all: c.files.length });
-        const at = Math.round(p.from * EAR);
-        words.push(...(await this.deps.hear.words({ samples: samples.slice(at, Math.round(p.to * EAR)), rate: EAR })).filter((w) => w.text.trim()).map((w) => ({ text: w.text.trim(), at: Math.round((w.at + p.from) * 1000) / 1000 })));
-      }
+      const { spans, words } = f.sound ? await listened(program, f.path, f.seconds, this.deps.hear, signal, (part) => this.step(c, { kind: 'voice', text: c.files.length > 1 ? `Listens to ${f.name}` : 'Listens to it', done: i + part, all: c.files.length })) : { spans: [], words: [] };
       c.words[f.id] = words;
       this.step(c, { kind: 'voice', text: 'Finds where it begins, pauses and changes', done: i + 0.9, all: c.files.length });
       // Without the model that writes words down, the pauses are still there to be cut.

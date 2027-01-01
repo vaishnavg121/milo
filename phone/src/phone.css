@@ -254,19 +254,6 @@ html,
   position: static;
   margin-inline-end: 10px;
 }
-.phone-folder-more {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-}
 /* The dots stand where the laptop has its arrow: the open folder shows itself. */
 #root .phone-drawer .folder-item {
   padding-inline-end: 50px;
@@ -1592,6 +1579,8 @@ html,
   margin: 0;
 }
 
+#root .phone-chat .incognito-note { max-width: 280px; margin: 4px auto 0; font-size: 12px; text-align: left; }
+
 /* ---------- Shared chats ---------- */
 .phone-shared { padding: 4px 16px 28px; }
 #root .phone-shared .shared-page { padding: 0; }
@@ -1601,3 +1590,15 @@ html,
 #root .phone-shared .shared-messages .shared-go { min-height: 44px; }
 .phone-chat .share-answer { width: auto; margin: 0 14px 8px; }
 .phone-chat .share-answer .button { min-height: 40px; }
+
+/* The two ways of an open folder, and its home page. */
+/* The same pill as on the computer, with room for a finger. */
+#root .sidebar-folder-head > .folder-pill { top: -1px; right: 2px; }
+#root .folder-pill > button { width: 38px; height: 36px; }
+#root .folder-pill > button:active { background: var(--selected); color: var(--text); }
+#root .sidebar-folder-head.has-pill > .folder-item { padding-right: 128px; }
+#root .phone-scroll > .folder-page { padding: 18px 16px 28px; }
+.phone-scroll .folder-top { flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.phone-scroll .folder-mark { display: none; }
+.phone-scroll .folder-top h1 { font-size: 22px; }
+.phone-scroll .folder-top > .button { width: 100%; min-height: 46px; justify-content: center; }

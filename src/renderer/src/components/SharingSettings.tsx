@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMilo } from '../state';
 import { JoinShare, openShared, ShareAddress, SharedChat, ShareName, sizeWords, useShares } from './Sharing';
+import { PageLinks } from './SharePage';
 import { Button } from './ui';
 
 /** Settings > Sharing. */
@@ -13,15 +14,17 @@ export function SharingSettings() {
   return (
     <section className="control-group sharing-settings" id="sharing" tabIndex={-1}>
       <h2>Sharing chats</h2>
-      <p className="group-description">Let somebody with Milo read one of your chats. Start it in the chat’s menu, with Share. Everything is encrypted on your computer before it goes online.</p>
-      <h3>Read a chat of somebody else</h3>
+      <p className="group-description">Both ways start in the menu of a chat. Share makes a copy that anybody with the link reads in a browser. Collaborators have Milo too: they read along and answer. Everything is encrypted on your computer before it goes online.</p>
+      <h3>Links</h3>
+      <PageLinks />
+      <h3>Join a chat of somebody else</h3>
       <div className="control-card share-card"><JoinShare view={view} set={set} joined={openShared} /></div>
       <h3>You</h3>
       <div className="control-card share-card"><div className="share-you">
         <ShareName key={`n${view.name}`} view={view} set={set} />
         <ShareAddress key={`a${view.address}`} view={view} set={set} />
       </div></div>
-      <h3>What you share</h3>
+      <h3>Chats with collaborators</h3>
       <div className="control-card share-card">
         {view.mine.map((m) => (
           <article key={m.box}>
@@ -32,7 +35,7 @@ export function SharingSettings() {
             {(open === m.box || m.ending) && <SharedChat share={m} set={set} />}
           </article>
         ))}
-        {!view.mine.length ? <p className="muted">You share nothing now.</p> : <p className="muted">{sizeWords(full)} in all. Cloudflare’s free plan holds 5 GB.</p>}
+        {!view.mine.length ? <p className="muted">You have no collaborators now.</p> : <p className="muted">{sizeWords(full)} in all. Cloudflare’s free plan holds 5 GB.</p>}
       </div>
     </section>
   );

@@ -14,6 +14,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { closeMilo, environment } from './helpers';
+import { TAUGHT } from '../support/richAnswer';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
 const shots = process.env.MILO_SHOTS;
@@ -329,7 +330,7 @@ test('An incognito chat, opened on the computer or the phone, is nowhere else an
     const sidebar = page.locator('.sidebar');
     await sidebar.getByRole('button', { name: 'New incognito chat' }).click();
     await expect(page.getByRole('heading', { name: 'Incognito chat' })).toBeVisible();
-    await expect(page.getByText('Closing it, or closing Milo, deletes it')).toBeVisible();
+    await expect(page.getByText('Closing it, or Milo, deletes it')).toBeVisible();
     await expect(page.locator('.interface-mode').getByRole('button', { name: 'Milo' })).toHaveCount(0);
     const { incognito } = await ask('snapshot');
     await shot(page, 'incognito-new');
@@ -382,6 +383,43 @@ test('An incognito chat, opened on the computer or the phone, is nowhere else an
   }
 });
 
+test('An example, a graph and a quiz in an answer work on the phone', async () => {
+  test.setTimeout(90_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.waitForTimeout(450), await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    const repo = new Repository(path.join(s.root, 'data', 'milo.sqlite3'));
+    const { id } = repo.createChat('Bonds');
+    repo.addRuntimeMessage(id, 'user', 'Explain what a bond is worth.', { runtime: 'codex' });
+    repo.addRuntimeMessage(id, 'assistant', TAUGHT, { runtime: 'codex' });
+    repo.close();
+    await pairUp(page, phone, web.url, async () => {});
+    phone.setDefaultTimeout(8000);
+    const menu = phone.getByRole('complementary', { name: 'Menu' });
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await menu.locator('.recent-item', { hasText: 'Bonds' }).first().click();
+    const example = phone.getByRole('region', { name: 'What is this bond worth today?' });
+    await expect(example.locator('dd').nth(1)).toHaveText('€1,081.11', { timeout: 20_000 });
+    await example.scrollIntoViewIfNeeded();
+    await shot('phone-rich-example');
+    await example.getByLabel('Years, as a number').fill('20');
+    await expect(example.locator('dd').nth(1)).toHaveText('€1,135.90');
+    const graph = phone.getByRole('region', { name: 'Loss when the market interest rises by one point' });
+    await graph.getByRole('img').tap({ position: { x: 150, y: 90 } });
+    await expect(graph.locator('.rich-tip')).toBeVisible();
+    await shot('phone-rich-graph');
+    const quiz = phone.getByRole('region', { name: 'Test yourself' });
+    await quiz.getByRole('button', { name: 'It falls' }).tap();
+    await expect(quiz.getByText('Right.')).toBeVisible();
+    await shot('phone-rich-quiz');
+    expect(await example.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
 test('Folders and pins on the phone, in step with the computer, above the row with New chat and Settings', async () => {
   test.setTimeout(90_000);
   const s = await setup('milo-phone-');
@@ -401,8 +439,20 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     await phone.getByRole('button', { name: 'Open menu' }).click();
     const folder = menu.locator('.folder-item', { hasText: 'University' });
     await expect(folder).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu.getByRole('group', { name: 'University' })).toHaveCount(0);
+    await shot('phone-folder-no-pill');
     await folder.click();
     await expect(menu.locator('.folder-inside')).toContainText('Essay outline');
+
+    // The tap that opened the folder also brought the pill of the computer.
+    await menu.getByRole('group', { name: 'University' }).getByRole('button', { name: 'Home page of University' }).click();
+    const home = phone.locator('.folder-page');
+    await expect(home.getByRole('heading', { name: 'University' })).toBeVisible();
+    await expect(home.locator('.chat-library-row')).toHaveCount(1);
+    await shot('phone-folder-home');
+    await home.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect(home).toHaveCount(0);
+    await phone.getByRole('button', { name: 'Open menu' }).click();
 
     // Held for a moment, a conversation shows what can be done with it.
     await menu.getByRole('button', { name: 'Lab report on lenses, Chat' }).dispatchEvent('contextmenu');
@@ -410,7 +460,10 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     await away.getByRole('button', { name: 'Move to folder' }).click();
     await shot('phone-move');
     await away.getByRole('button', { name: 'University' }).click();
-    await expect(folder.locator('em')).toHaveText('2');
+    await expect(menu.locator('.folder-inside .recent-item')).toHaveCount(2);
+    const [own, name] = [(await menu.getByRole('group', { name: 'University' }).boundingBox())!, (await folder.boundingBox())!];
+    expect(Math.abs(own.y + own.height / 2 - name.y - name.height / 2)).toBeLessThan(2);
+    await shot('phone-folder-pill');
     await menu.getByRole('button', { name: 'New folder' }).click();
     await away.getByLabel('Name', { exact: true }).fill('Milo work');
     await away.getByRole('button', { name: 'Create folder' }).click();

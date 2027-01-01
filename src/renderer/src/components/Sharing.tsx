@@ -90,8 +90,7 @@ function Invited({ share, set }: { share: MyShare; set: (v: ShareView) => void }
 }
 
 /** Whether attached files go along. Off at first, because a file goes as it is: Milo blacks nothing out in it. */
-export function WithFiles({ on, change, about, short }: { on: boolean; change: (on: boolean) => void; about?: string; short?: boolean }) {
-  const limits = 'Up to 100 MB each, as they are. Files with passwords or keys, and folders, stay here.';
+export function WithFiles({ on, change, about, short, limits = 'Up to 100 MB each, as they are. Files with passwords or keys, and folders, stay here.' }: { on: boolean; change: (on: boolean) => void; about?: string; short?: boolean; limits?: string }) {
   return (
     <label className="share-files" title={short ? limits : undefined}>
       <input type="checkbox" role="switch" checked={on} onChange={(e) => change(e.target.checked)} />
@@ -178,7 +177,7 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
       )}
       <div className="settings-actions">
         {share.answers > 0 && <Button onClick={() => openShared(share.box)}><MessagesSquare size={15} aria-hidden="true" /> {share.answers === 1 ? 'Read the answer' : `Read ${share.answers} answers`}</Button>}
-        {!share.invites.some((i) => i.link) && <Button onClick={() => act(() => request('share.invite', { box: share.box }))}><UserPlus size={15} aria-hidden="true" /> Invite someone</Button>}
+        {!share.invites.some((i) => i.link) && <Button onClick={() => act(() => request('share.invite', { box: share.box }))}><UserPlus size={15} aria-hidden="true" /> Add someone</Button>}
         {!ending && <Button onClick={() => setEnding(true)}>Stop sharing</Button>}
       </div>
       {ending && (
@@ -212,7 +211,7 @@ export function ShareDialog({ chat, group, close }: { chat: { id: string; title:
     return () => window.removeEventListener('milo:shared', close);
   }, [close]);
   return (
-    <Dialog title={share ? `Shared ${group || 'chat'}` : `Share this ${group || 'chat'}`} close={close}>
+    <Dialog title={share ? 'Collaborators' : 'Add collaborators'} close={close}>
       <div className="share-dialog">
         {why ? <p role="alert">{why}</p> : !view || !about ? <p role="status">Looking at the chat…</p> : share ? <SharedChat share={share} set={set} /> : <>
           {group ? <p>People you invite read the chats in “{chat.title}” in their own Milo, and new messages reach them when they are finished. <strong>A new chat that you start in this {group} is shared from its first message.</strong> A chat with messages that you move into it later stays with you until you say otherwise. They cannot write in your chats, only go on in chats of their own. Nobody reaches {way === 'own' ? 'anything else on your computer' : 'your computer'} or your accounts.</p>

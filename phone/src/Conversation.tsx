@@ -1,6 +1,6 @@
 import { plainly } from '../../src/shared/doing';
 import { withoutSent } from '../../src/shared/sentText';
-import { FolderInput, FolderOpen, PenLine, Pin, PinOff, SquarePen, Trash2, X } from 'lucide-react';
+import { FolderInput, FolderOpen, Link2, PenLine, Pin, PinOff, SquarePen, Trash2, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { normalizeToolEvent } from '../../src/shared/agentEvents';
 import type { Message } from '../../src/shared/contracts';
@@ -27,6 +27,7 @@ import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/
 import { QuestionCard } from '../../src/renderer/src/components/QuestionCard';
 import { IncognitoIcon, IncognitoNote } from '../../src/renderer/src/components/Incognito';
 import { SharedAnswerNote } from '../../src/renderer/src/components/Sharing';
+import { SharePageDialog } from '../../src/renderer/src/components/SharePage';
 import { MoveToFolder } from '../../src/renderer/src/components/ChatFolders';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
@@ -77,6 +78,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
   const [title, setTitle] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [sharing, setSharing] = useState(false);
   // An older Milo on the computer has no folders.
   const listed = data.folders && data.chats.find((c) => c.id === id);
   const secret = data.incognito?.id === id;
@@ -134,6 +136,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
                 { label: chat.chat.pinned ? 'Unpin chat' : 'Pin chat', icon: chat.chat.pinned ? <PinOff size={16} aria-hidden="true" /> : <Pin size={16} aria-hidden="true" />, action: () => void update({ pinned: !chat.chat.pinned }) },
                 ...(listed ? [{ label: 'Move to folder', icon: <FolderInput size={16} aria-hidden="true" />, action: () => setMoving(true) }] : []),
                 { label: 'Rename chat', icon: <PenLine size={16} aria-hidden="true" />, action: () => setTitle(name) },
+                { label: 'Share', icon: <Link2 size={16} aria-hidden="true" />, action: () => setSharing(true) },
                 ...(chat.project?.available ? [{ label: 'Files of this project', icon: <FolderOpen size={16} aria-hidden="true" />, action: files }] : []),
                 { label: 'Delete chat', icon: <Trash2 size={16} aria-hidden="true" />, action: () => setDeleting(true) },
               ]}
@@ -164,6 +167,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
           </div>
         </Dialog>
       )}
+      {sharing && <SharePageDialog chat={{ id, title: name }} close={() => setSharing(false)} />}
       {title !== null && (
         <Dialog title="Rename conversation" close={() => setTitle(null)}>
           <form className="dialog-form" onSubmit={(e) => { e.preventDefault(); void update({ title }); }}>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AskBox } from '../../src/renderer/src/components/Asks';
 import { Button, Dialog } from '../../src/renderer/src/components/ui';
 import { runtimeLabel } from '../../src/shared/runtimes';
 import { sendCode, useAsked } from './manage';
@@ -9,17 +10,7 @@ export function Asked() {
   return (
     <>
       {signIn && <SigningIn key={signIn.url} at={signIn} />}
-      {q && (
-        <Dialog title={q.title} close={() => q.answer(q.cancel)}>
-          {q.message && <p>{q.message}</p>}
-          {q.detail && <p className="phone-detail">{q.detail}</p>}
-          <div className="dialog-actions">
-            {q.buttons.map((name, i) => (
-              <Button key={name} data-tone={q.serious && i !== q.cancel ? 'destructive' : undefined} variant={i !== q.cancel && !q.serious ? 'primary' : undefined} onClick={() => q.answer(i)}>{name}</Button>
-            ))}
-          </div>
-        </Dialog>
-      )}
+      {q && <AskBox key={q.title + q.message} q={{ ...q, first: q.cancel }} />}
     </>
   );
 }

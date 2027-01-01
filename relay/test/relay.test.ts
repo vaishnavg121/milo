@@ -15,7 +15,7 @@ let relay: Miniflare;
 let url = '';
 let folder = '';
 before(async () => {
-  const out = await build({ entryPoints: [path.join(import.meta.dirname, '../src/worker.ts')], bundle: true, write: false, format: 'esm', target: 'es2023' });
+  const out = await build({ entryPoints: [path.join(import.meta.dirname, '../src/worker.ts')], bundle: true, write: false, format: 'esm', target: 'es2023', loader: { '.html': 'text' } });
   relay = new Miniflare(convertV4MiniflareOptions({ modules: true, script: out.outputFiles[0].text, compatibilityDate: '2026-12-01', durableObjects: { ROOMS: { className: 'Room', useSQLite: true } } }));
   url = (await relay.ready).href.replace(/^http/, 'ws').replace(/\/$/, '');
   folder = await mkdtemp(path.join(tmpdir(), 'milo-relay-'));

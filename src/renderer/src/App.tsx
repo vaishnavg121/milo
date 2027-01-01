@@ -15,6 +15,7 @@ import { SearchDialog } from './components/SearchDialog';
 import { ChatView } from './views/Chat';
 import { Library } from './views/Library';
 import { PluginsView, type PluginsTab } from './views/Plugins';
+import { FolderPage } from './views/Folder';
 import { ProjectView } from './views/Project';
 import { SettingsView } from './views/Settings';
 import { AgentProvider } from './agentState';
@@ -28,6 +29,7 @@ import { ResizeHandle } from './components/ResizeHandle';
 import type { ToolLaunch } from '../../shared/tools';
 import type { CodingRuntime } from '../../shared/antigravity';
 import { AskMilo } from './components/AskMilo';
+import { Asks } from './components/Asks';
 import { UpdateLeaving } from './components/MiloUpdate';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
@@ -206,13 +208,13 @@ function Desktop() {
     [search, setSearch] = useState(false);
   const creatingChat = useRef(false);
   const newChat = useCallback(
-    (projectId?: string) => {
+    (projectId?: string, folder?: string) => {
       if (creatingChat.current) return;
       creatingChat.current = true;
       void attempt(async () => {
         try {
           const defaultProjectId = data.projects.find(project => project.id === data.preferences.defaultProjectId)?.id;
-          const chat = await request('chat.create', { projectId: projectId || defaultProjectId, draft: true, fresh: true });
+          const chat = await request('chat.create', { projectId: projectId || defaultProjectId, draft: true, fresh: true, folder });
           await refresh();
           setRoute({ page: 'chat', id: chat.id });
         } finally {
@@ -344,7 +346,7 @@ function Desktop() {
         openSidebarSettings={()=>{setPickerSettings(null);setSettingsSection('general');setRoute({page:'settings'});}}
         route={route}
         navigate={(next) => (next.page === 'home' ? openConversation() : setRoute(next))}
-        newChat={() => newChat()}
+        newChat={(folder) => newChat(undefined, folder)}
         search={() => setSearch(true)}
         news={<><FreeNotices /><AutoPopups shown={route.page === 'chat' ? route.id : undefined} open={(id, team) => { if (!team) void request('auto.open', { chatId: id, open: true }); setRoute({ page: 'chat', id }); }} /></>}
       />
@@ -429,6 +431,16 @@ function Desktop() {
                 <Button onClick={() => setRoute({ page: 'projects' })}>Open projects</Button>
               </div>
             ))}
+          {route.page === 'folder' && (
+            <FolderPage
+              key={route.id}
+              id={route.id}
+              open={(id) => setRoute({ page: 'chat', id })}
+              newChat={() => newChat(undefined, route.id)}
+              menu={(at) => window.dispatchEvent(new CustomEvent('milo:folder-menu', { detail: { ...at, id: route.id } }))}
+              gone={openConversation}
+            />
+          )}
           {route.page === 'skills' && <SkillsPage />}
           {route.page === 'routines' && <RoutinesPage />}
           {route.page === 'videos' && <VideosPage />}
@@ -528,6 +540,7 @@ export function App() {
       <MiloProvider>
         <AgentProvider>
           <Desktop />
+          <Asks />
           <UpdateLeaving />
         </AgentProvider>
       </MiloProvider>

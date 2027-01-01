@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0-stage-a.65
+
+- **Point Milo at a folder with your films, recordings, photos, music and a logo,** and say what you want. In Work and in Milo mode he looks into all of it, hears what is said and makes the film or sound from it. Your own files stay as they are.
+- **He cuts like an editor.** Slips and long pauses go out, pictures lie over the words they belong to, cuts fall on the beat, the music opens up with the strongest picture, every shot gets the same colours and its own crop, and titles move and never stand on a bright spot. Name a film whose pace you like, and he keeps to it.
+- **Answers you can try out.** When it helps, any model now draws a graph, makes an example whose values you change, or asks you a quiz, by itself.
+- **Share a chat with anybody.** A link or a file opens in any browser, without Milo. Keys and passwords that Milo recognises are blacked out, and you can turn the link off. A link needs your own free Cloudflare account, a file needs nothing.
+- **Sharing with people who have Milo is called Collaborators now.** It works as before.
+- **Milo asks in his own window** instead of boxes of Windows.
+- **Folders have a page of their own,** with their chats and everything you can do. Click a folder's name for a small pill with its page and a new chat. On the phone too.
+- **Today's contributions** stand in the GitHub box, and the Git page no longer runs over its edge.
+
 ## 0.11.0-stage-a.64
 
 - **Ask Milo answers at once.** What fits your words is there right away, and a free model's answer takes its place when it is ready. In a.62 and a.63 it could wait for minutes and never reached a model.

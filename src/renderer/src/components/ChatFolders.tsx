@@ -21,7 +21,15 @@ export function useOpenFolders() {
     localStorage.setItem(OPEN, JSON.stringify(next));
     setOpen(next);
   };
-  return { isOpen: (id: string) => open.includes(id), set };
+  // The folder whose name was clicked last shows its pill. That is not kept.
+  const [named, setNamed] = useState<string | null>(null);
+  const click = (id: string) => {
+    // One that is open already shows its pill first, and is closed by the next click.
+    const closes = open.includes(id) && named === id;
+    setNamed(closes ? null : id);
+    if (closes || !open.includes(id)) set(id, !closes);
+  };
+  return { isOpen: (id: string) => open.includes(id), set, click, pill: (id: string) => named === id && open.includes(id) };
 }
 
 const byTime = (a: ListedChat, b: ListedChat) => b.updatedAt.localeCompare(a.updatedAt);
@@ -38,7 +46,7 @@ export function sorted(shown: ListedChat[], data: Pick<Snapshot, 'folders'>) {
   };
 }
 
-export function FolderRow({ folder, shared, chats, open, toggle, row }: { folder: ChatFolder; shared?: boolean; chats: ListedChat[]; open: boolean; toggle: () => void; row: (chat: ListedChat) => ReactNode }) {
+export function FolderRow({ folder, shared, chats, open, toggle, pill, row }: { folder: ChatFolder; shared?: boolean; chats: ListedChat[]; open: boolean; toggle: () => void; /** The ways of this folder, beside its name. */ pill?: ReactNode; row: (chat: ListedChat) => ReactNode }) {
   return (
     <>
       <button type="button" className="recent-item folder-item" aria-expanded={open} title={folder.name} onClick={toggle}>
@@ -48,6 +56,7 @@ export function FolderRow({ folder, shared, chats, open, toggle, row }: { folder
         <em aria-label={`${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}`}>{chats.length}</em>
         {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
       </button>
+      {pill}
       {open && <div className="folder-inside">{chats.length ? chats.map(row) : <p className="sidebar-hint">No chats in it yet.</p>}</div>}
     </>
   );

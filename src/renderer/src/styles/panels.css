@@ -330,7 +330,7 @@
 .hub-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   padding: 2px 12px 10px;
 }
@@ -402,6 +402,8 @@
   margin: 0;
   padding: 0;
   display: grid;
+  /* Without this the longest name sets the width, and the whole page is pushed out of the panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
 .hub-section details {
@@ -561,9 +563,60 @@
   white-space: nowrap;
   min-width: 0;
 }
-.hub-files {
-  max-height: 240px;
-  overflow-y: auto;
+.hub-git {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 2px 6px;
+}
+.hub-git > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.hub-git > div {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.hub-git p {
+  margin: 0;
+}
+.hub-git small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hub-git > .hub-link {
+  flex: none;
+}
+/* The name stays whole as long as it can; of its folders the middle goes first. */
+.hub-row > .file-path {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+}
+.file-path > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.file-path > span {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+/* From right to left, so that what is left out stands at the beginning. With hardly any room it falls out of the row. */
+.file-path > small {
+  flex: 1 0 72px;
+  width: 0;
+  line-height: 1lh;
+  direction: rtl;
+  text-align: left;
 }
 .hub-file .hub-row {
   flex: 1;

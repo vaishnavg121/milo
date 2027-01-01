@@ -28,11 +28,17 @@ test('add widgets, look at them, arrange them, and find them again after a resta
   repo.updatePreferences({ startup: 'new-chat' });
   repo.close();
 
+  // The last column has today in it, so that the widget can say how many there are.
+  const now = new Date();
+  const first = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() - 52 * 7);
+  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
   const weeks = Array.from({ length: 53 }, (_, w) => ({
     contributionDays: Array.from({ length: 7 }, (_, d) => {
-      const at = new Date(Date.UTC(2025, 11, 21 + w * 7 + d));
+      const at = new Date(first + (w * 7 + d) * 86400_000);
       const level = (w * 5 + d * 3 + ((w * d) % 7)) % 9 > 4 ? 0 : (w + d) % 5;
-      return { date: at.toISOString().slice(0, 10), contributionCount: level * 2, contributionLevel: LEVEL[level] };
+      const date = at.toISOString().slice(0, 10);
+      if (date === today) return { date, contributionCount: 7, contributionLevel: LEVEL[3] };
+      return { date, contributionCount: level * 2, contributionLevel: LEVEL[level] };
     }),
   }));
   const server = createServer((request, response) => {
@@ -89,7 +95,7 @@ test('add widgets, look at them, arrange them, and find them again after a resta
     // GitHub asks for the sign-in here, and then shows every week.
     await widget('GitHub').getByRole('button', { name: 'Sign in to GitHub' }).click();
     await page.getByRole('dialog', { name: 'Sign in to GitHub' }).getByRole('button', { name: 'Sign in to GitHub' }).click();
-    await expect(widget('GitHub').getByRole('img', { name: /1,234 contributions in the last year/ })).toBeVisible();
+    await expect(widget('GitHub').getByRole('img', { name: /^7 today, 1,234 contributions in the last year/ })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Sign in to GitHub' })).toHaveCount(0);
     await expect(widget('GitHub').locator('g')).toHaveCount(53 * 7);
     await shot('all');

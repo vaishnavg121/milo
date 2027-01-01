@@ -1,4 +1,5 @@
 import { AntigravityInstaller } from './antigravityInstaller';
+import { Asks } from './asks';
 import { AntigravitySetup } from './antigravitySetup';
 import { RecoveryService } from './recoveryService';
 import { studioForLegacy, type ThemeStudio } from '../shared/appearance';
@@ -28,6 +29,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { homedir, hostname } from 'node:os';
+import { withRich } from './richAnswers';
+import { RICH_NOTE } from '../shared/rich';
 import { Repository } from './database';
 import {
   externalURL,
@@ -90,6 +93,8 @@ import { Notebook } from './notebook';
 import { Recipes } from './recipes';
 import { ShareService } from './share/shareService';
 import { OwnBoxes } from './share/ownBox';
+import { PageService } from './share/pageService';
+import { pictureType } from './files/kinds';
 import { redactSecrets } from './secretRedaction';
 import { SkillService } from './skillService';
 import { ChatSkills } from './chatSkills';
@@ -98,6 +103,7 @@ import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
 import { PluginService, dependencyInstall } from './pluginService';
 import { findFfmpeg } from './media/ffmpeg';
+import { Material } from './media/material';
 import { MediaService } from './media/service';
 import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
@@ -177,7 +183,8 @@ import { INSTALLER_ARGS, RELEASES_PAGE, Updater } from './updater';
 import { forPhone, isAway } from './phone/away';
 import { changes } from './phone/managed';
 
-const { dialog, shell, clipboard } = forPhone(computerDialog, computerShell, computerClipboard);
+const asks = new Asks(() => mainWindow, (ask) => push({ type: 'ask', ask }), (id) => push({ type: 'ask-over', id }));
+const { dialog, shell, clipboard } = forPhone(computerDialog, computerShell, computerClipboard, (options, native) => asks.ask(options, native));
 
 const here = dirname(fileURLToPath(import.meta.url));
 app.setName('Milo');
@@ -510,6 +517,8 @@ function stayOpen() {
 async function quitMilo(update = false) {
   const running = atWork();
   if (running.length) {
+    // The question stands in Milo's own window.
+    if (windowHidden) openMilo();
     const answer = await dialog.showMessageBox({
       type: 'warning',
       title: update ? 'Update Milo?' : 'Quit Milo?',
@@ -560,6 +569,7 @@ let guide: Guide | undefined;
 /** The answer if it is there in time, otherwise nothing. */
 const soon = <T,>(work: Promise<T>, ms: number) => Promise.race([work.catch(() => null), new Promise<null>((done) => setTimeout(done, ms, null))]);
 let sharing: ShareService | undefined;
+let pages: PageService | undefined;
 /** Looked for once: a Blender that is added later is found after a restart. */
 let blenderAt: { program: string | null } | null = null;
 let tells: Tells;
@@ -1050,7 +1060,19 @@ function createSharing() {
     },
     relay: () => repository.setting('phone.relay', '') || (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
     changed: () => push({ type: 'share' }),
-    asked: (name, title) => notify('always', `Let ${name} read a chat?`, `“${title}”. Compare the number in the chat’s menu, Share.`),
+    asked: (name, title) => notify('always', `Let ${name} read a chat?`, `“${title}”. Compare the number in the chat’s menu, Collaborators.`),
+  });
+}
+/** A shared chat as the user sees it in the browser before others do. It is deleted when Milo starts again. */
+const lookAt = () => join(app.getPath('userData'), 'shared', 'look.html');
+function createPages(from: ShareService) {
+  return new PageService({
+    store: { get: (key, fallback) => repository.setting(key, fallback), set: (key, value) => repository.saveSetting(key, value) },
+    ...from.forPages,
+    original: (id) => attachments.original(id),
+    picture: (bytes) => (pictureType(bytes) || '') as never,
+    view: async () => (await import('../../relay/src/page.html?raw')).default,
+    changed: () => push({ type: 'share' }),
   });
 }
 /** Deletes a conversation and everything that belongs to it. `learnedToo`: also what the memory took from it. */
@@ -1094,6 +1116,7 @@ async function removeChat(id: string, learnedToo: boolean) {
   folders.forget(id);
   // A chat that is gone here does not stay online.
   await sharing?.forget(id).catch(() => {});
+  await pages?.forget(id).catch(() => {});
   if (learnedToo) {
     memory.forgetFrom(id);
     await memory.revoke();
@@ -1157,6 +1180,31 @@ async function dispatch(operation: Operation, input: any) {
         const answer=await dialog.showMessageBox(mainWindow!,{type:'question',title:'Remove connection?',message:'Remove this connection and its Milo-managed key?',detail:'Existing chats, native session references and project files are preserved. Bound sessions will require this connection; use a reviewed handoff to continue elsewhere.',buttons:['Keep connection','Remove connection'],defaultId:0,cancelId:0});
         if(answer.response!==1)return false;
         antigravity.disconnectProfile(input.id);closeProfileTerminals(input.id);await antigravityCredentials.remove(input.id);return connectionProfiles.remove(input.id);
+      }
+    }
+  }
+  if (operation.startsWith('page.')) {
+    const p = pages!;
+    switch (operation) {
+      case 'page.view': return p.view();
+      case 'page.start': return p.share(input.chatId, input.files);
+      case 'page.update': return p.update(input.page, input.files);
+      case 'page.stop': return p.stop(input.page, input.anyway);
+      case 'page.file': {
+        const { title, html } = await p.file(input.chatId, input.files);
+        const name = title.replace(/[\p{C}<>:"/\\|?*]+/gu, ' ').trim().replace(/[. ]+$/, '').slice(0, 80) || 'Chat';
+        const target = await dialog.showSaveDialog(mainWindow!, { title: 'Save the chat as a file', defaultPath: join(app.getPath('downloads'), `${name}.html`), filters: [{ name: 'Web page', extensions: ['html'] }], properties: ['showOverwriteConfirmation'] });
+        if (target.canceled || !target.filePath) return false;
+        await writeFile(target.filePath, html);
+        return true;
+      }
+      case 'page.look': {
+        const { html } = await p.file(input.chatId, input.files);
+        await mkdir(join(lookAt(), '..'), { recursive: true });
+        await writeFile(lookAt(), html);
+        const wrong = process.env.MILO_TEST_DATA ? '' : await shell.openPath(lookAt());
+        if (wrong) throw Error(wrong);
+        return true;
       }
     }
   }
@@ -1686,13 +1734,16 @@ async function dispatch(operation: Operation, input: any) {
     case 'incognito.close': return incognito.close(input.id);
     case 'chat.create': {
       const chat = input.draft
-        ? repository.beginChat(input.projectId, input.fresh)
+        ? repository.beginChat(input.projectId, input.fresh, input.folder)
         : repository.createChat(input.title, input.projectId);
       conversationProjects.adopt(chat.id, chat.projectId);
+      if (input.folder) folders.move(chat.id, input.folder);
       return chat;
     }
     case 'chat.update':
       return repository.updateChat(input);
+    case 'ask.seen': return asks.seen(input.id);
+    case 'ask.answer': return asks.answer(input.id, input.response, input.checked);
     case 'folder.save':
       return folders.save(input);
     case 'folder.pin':
@@ -2488,6 +2539,7 @@ function createWindow() {
     terminals.closeAll();
     void agents.disconnect().catch(() => {});
     dirtyFiles = 0;
+    asks.drop();
     // Opening the hidden window again loads it afresh.
     if (!window.isDestroyed() && !windowHidden)
       dialog.showErrorBox(
@@ -2765,7 +2817,8 @@ if (ownInstance)
         return opened && (learns || step) ? 'own' : learns ? 'none' : 'all';
       };
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
-      const remind = async (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => {
+      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => withRich(repository, chatId, runtime, Boolean(queued), reminded(chatId, workspaceId, runtime, queued, asked, learns));
+      const reminded = async (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => {
         const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
         // It could open what another agent of this conversation was given.
         if (reach !== 'all') await records.drop(chatId, ['memory', 'notebook'], repository);
@@ -2797,7 +2850,7 @@ if (ownInstance)
           const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
           const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
           if (!own && !main) return null;
-          return { text: [own?.text || '[Milo context recovery: this is a new session.]', repository.isIncognito(chatId) ? null : memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', repository.isIncognito(chatId) ? null : memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), RICH_NOTE, main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
         guard: (chatId, runtime) => vault.guard(chatId, runtime),
@@ -2985,7 +3038,14 @@ if (ownInstance)
       tuneModel.near = [effectModel];
       effectModel.near = [tuneModel];
       const humming = (words: string, rate: number) => ({ samples: new Float32Array(words.length * 1200).map((_v, i) => Math.sin(i / 20) * 0.3), rate });
+      const material = new Material({
+        editor: () => (mediaTest && 'editor' in mediaTest ? mediaTest.editor : findFfmpeg()),
+        ear: { ready: () => voice.model.ready, words: ({ samples, rate }) => voice.times(samples, rate) },
+        letters: () => (app.isPackaged ? join(process.resourcesPath, 'captions.ttf') : join(app.getAppPath(), 'resources', 'captions.ttf')),
+        folder: join(app.getPath('userData'), 'material'),
+      });
       media = new MediaService({
+        material,
         repo: repository,
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'media')),
         fetch: (url, init) => net.fetch(mediaTest ? url.replace(/^https:\/\/[^/]+/, mediaTest.services) : url, init),
@@ -3020,6 +3080,12 @@ if (ownInstance)
         picker: { usual: () => jev.status().picker, choose: (picker) => jev.choose(picker) },
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
+        material: {
+          is: (root) => material.is(root),
+          look: async (root, words, signal) => material.look(root, {}, words, signal, false),
+          touched: (root) => material.touched(root),
+          made: (root, words, signal) => material.made(root, words, signal),
+        },
         // What a routine found today is no knowledge about a project.
         learned: (run) => (run.options.routine ? undefined : memory.learnAuto(run)),
         github: (root, visibility) => github.finished(root, visibility),
@@ -3067,6 +3133,7 @@ if (ownInstance)
       });
       plugins = new PluginService(repository, {
         media,
+        material: (root) => material.is(root),
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
         grant: (chatId) => auto?.grant(chatId),
         conversationWorkspaceId: (chatId) => {
@@ -3363,6 +3430,9 @@ if (ownInstance)
       void phone.start();
       sharing = createSharing();
       void sharing.start();
+      pages = createPages(sharing);
+      void pages.start();
+      void rm(lookAt(), { force: true }).catch(() => {});
       powerMonitor.on('resume', () => {
         phone.awake();
         sharing?.retry();
@@ -3529,6 +3599,7 @@ app.on('will-quit', () => {
   media?.close();
   phone?.close();
   sharing?.close();
+  pages?.close();
   routines?.close();
   videos?.close();
   cuts?.close();

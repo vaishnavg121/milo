@@ -1,7 +1,8 @@
+import { FilePath } from './FilePath';
 import { GitHubBar } from './GitHubBar';
 import { takeRepo } from '../openRepo';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, ExternalLink, Globe, Maximize2, RefreshCw, X } from 'lucide-react';
+import { GitBranch, ArrowLeftRight, ExternalLink, Globe, Maximize2, RefreshCw, X } from 'lucide-react';
 import { mergeHubAnswer, type HubAgentState, type HubOrder, type HubState } from '../../../shared/hub';
 import type { DockTab as ToolTab } from '../../../shared/dock';
 import { request, useMilo } from '../state';
@@ -274,7 +275,7 @@ export function WorkspaceHub({
   const head = (
     <div className="hub-bar">
       <strong title={scope ? scope.path || 'This conversation has no project' : hub?.workspace?.path}>{hub ? projectName : 'Workspace'}</strong>
-      {git?.repository ? <span className="hub-branch-chip" title="Current branch">{git.branch}</span> : null}
+      {git?.repository && view !== 'git' ? <span className="hub-branch-chip" title="Current branch">{git.branch}</span> : null}
       <span className="hub-bar-actions">
         <IconButton label="Refresh workspace hub" onClick={() => void load(true)}>
           <RefreshCw size={14} />
@@ -360,11 +361,11 @@ export function WorkspaceHub({
           {git.ahead !== null ? ` · ↑${git.ahead} ↓${git.behind}` : ''}
         </span>
       ) : (
-        <span className="muted"> · no upstream</span>
+        <span className="muted"> · only on this computer</span>
       )}
     </>
   ) : null;
-  const counts = git?.repository ? `${git.staged} staged · ${git.unstaged} changed · ${git.untracked} untracked` : '';
+  const counts = git?.repository ? [[git.staged, 'staged'], [git.unstaged, 'changed'], [git.untracked, 'new']].filter(([n]) => n).map((c) => c.join(' ')).join(' · ') || 'Everything is saved in Git' : '';
 
   const pluginsReady = hub.plugins.filter((p) => p.state === 'ready').length;
   const pluginsAsking = hub.plugins.filter((p) => !['ready', 'installed', 'disabled'].includes(p.state)).length;
@@ -459,7 +460,7 @@ export function WorkspaceHub({
   const groups: [string, (f: NonNullable<typeof git>['files'][number]) => boolean][] = [
     ['Staged', (f) => f.staged],
     ['Changed', (f) => !f.staged && f.status !== '??'],
-    ['Untracked', (f) => f.status === '??'],
+    ['New', (f) => f.status === '??'],
   ];
   const nestedList = git?.nested.length ? (
     <Section label="Nested repositories" title="Repositories inside this folder" count={git.nested.length}>
@@ -483,6 +484,15 @@ export function WorkspaceHub({
     </>
   ) : (
     <>
+      <section className="hub-git" aria-label="Git status">
+        <GitBranch size={18} aria-hidden="true" />
+        <div>
+          <p className="hub-git-head">{git.upstream ? gitLine : <strong>{git.branch}</strong>}</p>
+          <small className="muted">{git.head ? `${git.head} ${git.headSubject}` : 'No commits yet'}</small>
+          {!git.files.length && <small className="muted">{hub.unsaved ? `${hub.unsaved} unsaved in the editor` : 'Everything is saved in Git'}</small>}
+        </div>
+        {canOpenFiles && <button type="button" className="hub-link" onClick={() => tool('git')}>Open Git view</button>}
+      </section>
       {git.operation || git.conflicts || git.branch === 'detached' ? (
         <p className="hub-state-warning" role="status" aria-label="Repository state">
           {git.operation ? `A ${git.operation} is in progress. Finish or abort it in Git before switching branches. ` : ''}
@@ -514,20 +524,6 @@ export function WorkspaceHub({
           })}
         />
       ) : null}
-      <Section label="Git status" title="Status">
-        <p className="hub-git-head">
-          {gitLine}
-          <br />
-          <small className="muted">{git.head ? `${git.head} ${git.headSubject}` : 'No commits yet'}</small>
-        </p>
-        <p className="muted">
-          {counts}
-          {hub.unsaved ? ` · ${hub.unsaved} unsaved in the editor` : ''}
-        </p>
-        <div className="hub-actions">
-          {canOpenFiles ? <Button onClick={() => tool('git')}>Open Git view</Button> : <Button onClick={showInTools}>Show in tools</Button>}
-        </div>
-      </Section>
       {git.files.length > 0 && (
         <Section label="Changed files" title="Changes" count={git.staged + git.unstaged + git.untracked}>
           {groups.map(([name, test]) => {
@@ -542,8 +538,8 @@ export function WorkspaceHub({
                   {files.slice(0, 40).map((f) => (
                     <li key={`${name}-${f.path}`}>
                       <div className="hub-file">
-                        <button type="button" className="hub-row is-compact" title={canOpenFiles ? `Open ${f.path}` : `${f.path} (show the project in the tools to open it)`} disabled={!canOpenFiles} onClick={() => (requestOpenFile(git.subfolder && f.path.startsWith(`${git.subfolder}/`) ? f.path.slice(git.subfolder.length + 1) : f.path), variant === 'popover' && onClose?.())}>
-                          <code className="hub-status">{f.status}</code> <span className="hub-path">{f.path}</span>
+                        <button type="button" className="hub-row is-compact" aria-label={f.path} title={canOpenFiles ? `Open ${f.path}` : `${f.path} (show the project in the tools to open it)`} disabled={!canOpenFiles} onClick={() => (requestOpenFile(git.subfolder && f.path.startsWith(`${git.subfolder}/`) ? f.path.slice(git.subfolder.length + 1) : f.path), variant === 'popover' && onClose?.())}>
+                          <FilePath path={f.path} />
                         </button>
                         {f.status !== '??' && (
                           <button type="button" className="hub-mini" aria-expanded={diff === f.path} aria-label={`Diff of ${f.path}`} onClick={() => setDiff(diff === f.path ? null : f.path)}>

@@ -51,7 +51,14 @@ jobs:
           set -euo pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" > /dev/null || true
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          # Maven Central sometimes answers a shared computer with "too many requests". That passes, so only the download is
+          # tried again. A fault in the app itself still fails at once.
+          for wait in 45 90 180 0; do
+            if ./gradlew --no-daemon assembleRelease 2>&1 | tee build.txt; then exit 0; fi
+            if [ "$wait" = 0 ] || ! grep -qE "status code (429|50[0-9])|Connection reset|timed out" build.txt; then exit 1; fi
+            echo "A download was refused. Milo tries again in $wait seconds."
+            sleep "$wait"
+          done
         working-directory: phone/android
       - run: cp phone/android/app/build/outputs/apk/release/app-release.apk Milo-phone.apk
       - uses: actions/upload-artifact@v4

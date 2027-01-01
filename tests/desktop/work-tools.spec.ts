@@ -200,12 +200,12 @@ test('one + opens the tools, browser logins stay after a restart until cleared, 
     await visit(site);
     await expect(page.getByRole('tab', { name: 'Signed in', exact: true }).first()).toBeVisible();
     await expect.poll(async () => (await page.locator('.dock-tab.active [role=tab]').innerText())).toBe('Signed in');
-    page.on('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.locator('.settings-categories').getByRole('button', { name: /Workspace/ }).click();
     cleared = true;
     await openPage(page, 'Browser and Git');
     await page.getByRole('button', { name: 'Clear browser logins', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Sign out of every site in Milo’s browser?' }).getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page.getByText('Browser logins and site data cleared.')).toBeVisible();
     const left = await app.evaluate(({ session }) => session.fromPartition('persist:milo-browser').cookies.get({}));
     expect(left).toEqual([]);

@@ -1,3 +1,4 @@
+import { sure } from './Asks';
 import { useEffect, useMemo, useState } from 'react';
 import { JEV_PROVIDERS, JEV_TEMPLATES, type JevAnswer, type JevJournalEntry, type JevProvider, type JevQuestion, type JevQuestions, type JevResult, type JevStatus, type Picker } from '../../../shared/jev';
 import { request } from '../state';
@@ -228,7 +229,7 @@ function Playground({ status }: { status: JevStatus | null }) {
         ))}
         {history.length > 0 && (
           <div className="settings-actions">
-            <Button data-tone="destructive" onClick={() => window.confirm(`Delete all ${history.length} history entries? This cannot be undone.`) && void request('jev.journal', { action: 'clear' }).then(setHistory)}>
+            <Button data-tone="destructive" onClick={async () => void ((await sure(`Delete all ${history.length} history entries?`, 'Delete all', 'This cannot be undone.')) && request('jev.journal', { action: 'clear' }).then(setHistory))}>
               Delete all
             </Button>
           </div>
@@ -293,7 +294,7 @@ export function JevSettings() {
             Provider
             <select value={provider} disabled={busy} onChange={(e) => void act(async () => {
               const next = e.target.value as JevProvider;
-              if (status?.keyPresent && !window.confirm(`Switch to ${JEV_PROVIDERS[next].label}? Its key is different, so the saved key will be removed.`)) return;
+              if (status?.keyPresent && !(await sure(`Switch to ${JEV_PROVIDERS[next].label}?`, 'Switch', 'Its key is different, so the saved key will be removed.'))) return;
               setStatus(await request('jev.configure', { provider: next, model: JEV_PROVIDERS[next].defaultModel }));
               setModels([]);
             })}>
@@ -335,7 +336,7 @@ export function JevSettings() {
           <Button variant="ghost" onClick={() => void request('link.open', { url: info.docs, external: true })}>Documentation</Button>
           <Button variant="ghost" onClick={() => void request('link.open', { url: info.keys, external: true })}>Get a key</Button>
           {status?.keyPresent && (
-            <Button data-tone="destructive" disabled={busy} onClick={() => window.confirm(`Remove the saved ${info.label} key from Milo? You can add it again later.`) && void act(async () => setStatus(await request('jev.removeKey', undefined)))}>
+            <Button data-tone="destructive" disabled={busy} onClick={async () => void ((await sure(`Remove the saved ${info.label} key from Milo?`, 'Remove the key', 'You can add it again later.')) && act(async () => setStatus(await request('jev.removeKey', undefined))))}>
               Remove key
             </Button>
           )}

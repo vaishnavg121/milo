@@ -29,7 +29,8 @@ const MOST_OF_MEMBER = 200_000_000;
 
 export class Box {
   private pace = new Map<BoxSocket, { minute: number; n: number }>();
-  constructor(private state: BoxState) {}
+  /** `mayMake`: whether this owner may begin a box here at all. */
+  constructor(private state: BoxState, private mayMake: (owner: string) => Promise<boolean> = async () => true) {}
   private rows<T>(sql: string, ...values: (string | number)[]) {
     return this.state.storage.sql.exec(sql, ...values).toArray() as T[];
   }
@@ -114,7 +115,8 @@ export class Box {
       if (!this.there()) {
         // A box that was emptied is not made again by a Milo that did not hear of it.
         if (!said.make) return this.close(ws, 4404, 'Not there');
-        this.make(said.key, seat.box);
+        if (!(await this.mayMake(said.key))) return this.close(ws, 4403, 'Not yours');
+        if (!this.there()) this.make(said.key, seat.box);
       }
       // The same Milo came back before its old connection was seen to be gone.
       for (const old of this.seats('owner')) if (old.ws !== ws) this.close(old.ws, 4409, 'Connected again');
