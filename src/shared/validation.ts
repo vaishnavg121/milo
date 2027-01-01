@@ -15,7 +15,7 @@ import { ABOUT_MOST } from './projectMemory';
 import { PLACES } from './posts';
 import { ROUTINE_LIMITS, routineRulesSchema, routineStepSchema, routineTimeSchema } from './routines';
 import { cutChangeSchema } from './cuts';
-import { VIDEO_KINDS, VIDEO_SHAPES, videoTuneSchema, videoTurnSchema, videoStyleSchema, videoMixSchema, videoVoiceSchema, type VideoKind, type VideoShape } from './videos';
+import { VIDEO_KINDS, VIDEO_SHAPES, videoTuneSchema, videoTurnSchema, videoClipsSchema, videoStyleSchema, videoMixSchema, videoVoiceSchema, type VideoKind, type VideoShape } from './videos';
 import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
 const id = z.uuid();
@@ -779,7 +779,7 @@ export const schemas = {
   'videos.create': z.strictObject({ idea: z.string().trim().min(3).max(8000), shape: z.enum(Object.keys(VIDEO_SHAPES) as [VideoShape, ...VideoShape[]]), length: z.number().int().min(10).max(90), models: routineModels, kind: z.enum(Object.keys(VIDEO_KINDS) as [VideoKind, ...VideoKind[]]).optional(), style: videoStyleSchema.optional(), look: id.optional(), blender: z.boolean().optional() }),
   'videos.go': z.strictObject({ id }),
   'videos.say': z.strictObject({ id, text: z.string().trim().min(1).max(4000), scene: id.optional() }),
-  'videos.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), voice: videoVoiceSchema.optional(), music: videoTuneSchema.optional(), turn: videoTurnSchema.optional(), style: videoStyleSchema.optional(), look: id.optional(), mix: videoMixSchema.optional(), blender: z.boolean().optional(), captions: z.boolean().optional(), sounds: z.boolean().optional(), models: routineModels.optional(), skill: z.strictObject({ id: skill, on: z.boolean() }).optional() }),
+  'videos.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), voice: videoVoiceSchema.optional(), music: videoTuneSchema.optional(), turn: videoTurnSchema.optional(), style: videoStyleSchema.optional(), look: id.optional(), mix: videoMixSchema.optional(), clips: videoClipsSchema.optional(), blender: z.boolean().optional(), captions: z.boolean().optional(), sounds: z.boolean().optional(), models: routineModels.optional(), skill: z.strictObject({ id: skill, on: z.boolean() }).optional() }),
   'videos.skill': z.strictObject({ id, skill }),
   'videos.scene': z.strictObject({ id, scene: id, say: z.string().trim().max(700).optional(), show: z.string().trim().min(1).max(2500).optional(), move: z.union([z.literal(-1), z.literal(1)]).optional(), remove: z.boolean().optional() }),
   'videos.addPicture': z.strictObject({ id, name: z.string().trim().min(1).max(200), base64: z.string().max(28_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }),

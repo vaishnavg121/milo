@@ -240,6 +240,22 @@ export class MediaService {
     return this.deps.repo.setting<boolean>(AGNES, false);
   }
   /** Agnes may learn from what it gets, so a private project never reaches it. */
+  /** Who can film a clip for a video now. Nothing is downloaded for it here. */
+  filmers(): ('here' | 'agnes')[] {
+    return [...(this.can('video') ? ['here' as const] : []), ...(this.films ? ['agnes' as const] : [])];
+  }
+  /** A clip without sound as an MP4 file. The user chose who makes it. */
+  async clip(by: 'here' | 'agnes', prompt: string, form: VideoShape, seconds: number, out: string, stop: AbortSignal): Promise<void> {
+    const program = this.deps.editor();
+    if (!program) throw Error('FFmpeg is not on this computer.');
+    if (by === 'agnes') {
+      const key = this.films ? await this.deps.secrets.get(MEDIA, 'agnes') : null;
+      if (!key) throw Error('Agnes is not connected.');
+      return void (await this.save(out, await this.agnes.film(key, prompt, form, seconds, stop)));
+    }
+    if (!this.can('video')) throw Error('The video model is not on this computer.');
+    await this.deps.painter.film(prompt, form, Math.min(MOST_VIDEO_SECONDS, seconds), null, 'avi', (made) => edit(program, { action: 'convert', inputs: [made], output: out }, path.dirname(out), stop), stop);
+  }
   private mayFilmThere(place: MediaPlace) {
     return this.films && !place.secret;
   }

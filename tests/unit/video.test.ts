@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 // The parts of the video maker that need no window: word times, captions, music, joining, and the steps with the user's yes.
@@ -14,7 +14,10 @@ import { EFFECTS } from '../../src/main/video/effects';
 import { fitting } from '../../src/main/video/drawings';
 import { drawnByBlender, findBlender } from '../../src/main/video/blender';
 import { lookUp, passages } from '../../src/main/video/facts';
-import { layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, PEOPLE, PEOPLE_LAYOUT, thingsOf, type Palette } from '../../src/main/video/layouts';
+import { clip, clipName } from '../../src/main/video/clips';
+import { ffmpeg } from '../../src/main/video/run';
+import { findFfmpeg } from '../../src/main/media/ffmpeg';
+import { clipLayout, layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, PEOPLE, PEOPLE_LAYOUT, thingsOf, type Palette } from '../../src/main/video/layouts';
 import { cardOf, coloursFrom, contrast, look, lookRequest, tempo } from '../../src/main/video/learn';
 import { publicSite } from '../../src/main/video/publicSite';
 import { applied, asChanges, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
@@ -351,4 +354,34 @@ test('people of the anime style speak the words, point at the thing, and are the
   assert.ok(near(1).people![0].size > near(0).people![0].size && near(1).line === near(0).line);
   for (const who of Object.keys(PEOPLE)) assert.ok(existsSync(`resources/people/${who}.vrm`), who);
   assert.ok(!LAYOUTS.includes('"people"') && PEOPLE_LAYOUT.includes('"people"'));
+});
+
+test('a clip by AI lasts as long as its scene, is made once, and only where the person allowed it', async (t) => {
+  const plan = layoutSchema.parse({ scene: { layout: 'clip', title: 'The sea at night', prompt: 'Waves roll onto a dark beach under the moon, slow camera.' } }).scene;
+  assert.deepEqual(thingsOf(plan), []);
+  const { html, scene } = pageOf(plan, 'tall', 6, [], 'night', () => null, 0, undefined, {}, { folder: 'clip-1', frames: 300 });
+  assert.ok(html.includes('clip-1/f00000.jpg') && html.includes('t/6*299') && !scene && !html.includes('solid.js'));
+  assert.throws(() => layoutSchema.parse({ scene: { layout: 'clip', prompt: 'sea' } }));
+  assert.ok(!LAYOUTS.includes('"clip"') && clipLayout(1).includes('may have one more'));
+  assert.notEqual(clipName('here', 'tall', 'a'), clipName('here', 'wide', 'a'));
+  const program = findFfmpeg();
+  if (!program) return t.skip('no FFmpeg here');
+  const parts = mkdtempSync(path.join(tmpdir(), 'milo-clip-'));
+  try {
+    let made = 0;
+    const clips = { by: () => ['here' as const], make: async (_by: unknown, _p: string, _s: unknown, seconds: number, out: string, signal: AbortSignal) => {
+      made++;
+      assert.equal(seconds, 5, 'a model films no more than five seconds at once');
+      await ffmpeg(program, ['-f', 'lavfi', '-i', 'testsrc=size=480x832:rate=24:duration=1.5', out], parts, signal).done;
+    } };
+    const wish = { by: 'here' as const, prompt: 'x', shape: 'tall' as const, seconds: 9, parts };
+    const first = await clip(clips, program, wish, new AbortController().signal);
+    assert.ok(first.frames >= 85 && first.frames <= 92, String(first.frames));
+    assert.deepEqual(await clip(clips, program, wish, new AbortController().signal), first);
+    assert.equal(made, 1);
+    await assert.rejects(clip({ ...clips, make: async () => { throw Error('busy'); } }, program, { ...wish, prompt: 'y' }, new AbortController().signal), /busy/);
+    assert.deepEqual(readdirSync(parts), [first.folder], 'nothing half made is left');
+  } finally {
+    rmSync(parts, { recursive: true, force: true });
+  }
 });

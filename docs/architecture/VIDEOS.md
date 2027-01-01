@@ -73,6 +73,13 @@ real bodies. The plane where things stand lies exactly on the pixels of the pict
 - A page on the disk may load scripts but no other files, so each person lies beside it as `people-<name>.js`.
 - Another style later: a scene with people is marked to be drawn again, the others are kept.
 
+## Clips by AI
+
+At most two scenes (`MOST_CLIPS`) can be a few seconds of film by an AI model, and only when the person chose for this video who films (`Video.clips`): the video model of Milo media on this computer, or Agnes,
+which is free and may learn from the description. Without either the choice is not shown. It is there for arranged videos only (free models, 3D, anime). The model that arranges the scenes writes what is filmed
+(`clipLayout`); `clips.ts` takes the clip apart into pictures once, in `parts/clip-<hash of who, shape and words>`, so a going back finds them again and a clip never runs on a clock of its own. It lasts as long as the scene, slower where it is shorter.
+A clip that fails is said in the talk, and the scene gets another arrangement.
+
 ## Changing one part
 
 A wish on a video is first read without a model (`tweak.ts`, `plainly`): louder, quieter, slower, darker, warmer, calmer, larger captions, 3D, anime or flat, for the whole

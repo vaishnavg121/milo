@@ -2,7 +2,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Captions, Clapperboard, FolderOpen, Imag
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { VOICES } from '../../../shared/media';
 import type { RoutineModels } from '../../../shared/routines';
-import { VIDEO_ACTORS, VIDEO_KINDS, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_STYLES, VIDEO_TUNES, VIDEO_TURNS, type VideoKind, type VideoLook, type VideoScene, type VideoShape, type VideoShown, type VideoStyle, type VideosView } from '../../../shared/videos';
+import { VIDEO_ACTORS, VIDEO_CLIPS, VIDEO_KINDS, isDeep, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_STYLES, VIDEO_TUNES, VIDEO_TURNS, type VideoKind, type VideoLook, type VideoScene, type VideoShape, type VideoShown, type VideoStyle, type VideosView } from '../../../shared/videos';
 import { SkillChoices, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
 import { onPhone } from '../device';
@@ -420,7 +420,7 @@ const SPEEDS: [number, string][] = [[0.8, 'Slow'], [0.9, 'A little slower'], [1,
 const LOUD: [number, string][] = [[-10, 'Very quiet'], [-5, 'Quieter'], [0, 'Normal'], [4, 'Louder'], [8, 'Loud']];
 const near = (all: [number, string][], x: number) => all.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a))[0];
 function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) {
-  const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; turn?: VideoShown['turn']; style?: VideoStyle; look?: string; mix?: VideoShown['mix']; captions?: boolean; sounds?: boolean; blender?: boolean }) => void act(request('videos.set', { id: v.id, ...change }));
+  const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; turn?: VideoShown['turn']; style?: VideoStyle; look?: string; mix?: VideoShown['mix']; captions?: boolean; sounds?: boolean; blender?: boolean; clips?: VideoShown['clips'] | 'none' }) => void act(request('videos.set', { id: v.id, ...change }));
   const busy = Boolean(v.work);
   return (
     <section className="routine-new video-sound" aria-label="Pictures, voice and music">
@@ -428,6 +428,7 @@ function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) 
       <div className="routine-models">
         {(view.looks.length > 0 || v.learned) && <label><span>Look</span><select value={v.learned?.id || ''} disabled={busy} onChange={(e) => e.target.value && set({ look: e.target.value })}>{!v.learned && <option value="">Milo’s own</option>}{v.learned && !view.looks.some((l) => l.id === v.learned!.id) && <option value={v.learned.id}>{v.learned.name}</option>}{view.looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
         <label><span>Pictures</span><Drawn value={v.style || 'flat'} blender={v.blender} there={view.blender} disabled={busy} change={(style, blender) => set({ style, blender })} /></label>
+        {(isDeep(v.style) || v.models.team === 'free') && (view.clips?.length || v.clips) && <label><span>Short clips by AI, at most two</span><select value={v.clips || 'none'} disabled={busy} onChange={(e) => set({ clips: e.target.value as 'none' })}><option value="none">None</option>{Object.entries(VIDEO_CLIPS).map(([k, t]) => (view.clips?.includes(k as 'here') || v.clips === k) && <option key={k} value={k}>{t}</option>)}</select></label>}
         <label><span>Voice</span><select value={v.voice} disabled={busy || !(view.speech || view.acts)} onChange={(e) => set({ voice: e.target.value as VideoShown['voice'] })}>{VOICES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{Object.entries(VIDEO_ACTORS).map(([k, t]) => <option key={k} value={k} disabled={!view.acts}>{t}{view.acts ? '' : ' (a download in Settings)'}</option>)}<option value="none">Nobody speaks</option></select></label>
         <label><span>Music</span><select value={v.music} disabled={busy} onChange={(e) => set({ music: e.target.value as VideoShown['music'] })}>{Object.entries(VIDEO_TUNES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Between scenes</span><select value={v.turn || 'cut'} disabled={busy} onChange={(e) => set({ turn: e.target.value as VideoShown['turn'] })}>{Object.entries(VIDEO_TURNS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>

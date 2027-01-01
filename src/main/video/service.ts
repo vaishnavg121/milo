@@ -12,7 +12,7 @@ import type { AutoOptions } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
 import type { VoiceId } from '../../shared/media';
 import { SKILL_LIMITS, skillId, type SkillText } from '../../shared/skills';
-import { VIDEO_LIMITS, isActor, isDeep, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type VideoLook, type VideoMix, type VideoStyle, type VideoWork } from '../../shared/videos';
+import { VIDEO_CLIPS, VIDEO_LIMITS, isActor, isDeep, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type VideoLook, type VideoMix, type VideoStyle, type VideoClips, type VideoWork } from '../../shared/videos';
 import type { RoutineModels } from '../../shared/routines';
 import { Wait, type AutoService } from '../autoService';
 import type { ConversationProjects } from '../conversationProjects';
@@ -23,6 +23,7 @@ import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
 import { layoutSchema, lookOf, OWN, pageOf, kindOf, paletteOf, thingsOf, type Colours, type Layout, type Palette } from './layouts';
 import type { Blender } from './blender';
+import { clip, clipName, MOST_CLIPS, type Clips } from './clips';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
 import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, layoutRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
@@ -51,6 +52,8 @@ type Deps = {
   people: () => string;
   /** Blender with Milo's script for it, or null when it is not here. */
   blender?: () => Blender | null;
+  /** AI models that film a few seconds. */
+  clips?: Clips;
   /** A picture as data, no larger than so many pixels: a page may not hand a file to the graphics card. */
   data: (file: string, most: number) => string | null;
   editor: () => string | null;
@@ -132,7 +135,7 @@ export class VideoService {
     return {
       videos: [...this.all.values()].map(({ chatId: _chat, kept: _kept, lookRev: _look, lanes: _lanes, past, ...v }) => ({ ...v, back: past?.at(-1)?.text ?? null, folder: this.folder(this.all.get(v.id)!), old: Boolean(v.film) && v.state !== 'done' })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       looks: this.looks(), learning: this.learning,
-      editor: Boolean(this.deps.editor()), blender: Boolean(this.deps.blender?.()), speech: this.deps.speak.ready(), acts: this.deps.speak.acts(), listens: this.deps.hear.ready(),
+      editor: Boolean(this.deps.editor()), blender: Boolean(this.deps.blender?.()), clips: this.deps.editor() ? this.deps.clips?.by() ?? [] : [], speech: this.deps.speak.ready(), acts: this.deps.speak.acts(), listens: this.deps.hear.ready(),
     };
   }
   /** A file that the page shows: only pictures of scenes and the finished film. */
@@ -349,8 +352,11 @@ export class VideoService {
     if (!this.deps.skills || !v.skills?.some((s) => s.id === skill)) throw Error('This skill is not part of the video any more.');
     return this.deps.skills.text(skill, this.folder(v), v.chatId);
   }
-  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; captions?: boolean; sounds?: boolean; models?: RoutineModels; style?: VideoStyle; mix?: VideoMix; look?: string; blender?: boolean }): VideosView {
+  set(id: string, { name, skill, ...change }: { skill?: { id: string; on: boolean }; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; captions?: boolean; sounds?: boolean; models?: RoutineModels; style?: VideoStyle; mix?: VideoMix; look?: string; blender?: boolean; clips?: Video['clips'] | 'none' }): VideosView {
     const v = this.idle(id);
+    // What is filmed already stays. This is for scenes that are drawn from now on.
+    if (change.clips === 'none') change.clips = undefined, delete v.clips;
+    if (change.clips === undefined) delete change.clips;
     const learned = change.look ? this.lookOf(change.look) : null;
     delete change.look;
     const drawn = v.scenes.some((s) => s.still);
@@ -667,7 +673,11 @@ export class VideoService {
         continue;
       }
       const page = path.join(parts, `${s.id}.html`);
-      const drawn = await this.built(v, s, plan, parts, look);
+      const drawn = await this.built(v, s, plan, parts, look, signal).catch((e) => (signal.throwIfAborted(), first(e)));
+      if (typeof drawn === 'string') {
+        s.wish = `Its clip is missing: ${drawn}`;
+        continue;
+      }
       if (drawn.html === (await readFile(page, 'utf8').catch(() => '')) && tweakOf(v, s).warmth === (v.kept[s.id].warmth ?? 0) && tweakOf(v, s).light === (v.kept[s.id].light ?? 1)) continue;
       await writeFile(page, drawn.html);
       const faults = await this.check(v, s, page, parts).catch((e) => [first(e)]);
@@ -687,7 +697,7 @@ export class VideoService {
     return true;
   }
   /** The page of an arrangement, flat or in 3D. */
-  private async built(v: Own, s: VideoScene, plan: Layout, parts: string, look: string): Promise<{ html: string; sounds: VideoScene['sounds'] }> {
+  private async built(v: Own, s: VideoScene, plan: Layout, parts: string, look: string, signal: AbortSignal): Promise<{ html: string; sounds: VideoScene['sounds'] }> {
     const all: Record<string, string> = { ...(await drawings(this.deps.drawings())), ...OWN };
     const known = this.knows(v, Object.keys(all));
     await mkdir(path.join(parts, 'art'), { recursive: true });
@@ -696,7 +706,14 @@ export class VideoService {
       if (name && all[name]) await writeFile(path.join(parts, 'art', `${name}.svg`), svgOf(all[name]));
     }
     const { palette, font } = paletteOf(look)!;
-    const solid = isDeep(v.style);
+    const solid = isDeep(v.style) && plan.layout !== 'clip';
+    let film: Awaited<ReturnType<typeof clip>> | undefined;
+    if (plan.layout === 'clip') {
+      const by = (Object.keys(VIDEO_CLIPS) as VideoClips[]).find((b) => existsSync(path.join(parts, clipName(b, v.shape, plan.prompt)))) || v.clips;
+      const program = this.deps.editor();
+      if (!by || !this.deps.clips || !program) throw Error('no model may film here now.');
+      film = await clip(this.deps.clips, program, { by, prompt: plan.prompt, shape: v.shape, seconds: s.seconds!, parts }, signal);
+    }
     if (solid) await copyFile(this.deps.solid(), path.join(parts, 'solid.js'));
     // A page on the disk may load scripts from its folder, and no other files.
     if (plan.layout === 'people')
@@ -709,7 +726,7 @@ export class VideoService {
       const name = path.basename(file, '.svg');
       if (all[name] && file.startsWith('art/')) return { thing: name, svg: svgOf(all[name]) };
       return { thing: 'photo', photo: this.deps.data(path.join(parts, file), 1100) || '' };
-    } } : undefined, tweakOf(v, s));
+    } } : undefined, tweakOf(v, s), film);
     return { html: page.html, sounds: page.sounds.filter((x) => x.at < s.seconds! - 0.1) };
   }
   /** The drawing or picture that a model meant, or null. */
@@ -782,7 +799,7 @@ export class VideoService {
   /** What lies over the drawn page. A page that a model drew keeps its moments, so its clock follows the voice. */
   private over(v: Own, s: VideoScene): PageChange {
     const { light, warmth } = tweakOf(v, s);
-    return { pace: (v.mix?.speed ?? 1) / (v.kept[s.id]?.pace ?? 1), light: isDeep(v.style) ? 1 : light, warmth };
+    return { pace: (v.mix?.speed ?? 1) / (v.kept[s.id]?.pace ?? 1), light: isDeep(v.style) && v.kept[s.id]?.plan?.layout !== 'clip' ? 1 : light, warmth };
   }
   private async draw(v: Own, signal: AbortSignal) {
     await this.speak(v, signal);
@@ -994,7 +1011,10 @@ export class VideoService {
     // One picture for a whole video is dull. A person who asks for it again may have it.
     const dull = (l: Layout) => !s.wish && used.filter((u) => kindOf(u) === kindOf(l)).length >= (v.scenes.length > 5 ? 2 : 1);
     let told = false;
+    // At most two scenes are clips, and none goes on when the model that films fails.
+    let clips = v.clips && this.deps.editor() && this.deps.clips?.by().includes(v.clips) ? MOST_CLIPS - used.filter((u) => u.layout === 'clip').length : 0;
     const missing = (l: Layout) => {
+      if (l.layout === 'clip' && clips < 1) return 'this video may have no more clips by AI. Take another arrangement.';
       if (l.layout === 'people' && v.style !== 'anime') return 'the arrangement “people” is only for videos in the style of anime. Take another one.';
       const none = thingsOf(l).filter((t) => !known(t));
       if (!none.length && !told && dull(l)) {
@@ -1010,19 +1030,32 @@ export class VideoService {
       doing(tries ? 'Repairs' : seen ? 'Improves' : 'Draws');
       let got;
       try {
-        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, this.words(v, s), { look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v) }), layoutSchema, (a) => missing(a.scene), signal);
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, this.words(v, s), { look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v), clips }), layoutSchema, (a) => missing(a.scene), signal);
       } catch (e) {
         if (best && !signal.aborted) break;
         throw e;
       }
       if (look === null) await writeFile(lookFile, (look = lookOf(got.palette || 'mint', got.font || 'Nunito')));
-      let page = await this.built(v, s, got.scene, parts, look);
+      if (got.scene.layout === 'clip') doing('Films a clip for');
+      let page;
+      try {
+        page = await this.built(v, s, got.scene, parts, look, signal);
+      } catch (e) {
+        signal.throwIfAborted();
+        if (got.scene.layout !== 'clip') throw e;
+        // The video goes on without it, and says why.
+        v.talk.push({ by: 'milo', text: `The clip for “${s.title}” was not made: ${first(e)} I draw this scene instead.` });
+        clips = 0;
+        now = null;
+        problems = ['The clip could not be filmed. Take another arrangement.'];
+        continue;
+      }
       const trial = path.join(parts, `.${s.id}.html`);
       await writeFile(trial, page.html);
       doing('Checks');
       let faults = await this.check(v, s, trial, parts).catch((e) => [first(e)]);
       if (this.flatInstead(v, faults)) {
-        page = await this.built(v, s, got.scene, parts, look);
+        page = await this.built(v, s, got.scene, parts, look, signal);
         await writeFile(trial, page.html);
         faults = await this.check(v, s, trial, parts).catch((e) => [first(e)]);
       }

@@ -5,7 +5,7 @@ import { VIDEO_CUES, VIDEO_KINDS, VIDEO_LIMITS, VIDEO_TUNES, videoTurnSchema, sc
 import type { SkillOffer } from '../skillService';
 import type { Fact } from './facts';
 import { DIRECTING, GUIDES, MOTION } from './guides';
-import { LAYOUTS, PALETTES, PEOPLE_LAYOUT, type Layout } from './layouts';
+import { LAYOUTS, PALETTES, PEOPLE_LAYOUT, clipLayout, type Layout } from './layouts';
 import { SIZE } from './shape';
 import type { Said } from './words';
 
@@ -206,7 +206,7 @@ body{position:relative;font-family:Inter,sans-serif;-webkit-font-smoothing:antia
 ${EFFECTS_CSS}`;
 
 /** For free models: they choose an arrangement that Milo draws, and fill it in. */
-export const layoutRequest = (v: Video, scene: VideoScene, said: Said[], { look, things, used, now, seen = [], problems = [], guides = [] }: { guides?: { name: string; text: string }[]; /** The palette is chosen already. */ look: boolean; things: string[]; used: string[]; now: Layout | null; seen?: string[]; problems?: string[] }) => `You are the art director of a short ${v.shape === 'tall' ? 'upright video for phones' : 'wide video'}. Milo draws its scenes: you choose the arrangement that shows best what is said, and fill it in. Do not run anything and do not write any file.
+export const layoutRequest = (v: Video, scene: VideoScene, said: Said[], { look, things, used, now, seen = [], problems = [], guides = [], clips = 0 }: { /** So many clips by AI this video may still have. */ clips?: number; guides?: { name: string; text: string }[]; /** The palette is chosen already. */ look: boolean; things: string[]; used: string[]; now: Layout | null; seen?: string[]; problems?: string[] }) => `You are the art director of a short ${v.shape === 'tall' ? 'upright video for phones' : 'wide video'}. Milo draws its scenes: you choose the arrangement that shows best what is said, and fill it in. Do not run anything and do not write any file.
 
 The video is about: ${v.idea.slice(0, 1500)}
 It ${GUIDES[v.kind || 'explain'].is}.
@@ -215,7 +215,7 @@ What should be seen: ${scene.show}
 ${said.length ? `The voice says: “${scene.say}”` : 'Nobody speaks in this scene.'}
 ${scene.wish ? `The person asked for this change: ${scene.wish}\n` : ''}${used.length ? `The other scenes use: ${used.join(', ')}. Take another arrangement or at least another place, so that no two scenes look alike.\n` : ''}${v.style === 'anime' ? 'This video is in the style of anime: people carry it. Take the arrangement “people” for the first scene, the last one and about every second between them, and keep the same one or two people in the whole video. What the picture itself has to explain gets another arrangement.\n' : ''}
 The arrangements:
-${v.style === 'anime' ? `${PEOPLE_LAYOUT}\n` : ''}${LAYOUTS}
+${v.style === 'anime' ? `${PEOPLE_LAYOUT}\n` : ''}${LAYOUTS}${clips > 0 ? `\n${clipLayout(clips)}` : ''}
 
 Rules:
 - Show the one thing that the voice explains here, so that somebody understands it without sound. A place where it really happens is better than an arrangement of things.
