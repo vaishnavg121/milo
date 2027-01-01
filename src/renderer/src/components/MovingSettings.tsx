@@ -29,7 +29,7 @@ function usePreviews(moving: Moving) {
     const draw = (one: HTMLCanvasElement) => {
       const { moving: m, look: l } = now.current;
       const r = Math.min(devicePixelRatio, 2);
-      paint({ width: WIDE, height: HIGH, r, left: 0, way: one.dataset.way!, pitch: Math.max(DOTS[m.dots].pitch, 3.6 / r) * 0.8, grain: DOTS[m.dots].grain, strong: STRONG[m.strength], calm: 1, zones: [], dots: l.dots, t });
+      paint({ width: WIDE, height: HIGH, r, left: 0, way: one.dataset.way!, pitch: Math.max(DOTS[m.dots].pitch, 3.6 / r) * 0.8, grain: DOTS[m.dots].grain, strong: STRONG[m.strength], calm: 1, zones: [], dots: l.dots, ground: l.background, t });
       if (one.width !== source.width) (one.width = source.width), (one.height = source.height);
       const pen = one.getContext('2d')!;
       pen.clearRect(0, 0, one.width, one.height);

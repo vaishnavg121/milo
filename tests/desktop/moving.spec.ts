@@ -41,8 +41,9 @@ const painted = (page: Page) =>
     window.dispatchEvent(new Event('resize'));
     pen.drawImage(dots, 0, 0);
     const { data } = pen.getImageData(0, 0, copy.width, copy.height);
+    const ground = data.slice(data.length - 4);
     let n = 0, sum = 0;
-    for (let i = 3; i < data.length; i += 4) if (data[i] > 8) (n++, (sum += data[i]));
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i + 1] - ground[1]) > 6) (n++, (sum += data[i + 1]));
     return { n, sum };
   });
 

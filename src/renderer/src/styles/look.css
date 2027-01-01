@@ -1,5 +1,5 @@
 /* The moving background, the button for light and dark, and their settings. */
-.moving-dots { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100vh; pointer-events: none; animation: fade-in 600ms var(--ease); }
+.moving-dots { position: fixed; top: 0; left: 0; z-index: -1; height: 100vh; pointer-events: none; animation: fade-in 600ms var(--ease); }
 /* On the phone the page itself is the ground, and the dots lie on it. */
 .on-phone:has(> .moving-dots), .on-phone:has(> .moving-dots) .phone-shell { background: none; }
 .moving-dots[hidden] { display: none; }

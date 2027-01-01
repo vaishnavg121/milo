@@ -10,7 +10,11 @@ export const STRONG = { calm: 0.55, full: 1 } as const;
 export const SPEED = { slow: 0.5, normal: 1 } as const;
 /** No dot may stand closer to the next than this many pixels of the screen, or the grid shows stripes. */
 const LEAST = 3.6;
-const FPS = [30, 15];
+/**
+ * Pictures a second, and fewer on battery or where the computer cannot keep up. Drawing the dots is nearly free, but with
+ * every picture the browser puts the whole window together again: 8 of them take about 4% of a small graphics chip.
+ */
+const FPS = [8, 5];
 /** After a key or a scroll the dots wait this long, so that the whole computer is there for the words. */
 const QUIET_MS = 1200;
 const LOOK_MS = 700;
@@ -33,13 +37,13 @@ export function places(): { left: number; zones: Zone[] } | null {
   return { left: Math.max(0, Math.round(document.querySelector('.desktop-main')?.getBoundingClientRect().left || 0)), zones: [...near.map((z) => z || NOWHERE), ...far.filter((z) => z !== null)] };
 }
 
-/** Low battery: Windows and Android save it from here on. */
-function useLowBattery() {
-  const [low, setLow] = useState(false);
+/** On battery they move less often. A low one is saved: Windows and Android do so from 20% on, too. */
+function useBattery(): 'plugged' | 'battery' | 'low' {
+  const [state, setState] = useState<'plugged' | 'battery' | 'low'>('plugged');
   useEffect(() => {
     type Battery = EventTarget & { level: number; charging: boolean };
     let battery: Battery | null = null;
-    const look = () => battery && setLow(!battery.charging && battery.level <= 0.2);
+    const look = () => battery && setState(battery.charging ? 'plugged' : battery.level <= 0.2 ? 'low' : 'battery');
     void (navigator as Navigator & { getBattery?: () => Promise<Battery> }).getBattery?.().then((b) => {
       battery = b;
       look();
@@ -47,17 +51,17 @@ function useLowBattery() {
     }, () => {});
     return () => void (battery && ['levelchange', 'chargingchange'].forEach((event) => battery!.removeEventListener(event, look)));
   }, []);
-  return low;
+  return state;
 }
 
 /** The moving dots behind the start page and the chats. They hold still whenever nobody looks or the computer is needed. */
 export function MovingBackground({ moving }: { moving: Moving }) {
   const { look } = useMilo();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const low = useLowBattery();
-  const now = useRef({ moving, look, low, calm: 0 });
+  const battery = useBattery();
+  const now = useRef({ moving, look, calm: 0 });
   const redraw = useRef(() => {});
-  now.current = { moving, look, low, calm: 0 };
+  now.current = { moving, look, calm: now.current.calm };
   // With the new colours at once, also while they spread over the window.
   useLayoutEffect(() => {
     now.current.calm = calmFor(look);
@@ -70,7 +74,8 @@ export function MovingBackground({ moving }: { moving: Moving }) {
     let t = Number(sessionStorage.getItem('milo.dots')) || Math.random() * 600;
     let where = places();
     let shape = JSON.stringify(where);
-    let busy = 0, last = 0, late = 0, level = 0;
+    const first = battery === 'plugged' ? 0 : 1;
+    let busy = 0, last = 0, late = 0, level = first;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
     const draw = () => {
@@ -80,15 +85,19 @@ export function MovingBackground({ moving }: { moving: Moving }) {
       const r = Math.min(devicePixelRatio, 2);
       const { pitch, grain } = DOTS[m.dots];
       const strong = STRONG[m.strength];
+      // Nothing is drawn under the sidebar.
+      const { left } = where;
+      el.style.left = `${left}px`;
+      el.style.width = `${innerWidth - left}px`;
       const picture: Picture = {
-        width: innerWidth, height: innerHeight, r, left: where.left, way: m.way,
-        pitch: Math.max(pitch, LEAST / r), grain, strong, calm: Math.min(calm, strong), zones: where.zones, dots: l.dots, t,
+        width: innerWidth - left, height: innerHeight, r, left: 0, way: m.way,
+        pitch: Math.max(pitch, LEAST / r), grain, strong, calm: Math.min(calm, strong), zones: where.zones.map(([x, ...rest]) => [x - left, ...rest]), dots: l.dots, ground: l.background, t,
       };
       paint(picture);
     };
     redraw.current = draw;
     const still = () =>
-      document.hidden || !document.hasFocus() || now.current.low || level >= FPS.length || !where ||
+      document.hidden || !document.hasFocus() || battery === 'low' || level >= FPS.length || !where ||
       document.documentElement.dataset.reducedMotion === 'true' || performance.now() < busy;
     const next = () => {
       clearTimeout(timer);
@@ -132,7 +141,8 @@ export function MovingBackground({ moving }: { moving: Moving }) {
       if (empty) next();
     };
     const again = () => {
-      level = late = 0;
+      level = first;
+      late = 0;
       measure();
       next();
     };
@@ -155,6 +165,6 @@ export function MovingBackground({ moving }: { moving: Moving }) {
       sessionStorage.setItem('milo.dots', String(t));
       redraw.current = () => {};
     };
-  }, [low]);
+  }, [battery]);
   return createPortal(<canvas ref={canvas} className="moving-dots" aria-hidden="true" data-phone={onPhone || undefined} />, document.body);
 }
