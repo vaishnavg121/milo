@@ -175,6 +175,13 @@ export class Material {
     await go(root, 0);
     return { files, more };
   }
+  /** What agents made here from the user's files: the same facts, for whoever judges the result. Empty when there is nothing. */
+  async made(root: string, words: boolean, signal: AbortSignal): Promise<string> {
+    const { files } = await this.walk(root);
+    const originals = (await this.known(root))?.originals || {};
+    const names = files.filter((f) => f.kind !== 'text' && !originals[key(f.name)]).slice(0, 12).map((f) => f.name);
+    return names.length ? (await this.look(root, { files: names }, words, signal, false)).text : '';
+  }
   /** Whether a folder holds material: films or recordings, or a good number of pictures, and no program beside them. */
   async is(root: string): Promise<boolean> {
     const { files } = await this.walk(root);

@@ -117,7 +117,7 @@ type Deps = {
   /** Tools beyond an agent's own, approved with the plan. */
   plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'lookFor' | 'addFound' | 'helped' | 'remove' | 'connect' | 'stopConnect' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
   /** Looks into a folder with the user's own films, recordings and pictures. */
-  material?: { is: (root: string) => Promise<boolean>; look: (root: string, words: boolean, signal: AbortSignal) => Promise<{ text: string; speaks: boolean }>; touched: (root: string) => Promise<string[]> };
+  material?: { is: (root: string) => Promise<boolean>; look: (root: string, words: boolean, signal: AbortSignal) => Promise<{ text: string; speaks: boolean }>; touched: (root: string) => Promise<string[]>; made?: (root: string, words: boolean, signal: AbortSignal) => Promise<string> };
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
   learned?: (run: AutoRun) => void;
   /** Something the user said about themselves: Milo asks them before it is kept. */
@@ -2494,8 +2494,10 @@ export class AutoService {
     await this.readDocuments(run);
     const root = this.folder(run.chatId);
     const measured = root ? await measureSources(root, run.references || []) : {};
+    // A tester cannot open a film. Milo can, and says what is in it.
+    const made = run.material && root ? (await this.deps.material?.made?.(root, !run.options.share, signal).catch(() => '')) || '' : '';
     if (signal.aborted) throw new Ended();
-    const attempt = await this.attempt(run, signal, step, () => testRequest(run, seen?.text || null, measuredText(run, measured)));
+    const attempt = await this.attempt(run, signal, step, () => testRequest(run, seen?.text || null, measuredText(run, measured), made));
     let answer = readAnswer(attempt.report, autoTestSchema);
     // A quick look is no test: everything on the acceptance list is tried, or named as not tried.
     const shallow = answer.ok && answer.value.checked.length + answer.value.untested.length + answer.value.issues.length < (run.acceptance?.length || 0);

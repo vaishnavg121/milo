@@ -14,6 +14,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { closeMilo, environment } from './helpers';
+import { TAUGHT } from '../support/richAnswer';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
 const shots = process.env.MILO_SHOTS;
@@ -376,6 +377,43 @@ test('An incognito chat, opened on the computer or the phone, is nowhere else an
     await sidebar.getByRole('button', { name: 'Back to your incognito chat' }).click();
     await page.getByRole('button', { name: 'Close and delete' }).click();
     await expect(phone.getByRole('heading', { name: 'New chat' })).toBeVisible();
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
+test('An example, a graph and a quiz in an answer work on the phone', async () => {
+  test.setTimeout(90_000);
+  const s = await setup('milo-phone-');
+  const { page, phone, web, faults } = s;
+  const shot = async (name: string) => void (shots && (await phone.waitForTimeout(450), await phone.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    const repo = new Repository(path.join(s.root, 'data', 'milo.sqlite3'));
+    const { id } = repo.createChat('Bonds');
+    repo.addRuntimeMessage(id, 'user', 'Explain what a bond is worth.', { runtime: 'codex' });
+    repo.addRuntimeMessage(id, 'assistant', TAUGHT, { runtime: 'codex' });
+    repo.close();
+    await pairUp(page, phone, web.url, async () => {});
+    phone.setDefaultTimeout(8000);
+    const menu = phone.getByRole('complementary', { name: 'Menu' });
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await menu.locator('.recent-item', { hasText: 'Bonds' }).first().click();
+    const example = phone.getByRole('region', { name: 'What is this bond worth today?' });
+    await expect(example.locator('dd').nth(1)).toHaveText('€1,081.11', { timeout: 20_000 });
+    await example.scrollIntoViewIfNeeded();
+    await shot('phone-rich-example');
+    await example.getByLabel('Years, as a number').fill('20');
+    await expect(example.locator('dd').nth(1)).toHaveText('€1,135.90');
+    const graph = phone.getByRole('region', { name: 'Loss when the market interest rises by one point' });
+    await graph.getByRole('img').tap({ position: { x: 150, y: 90 } });
+    await expect(graph.locator('.rich-tip')).toBeVisible();
+    await shot('phone-rich-graph');
+    const quiz = phone.getByRole('region', { name: 'Test yourself' });
+    await quiz.getByRole('button', { name: 'It falls' }).tap();
+    await expect(quiz.getByText('Right.')).toBeVisible();
+    await shot('phone-rich-quiz');
+    expect(await example.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     expect(faults).toEqual([]);
   } finally {
     await end(s);

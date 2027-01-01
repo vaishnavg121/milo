@@ -508,6 +508,8 @@ docs/architecture/VIDEOS.md. Since a.57: rules for each kind, skills, a model th
 
 **A folder with the user's own material** (branch `claude/material-folder`): a chat in Work, or Milo mode, is pointed at a folder with films, recordings, photos, music and a logo. Milo media then has `look_at_material` (what is in every file, each sentence with its seconds, numbered small pictures) and `make_film` (one film or sound from parts of them). Both stay on this computer. In such a folder the agents get these tools without a setup, and the originals are never written over. docs/architecture/MATERIAL.md. Tests: `tests/unit/material.test.ts`. *Not there yet:* other languages than English, a page with buttons for it.
 
+**Rich answers** (branch `claude/rich-answers`): any model puts graphs, examples with values to change and quizzes into its answer by itself, where they help. Milo draws them, on the computer, the phone and in shared chats. docs/architecture/RICH_ANSWERS.md. Tests: `tests/unit/rich.test.ts`, `tests/desktop/rich.spec.ts`, `phone.spec.ts`. *Not there yet:* free pages that a model builds, saving a graph as a picture.
+
 ## 26. Ask Milo
 
 Somebody says what they want to get done, and Milo names the way (`Guide` in `guide.ts`, plan: the document “getting every kind of work right”, approved for the night of 1 January).

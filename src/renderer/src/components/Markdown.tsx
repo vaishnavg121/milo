@@ -9,6 +9,8 @@ import { Check, ChevronDown, ChevronUp, Copy, ExternalLink, FileCode, Hash } fro
 import { onPhone } from '../device';
 import { request, useMilo } from '../state';
 import { protectDollars } from '../../../shared/markdownText';
+import { isRich } from '../../../shared/rich';
+import { RichBlock } from './RichBlock';
 import { requestOpenFile } from '../openFile';
 import { WorkspaceImage } from './AgentEventView';
 
@@ -47,6 +49,7 @@ function CodeBlock({ children, node }: { children?: ReactNode; node?: any }) {
   const [open, setOpen] = useState(lines.length <= COLLAPSE_AFTER);
   const file = fenceFile(node?.children?.[0]?.data?.meta ?? node?.children?.[0]?.properties?.dataMeta, className);
   if (language === 'mermaid') return <MermaidBlock source={text} />;
+  if (isRich(language)) return <RichBlock kind={language} source={text} Text={Markdown} />;
   // Very small snippets get no toolbar.
   const copy = () =>
     void attempt(async () => {

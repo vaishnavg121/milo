@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { AutoPlugins } from '../../src/main/autoPlugins';
-import { leadBrief, workerRules } from '../../src/main/autoPrompts';
+import { leadBrief, testRequest, workerRules } from '../../src/main/autoPrompts';
 import { Repository } from '../../src/main/database';
 import { probe } from '../../src/main/cuts/probe';
 import { findFfmpeg } from '../../src/main/media/ffmpeg';
@@ -129,6 +129,9 @@ test('a film is made from parts of the files: cuts beside the words, pictures ov
     assert.equal((await probe(ffmpeg!, path.join(s.root, 'Milo results/talk.mp3'), signal())).video, null);
     assert.deepEqual(await Promise.all(files.map((f) => sum(path.join(s.root, f)))), sums, 'nothing of the user’s changed');
     assert.deepEqual(await s.material.touched(s.root), []);
+    const facts = await s.material.made(s.root, true, signal());
+    assert.match(facts, /reel\.mp4: a film, 1080x1080, 3\.\d s, with sound/);
+    assert.doesNotMatch(facts, /clips\//, 'only what was made');
     assert.deepEqual((await readdir(path.join(s.root, 'Milo results'))).sort(), ['reel.mp4', 'talk.mp3'], 'nothing half done stays');
     await writeFile(path.join(s.root, 'logo.svg'), 'other');
     await rm(path.join(s.root, 'photos/rye.jpg'));
@@ -198,9 +201,11 @@ test('in such a folder the agents get the tools by themselves, in Work and in Mi
     const other = { ...run, material: false, plugins: [] } as AutoRun;
     await auto.plan(other, signal(), { steps: [{ title: 'a' }] } as never, true);
     assert.deepEqual([other.plugins, auto.of(other, null)], [[], {}]);
-    const full = { ...run, instructions: [], assumptions: [], feedback: [], acceptance: [], summary: '' } as unknown as AutoRun;
+    const full = { ...run, instructions: [], assumptions: [], feedback: [], acceptance: [], summary: '', howToRun: '' } as unknown as AutoRun;
     assert.match(leadBrief(full, 'clips/talk.mp4', 'talk.mp4: We open.'), /make_film[\s\S]*talk\.mp4: We open\./);
     assert.doesNotMatch(leadBrief(full, 'clips/talk.mp4'), /make_film/);
+    assert.match(testRequest(full, null, [], 'reel.mp4: a film, 25.0 s'), /25\.0 s[\s\S]*Do not ask for a page/);
+    assert.doesNotMatch(testRequest(full), /Do not ask for a page/);
     assert.match(workerRules(full, { checks: [], title: 'a', goal: 'b' } as never), /never changed, moved, renamed or deleted/);
   } finally {
     await plugins.close();

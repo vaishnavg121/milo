@@ -29,6 +29,8 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { homedir, hostname } from 'node:os';
+import { withRich } from './richAnswers';
+import { RICH_NOTE } from '../shared/rich';
 import { Repository } from './database';
 import {
   externalURL,
@@ -2774,7 +2776,8 @@ if (ownInstance)
         return opened && (learns || step) ? 'own' : learns ? 'none' : 'all';
       };
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
-      const remind = async (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => {
+      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => withRich(repository, chatId, runtime, Boolean(queued), reminded(chatId, workspaceId, runtime, queued, asked, learns));
+      const reminded = async (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => {
         const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
         // It could open what another agent of this conversation was given.
         if (reach !== 'all') await records.drop(chatId, ['memory', 'notebook'], repository);
@@ -2806,7 +2809,7 @@ if (ownInstance)
           const own = await handoffs.recover(chatId, workspaceId, runtime, exclude);
           const main = SideChatService.isSide(repository, chatId) ? await sideChats.again(chatId, workspaceId) : null;
           if (!own && !main) return null;
-          return { text: [own?.text || '[Milo context recovery: this is a new session.]', repository.isIncognito(chatId) ? null : memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
+          return { text: [own?.text || '[Milo context recovery: this is a new session.]', repository.isIncognito(chatId) ? null : memory.again(chatId, workspaceId), await chatSkills.again(chatId, workspaceId, runtime), RICH_NOTE, main].filter(Boolean).join('\n\n'), files: repository.setting<string[]>(`chat.readableFiles/${chatId}`, []) };
         },
         unattended: (chatId) => auto?.unattended(chatId) ?? team?.unattended(chatId) ?? null,
         guard: (chatId, runtime) => vault.guard(chatId, runtime),
@@ -3040,6 +3043,7 @@ if (ownInstance)
           is: (root) => material.is(root),
           look: async (root, words, signal) => material.look(root, {}, words, signal, false),
           touched: (root) => material.touched(root),
+          made: (root, words, signal) => material.made(root, words, signal),
         },
         // What a routine found today is no knowledge about a project.
         learned: (run) => (run.options.routine ? undefined : memory.learnAuto(run)),

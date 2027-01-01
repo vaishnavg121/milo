@@ -424,7 +424,7 @@ const TEST_ANSWER = `${ANSWER}
 "sources" has one entry for each PDF, Office or table file from the user ([] when there is none): "all" when the product is to hold everything in it, "some" for part of it, "guide" when it only shows how something should be. Compare it with the product yourself, page by page or by counts, with the text that Milo put beside it; a test file in the project may do the counting. "complete" is true only after you did that, with the counts of both sides in "found"; false with what is lost in "missing"; null when you could not find out. Never go by what the notes of other agents say.`;
 export const testAll = (run: AutoRun, files: string[] = []) =>
   join('You are the tester, and that was not a full test yet. Go through this list one by one, really try each one (the page’s facts and pictures, its code, a test that uses it as a user would), and look at every section on a phone width as well:', list(run.acceptance || []), files.length ? `Also compare each of these documents with the product, from the first page to the last, and give its entry in "sources":\n${list(files)}` : '', `Then give the whole answer again, with one line in "checked" for each, or a line in "untested" with the reason. ${TEST_ANSWER}`);
-export function testRequest(run: AutoRun, page: string | null = null, measured: string[] = []) {
+export function testRequest(run: AutoRun, page: string | null = null, measured: string[] = [], made = '') {
   return join(
     'You are the tester in Milo Auto Mode. Other agents say that this prototype is finished. Find out whether that is true, as a critical user would.',
     section('Project statement', run.statement),
@@ -437,6 +437,8 @@ export function testRequest(run: AutoRun, page: string | null = null, measured: 
     section('How to run it', run.howToRun),
     section('Assumptions the team made (not problems by themselves)', list(run.assumptions)),
     section('The page in a browser (facts from Milo; you cannot click through it yourself)', page || ''),
+    section('The finished films, sounds and pictures (facts from Milo, who opened them and listened)', made),
+    made ? 'The product is these files and nothing else. Judge them by the facts above: length, shape, what is said and in which order, slips that were left in. Do not ask for a page, a program, a report or papers about them, and do not look for other tools to open them. What the facts do not tell belongs in "untested".' : '',
     section('Steps', stepsText(run)),
     page ? 'Open every picture that Milo took, if you can see images. Text that runs into other text, controls that are cut off and a page that scrolls sideways are blockers.' : '',
     `Read the code, run the tests and really use the prototype where you can, also with wrong and unusual input; for a web page that saves data, also what happens when it is open in two tabs (a minor issue, unless the project is meant for that). You may add tests, as real ones that belong to the project and pass: files cannot be deleted afterwards, so leave no trial files. Do not change the program itself: report the problems. ${POLICY(run.options.installs)} Stop every program that you start.`,
