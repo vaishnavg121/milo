@@ -14,7 +14,7 @@ import { leadBrief, workerRules } from '../../src/main/autoPrompts';
 import { Repository } from '../../src/main/database';
 import { probe } from '../../src/main/cuts/probe';
 import { findFfmpeg } from '../../src/main/media/ffmpeg';
-import { Material, coverArgs, edges, photoArgs, spelled } from '../../src/main/media/material';
+import { Material, coverArgs, doubts, edges, photoArgs, spelled } from '../../src/main/media/material';
 import { MediaService } from '../../src/main/media/service';
 import { PluginSecrets } from '../../src/main/pluginSecrets';
 import { PluginService } from '../../src/main/pluginService';
@@ -122,6 +122,7 @@ test('a film is made from parts of the files: cuts beside the words, pictures ov
     assert.match((await use('make_film', { ...film, parts: [{ file: '../keys/x.mp4' }] })).text, /not a place inside/);
     assert.match((await use('make_film', { ...film, parts: [{ file: 'clips/talk.mp4', from: 9 }] })).text, /Part 1 begins at 9\.0, and .* only 5\.0 s long/);
     assert.match((await use('make_film', { ...film, parts: [] })).text, /not complete/);
+    assert.match((await use('make_film', { ...film, file: 'Milo results/long.mp4', length: 20 })).text, /Nothing is made yet.*3\.\d seconds, and it should be about 20\.0.*"sure": true/s);
     assert.match((await use('look_at_material', {}, false)).text, /does not show the words/);
     const sound = await use('make_film', { file: 'Milo results/talk.mp3', parts: [{ file: 'clips/talk.mp4', from: 0, to: 2 }] });
     assert.equal(sound.isError, undefined, sound.text);
@@ -151,6 +152,20 @@ test('edges go to the pauses, names are written right, and the calls for FFmpeg 
   assert.ok(photoArgs('x.png', 2, frame, 'fill', '#101312', 'o').join(' ').includes('zoompan') && photoArgs('x.png', 2, frame, 'fill', '#101312', 'o').includes('50'));
   assert.ok(photoArgs('x.png', 2, frame, 'whole', '#F6E9D2', 'o').join(' ').includes('0xF6E9D2'));
   assert.match(coverArgs('a', [{ file: 'b', from: 1, to: 2 }, { file: 'c', from: 2, to: 3 }], 'o').join(' '), /\[0:v\]\[c0\].*\[v0\]\[c1\].*-map \[v1\]/);
+});
+
+test('an order that would go wrong is told before the film is made', () => {
+  const p = (n: number, file: string, seconds: number, more = {}) => ({ n, file, kind: 'film' as const, seconds, picture: true, speaks: false, covered: false, from: 0, to: seconds, ...more });
+  const said = { 'talk.mp4': [{ from: 0, to: 4, text: 'Good morning.' }, { from: 5, to: 9, text: 'We bake at four.' }, { from: 10, to: 13, text: 'Come by.' }] };
+  // What a free model really sent: a greeting, silent pictures, and a note to the agent over a black screen.
+  const first = [p(1, 'talk.mp4', 4.5, { speaks: true }), p(2, 'oven.mov', 6), p(3, 'rye.jpg', 3, { kind: 'picture' }), p(4, 'shop.jpg', 3, { kind: 'picture' }), p(5, 'note.m4a', 6, { kind: 'sound', picture: false, speaks: true }), p(6, 'logo.svg', 3, { kind: 'picture' })];
+  const told = doubts(first, 33, 25, false, said);
+  assert.equal(told.length, 3);
+  assert.match(told.join(' '), /33\.0 seconds, and it should be about 25\.0.*Part 5 \(note\.m4a\).*a note to you.*2 sentences of talk\.mp4 are not used, at 5\.0-9\.0, 10\.0-13\.0/);
+  const good = [p(1, 'talk.mp4', 9, { speaks: true, covered: true }), p(2, 'talk.mp4', 3, { speaks: true, from: 10, to: 13 }), p(3, 'logo.svg', 2.5, { kind: 'picture' })];
+  assert.deepEqual(doubts(good, 14.5, 15, false, said), []);
+  assert.deepEqual(doubts([p(1, 'a.mov', 5), p(2, 'b.jpg', 3), p(3, 'c.jpg', 3)], 11, undefined, false, {}), [], 'a film without a voice is fine');
+  assert.deepEqual(doubts([p(1, 'note.m4a', 6, { kind: 'sound', picture: false, speaks: true })], 6, undefined, true, {}), []);
 });
 
 test('in such a folder the agents get the tools by themselves, in Work and in Milo mode, and others do not', has, async () => {

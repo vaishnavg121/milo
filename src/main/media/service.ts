@@ -133,7 +133,7 @@ export const MEDIA_TOOLS = [
   },
   {
     name: FILM_TOOL, title: 'Make a film from the files', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    description: `Puts one finished film (.mp4) together from films, recordings, pictures and logos of the project, or one sound (.mp3) from recordings: cuts, pictures over the speaker, titles, captions of what is said, music that steps back behind the voice, and a good loudness. The files themselves stay as they are. Look into them with ${LOOK_TOOL} first and take the seconds from there. Cuts are moved to the pauses beside the words. If the answer says that it is still being made, call ${WAIT_TOOL}. Look at the pictures in the answer, and make it again under the same name when something is wrong.`,
+    description: `Puts one finished film (.mp4) together from films, recordings, pictures and logos of the project, or one sound (.mp3) from recordings: cuts, pictures over the speaker, titles, captions of what is said, music that steps back behind the voice, and a good loudness. The files themselves stay as they are. Look into them with ${LOOK_TOOL} first and take the seconds from there. Cuts are moved to the pauses beside the words. Where somebody speaks, let the voice carry the film: use the good sentences, and lay other clips and photos over them with "over" instead of showing them in silence one after the other. If the answer says that it is still being made, call ${WAIT_TOOL}. Look at the pictures in the answer, and make it again under the same name when something is wrong.`,
     inputSchema: object({
       file: text('Where to save it, inside the project, such as Milo results/film.mp4.', { maxLength: 300 }),
       shape: { type: 'string', enum: ['same', 'tall', 'wide', 'square'], description: 'tall is for Reels, Shorts and TikTok. same, if left out: like the first film.' },
@@ -151,6 +151,8 @@ export const MEDIA_TOOLS = [
       spelling: { type: 'array', maxItems: 40, description: 'Names and words that were heard wrong.', items: object({ heard: text('As it was heard.', { maxLength: 60 }), right: text('As it is written.', { maxLength: 60 }) }, ['heard', 'right']) },
       music: { ...object({ file: text('A tune of the project.', { maxLength: 300 }), louder: count('Decibels louder or softer than is usual under a voice. 0 if left out.', -24, 12, 'number') }, ['file']), description: 'Plays under the whole film, and is repeated or ended softly to fit.' },
       clean: { type: 'boolean', description: 'Less noise, and a clear and even voice.' },
+      length: count('How long the whole film should be, in seconds, when the user said so. Milo tells you before it is made when the parts do not fit.', 1, 3600, 'number'),
+      sure: { type: 'boolean', description: 'Only after Milo asked whether the parts are meant so.' },
     }, ['file', 'parts']),
   },
   {

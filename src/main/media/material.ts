@@ -54,6 +54,7 @@ export const filmSchema = z.strictObject({
   file: z.string(), shape: z.enum(['same', 'tall', 'wide', 'square']).optional(), parts: z.array(part).min(1).max(MATERIAL_LIMITS.parts), captions: z.boolean().optional(),
   spelling: z.array(z.strictObject({ heard: z.string().min(1).max(60), right: z.string().min(1).max(60) })).max(40).optional(),
   music: z.strictObject({ file: z.string().min(1).max(300), louder: z.number().min(-24).max(12).optional() }).optional(), clean: z.boolean().optional(),
+  length: z.number().min(1).max(3600).optional(), sure: z.boolean().optional(),
 });
 export type FilmPlan = z.infer<typeof filmSchema>;
 type Part = FilmPlan['parts'][number];
@@ -79,6 +80,22 @@ export function edges(from: number, to: number, seconds: number, parts: CutPart[
     if (Math.abs(word - to) <= 0.4) b = Math.max(a + 0.1, word - 0.02);
   }
   return [a, b];
+}
+type Placed = { n: number; file: string; kind: Kind; seconds: number; picture: boolean; /** Words are heard in it. */ speaks: boolean; covered: boolean; from: number; to: number };
+/** What looks wrong in an order, before minutes are spent on it. `said`: the sentences of each film, without those that are said again. */
+export function doubts(parts: Placed[], seconds: number, length: number | undefined, sound: boolean, said: Record<string, { from: number; to: number; text: string }[]>): string[] {
+  const out: string[] = [];
+  const sum = (some: Placed[]) => some.reduce((n, p) => n + p.seconds, 0);
+  if (length && Math.abs(seconds - length) > Math.max(1.5, length * 0.12)) out.push(`The parts come to ${at(seconds)} seconds, and it should be about ${at(length)}.`);
+  if (sound) return out;
+  for (const p of parts.filter((q) => q.kind === 'sound' && !q.covered)) out.push(`Part ${p.n} (${p.file}) is a recording without a picture, so the screen stays empty for ${at(p.seconds)} seconds. Lay pictures or clips over it with "over". If it is a note to you, do what it asks and leave it out of the film.`);
+  const silent = parts.filter((p) => !p.speaks && p.picture);
+  const talks = [...new Set(parts.filter((p) => p.speaks && p.kind === 'film').map((p) => p.file))];
+  const left = talks.flatMap((file) => (said[file] || []).filter((s) => !parts.some((p) => p.file === file && p.speaks && p.from < (s.from + s.to) / 2 && p.to > (s.from + s.to) / 2)).map((s) => ({ file, ...s })));
+  // A logo at the end or a picture at the start is no fault.
+  if (left.length && silent.length > 2 && sum(silent) > sum(parts.filter((p) => p.speaks)))
+    out.push(`For ${at(sum(silent))} of ${at(seconds)} seconds nobody speaks (parts ${silent.map((p) => p.n).join(', ')}), and ${left.length} ${left.length === 1 ? 'sentence' : 'sentences'} of ${talks.join(' and ')} ${left.length === 1 ? 'is' : 'are'} not used, at ${left.slice(0, 8).map((s) => `${at(s.from)}-${at(s.to)}`).join(', ')}. Use the good ones, and lay the pictures and clips over them with "over" while the voice goes on.`);
+  return out;
 }
 /** Names and other words that the speech model wrote wrong. Several words may become one, or one several. */
 export function spelled(said: { text: string; from: number }[], spelling: { heard: string; right: string }[]) {
@@ -284,7 +301,7 @@ export class Material {
       }
       said.push(line);
     }
-    return `${head}${turns} What is said, in seconds from its beginning:\n${said.join('\n')}`;
+    return `${head}${turns}${v ? '' : ' It has no picture. It may be a voice for the film, or a note that tells you what the person wants.'} What is said, in seconds from its beginning:\n${said.join('\n')}`;
   }
   /** Small pictures with their numbers. */
   private async sheet(cells: { f: Found; second: number | null }[], first: number, signal: AbortSignal, W = 320, H = 240): Promise<Buffer> {
@@ -358,6 +375,8 @@ export class Material {
         now += seconds;
         return one;
       });
+      const odd = plan.sure ? [] : doubts(placed.map((p) => ({ n: p.n, file: p.part.file, kind: p.kind, seconds: p.seconds, picture: p.kind === 'picture' || Boolean(p.o?.file.video), speaks: !p.part.mute && Boolean(p.o?.words.length), covered: (p.part.over || []).length > 0, from: p.from, to: p.to })), now, plan.length, sound, Object.fromEntries([...open].map(([name, o]) => [name, o.file.video ? o.parts.filter((q) => q.text && q.again === undefined) : []])));
+      if (odd.length) throw new Fault(`Nothing is made yet, because this may not be what you want:\n${odd.map((t) => `- ${t}`).join('\n')}\nChange the parts and call it again. If all of it is meant so, call it with "sure": true.`);
       if (now > MATERIAL_LIMITS.seconds) throw new Fault('The film would be longer than an hour. Make it in several pieces.');
       const pieces: string[] = [];
       let count = 0;

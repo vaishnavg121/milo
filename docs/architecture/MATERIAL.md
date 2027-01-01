@@ -13,6 +13,7 @@ Before this, an agent saw only the names of the files. In a trial it took a voic
 ## The two tools (`src/main/media/material.ts`, in the plugin Milo media)
 
 - `look_at_material` only reads. For each file: kind, length, size, sound or none, where the picture changes, each sentence with its seconds, and sheets of small numbered pictures. What was heard is kept in `userData/material`, and is thrown away when the file changes. Words are heard by the voice typing of this computer, which knows English only.
+- Before anything is made, `doubts` looks at the order: another length than the user asked for, a recording over an empty screen, silent pictures while good sentences lie unused. Free models did exactly this. The agent changes the parts, or insists with `sure`.
 - `make_film` takes a list of parts (film, recording, picture or logo, with from and to), pictures over the speaker, titles, captions, right spellings, music and a shape. FFmpeg makes it here. Cuts move into the pauses beside the words. The agent gets pictures of the result and the words it holds.
 
 ## What is guarded
