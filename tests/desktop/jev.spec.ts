@@ -128,8 +128,8 @@ test('Settings → AI & Agents → Jev: key, test connection, Playground and a n
     }
 
     // Remove the key: back to manual-only, and nothing more is sent.
-    page.once('dialog', (d) => void d.accept());
     await jev.getByRole('button', { name: 'Remove key', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove the key', exact: true }).click();
     await expect(jev).toContainText('No key saved. Milo works without one.');
   } finally {
     await app.close();

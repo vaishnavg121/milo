@@ -397,7 +397,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           items={
             layoutMenu.folder
               ? [
-                  { label: 'Home page', action: () => navigate({ page: 'folder', id: layoutMenu.folder!.id }) },
+                  ...(route.page === 'folder' && route.id === layoutMenu.folder.id ? [] : [{ label: 'Home page', action: () => navigate({ page: 'folder', id: layoutMenu.folder!.id }) }]),
                   { label: 'New chat in this folder', action: () => startIn(layoutMenu.folder!) },
                   { label: 'Rename folder', action: () => setNaming({ folder: layoutMenu.folder }) },
                   {

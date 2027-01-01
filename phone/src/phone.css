@@ -1592,6 +1592,8 @@ html,
   margin: 0;
 }
 
+#root .phone-chat .incognito-note { max-width: 280px; margin: 4px auto 0; font-size: 12px; text-align: left; }
+
 /* ---------- Shared chats ---------- */
 .phone-shared { padding: 4px 16px 28px; }
 #root .phone-shared .shared-page { padding: 0; }
@@ -1606,7 +1608,7 @@ html,
 .phone-folder-pill { display: flex; width: fit-content; margin: 2px 0 6px 20px; padding: 3px; border-radius: 99px; background: var(--raised); box-shadow: var(--raised-part); }
 .phone-folder-pill > button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 99px; background: none; color: var(--text); font-size: 14px; }
 .phone-folder-pill > button:active { background: var(--selected); }
-#root .phone-scroll > .folder-page { padding: 8px 16px 28px; }
+#root .phone-scroll > .folder-page { padding: 18px 16px 28px; }
 .phone-scroll .folder-top { flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
 .phone-scroll .folder-mark { display: none; }
 .phone-scroll .folder-top h1 { font-size: 22px; }

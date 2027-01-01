@@ -329,7 +329,7 @@ test('An incognito chat, opened on the computer or the phone, is nowhere else an
     const sidebar = page.locator('.sidebar');
     await sidebar.getByRole('button', { name: 'New incognito chat' }).click();
     await expect(page.getByRole('heading', { name: 'Incognito chat' })).toBeVisible();
-    await expect(page.getByText('Closing it, or closing Milo, deletes it')).toBeVisible();
+    await expect(page.getByText('Closing it, or Milo, deletes it')).toBeVisible();
     await expect(page.locator('.interface-mode').getByRole('button', { name: 'Milo' })).toHaveCount(0);
     const { incognito } = await ask('snapshot');
     await shot(page, 'incognito-new');
@@ -403,6 +403,16 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     await expect(folder).toHaveAttribute('aria-expanded', 'false');
     await folder.click();
     await expect(menu.locator('.folder-inside')).toContainText('Essay outline');
+
+    // An open folder shows its two ways: its home page, and a chat that starts in it.
+    await menu.getByRole('group', { name: 'University' }).getByRole('button', { name: 'Home page' }).click();
+    const home = phone.locator('.folder-page');
+    await expect(home.getByRole('heading', { name: 'University' })).toBeVisible();
+    await expect(home.locator('.chat-library-row')).toHaveCount(1);
+    await shot('phone-folder-home');
+    await home.getByRole('button', { name: 'New chat', exact: true }).click();
+    await expect(home).toHaveCount(0);
+    await phone.getByRole('button', { name: 'Open menu' }).click();
 
     // Held for a moment, a conversation shows what can be done with it.
     await menu.getByRole('button', { name: 'Lab report on lenses, Chat' }).dispatchEvent('contextmenu');

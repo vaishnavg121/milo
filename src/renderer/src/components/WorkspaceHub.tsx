@@ -275,7 +275,7 @@ export function WorkspaceHub({
   const head = (
     <div className="hub-bar">
       <strong title={scope ? scope.path || 'This conversation has no project' : hub?.workspace?.path}>{hub ? projectName : 'Workspace'}</strong>
-      {git?.repository ? <span className="hub-branch-chip" title="Current branch">{git.branch}</span> : null}
+      {git?.repository && view !== 'git' ? <span className="hub-branch-chip" title="Current branch">{git.branch}</span> : null}
       <span className="hub-bar-actions">
         <IconButton label="Refresh workspace hub" onClick={() => void load(true)}>
           <RefreshCw size={14} />
@@ -361,11 +361,11 @@ export function WorkspaceHub({
           {git.ahead !== null ? ` · ↑${git.ahead} ↓${git.behind}` : ''}
         </span>
       ) : (
-        <span className="muted"> · no upstream</span>
+        <span className="muted"> · only on this computer</span>
       )}
     </>
   ) : null;
-  const counts = git?.repository ? `${git.staged} staged · ${git.unstaged} changed · ${git.untracked} untracked` : '';
+  const counts = git?.repository ? [[git.staged, 'staged'], [git.unstaged, 'changed'], [git.untracked, 'new']].filter(([n]) => n).map((c) => c.join(' ')).join(' · ') || 'Everything is saved in Git' : '';
 
   const pluginsReady = hub.plugins.filter((p) => p.state === 'ready').length;
   const pluginsAsking = hub.plugins.filter((p) => !['ready', 'installed', 'disabled'].includes(p.state)).length;
@@ -487,7 +487,7 @@ export function WorkspaceHub({
       <section className="hub-git" aria-label="Git status">
         <GitBranch size={18} aria-hidden="true" />
         <div>
-          <p className="hub-git-head">{gitLine}</p>
+          <p className="hub-git-head">{git.upstream ? gitLine : <strong>{git.branch}</strong>}</p>
           <small className="muted">{git.head ? `${git.head} ${git.headSubject}` : 'No commits yet'}</small>
           {!git.files.length && <small className="muted">{hub.unsaved ? `${hub.unsaved} unsaved in the editor` : 'Everything is saved in Git'}</small>}
         </div>

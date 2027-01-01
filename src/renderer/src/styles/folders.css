@@ -6,7 +6,7 @@
 .folder-item > em { color: var(--muted); font-size: 12px; font-style: normal; font-weight: 500; }
 .folder-item > svg:last-child { flex: none; color: var(--muted); }
 /* Over the count and the arrow while the pointer or the keyboard is on the folder. */
-.folder-pill { position: absolute; top: 50%; right: 6px; display: flex; padding: 2px; border: 1px solid var(--border-control); border-radius: 99px; background: var(--raised); box-shadow: var(--raised-part); opacity: 0; pointer-events: none; translate: 0 -50%; transition: opacity .12s; }
+.folder-pill { position: absolute; top: 50%; right: 6px; display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 99px; background: var(--raised); box-shadow: var(--raised-part); opacity: 0; pointer-events: none; translate: 0 -50%; transition: opacity .12s; }
 .sidebar-folder-head:is(:hover, :focus-within) > .folder-pill { opacity: 1; pointer-events: auto; }
 .sidebar .folder-pill > button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 99px; background: none; color: var(--secondary); }
 .sidebar .folder-pill > button:hover { background: var(--selected); color: var(--text); }
@@ -30,7 +30,7 @@
 /* The home page of a folder. */
 .folder-top { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
 .folder-top > div { flex: 1; min-width: 0; }
-.folder-top h1 { margin: 0; overflow-wrap: anywhere; }
+.folder-top h1 { margin: 0; font-size: 28px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .folder-top p { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); }
 .folder-top p > i { font-style: normal; }
 .folder-mark { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 16px; background: var(--raised); color: var(--accent); }
