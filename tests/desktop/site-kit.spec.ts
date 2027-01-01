@@ -1,6 +1,6 @@
 // The ready parts for a website: a page that only fills in numbers and words passes the same check as every page that Milo builds.
 import { expect, test } from '@playwright/test';
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { putKit } from '../../src/main/siteKit';
@@ -37,6 +37,8 @@ for (const [name, html] of PAGES)
       if (shots) for (const s of ['desktop', 'phone']) copyFileSync(path.join(root, '.milo', `scroll-${s}.jpg`), path.join(shots, `site-${name}-${s}.jpg`));
       expect(seen.faults).toEqual([]);
       expect(seen.text).not.toMatch(/site3d:/);
+      // For a computer without 3D, the scene is kept as a picture beside the kit.
+      for (const s of ['desktop', 'phone']) expect(statSync(path.join(root, 'kit', `ground-${s}.jpg`)).size).toBeGreaterThan(8000);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

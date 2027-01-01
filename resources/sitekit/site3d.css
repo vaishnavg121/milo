@@ -24,3 +24,6 @@ body { margin: 0; overflow-x: clip; touch-action: pan-y; }
 }
 @media (max-height: 560px) and (min-width: 700px) { .say { padding-top: 62px; padding-bottom: 12px; } }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* Without 3D the first screen shows the scene as a picture, which Milo takes when it looks at the page. */
+.no-3d body::before { content: ''; position: absolute; inset: 0 0 auto; height: 100svh; background: url(ground-desktop.jpg) center / cover; }
+@media (max-width: 699px) { .no-3d body::before { background-image: url(ground-phone.jpg); } }

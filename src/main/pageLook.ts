@@ -1,10 +1,11 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { announced, pageCssFaults } from './pageCss';
 import { tryPage, type PageTry } from './pageTry';
 import { gentler, tellsMore, walk } from './pageWalk';
+import { KIT, MADE } from './siteKit';
 
 /** Built pages first: the page beside the sources of a bundled app does not run by itself. */
 const PAGES = ['dist/index.html', 'build/index.html', 'out/index.html', 'index.html'];
@@ -274,9 +275,14 @@ export async function lookAtPage(root: string, quick = false): Promise<PageLook 
         await pause(1500);
         if (!(await tellsMore(tools.run))) break;
         const bare = size.name === 'phone' ? await web.insertCSS('::-webkit-scrollbar { display: none !important; } * { scrollbar-width: none !important; }', { cssOrigin: 'user' }) : null;
-        const { sheet, faults } = await walk(tools, size);
+        const { sheet, faults, ground } = await walk(tools, size);
         if (bare) await web.removeInsertedCSS(bare).catch(() => {});
         walked.push(...faults);
+        if (ground) {
+          const beside = path.dirname(fileURLToPath(ground.beside)), inside = path.relative(root, beside);
+          const to = path.join(beside, `ground-${size.name}.jpg`);
+          if (path.basename(beside) === KIT && !inside.startsWith('..') && !path.isAbsolute(inside) && !(await lstat(to).catch(() => null))?.isSymbolicLink()) await writeFile(to, ground.picture).then(() => utimes(to, MADE, MADE)).catch(() => {});
+        }
         if (!sheet) continue;
         await writeFile(path.join(folder, `scroll-${size.name}.jpg`), sheet);
         sheets.push(`${LOOKS}/scroll-${size.name}.jpg`);

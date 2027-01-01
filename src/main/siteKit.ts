@@ -1,4 +1,4 @@
-import { copyFile, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
@@ -6,6 +6,8 @@ import path from 'node:path';
  * chooses and fills in numbers and words, and never writes a shader. Everything lands in the project's folder "kit".
  */
 export const KIT = 'kit';
+
+export const MADE = new Date('2027-01-01T00:00:00Z');
 
 type SiteFont = { id: string; family: string; about: string; weight: string; stretch?: string; italic?: boolean };
 /** All under the SIL Open Font License, Latin letters. scripts/make-sitekit.mjs copies the files. */
@@ -42,7 +44,9 @@ export const SITE_RULES = `For a website, which tells or presents something, the
 export const kitOffer = (ids = SITE_FONTS) => `Milo can put tested parts into the project, in the folder "${KIT}", when the answer names them: "kit": {"scene": true or false, "fonts": ["id", …], "at": "${KIT}"}. Nobody writes or changes files in that folder. "at" is the folder next to the page, such as "public/${KIT}" when the page is public/index.html.
 - "fonts": one or two families for titles and text, by the subject and not by habit: ${ids.map((f) => `${f.id} (${f.about})`).join('; ')}. They replace the system fonts for a website and work offline.
 - "scene": one real 3D scene behind the whole page that scrolling moves, with light, shadows and materials, on phones too. Take it when the subject has a thing, a place or an idea that can be shown: a product that opens into its parts, a lantern on the sea at night, thousands of points that form a word and then a shape. Leave it out (false) for a page that is mainly text, photographs or a list. It can show: an object built out of simple parts (boxes, balls, cylinders, rings, tubes, turned forms like a vase, cut-out outlines) in wood, metal, glass, paper, fabric, stone, gloss or glowing; on a table in a room, on an open ground, floating over the page, among hills with firs, in dunes or on the sea; from bright day to night.
-With a scene, "design" decides for every section what the scene shows there and how it gets there from the section before, and plans one step for the page with its scene, so that words and scene come from one hand. The step's files are index.html, style.css and scene.js.`;
+With a scene, the page is this and nothing else: 4 to 7 sections that tell the subject from beginning to end, each holding the scene still while its few words are read, then below it, where they are needed, ordinary sections for a form, a table or questions. The scene stays behind all the telling sections, it is no picture in the first screen. Between two sections everything glides: where the object stands (left, middle, right), how near, turned how far, the camera round it and above it, open or closed, how strongly it glows, the hour from day to night, a walk forward, and which shape the points form. So "design" holds a table with one row for each section: its title and words, and these values. The object is written there as a list of its real parts with material, colour and place, 8 to 25 of them. Nothing else can be drawn or moved, so plan nothing else: no own WebGL, no textures, no lettering on the object, no other path of the camera.
+Words and scene come from one hand: one step makes index.html, style.css and scene.js, next to each other. What the visitor can touch changes the scene (colour or finish of a part, the hour, open or closed), in that same step or one after it.
+No prices, weights, dates, names or promises that the user did not give: leave them out, or write a clear placeholder and name it in "assumptions".`;
 
 const GUIDE = `The 3D scene of this page is ready in "KIT": load it, never change or copy it, and write no three.js of your own. The page then needs exactly this:
 <link rel="stylesheet" href="KIT/site3d.css"> before your own style.css.
@@ -108,5 +112,7 @@ export async function putKit(root: string, source: string, kit: SiteKit): Promis
     await writeFile(at('fonts/LICENSES.txt'), rights.join('\n\n----\n\n'));
     files.push(`${kit.at}/fonts.css`, `${kit.at}/fonts/LICENSES.txt`);
   }
+  // Not the work of whoever builds next: what an agent changed is told by the time of a file.
+  for (const f of files) await utimes(path.join(root, f), MADE, MADE);
   return files;
 }

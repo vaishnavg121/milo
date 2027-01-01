@@ -94,9 +94,10 @@ async function sheet(all: NativeImage[], size: Size): Promise<Buffer> {
 export const tellsMore = (run: Run) => run<boolean>(`${SCROLLER}.scrollHeight > innerHeight * 1.5 || Boolean(document.querySelector('canvas'))`);
 
 /** One way down the page. The page is open at this size. */
-export async function walk({ window, run, until }: Tools, size: Size): Promise<{ sheet: Buffer | null; faults: string[] }> {
+export async function walk({ window, run, until }: Tools, size: Size): Promise<{ sheet: Buffer | null; faults: string[]; ground: { beside: string; picture: Buffer } | null }> {
   const web = window.webContents, faults = new Set<string>(), shots: NativeImage[] = [];
   const blank = { at: [] as number[] };
+  let ground: { beside: string; picture: Buffer } | null = null;
   const long = await run<boolean>(`${SCROLLER}.scrollHeight > innerHeight * 1.1`);
   const stops = long ? STOPS : 1;
   for (let i = 0; i < stops && Date.now() < until; i++) {
@@ -112,13 +113,21 @@ export async function walk({ window, run, until }: Tools, size: Size): Promise<{
     await pause(120);
     const bare = await pixels(await web.capturePage());
     await web.removeInsertedCSS(css);
+    // The ready 3D scene alone, for computers that cannot draw it.
+    const kit = i ? '' : await run<string>("document.documentElement.classList.contains('has-3d') ? document.querySelector('link[href$=\"site3d.css\"]')?.href || '' : ''");
+    if (kit) {
+      const alone = await web.insertCSS('body > *:not(#scene) { visibility: hidden !important; } body > *:not(#scene) * { visibility: hidden !important; }', { cssOrigin: 'user' });
+      await pause(120);
+      ground = { beside: kit, picture: (await web.capturePage()).toJPEG(80) };
+      await web.removeInsertedCSS(alone);
+    }
     for (const { words, has, needs } of hardToRead(lines, bare, size.width)) faults.add(`On a ${size.name}, ${down}% down the page, “${words}” is hard to read on what lies behind it (contrast ${has.toFixed(1)}, it needs ${needs}).`);
     for (const [words, over] of slidesUnder(lines)) faults.add(`On a ${size.name}, ${down}% down the page, “${words}” slides under “${over}”, and both can be seen.`);
   }
   // The same words at several stops are one fault.
   const seen = new Set<string>();
   const once = [...faults].filter((f) => { const key = f.replace(/\d+% down the page, |\(contrast.*/g, ''); return !seen.has(key) && seen.add(key); });
-  return { sheet: shots.length > 1 ? await sheet(shots, size) : null, faults: once.slice(0, 6) };
+  return { sheet: shots.length > 1 ? await sheet(shots, size) : null, faults: once.slice(0, 6), ground };
 }
 
 /** What a visitor sees who asked for less motion, and one whose computer cannot draw in 3D. */
