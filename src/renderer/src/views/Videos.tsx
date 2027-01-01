@@ -2,7 +2,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Captions, Clapperboard, FolderOpen, Imag
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { VOICES } from '../../../shared/media';
 import type { RoutineModels } from '../../../shared/routines';
-import { VIDEO_ACTORS, VIDEO_CLIPS, VIDEO_KINDS, isDeep, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_STYLES, VIDEO_TUNES, VIDEO_TURNS, type VideoKind, type VideoLook, type VideoScene, type VideoShape, type VideoShown, type VideoStyle, type VideosView } from '../../../shared/videos';
+import { VIDEO_ACTORS, VIDEO_CLIPS, VIDEO_KINDS, isDeep, isPaid, VIDEO_LENGTHS, VIDEO_SHAPES, VIDEO_STYLES, VIDEO_TUNES, VIDEO_TURNS, type VideoKind, type VideoLook, type VideoScene, type VideoShape, type VideoShown, type VideoStyle, type VideosView } from '../../../shared/videos';
 import { SkillChoices, SkillReader } from '../components/Skills';
 import { Button, Dialog } from '../components/ui';
 import { onPhone } from '../device';
@@ -236,7 +236,7 @@ function Needs({ view }: { view: VideosView }) {
   return (
     <>
       {!view.editor && <section className="routine-needs" aria-label="FFmpeg is missing"><div><strong>FFmpeg is not on this computer</strong><span className="muted">Milo needs it to make the film. Words and pictures work without it.</span></div>{settings}</section>}
-      {!view.speech && <section className="routine-needs" aria-label="The voice is missing"><div><strong>There is no speaking voice here yet</strong><span className="muted">Download the speech model in Settings. Until then, a video has captions and music, but nobody speaks.</span></div>{settings}</section>}
+      {!view.speech && !view.eleven && <section className="routine-needs" aria-label="The voice is missing"><div><strong>There is no speaking voice here yet</strong><span className="muted">Download the speech model in Settings. Until then, a video has captions and music, but nobody speaks.</span></div>{settings}</section>}
     </>
   );
 }
@@ -274,12 +274,14 @@ function One({ v, view, act, gone }: { v: VideoShown; view: VideosView; act: Act
             <>
               <h2>{v.old ? 'Something is different now' : 'Look at the pictures'}</h2>
               <p>{v.old ? 'Milo films only the scenes that changed, and joins everything again.' : 'Each one is from near the end of its scene. When they are right, Milo films them. That takes about as long as the video itself.'}</p>
+              <Paid v={v} view={view} />
               {go(v.old ? 'Make the film again' : 'Film it')}
             </>
           ) : (
             <>
               <h2>{undrawn === v.scenes.length ? 'Read the words' : 'Some scenes are drawn again'}</h2>
               <p>{undrawn === v.scenes.length ? 'This is what the voice will say. Change what you like, and then Milo draws the scenes. That is the part that uses your models the most.' : `${undrawn} of ${v.scenes.length} scenes are different now and need a new drawing.`}</p>
+              <Paid v={v} view={view} />
               {go(undrawn === v.scenes.length ? 'Draw the scenes' : 'Draw them')}
             </>
           )}
@@ -419,6 +421,19 @@ function Scene({ v, s, i, act }: { v: VideoShown; s: VideoScene; i: number; act:
 const SPEEDS: [number, string][] = [[0.8, 'Slow'], [0.9, 'A little slower'], [1, 'Normal'], [1.12, 'A little faster'], [1.25, 'Fast']];
 const LOUD: [number, string][] = [[-10, 'Very quiet'], [-5, 'Quieter'], [0, 'Normal'], [4, 'Louder'], [8, 'Loud']];
 const near = (all: [number, string][], x: number) => all.reduce((a, b) => (Math.abs(b[0] - x) < Math.abs(a[0] - x) ? b : a))[0];
+/** What a voice of ElevenLabs costs, before it is used. */
+function Paid({ v, view }: { v: VideoShown; view: VideosView }) {
+  if (!isPaid(v.voice)) return null;
+  const e = view.eleven;
+  if (!e) return <p className="muted">ElevenLabs is not connected now, so a free voice speaks the words.</p>;
+  const some = (n: number) => n.toLocaleString();
+  return (
+    <p className={v.unspoken > e.left ? 'inline-error' : 'muted'}>
+      {v.unspoken ? `The voice costs about ${some(v.unspoken)} of the ${some(e.left)} credits that you have left at ElevenLabs. Words that you change later cost again.` : 'The voice is made already and costs no more credits.'}
+      {e.free && ' On the free plan there, the film is not for business, and you have to name elevenlabs.io when you publish it.'}
+    </p>
+  );
+}
 function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) {
   const set = (change: { voice?: VideoShown['voice']; music?: VideoShown['music']; turn?: VideoShown['turn']; style?: VideoStyle; look?: string; mix?: VideoShown['mix']; captions?: boolean; sounds?: boolean; blender?: boolean; clips?: VideoShown['clips'] | 'none' }) => void act(request('videos.set', { id: v.id, ...change }));
   const busy = Boolean(v.work);
@@ -429,7 +444,7 @@ function Sound({ v, view, act }: { v: VideoShown; view: VideosView; act: Act }) 
         {(view.looks.length > 0 || v.learned) && <label><span>Look</span><select value={v.learned?.id || ''} disabled={busy} onChange={(e) => e.target.value && set({ look: e.target.value })}>{!v.learned && <option value="">Milo’s own</option>}{v.learned && !view.looks.some((l) => l.id === v.learned!.id) && <option value={v.learned.id}>{v.learned.name}</option>}{view.looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
         <label><span>Pictures</span><Drawn value={v.style || 'flat'} blender={v.blender} there={view.blender} disabled={busy} change={(style, blender) => set({ style, blender })} /></label>
         {(isDeep(v.style) || v.models.team === 'free') && (view.clips?.length || v.clips) && <label><span>Short clips by AI, at most two</span><select value={v.clips || 'none'} disabled={busy} onChange={(e) => set({ clips: e.target.value as 'none' })}><option value="none">None</option>{Object.entries(VIDEO_CLIPS).map(([k, t]) => (view.clips?.includes(k as 'here') || v.clips === k) && <option key={k} value={k}>{t}</option>)}</select></label>}
-        <label><span>Voice</span><select value={v.voice} disabled={busy || !(view.speech || view.acts)} onChange={(e) => set({ voice: e.target.value as VideoShown['voice'] })}>{VOICES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{Object.entries(VIDEO_ACTORS).map(([k, t]) => <option key={k} value={k} disabled={!view.acts}>{t}{view.acts ? '' : ' (a download in Settings)'}</option>)}<option value="none">Nobody speaks</option></select></label>
+        <label><span>Voice</span><select value={v.voice} disabled={busy || !(view.speech || view.acts || view.eleven)} onChange={(e) => set({ voice: e.target.value as VideoShown['voice'] })}>{VOICES.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{Object.entries(VIDEO_ACTORS).map(([k, t]) => <option key={k} value={k} disabled={!view.acts}>{t}{view.acts ? '' : ' (a download in Settings)'}</option>)}{(view.eleven || isPaid(v.voice)) && <optgroup label="ElevenLabs, with your credits">{isPaid(v.voice) && !view.eleven?.voices.some((x) => `eleven:${x.id}` === v.voice) && <option value={v.voice}>A voice that is not there now</option>}{view.eleven?.voices.map((x) => <option key={x.id} value={`eleven:${x.id}`}>{x.name}</option>)}</optgroup>}<option value="none">Nobody speaks</option></select></label>
         <label><span>Music</span><select value={v.music} disabled={busy} onChange={(e) => set({ music: e.target.value as VideoShown['music'] })}>{Object.entries(VIDEO_TUNES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Between scenes</span><select value={v.turn || 'cut'} disabled={busy} onChange={(e) => set({ turn: e.target.value as VideoShown['turn'] })}>{Object.entries(VIDEO_TURNS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
         <label><span>Speed</span><select value={near(SPEEDS, v.mix?.speed ?? 1)} disabled={busy} onChange={(e) => set({ mix: { speed: Number(e.target.value) } })}>{SPEEDS.map(([n, t]) => <option key={n} value={n}>{t}</option>)}</select></label>

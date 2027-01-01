@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/client';
 import type { Repository } from '../database';
 import type { PluginSecrets } from '../pluginSecrets';
-import { MOODS, type MoodId, CLOUDFLARE_MOST, LANGUAGES, MEDIA, MEDIA_PARTS, MOST_EFFECT_SECONDS, MOST_MUSIC_SECONDS, MOST_SPOKEN, MOST_VIDEO_SECONDS, MEDIA_WORDS, MODEL_OF, PICTURE_SERVICES, VIDEO_SHAPES, VOICES, FILM_TOOL, LOOK_TOOL, WAIT_TOOL, picturesIn, type LanguageId, type MediaPart, type MediaView, type PictureService, type VideoShape, type VoiceId } from '../../shared/media';
+import { MOODS, type ElevenView, type MoodId, CLOUDFLARE_MOST, LANGUAGES, MEDIA, MEDIA_PARTS, MOST_EFFECT_SECONDS, MOST_MUSIC_SECONDS, MOST_SPOKEN, MOST_VIDEO_SECONDS, MEDIA_WORDS, MODEL_OF, PICTURE_SERVICES, VIDEO_SHAPES, VOICES, FILM_TOOL, LOOK_TOOL, WAIT_TOOL, picturesIn, type LanguageId, type MediaPart, type MediaView, type PictureService, type VideoShape, type VoiceId } from '../../shared/media';
 import type { CloudflareDay } from '../voice/online';
 import { tooSmall, type Card } from './card';
 import { AUDIO, EDITS, PICTURE, VIDEO, edit, ffmpegVersion, type Edit } from './edit';
@@ -17,6 +17,7 @@ import { CAMERA, Fault, MATERIAL_LIMITS, filmSchema, type Material } from './mat
 import type { Music } from './music';
 import { VIDEO_SIZES, type Painter } from './painter';
 import { AgnesVideo } from './agnes';
+import { askEleven, elevenCredits, elevenVoices } from './eleven';
 import { SPEAKERS, askAura, spokenUnits } from './aura';
 import { NoPicture, askCloudflare, askNvidia, checkKey, roomFor, shape, sizeFor, small, unitsFor, type Fetch, type PictureType, type Wish } from './pictures';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav, type SoundKind } from './sounds';
@@ -67,6 +68,7 @@ const GB = 1e9;
 
 const USED = 'media.used';
 const CONNECTED = 'media.connected';
+const ELEVEN = 'media.eleven';
 const AGNES = 'media.agnes';
 const text = (about: string, more: object = {}) => ({ type: 'string', description: about, ...more });
 const count = (about: string, minimum: number, maximum: number, type = 'integer') => ({ type, description: about, minimum, maximum });
@@ -268,6 +270,46 @@ export class MediaService {
     this.deps.repo.saveSetting(AGNES, Boolean(key));
     if (!key) await this.deps.secrets.remove(MEDIA, 'agnes');
   }
+  /** What ElevenLabs said last. It is asked again when the settings open and after each text. */
+  private paid: ElevenView | null = null;
+  private paidAt = -Infinity;
+  private async elevenKey() {
+    return this.deps.repo.setting<boolean>(ELEVEN, false) ? this.deps.secrets.get(MEDIA, 'elevenlabs') : null;
+  }
+  private async askPaid(key: string): Promise<ElevenView> {
+    const signal = AbortSignal.timeout(20_000);
+    const credits = await elevenCredits(this.deps.fetch, key, signal);
+    return { ...credits, voices: await elevenVoices(this.deps.fetch, key, !credits.free, signal) };
+  }
+  async connectEleven(key: string | null) {
+    if (key) {
+      this.paid = await this.askPaid(key);
+      await this.deps.secrets.set(MEDIA, 'elevenlabs', key);
+    } else await this.deps.secrets.remove(MEDIA, 'elevenlabs');
+    this.deps.repo.saveSetting(ELEVEN, Boolean(key));
+    if (!key) this.paid = null;
+    return this.view();
+  }
+  /** Asks again in the background. What was known stays when ElevenLabs cannot be reached. */
+  async freshEleven() {
+    // What changes here makes the windows ask again, so it is asked at most once in a while.
+    if (this.now() - this.paidAt < 60_000) return;
+    this.paidAt = this.now();
+    const key = await this.elevenKey();
+    if (!key) return;
+    const now = await this.askPaid(key).catch(() => null);
+    if (now && (await this.elevenKey()) === key) { this.paid = now; this.deps.changed?.(); }
+  }
+  eleven() {
+    return this.paid;
+  }
+  async sayPaid(text: string, voice: string, around: { before?: string; after?: string }, signal: AbortSignal) {
+    const key = await this.elevenKey();
+    if (!key) throw Error('ElevenLabs is not connected.');
+    const spoken = await askEleven(this.deps.fetch, key, voice, text, around, AbortSignal.any([signal, AbortSignal.timeout(120_000)]));
+    if (this.paid) this.paid = { ...this.paid, left: Math.max(0, this.paid.left - text.trim().length) };
+    return spoken;
+  }
   async connectVideo(key: string | null) {
     if (key) await this.agnes.check(key);
     await this.keepVideo(key);
@@ -372,6 +414,7 @@ export class MediaService {
     return {
       services: PICTURE_SERVICES.map(({ id }) => ({ id, connected: this.connected.includes(id) })),
       films: this.films,
+      eleven: this.paid,
       left: picturesIn(CLOUDFLARE_MOST - this.used),
       again: this.again().toISOString(),
       parts: Object.fromEntries(MEDIA_PARTS.map((p) => [p, { ...this.model(p).view(), blocked: this.blocked(p) }])) as MediaView['parts'],

@@ -115,6 +115,8 @@ Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.67** (not 
 
 **Branch `claude/share-page`, went into a.65 (1 January 2027), on top of `claude/rich-answers`:** Share as a link or a file that anybody opens in a browser, and “Collaborators” as the new name of today's sharing (docs/architecture/SHARING.md). `relay/test/page.test.ts` passes in Cloudflare's own runtime, and `share-page.spec.ts` opens the link and the file in an empty browser window, moves an example, and turns the link off; the tests of collaborators pass with the new names. **Not yet:** the phone, the owner's yes to the pictures, a real Cloudflare account.
 
+**Branch `claude/elevenlabs`, on top of `claude/moving-look` (2 January 2027), goes into the version after a.67:** voices of ElevenLabs as a choice for videos beside the free ones, with the user's own key and the cost said first (docs/architecture/VIDEOS.md, “Voices of ElevenLabs”; `media/eleven.ts`). Unit tests and `eleven.spec.ts` pass against a stand-in. Not tried with a real account: the owner has to make the key. Sound effects and music of ElevenLabs are not built.
+
 **Branch `claude/moving-look`, on top of `claude/anime-better`, goes into a.67 (1 January 2027):** 146 calm palettes, a moving background of dots, a pill for light
 and dark whose change spreads over the window, and a clear mark on the open chat in the sidebar (FEATURES.md 21, DECISIONS.md "Look"). All unit tests pass; the full window tests
 ran (196 passed, 6 skipped, 11 failed), and what failed is repaired and passes on the new build. The owner saw the pictures and said “You can push whatever is done”. Not tried on a real phone.

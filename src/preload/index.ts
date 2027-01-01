@@ -30,7 +30,7 @@ const operations: Operation[] = [
   'antigravity.credentials', 'antigravity.inspect',
   'free.services', 'free.view', 'free.plan', 'free.service', 'free.look', 'free.connect', 'free.signIn', 'free.signInCancel', 'free.read', 'free.download', 'free.cancel', 'free.room', 'free.rest', 'free.card', 'free.serve', 'free.page', 'free.notices', 'free.later', 'free.keyEnds',
   'update.view', 'update.act', 'update.automatic',
-  'media.view', 'media.connect', 'media.video', 'media.forget', 'media.page', 'media.download', 'media.answer', 'media.remove', 'media.listen', 'media.act',
+  'media.view', 'media.connect', 'media.video', 'media.eleven', 'media.forget', 'media.page', 'media.download', 'media.answer', 'media.remove', 'media.listen', 'media.act',
   'voice.view', 'voice.online', 'voice.groq', 'voice.download', 'voice.remove', 'voice.warm', 'voice.start', 'voice.audio', 'voice.stop',
   'skills.chat', 'skills.search', 'skills.fetch', 'skills.use', 'skills.unuse', 'skills.view', 'skills.find', 'skills.open', 'skills.keep', 'skills.look', 'skills.news', 'skills.update', 'skills.quick', 'skills.addFolder', 'skills.removeFolder', 'skills.set', 'skills.remove', 'skills.text',
   'videos.view', 'videos.create', 'videos.go', 'videos.say', 'videos.set', 'videos.skill', 'videos.scene', 'videos.pictures', 'videos.back', 'videos.learn', 'videos.learnPicture', 'videos.forget', 'videos.stop', 'videos.open', 'videos.remove', 'videos.file', 'videos.addPicture',
