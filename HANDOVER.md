@@ -61,12 +61,12 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.63**. Windows `v0.11.0-stage-a.63` and Android `phone-v0.1.250` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.64**, being tested. Windows `v0.11.0-stage-a.63` and Android `phone-v0.1.250` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.63 (PR 77, merge `4ea156d`). |
-| Working branch | None: everything is on `main`, and the next work starts a new branch from it. PR 77 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
+| Working branch | `claude/ask-milo-answers` (a.64, the repair of Ask Milo). `claude/ask-milo-folder` holds the next look changes, which the owner has to see first. PR 77 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
 | a.58 | The nightly diary, folders, incognito, Usage & Limits, Notifications, the phone's bottom row. See “a.58” below. |
 | a.57 | Better videos, plugins where they help, the phone's sidebar. See “a.57” below. |
 | a.56 | Videos, a voice that acts, the computer's settings on the phone. See “a.56” below. |
@@ -104,6 +104,8 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.63**. Wind
 | Phone app | Published as `phone-v0.1.250` from `4ea156d` on main. Milo-phone.apk, 9,172,965 bytes, SHA-256 `00aa043ae77ab1029c2e33fce487bbcbdc74f59eb924433cf080c5bbb2a40377`. Downloaded again: package ID, version and the same signing key as 247. A physical update still needs a trial. |
 
 ### In progress
+
+**a.64** (branch `claude/ask-milo-answers`): “Ask Milo” hung in a.62 and a.63. Before asking anybody, the list of free models woke the models on this computer, up to two minutes each, and the time limit did not reach that step. And the hidden chat had no folder, so no model could be asked at all. Now the fitting cards are there at once (`guide.ask` with `cards`), the answer of a model takes their place, 30 seconds end the wait whatever happens, and without an open service nobody is asked. `quick` in `AutoOptions`: no model of this computer is loaded, two that answered are enough, and OpenCode stays three minutes for the next question. The window looks for models while the person writes (`guide.begin`). Measured with a real free model in a test copy: cards in 0.1 s, answers in 4 to 12 s, before 13 to 22 s. In the published setting (`reads: 'strict'`) only Groq, Cloudflare and three models of OpenCode may answer; that was **not** tried with a real one, because their limits were used up or needed elsewhere. Also: an update says so before the window closes, and keeps the Start menu entry (`MiloHadStartMenu` in `installer.nsh`). The a.63 update on the owner's PC lost it; why is not known. `installer-update.yml` tries updates on a rented Windows computer.
 
 **a.63** is published (PR 77, 2027-01-01). **Installer:** built from `a778262`, 228,704,683 bytes, unsigned, SHA-256 `9ABA0932BC0978CF1F8CF3022629EB8A1E7D87F1D723369AA1297973361BA03C`, downloaded again and identical, never run by an agent. After it only one test changed. **Checks:** 1,057 unit tests (1 skipped), 12 of the relay; 195 window tests passed, 6 skipped, 1 failed (`ui-polish.spec.ts` went back before the window “Connect all free services” had opened; it waits for it now and passed four times); all 51 tests of the packaged program passed, 5 skipped.
 

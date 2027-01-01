@@ -65,6 +65,9 @@ test('Milo offers its newer version, downloads it after a click and hands over t
 
     const closed = app.waitForEvent('close');
     await restart.click();
+    // It says where it goes before the window is gone.
+    await expect(page.getByRole('dialog', { name: 'Milo is updating' })).toContainText('opens again by itself');
+    if (process.env.MILO_SHOTS) await page.screenshot({ path: path.join(process.env.MILO_SHOTS, 'updating.png') }).catch(() => {});
     await closed;
     const started = JSON.parse(await readFile(path.join(data, 'installer-started.json'), 'utf8'));
     expect(started.slice(1)).toEqual(['/S', '--updated', '--force-run']);

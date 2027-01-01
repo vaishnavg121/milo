@@ -4,7 +4,7 @@ import type { Operations } from '../../../shared/contracts';
 import type { UpdateView } from '../../../shared/update';
 import { request } from '../state';
 import { SettingsRow } from './SettingsControls';
-import { Button } from './ui';
+import { Button, Dialog } from './ui';
 
 const mb = (bytes: number) => Math.round(bytes / 1e6);
 const percent = (v: UpdateView) => `${v.total ? Math.floor((100 * v.done) / v.total) : 0}%`;
@@ -28,6 +28,18 @@ function useUpdate() {
     };
   }, [running]);
   return [view, setView] as const;
+}
+
+/** The last thing that the old version says. */
+export function UpdateLeaving() {
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => window.milo?.onPush((p) => (p.type === 'leaving' ? setLeaving(true) : p.type === 'update' && setLeaving(false))), []);
+  if (!leaving) return null;
+  return (
+    <Dialog title="Milo is updating" close={() => {}}>
+      <p role="status">This window closes now and opens again by itself, in about a minute. Your conversations and settings stay.</p>
+    </Dialog>
+  );
 }
 
 export const UPDATE_SETTINGS = { section: 'general', target: '#milo-update', returnToConversation: true };

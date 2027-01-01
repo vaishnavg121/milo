@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.64
+
+- **Ask Milo answers at once.** What fits your words is there right away, and a free model's answer takes its place when it is ready. In a.62 and a.63 it could wait for minutes and never reached a model.
+- **It never waits long.** After half a minute what is there stays, and when no free service is open, nobody is asked. It no longer wakes the models on your own computer.
+- **Milo says so before an update closes its window.** It opens again by itself.
+- **An update keeps Milo in the Start menu.** If you took it out yourself, it stays out.
+
 ## 0.11.0-stage-a.63
 
 - **Share a whole folder or a project.** Choose “Share folder” in the folder's menu, or Share on a project's page. Tick the chats that go along; the others read them in their own Milo and answer in chats of their own, as with a single chat.
