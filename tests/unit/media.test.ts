@@ -19,7 +19,7 @@ import { sizeFor, unitsFor } from '../../src/main/media/pictures';
 import { MediaService, MEDIA_TOOLS } from '../../src/main/media/service';
 import { SOUND_KINDS, SOUND_RATE, makeSound, wav } from '../../src/main/media/sounds';
 import { largestCard, tooSmall, type Card } from '../../src/main/media/card';
-import { DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
+import { DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from '../../src/main/media/models';
 import { Moods, actArgs, fastCard } from '../../src/main/media/moods';
 import { EFFECTS, Music } from '../../src/main/media/music';
 import { Painter, frames, localSize, videoArgs } from '../../src/main/media/painter';
@@ -84,6 +84,7 @@ async function setup({ editor = null as string | null, speech = true, models = '
     music: new Music(s.music as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 })),
     voices: new Tongues(s.tongues as never, () => { throw Error('no process in tests'); }, (text, language) => (said.push(`${language}: ${text}`), { samples: new Float32Array(/\p{L}/u.test(text) ? 4410 : 0).fill(0.2), rate: 44_100 })),
     effects: new Music(s.effects as never, () => { throw Error('no process in tests'); }, (seconds) => ({ samples: new Float32Array(seconds * 8000 * 2).fill(0.2), rate: 8000 }), EFFECTS),
+    depth: { model: pretend(base, models) as never, close: () => {}, remove: async () => {} },
     painter: new Painter(s.drawing as never, s.video as never, [process.execPath, PAINTER]),
     card: async () => card, free: async () => s.free, changed: () => void s.changes++, waitMs, pollMs: 5,
     fetch: async (url, init) => {
@@ -364,7 +365,7 @@ test('the graphics card is read from Windows, and what is too small is said plai
   assert.match(tooSmall('video', { name: 'RTX 3050', memory: 4 * GB }, memory), /^Your graphics card is too small for this\. RTX 3050 has 4 GB, and this needs 8 GB\.$/);
   assert.match(tooSmall('drawing', null, memory), /found none/);
   assert.match(tooSmall('video', CARD, 8 * GB), /16 GB of memory in the computer\. Yours has 8 GB/);
-  for (const m of [DRAWING, VIDEO_MODEL, MUSIC_MODEL, EFFECTS_MODEL]) for (const f of m.files) assert.match(`${f.url} ${f.sha256}`, /^https:\/\/(huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}|github\.com\/leejet\/stable-diffusion\.cpp\/releases\/download\/master-1352-400a530)\/\S+ [0-9a-f]{64}$/);
+  for (const m of [DEPTH_MODEL, DRAWING, VIDEO_MODEL, MUSIC_MODEL, EFFECTS_MODEL]) for (const f of m.files) assert.match(`${f.url} ${f.sha256}`, /^https:\/\/(huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}|github\.com\/leejet\/stable-diffusion\.cpp\/releases\/download\/master-1352-400a530)\/\S+ [0-9a-f]{64}$/);
 });
 
 test('without a service, or when it has none left, the model on this computer makes the picture, also for a private project', async () => {

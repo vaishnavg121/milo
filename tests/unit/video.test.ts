@@ -17,7 +17,7 @@ import { lookUp, passages } from '../../src/main/video/facts';
 import { clip, clipName } from '../../src/main/video/clips';
 import { ffmpeg } from '../../src/main/video/run';
 import { findFfmpeg } from '../../src/main/media/ffmpeg';
-import { clipLayout, layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, PEOPLE, PEOPLE_LAYOUT, thingsOf, type Palette } from '../../src/main/video/layouts';
+import { clipLayout, layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, PEOPLE, PEOPLE_LAYOUT, PHOTO_LAYOUT, thingsOf, type Palette } from '../../src/main/video/layouts';
 import { cardOf, coloursFrom, contrast, look, lookRequest, tempo } from '../../src/main/video/learn';
 import { publicSite } from '../../src/main/video/publicSite';
 import { applied, asChanges, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
@@ -384,4 +384,15 @@ test('a clip by AI lasts as long as its scene, is made once, and only where the 
   } finally {
     rmSync(parts, { recursive: true, force: true });
   }
+});
+
+test("the person's photo fills the screen, with depth or flat, and only their own", () => {
+  const plan = (move?: string) => layoutSchema.parse({ scene: { layout: 'photo', title: 'Our house', picture: 'pictures/house.jpg', ...(move ? { move } : {}) } }).scene;
+  assert.deepEqual(thingsOf(plan()), ['pictures/house.jpg']);
+  const of = (move: string, near: string | null) => pageOf(plan(move), 'tall', 5, [], 'mint', () => null, 0, undefined, {}, undefined, { image: 'data:image/jpeg;base64,AA', near, width: 3000, height: 2000 }).html;
+  assert.ok(of('left', 'data:image/png;base64,BB').includes('data:image/png;base64,BB') && of('left', null).includes('"near":null'));
+  // A wide photo on an upright screen has room at its sides and none above.
+  const { see, room } = JSON.parse(/\}\)\((\{.*?\}), "/s.exec(of('in', null))![1]);
+  assert.ok(see[0] < 0.4 && see[1] > 0.9 && room[0] > 0.3 && room[1] < 0.05);
+  assert.ok(!LAYOUTS.includes('"photo"') && PHOTO_LAYOUT.includes('"photo"'));
 });

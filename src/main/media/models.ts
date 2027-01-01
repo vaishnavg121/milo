@@ -33,6 +33,11 @@ export const VIDEO_MODEL: ModelSource = {
     { name: 'model.gguf', bytes: 4210247200, sha256: '416a87e30f2328dbefd7666ac90b395ead74f443748ff31c83483ac4ac6121cc', url: hug('Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF', '3e8fe5537b1200654868aa24ea8d0f4012fb3a1e', 'FastWan2.2-TI2V-5B-q6_k.gguf') },
   ],
 };
+/** Depth Anything V2 Small (Apache 2.0): how far away the things in a photo are. */
+export const DEPTH_MODEL: ModelSource = {
+  base: '',
+  files: [{ name: 'model.onnx', bytes: 27258801, sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d', url: hug('onnx-community/depth-anything-v2-small', '4472b7362082ad9968fee890ca0f1e5aca36b93d', 'onnx/model_quantized.onnx') }],
+};
 /** speech.cpp (MIT), built by its own project. It runs on any graphics card with Vulkan. */
 export const SPEECH_ENGINE = {
   name: 'speech-win-vulkan-x64.zip',

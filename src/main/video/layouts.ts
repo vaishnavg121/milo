@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { VideoCue, VideoTweak } from '../../shared/videos';
 import { SIZE, type Shape } from './shape';
+import { photoBody, WAYS, type Photo } from './photo';
 import type { SolidScene, SolidThing } from './solid';
 import type { Said } from './words';
 
@@ -55,6 +56,7 @@ const layout = z.discriminatedUnion('layout', [
     layout: z.literal('people'), title, place: pick(['land', 'studio'], 'studio'), thing: word(60), label: word(28), on,
     people: z.array(z.object({ who: pick(WHO, 'vita'), act: pick(ACTS, 'tell'), face: pick(MOODS, 'happy'), on })).min(1).transform((p) => p.slice(0, 2)),
   }),
+  z.object({ layout: z.literal('photo'), title, picture: z.string().trim().min(1).max(200), move: pick(WAYS, 'in') }),
   z.object({ layout: z.literal('clip'), title, prompt: z.string().trim().min(12).max(900) }),
   z.object({ layout: z.literal('words'), words: z.string().trim().min(2).max(60), mark: word(30), thing: word(60), on }),
 ]);
@@ -88,6 +90,10 @@ export const PEOPLE_LAYOUT = `- people: one or two people in the style of anime.
   { "layout": "people", "title": "", "place": "studio", "people": [{ "who": "vita", "act": "point", "face": "happy", "on": "…" }], "thing": "rocket", "label": "", "on": "…" }
   "who": ${Object.entries(PEOPLE).map(([k, p]) => `${k} (${p})`).join('; ')}. "place": studio or land (hills and a meadow). "act" begins at the word in "on" of that person: tell (explains with open hands), wave, point (at the thing beside them), cheer, think, rest. "face": ${MOODS.join(', ')}. "thing" is what they speak of: it stands large beside one person. Leave it empty with two people.`;
 
+/** Only where the person gave pictures. */
+export const PHOTO_LAYOUT = `- photo: one of the person's own photos fills the whole screen, and the camera moves through it as if it were a real place. For photos of places, people and things; a screenshot, a logo or a drawing belongs into another arrangement as a "thing".
+  { "layout": "photo", "title": "", "picture": "pictures/…", "move": "in" }
+  "move": in (comes nearer), out (goes back), left or right (travels sideways; good for a wide photo on an upright screen).`;
 /** Only where an AI model may film. */
 export const clipLayout = (left: number) => `- clip: a few seconds of moving picture that an AI model films, over the whole screen. Only for what the drawings cannot show and what has to be seen: a real place, weather, an animal, a machine at work. It takes long, so this video may have ${left === 1 ? 'one' : left} more, and most scenes do better without.
   { "layout": "clip", "title": "", "prompt": "…" }
@@ -139,20 +145,21 @@ export const thingsOf = (l: Layout): string[] => {
     case 'place': return l.items.map((i) => i.thing);
     case 'balance': case 'dots': return [l.left.thing, l.right.thing].filter(Boolean);
     case 'steps': return l.steps.map((s) => s.thing).filter(Boolean);
+    case 'photo': return [l.picture];
     case 'bars': case 'clip': return [];
     default: return [l.thing].filter(Boolean);
   }
 };
 
 /** What kind of picture it is, for telling scenes apart. */
-export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout === 'people' ? `people ${l.people.map((p) => p.who).join(' and ')} ${l.people[0].act}` : l.layout);
+export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout === 'people' ? `people ${l.people.map((p) => p.who).join(' and ')} ${l.people[0].act}` : l.layout === 'photo' ? `photo ${l.picture}` : l.layout);
 
 /** When a mouth moves: with each word, for about as long as it takes to say it. */
 const mouth = (said: Said[]): [number, number][] => said.map((w, i) => [r2(w.from), r2(Math.min(said[i + 1]?.from ?? Infinity, w.from + 0.14 + w.text.length * 0.065))]);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The page of one scene. `art` gives the file of a thing, or null when there is no drawing of it. */
-export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette | Colours, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0, /** In 3D: gives what a thing is made of. The arrangement and its times are the same as in flat. */ solid?: { of: (file: string) => Pick<SolidThing, 'thing' | 'svg' | 'photo'>; font: string }, tweak: VideoTweak = {}, /** The pictures of a clip, in a folder beside the page. */ film?: { folder: string; frames: number }): { html: string; sounds: VideoCue[]; scene?: SolidScene } {
+export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], palette: Palette | Colours, art: (name: string) => string | null, /** How many scenes before it show the same place: then it is seen from the other side, and nearer. */ again = 0, /** In 3D: gives what a thing is made of. The arrangement and its times are the same as in flat. */ solid?: { of: (file: string) => Pick<SolidThing, 'thing' | 'svg' | 'photo'>; font: string }, tweak: VideoTweak = {}, /** The pictures of a clip, in a folder beside the page. */ film?: { folder: string; frames: number }, photo?: Photo): { html: string; sounds: VideoCue[]; scene?: SolidScene } {
   const { width: W, height: H } = SIZE[shape];
   const tall = shape === 'tall';
   const c = typeof palette === 'string' ? PALETTES[palette] : palette;
@@ -214,10 +221,14 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     const html = `<h1 class="title fx-words" style="--at:${at};left:${SIDE / 2}px;width:${W - SIDE}px;top:${r(y)}px;font-size:${r(size)}px">${rows.map((row) => row.split(' ').map((w) => `<span style="--i:${i++}">${marked.has(plainWord(w)) ? `<b class="fx-mark" style="--mark:var(--accent);--at:${at + 0.7};--for:.5">${esc(w)}</b>` : esc(w)}</span>`).join(' ')).join('<br>')}</h1>`;
     return { html, end: y + rows.length * size * 1.08 };
   };
+  /** A headline over a moving picture. */
+  const above = (text: string) => (text ? `<div style="position:absolute;left:0;top:0;width:${W}px;height:${r(H * 0.34)}px;background:linear-gradient(#000a,#0000)"></div><div style="color:#fff">${headline(text, TOP, 2, tall ? 104 : 92, 0.1).html}</div>` : '');
+  const filled = (body: string) => ({ sounds: [], html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body style="background:#000">${body}</body></html>` });
+  if (l.layout === 'photo') return filled(photoBody(photo!, shape, seconds, l.move, again) + above(l.title));
   if (l.layout === 'clip') {
     const { folder, frames } = film!;
     // The whole clip lasts as long as the scene. The picture before the next one is there already.
-    return { sounds: [], html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="look.css"></head><body style="background:#000"><img id="clip" alt="" src="${folder}/f00000.jpg" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px">${l.title ? `<div style="position:absolute;left:0;top:0;width:${W}px;height:${r(H * 0.34)}px;background:linear-gradient(#000a,#0000)"></div><div style="color:#fff">${headline(l.title, TOP, 2, tall ? 104 : 92, 0.1).html}</div>` : ''}<script>{const i=document.getElementById('clip');window.draw=async(t)=>{const n=${folder ? JSON.stringify(folder) : "''"}+'/f'+String(Math.min(${frames - 1},Math.max(0,Math.round(t/${r(seconds)}*${frames - 1})))).padStart(5,'0')+'.jpg';if(!i.src.endsWith(n)){i.src=n;await i.decode()}}}</script></body></html>` };
+    return filled(`<img id="clip" alt="" src="${folder}/f00000.jpg" style="position:absolute;left:0;top:0;width:${W}px;height:${H}px">${above(l.title)}<script>{const i=document.getElementById('clip');window.draw=async(t)=>{const n=${JSON.stringify(folder)}+'/f'+String(Math.min(${frames - 1},Math.max(0,Math.round(t/${r(seconds)}*${frames - 1})))).padStart(5,'0')+'.jpg';if(!i.src.endsWith(n)){i.src=n;await i.decode()}}}</script>`);
   }
   const shapes = (inner: string, behind = false) => solid ? '' : `<svg class="at" style="left:0;top:0${behind && again % 2 ? ';transform:scaleX(-1)' : ''}" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${inner}</svg>`;
   const hill = (y: number, high: number, colour: string, shift = 0) => `<path fill="${colour}" d="M0 ${y}Q${W * (0.18 + shift)} ${y - high} ${W * (0.42 + shift)} ${y - high * 0.35}T${W * 0.8} ${y - high * 0.6}T${W} ${y - high * 0.3}V${H}H0Z"/>`;

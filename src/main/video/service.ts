@@ -23,6 +23,7 @@ import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
 import { layoutSchema, lookOf, OWN, pageOf, kindOf, paletteOf, thingsOf, type Colours, type Layout, type Palette } from './layouts';
 import type { Blender } from './blender';
+import type { Photo } from './photo';
 import { clip, clipName, MOST_CLIPS, type Clips } from './clips';
 import { filmScene, join } from './film';
 import { FPS, SIZE } from './shape';
@@ -52,6 +53,8 @@ type Deps = {
   people: () => string;
   /** Blender with Milo's script for it, or null when it is not here. */
   blender?: () => Blender | null;
+  /** A photo of the person for a page, with its depth where the model for it is on this computer. */
+  photo?: (file: string, signal: AbortSignal) => Promise<Photo | null>;
   /** AI models that film a few seconds. */
   clips?: Clips;
   /** A picture as data, no larger than so many pixels: a page may not hand a file to the graphics card. */
@@ -706,7 +709,9 @@ export class VideoService {
       if (name && all[name]) await writeFile(path.join(parts, 'art', `${name}.svg`), svgOf(all[name]));
     }
     const { palette, font } = paletteOf(look)!;
-    const solid = isDeep(v.style) && plan.layout !== 'clip';
+    const solid = isDeep(v.style) && plan.layout !== 'clip' && plan.layout !== 'photo';
+    const photo = plan.layout === 'photo' ? await this.deps.photo?.(path.join(parts, known(plan.picture) || ''), signal) : undefined;
+    if (plan.layout === 'photo' && !photo) throw Error('the photo cannot be read.');
     let film: Awaited<ReturnType<typeof clip>> | undefined;
     if (plan.layout === 'clip') {
       const by = (Object.keys(VIDEO_CLIPS) as VideoClips[]).find((b) => existsSync(path.join(parts, clipName(b, v.shape, plan.prompt)))) || v.clips;
@@ -726,7 +731,7 @@ export class VideoService {
       const name = path.basename(file, '.svg');
       if (all[name] && file.startsWith('art/')) return { thing: name, svg: svgOf(all[name]) };
       return { thing: 'photo', photo: this.deps.data(path.join(parts, file), 1100) || '' };
-    } } : undefined, tweakOf(v, s), film);
+    } } : undefined, tweakOf(v, s), film, photo ?? undefined);
     return { html: page.html, sounds: page.sounds.filter((x) => x.at < s.seconds! - 0.1) };
   }
   /** The drawing or picture that a model meant, or null. */
@@ -799,7 +804,7 @@ export class VideoService {
   /** What lies over the drawn page. A page that a model drew keeps its moments, so its clock follows the voice. */
   private over(v: Own, s: VideoScene): PageChange {
     const { light, warmth } = tweakOf(v, s);
-    return { pace: (v.mix?.speed ?? 1) / (v.kept[s.id]?.pace ?? 1), light: isDeep(v.style) && v.kept[s.id]?.plan?.layout !== 'clip' ? 1 : light, warmth };
+    return { pace: (v.mix?.speed ?? 1) / (v.kept[s.id]?.pace ?? 1), light: isDeep(v.style) && !['clip', 'photo'].includes(v.kept[s.id]?.plan?.layout || '') ? 1 : light, warmth };
   }
   private async draw(v: Own, signal: AbortSignal) {
     await this.speak(v, signal);
@@ -1014,6 +1019,7 @@ export class VideoService {
     // At most two scenes are clips, and none goes on when the model that films fails.
     let clips = v.clips && this.deps.editor() && this.deps.clips?.by().includes(v.clips) ? MOST_CLIPS - used.filter((u) => u.layout === 'clip').length : 0;
     const missing = (l: Layout) => {
+      if (l.layout === 'photo' && !v.pictures.some((p) => `pictures/${p.file}` === l.picture)) return `“${l.picture}” is not one of the person's pictures (${v.pictures.map((p) => `pictures/${p.file}`).join(', ') || 'there are none'}).`;
       if (l.layout === 'clip' && clips < 1) return 'this video may have no more clips by AI. Take another arrangement.';
       if (l.layout === 'people' && v.style !== 'anime') return 'the arrangement “people” is only for videos in the style of anime. Take another one.';
       const none = thingsOf(l).filter((t) => !known(t));

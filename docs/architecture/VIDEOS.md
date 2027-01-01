@@ -73,6 +73,12 @@ real bodies. The plane where things stand lies exactly on the pixels of the pict
 - A page on the disk may load scripts but no other files, so each person lies beside it as `people-<name>.js`.
 - Another style later: a scene with people is marked to be drawn again, the others are kept.
 
+## Photos with depth
+
+The arrangement `photo` shows one of the person's own photos over the whole screen, and the camera moves through it (`photo.ts`, a small shader of its own, in flat videos too). How near everything is comes from
+Depth Anything V2 Small (Apache 2.0, 27 MB, the part `depth` of Milo media, downloaded on a click), which `depth.ts` runs in a process of its own (`depthProcess.ts`): about 1.3 seconds a photo on the processor. Without the model the camera moves over the flat photo.
+This is not a body that can be seen from behind. The programs that make one (TripoSR and others) want about 6 GB on the graphics card and a Python of their own, so Milo has none of them.
+
 ## Clips by AI
 
 At most two scenes (`MOST_CLIPS`) can be a few seconds of film by an AI model, and only when the person chose for this video who films (`Video.clips`): the video model of Milo media on this computer, or Agnes,

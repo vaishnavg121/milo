@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { VoiceModel } from '../voice/model';
 import type { Actor, Moods } from './moods';
 import { randomUUID } from 'node:crypto';
 import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/client';
@@ -29,6 +30,8 @@ type Deps = {
   speech: Speech;
   voices: Tongues;
   moods: Moods;
+  /** Photos with depth, for Milo's videos. */
+  depth: { model: VoiceModel; close: () => void; remove: () => Promise<void> };
   music: Music;
   effects: Music;
   painter: Painter;
@@ -274,7 +277,7 @@ export class MediaService {
     return (this.card ??= await this.deps.card().catch(() => null));
   }
   private model(part: MediaPart) {
-    return { speech: this.deps.speech.model, voices: this.deps.voices.model, moods: this.deps.moods.model, music: this.deps.music.model, effects: this.deps.effects.model, drawing: this.deps.painter.drawing, video: this.deps.painter.video }[part];
+    return { speech: this.deps.speech.model, voices: this.deps.voices.model, moods: this.deps.moods.model, music: this.deps.music.model, effects: this.deps.effects.model, drawing: this.deps.painter.drawing, depth: this.deps.depth.model, video: this.deps.painter.video }[part];
   }
   private blocked(part: MediaPart) {
     return this.card === undefined ? '' : tooSmall(part, this.card);
@@ -424,6 +427,7 @@ export class MediaService {
   async remove(part: MediaPart) {
     if (part === 'speech') await this.deps.speech.remove();
     else if (part === 'moods') await this.deps.moods.remove();
+    else if (part === 'depth') await this.deps.depth.remove();
     else if (part === 'voices') await this.deps.voices.remove();
     else if (part === 'music' || part === 'effects') await this.deps[part].remove();
     else await this.deps.painter.remove(part);
@@ -985,6 +989,7 @@ export class MediaService {
     this.deps.speech.close();
     this.deps.voices.close();
     this.deps.moods.close();
+    this.deps.depth.close();
     this.deps.music.close();
     this.deps.effects.close();
     this.deps.painter.close();

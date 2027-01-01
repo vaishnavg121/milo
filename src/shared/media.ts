@@ -80,7 +80,7 @@ export type MoodId = (typeof MOODS)[number]['id'];
 export const MOST_SPOKEN = 800;
 
 /** What runs on this computer after a download, each part on its own. */
-export const MEDIA_PARTS = ['speech', 'moods', 'voices', 'music', 'effects', 'drawing', 'video'] as const;
+export const MEDIA_PARTS = ['speech', 'moods', 'voices', 'music', 'effects', 'drawing', 'video', 'depth'] as const;
 export type MediaPart = (typeof MEDIA_PARTS)[number];
 export type PartView = { state: 'missing' | 'downloading' | 'checking' | 'ready'; done: number; total: number; error: string | null; /** Why this computer cannot do it, or nothing. */ blocked: string };
 export const VIDEO_SHAPES = ['wide', 'tall', 'square'] as const;
@@ -98,6 +98,7 @@ export const MEDIA_WORDS: Record<MediaPart, { thing: string; model: string }> = 
   music: { thing: 'music', model: 'Stable Audio 3 Small' },
   effects: { thing: 'sound effects', model: 'Stable Audio 3 Small SFX' },
   drawing: { thing: 'pictures', model: 'Z-Image-Turbo' },
+  depth: { thing: 'photos with depth', model: 'Depth Anything V2 Small' },
   video: { thing: 'a video', model: 'FastWan 2.2' },
 };
 /** What the user accepts with a download, in one line. The whole text stands in the settings. */
