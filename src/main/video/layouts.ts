@@ -42,7 +42,7 @@ const title = word(48);
 export const PEOPLE = { shino: 'a young woman with long black hair, vest and bow: for most videos, science, study, daily life', fumiriya: 'a young man with brown hair, vest and tie: for most videos, technology, business, sport', vivi: 'a cook with brown hair and an apron: food, home, nature', victoria: 'a lady with long blond and pink hair, a pale dress: stories, art, history', vita: 'a fighter from a far future, short white hair, a tight blue suit: only for made-up stories of the future and games, never for lessons' } as const;
 export type Who = keyof typeof PEOPLE;
 const WHO = Object.keys(PEOPLE) as [Who, ...Who[]];
-const ACTS = ['tell', 'wave', 'point', 'cheer', 'think', 'rest'] as const;
+const ACTS = ['tell', 'wave', 'point', 'cheer', 'think', 'open', 'heart', 'one', 'rest'] as const;
 const MOODS = ['happy', 'calm', 'plain', 'surprised', 'sad', 'angry'] as const;
 const layout = z.discriminatedUnion('layout', [
   z.object({ layout: z.literal('place'), title, place: pick(['water', 'ice', 'land', 'room'], 'land'), items: z.array(item).min(1).transform((i) => i.slice(0, 5)) }),
@@ -88,7 +88,7 @@ export const LAYOUTS = `- place: a real place with things in it, for what happen
 /** Only for videos in the style of anime. */
 export const PEOPLE_LAYOUT = `- people: one or two people in the style of anime. The first one speaks the words of the voice, with a moving mouth; a second one listens and reacts.
   { "layout": "people", "title": "", "place": "studio", "people": [{ "who": "shino", "act": "point", "face": "happy", "on": "…" }], "thing": "rocket", "label": "", "on": "…" }
-  "who": ${Object.entries(PEOPLE).map(([k, p]) => `${k} (${p})`).join('; ')}. "place": studio or land (hills and a meadow). "act" begins at the word in "on" of that person: tell (explains with open hands), wave, point (at the thing beside them), cheer, think, rest. "face": ${MOODS.join(', ')}. "thing" is what they speak of: it stands large beside one person. Leave it empty with two people.`;
+  "who": ${Object.entries(PEOPLE).map(([k, p]) => `${k} (${p})`).join('; ')}. "place": studio or land (hills and a meadow). "act" begins at the word in "on" of that person: tell (explains with open hands), wave, point (at the thing beside them), cheer, think, open (both hands, for something large), heart (a hand on the heart), one (a raised finger: now listen), rest. Take another "act" in each scene. "face": ${MOODS.join(', ')}. "thing" is what they speak of: it stands large beside one person. Leave it empty with two people.`;
 
 /** A sun or a moon that is told about takes the place of the one in the background. */
 const LIT = /^(sun|sunrise|sunset)$|moon$/;
@@ -112,7 +112,11 @@ export const clipLayout = (left: number) => `- clip: a few seconds of moving pic
   "prompt": one to three sentences in English: what is seen, what moves, the light, how the camera moves. One calm shot without a cut. No names of people or brands, no writing in the picture, nobody who is real.`;
 
 /** Milo's own drawings of what is missing among the flat ones, on the same field of 32 by 32. */
+/** The Earth from far away, and how much of it the Sun lights. */
+const EARTH = '<path fill="#3f8fd8" d="M16 2a14 14 0 1 1 0 28 14 14 0 0 1 0-28z"/><path fill="#58b368" d="M15 4.500q5-1 8 2 3 2 3.500 5-2 2-4 1-1 3-3.500 3-3 0-3-3-2-1-2-3.500 0-3 1-4.500zM20 18q3-1 5 1 1.500 2-.5 4.500-2 3-4 3.500-2-2-2-5 0-3 1.500-4zM7 8.500q2-2 4-1 1 2 0 4-1 3 1 5 2 3 0 6-1 3-3 2-4-3-4.500-8 0-5 2.500-8z"/><path fill="#fff" d="M11 13.200q5-1.800 10 0 1 .9 0 1.700-5-1.400-10 .2-1-.9 0-1.900zM14 24.500q4-1 7 .4.600.9-.3 1.400-3-.9-6.500-.2-.8-.8-.2-1.600z"/>';
+const night = (to: string) => `<path fill="#14254a" d="M16 2a14 14 0 0 0 0 28${to}z"/>`;
 export const OWN: Record<string, string> = {
+  'full-earth': EARTH, 'gibbous-earth': EARTH + night('A8 14 0 0 1 16 2'), 'half-earth': EARTH + night(''), 'crescent-earth': EARTH + night('A8 14 0 0 0 16 2'),
   fish: '<path fill="#e8742c" d="m21 16 9-8q-2 8 0 16z"/><path fill="#ff9a4d" d="M2 16q5-9 13-9 7 0 11 9-4 9-11 9-8 0-13-9z"/><path fill="#ffb87d" d="M2 16q5-9 13-9 7 0 11 9z"/><path fill="#e8742c" d="M12 7q3-5 9-4-2 3-1 6zM14 25q1 4 6 4-1-3 0-5z"/><path fill="#fff" d="M12 8.500q4 7.500 0 15l3 .5q4-8 0-16zM19.500 9.500q3 6.500 0 13l1.800-1.200q2.400-5.300 0-10.600z"/><circle cx="7.500" cy="14" r="1.700" fill="#1d2733"/><circle cx="7" cy="13.500" r=".55" fill="#fff"/>',
   iceberg: '<path fill="#e9f7ff" d="M3 14 9 5l4 3 5-6 6 8 5 4z"/><path fill="#bfe3f7" d="m18 2 6 8 5 4H17z"/><path fill="#8cc9ec" d="m3 14 4 9 7 7 9-3 6-13z"/><path fill="#6db5e0" d="m17 14-3 16 9-3 6-13z"/>',
   'water-glass': '<path fill="#e9f7ff" d="M6 3h20l-3 25a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2z"/><path fill="#5cb3e6" d="M7.300 12h17.400l-1.900 15a1 1 0 0 1-1 1H10.200a1 1 0 0 1-1-1z"/><path fill="#8fd0f3" d="M7.300 12h17.400l-.3 2.500H7.600z"/><path fill="#fff" d="m9 5 1.800 0 1.500 19h-1.300z"/>',
@@ -164,6 +168,21 @@ export const thingsOf = (l: Layout): string[] => {
 };
 
 /** What kind of picture it is, for telling scenes apart. */
+type Does = NonNullable<SolidScene['people']>[number]['does'];
+/** What the hands of a speaker do from a second on: something else with each sentence or longer part of it, and sometimes nothing. */
+const speaking = (said: Said[], from: number, seconds: number, side: 1 | -1, seed: number, /** Something stands on that side, and the other one is near the edge of the picture. */ beside: boolean): Does => {
+  const other = -side as 1 | -1;
+  const turns: [act: string, side: 1 | -1][] = beside ? [['tell', side], ['heart', other], ['one', side], ['rest', side], ['tell', side], ['heart', other], ['rest', side]] : [['tell', side], ['open', 1], ['tell', other], ['one', other], ['rest', side], ['tell', side], ['heart', other]];
+  const starts = [from];
+  for (const [i, w] of said.entries()) if (i && /[.,;:!?…]$/.test(said[i - 1].text) && w.from > starts.at(-1)! + 1.5 && w.from < seconds - 1.2) starts.push(w.from);
+  if (!said.length || from > seconds - 1.2) return [];
+  return starts.flatMap((at, i) => {
+    const [turn, hand] = turns[(seed + i) % turns.length];
+    // Nobody stands still from the start.
+    const act = turn === 'rest' && !i ? 'tell' : turn;
+    return act === 'rest' ? [] : [{ act, side: hand, at: r(Math.max(0, at - 0.25)), until: r((starts[i + 1] ?? seconds + 1) + 0.15) }];
+  });
+};
 export const kindOf = (l: Layout) => (l.layout === 'place' ? `place ${l.place}` : l.layout === 'people' ? `people ${l.people.map((p) => p.who).join(' and ')} ${l.people[0].act}` : l.layout === 'photo' ? `photo ${l.picture}` : l.layout);
 
 /** When a mouth moves: with each word, for about as long as it takes to say it. */
@@ -328,17 +347,20 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     // Somebody who stands alone is seen from near, so that the face is large enough on a phone; every second time from nearer still.
     // In the studio the ground goes down with the feet. On the meadow it stays, and the grass covers them.
     const meadow = l.place === 'land';
-    const ground = tall ? 1590 : 985, foot = ground + (two ? 0 : meadow ? (again % 2 && !thing ? 300 : 170) : again % 2 && !thing ? (tall ? 760 : 560) : tall ? 460 : 330);
-    const place = (i: number) => (two ? (i ? 0.73 : 0.27) : thing ? 0.5 + (again % 2 ? 1 : -1) * (tall ? 0.21 : 0.16) : 0.5);
+    // Alone, a person stands a little nearer or farther in each scene, and every second time on the other side.
+    const near = two || meadow || !thing ? 0 : [0, tall ? 260 : 170, tall ? 120 : 80][again % 3];
+    const ground = tall ? 1590 : 985, stands = ground + (two ? 0 : meadow ? (again % 2 && !thing ? 300 : 170) : again % 2 && !thing ? (tall ? 760 : 560) : tall ? 460 : 330);
+    const foot = stands + near;
+    const place = (i: number) => (two ? (i ? 0.73 : 0.27) : thing ? 0.5 + (again % 2 ? 1 : -1) * (tall ? (l.people[0].act === 'wave' ? 0.16 : 0.21) : 0.16) : 0.5);
     const way = again % 2 ? -1 : 1;
     Object.assign(deep, { place: l.place, line: meadow ? ground : foot, top: head.end, bare: LIT.test(thing) });
     deep.people = l.people.map((p, i) => {
       const at = time(p.on, i, l.people.length);
-      const end = p.act === 'wave' || p.act === 'cheer' ? Math.min(seconds + 1, at + 2.4) : seconds + 1;
+      const end = p.act === 'rest' ? 0 : Math.min(seconds + 1, at + (p.act === 'point' || p.act === 'think' ? 3.2 : 2.4));
       const towards = (two ? (i ? -1 : 1) : way) as 1 | -1;
       const does: NonNullable<SolidScene['people']>[number]['does'] = p.act === 'rest' ? [] : [{ act: p.act, side: p.act === 'wave' ? (-towards as 1 | -1) : towards, at: r(Math.max(0, at - 0.2)), until: r(end) }];
-      // Whoever speaks goes on with an open hand.
-      if (i === 0 && said.length && end < seconds - 1.2) does.push({ act: 'tell', side: towards, at: r(end - 0.2), until: r(seconds + 1) });
+      // Whoever speaks goes on with the hands, and with every sentence in another way.
+      if (i === 0) does.push(...speaking(said, does.length ? end : 0, seconds, towards, again * 2 + WHO.indexOf(p.who), two || Boolean(thing)));
       return { who: p.who, x: r(W * place(i)), foot, size: r((foot - top) * (two ? (tall ? 0.84 : 0.95) : 1)), face: p.face, turn: two || thing ? towards * 0.45 : 0, talks: i ? [] : mouth(said), does };
     });
     if (thing) {

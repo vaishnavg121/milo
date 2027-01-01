@@ -348,7 +348,8 @@ test('people of the anime style speak the words, point at the thing, and are the
   assert.match(alone.html, /<script src="people-vita\.js"><\/script><script>window\.solid=/);
   const both = pageOf(one, 'wide', 8, said, 'ice', art, 0, solid).scene!;
   assert.deepEqual([both.people!.map((p) => p.talks.length), both.things.length], [[3, 0], 0], 'one voice, one who speaks');
-  assert.deepEqual(both.people![0].does.map((d) => d.act), ['wave', 'tell'], 'after the wave the speaker goes on');
+  assert.equal(both.people![0].does[0].act, 'wave');
+  assert.equal(both.people![0].does.length, 2, 'after the wave the speaker goes on');
   // From nearer the second time. On the meadow the ground stays where it is, in the studio it goes down with the feet.
   const near = (again: number) => pageOf(scene({ people: [{ who: 'vivi' }] }), 'tall', 5, said, 'clay', art, again, solid).scene!;
   const meadow = (again: number) => pageOf(scene({ people: [{ who: 'vivi' }], place: 'land' }), 'tall', 5, said, 'clay', art, again, solid).scene!;
@@ -429,4 +430,14 @@ test('with one scene chosen, a setting of the whole video counts only when the p
   assert.deepEqual(meantHere([{ what: 'captions', to: 'off' }, { what: 'voice', to: 'x' }], 'No captions', 2), [{ what: 'captions', to: 'off' }, { what: 'content', to: 'No captions', scene: 2 }]);
   assert.deepEqual(meantHere([{ what: 'captions', to: 'off' }], 'No captions', 2), [{ what: 'captions', to: 'off' }]);
   assert.deepEqual(meantHere([{ what: 'light', to: 'more', scene: 2 }], 'I can hardly see her', 2), [{ what: 'light', to: 'more', scene: 2 }]);
+});
+
+test('a speaker changes the side, the distance and the gesture, and the hand at the edge stays near the body', () => {
+  const said = 'Why is it half? Look at me now, and listen. The Sun lights one side only. So we see phases, and I love them.'.split(' ').map((text, i) => ({ text, from: 0.3 + i * 0.4 }));
+  const l = layoutSchema.parse({ scene: { layout: 'people', people: [{ who: 'shino', act: 'tell' }], thing: 'half-earth' } }).scene;
+  const [a, b] = [0, 1].map((again) => pageOf(l, 'tall', 11, said, 'night', () => 'art/x.svg', again, { font: 'Nunito', of: () => ({ thing: 'half-earth', svg: OWN['half-earth'] }) }).scene!.people![0]);
+  assert.ok(a.x < 540 && b.x > 540 && b.size > a.size);
+  assert.ok(new Set(a.does.map((d) => `${d.act} ${d.side}`)).size > 1, JSON.stringify(a.does));
+  for (const p of [a, b]) for (const d of p.does) assert.ok(d.side === (p.x < 540 ? 1 : -1) || d.act === 'heart', `${d.act} leaves the picture`);
+  assert.deepEqual(['full-earth', 'half-earth', 'crescent-earth'].filter((n) => !fitting(Object.keys(OWN), 'The phases of the Earth').includes(n)), []);
 });

@@ -724,7 +724,7 @@ export class VideoService {
     // A page on the disk may load scripts from its folder, and no other files.
     if (plan.layout === 'people')
       for (const { who } of plan.people) await writeFile(path.join(parts, `people-${who}.js`), `(window.people??={}).${who}="${(await readFile(path.join(this.deps.people(), `${who}.vrm`))).toString('base64')}"`);
-    const again = v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && kindOf(v.kept[x.id].plan!) === kindOf(plan)).length;
+    const again = v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && (plan.layout === 'people' ? v.kept[x.id].plan!.layout === 'people' : kindOf(v.kept[x.id].plan!) === kindOf(plan))).length;
     const page = pageOf(plan, v.shape, s.seconds!, this.words(v, s), palette, (t) => {
       const name = known(t);
       return name && (all[name] ? `art/${name}.svg` : name);

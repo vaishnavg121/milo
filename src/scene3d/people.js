@@ -15,13 +15,18 @@ const ARM = {
   rest: (w) => ({ upper: [0.06, 0, -1.28 + Math.sin(w * 1.1) * 0.012], lower: [0, -0.28, 0], hand: [0, 0, -0.08], curl: 0.42 }),
   // An open hand before the body, which moves with the words.
   tell: (w) => ({ upper: [0.1, -0.5 + Math.sin(w * 2.1) * 0.06, -1.02 + Math.sin(w * 2.6) * 0.05], lower: [-1.1, -0.95 + Math.sin(w * 3.1 + 1) * 0.16, 1.05 + Math.sin(w * 2.3) * 0.1], hand: [0, 0.1, 0.1 + Math.sin(w * 3.1) * 0.1], curl: 0.2 }),
-  wave: (w) => ({ upper: [0, -0.35, -0.42], lower: [0, -0.2, 1.95 + Math.sin(w * 8.5) * 0.28], hand: [0, 0, Math.sin(w * 8.5 - 0.7) * 0.22], curl: 0.04 }),
+  // Both hands open, for something large or for everybody.
+  open: (w) => ({ upper: [0.15, -0.5 + Math.sin(w * 1.7) * 0.05, -1.12 + Math.sin(w * 2.2) * 0.05], lower: [-1.0, -1.3 + Math.sin(w * 2.4) * 0.1, 1.3 + Math.sin(w * 1.9) * 0.08], hand: [0, 0.1, 0.12 + Math.sin(w * 2.4) * 0.08], curl: 0.14 }),
+  heart: (w) => ({ upper: [0.3, -0.5, -1.2], lower: [0, -2.2, 0.02 + Math.sin(w * 1.5) * 0.02], hand: [0, -0.1, 0.05], curl: 0.22 }),
+  // One raised finger: now listen.
+  one: (w) => ({ upper: [0.05, -0.62, -1.12], lower: [0, -0.55, 2.35 + Math.sin(w * 3.4) * 0.09], hand: [0, 0, Math.sin(w * 3.4 - 0.5) * 0.05], curl: 1.4, index: 0.02 }),
+  wave: (w) => ({ upper: [0, -0.4, -0.88], lower: [0, -0.3, 2.3 + Math.sin(w * 8.5) * 0.28], hand: [0, 0, Math.sin(w * 8.5 - 0.7) * 0.22], curl: 0.04 }),
   point: (w) => ({ upper: [0, -0.3, -0.78 + Math.sin(w * 1.7) * 0.015], lower: [0, -0.2, 1.28 + Math.sin(w * 2.1) * 0.03], hand: [0, 0, 0], curl: 1.35, index: 0.03 }),
   cheer: (w) => ({ upper: [0, -0.15, 0.95 + Math.sin(w * 7) * 0.07], lower: [0, -0.1, 0.45], hand: [0, 0, 0], curl: 1.35 }),
   think: () => ({ upper: [0.25, -0.75, -1.0], lower: [0, -2.15, 0.35], hand: [0, -0.1, 0.2], curl: 1.1, index: 0.5 }),
 };
 /** Which arms do it. `side`: 1 is the person's left, the right of the picture. */
-const BOTH = new Set(['cheer']);
+const BOTH = new Set(['cheer', 'open']);
 const FACE = { happy: { happy: 0.55 }, calm: { relaxed: 0.45 }, sad: { sad: 0.7 }, angry: { angry: 0.6 }, surprised: { Surprised: 0.8 }, plain: {} };
 
 const loader = new GLTFLoader();
@@ -82,18 +87,19 @@ export async function person(p) {
   const pose = (t) => {
     const says = telling(t), mouth = talking(t);
     const breath = Math.sin(t * 1.55 + (p.seed || 0));
-    const sway = Math.sin(t * 0.62 + (p.seed || 0) * 2);
+    // The weight goes from one leg to the other every few seconds.
+    const sway = Math.max(-1, Math.min(1, Math.sin(t * 0.85 + (p.seed || 0) * 2) * 1.8));
     const up = (p.does || []).filter((d) => d.act === 'cheer').reduce((n, d) => n + ease(t, d.at, d.at + 0.3) * (1 - ease(t, d.until - 0.3, d.until)) * Math.abs(Math.sin((t - d.at) * 5)) * 0.07, 0);
     hips.position.y = foot + up;
-    hips.position.x = sway * 0.008;
-    turnTo('hips', 0, (p.turn || 0) * 0.5, sway * 0.012);
-    turnTo('spine', 0.015 + breath * 0.008, 0, -sway * 0.02);
+    hips.position.x = sway * 0.024;
+    turnTo('hips', 0, (p.turn || 0) * 0.5, sway * 0.03);
+    turnTo('spine', 0.015 + breath * 0.008, 0, -sway * 0.045);
     turnTo('chest', breath * 0.014, (p.turn || 0) * 0.12, 0);
     turnTo('neck', 0.02, -(p.turn || 0) * 0.25, 0);
     turnTo('head', says * Math.sin(t * 3.7) * 0.045 - breath * 0.006, -(p.turn || 0) * 0.25 + Math.sin(t * 0.9 + (p.seed || 0)) * 0.05 * (1 - says * 0.4), sway * 0.03 + says * Math.sin(t * 2.3) * 0.035);
     arm(1, t);
     arm(-1, t);
-    for (const s of [1, -1]) turnTo(`${s === 1 ? 'left' : 'right'}UpperLeg`, 0, 0, s * 0.035 - sway * 0.012);
+    for (const s of [1, -1]) turnTo(`${s === 1 ? 'left' : 'right'}UpperLeg`, 0, 0, s * 0.035 - sway * 0.058);
     for (const [name, v] of Object.entries(mood)) faces.setValue(name, v * (1 - mouth * 0.35));
     const near = blinks.find((b) => t > b - 0.1 && t < b + 0.16);
     faces.setValue('blink', near === undefined ? 0 : (t < near ? ease(t, near - 0.08, near) : 1 - ease(t, near + 0.03, near + 0.14)) * (p.face === 'happy' ? 0.8 : 1));
