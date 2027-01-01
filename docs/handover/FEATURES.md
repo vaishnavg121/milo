@@ -506,6 +506,22 @@ docs/architecture/VIDEOS.md. Since a.57: rules for each kind, skills, a model th
 
 **Editing one's own recordings** (a.60, built): on the same page, “Edit my recording”. Films and sound, up to eight files and an hour together. Milo writes the words down, finds pauses and second tries, a model or a clear wish decides what stays, the user sees it as a text, and FFmpeg cuts here. Captions, titles, another shape, speed, music, less noise. Also from the phone. docs/architecture/CUTS.md. Tests: `tests/unit/cuts.test.ts`, `tests/desktop/cuts.spec.ts`. *Not there yet:* other languages than English, following a face, several speakers.
 
+## 26. Ask Milo
+
+Somebody says what they want to get done, and Milo names the way (`Guide` in `guide.ts`, plan: the document “getting every kind of work right”, approved for the night of 1 January).
+
+- **Cards** (`GUIDE` in `src/shared/guide.ts`): one for each thing Milo can do, with what it is for, what it is not for, what it needs, where it is, its limits, and whether it was used for real. **Change the card with the feature.** `guide.test.ts` fails when a page, a setting or a tool has no card, or a card names something that is gone.
+- **Picking:** Milo's code finds the six cards that fit the words. The model gets those in full and all others by name, and which needed things are missing here. No names of accounts, keys or projects go along.
+- **Who answers:** only free models whose services do not learn from it (`reads: 'strict'`), or one on this computer. Never Codex or Claude. After a minute, or without one, the three best cards are shown as they are.
+- **Checked:** an unknown id, or a number that stands neither in the wish nor on a card, sends the answer back once.
+- **The button** (`askStart.ts`) opens the page, a new conversation or the project box with the words filled in. It starts nothing.
+- It is on Home (computer and phone), as “Milo” in the list behind `@`, and opens anywhere with the event `milo:ask`.
+- `tests/fixtures/askMilo.ts` holds 36 fixed questions, ten about things Milo cannot do. The search for cards is tested on them in each run; a real model is asked before a release that changes the cards.
+
+## 27. Sharing a chat
+
+One chat, read by somebody else in their own Milo, through a box in the sharer's own Cloudflare account (a.62; docs/architecture/SHARING.md). “Share” is in the chat's menu and in Chat actions; joining, the user's name and the address are in Settings > Sharing. Chats of others stand under “Shared with you” in the sidebar and are in no search, memory or diary, and no agent reads them. Only on the computer for now. Tests: `relay/test/share.test.ts`, `tests/unit/share.test.ts`, `tests/desktop/sharing.spec.ts`. Since a.62 “Go on from here” starts a chat of one's own, which the others can read under the original (`ShareService.branch`, `SharedAnswerNote`); the original keeps one writer. Attached files go along when the user switches it on (`bringFiles`, `WithFiles`). The copy lies in Cloudflare or only on the sharer's computer (`ownBox.ts`, for the same network). *Not there yet:* files that agents made, large files leaving by themselves, GitHub, folders and projects.
+
 ## 23. Jev
 
 An optional service (TypeSafe, directly or through Vercel) that scores choices. It never writes or runs anything. In Milo mode it picks models from the list that

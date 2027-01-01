@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PhoneFile } from '../../src/shared/phone';
+import { AskMilo } from '../../src/renderer/src/components/AskMilo';
 import { watchGroups } from '../../src/renderer/src/highlightGlide';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { Away } from './Away';
@@ -17,7 +18,7 @@ import { Asked } from './Asked';
 import { Settings } from './Settings';
 import { Skills } from './Skills';
 import { Sidebar } from './Sidebar';
-import { Home, Start, useUnsent } from './Start';
+import { draftOf, Home, Start, useUnsent } from './Start';
 import { look } from './update';
 import { forgetWidgets, useHomeScreen } from './homeScreenApp';
 
@@ -157,6 +158,16 @@ export function App() {
         ) : (
           <Start menu={openMenu} go={go} error={start.error} connect={connect} />
         )}
+        <AskMilo
+          to={{
+            // A phone keeps what is written but not sent by itself.
+            chat: (id, words) => (words && localStorage.setItem(draftOf(id), words), openChat(id)),
+            // The computer's own tools and lists have their own places here.
+            page: (to) => go(to === 'plugins' || to === 'skills' || to === 'routines' || to === 'videos' ? { page: to } : to === 'chats' ? { page: 'start' } : { page: 'files' }),
+            settings: (section, target) => go({ page: 'computer', section, target }),
+            incognito: () => void attempt(async () => openChat((await request('incognito.open', undefined)).id)),
+          }}
+        />
         {sections && !keyboard && <Bar at={at} go={go} />}
         <Asked />
       </div>

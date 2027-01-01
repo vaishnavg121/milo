@@ -1,6 +1,6 @@
 import { withoutSent } from '../../../shared/sentText';
 import { useEffect, useState, useRef } from 'react';
-import { ArrowLeft, AtSign, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2, X } from 'lucide-react';
+import { ArrowLeft, AtSign, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2, X, Users } from 'lucide-react';
 import { useWork } from '../work';
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
@@ -18,6 +18,7 @@ import { AutoTextarea } from '../components/AutoTextarea';
 import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
 import { VaultCard } from '../components/VaultCard';
+import { ShareDialog, SharedAnswerNote } from '../components/Sharing';
 import { ChatRecordDialog, UnfinishedCard } from '../components/ChatRecord';
 import { ComposerMentions, nameOf, useMentions } from '../components/Mentions';
 import { TeamSplit, TeamSwitch, useDesk } from '../components/TeamDesk';
@@ -71,6 +72,7 @@ export function ChatView({
     [menu, setMenu] = useState(false),
     [renaming, setRenaming] = useState(false),
     [record, setRecord] = useState(false),
+    [sharing, setSharing] = useState(false),
     [title, setTitle] = useState(''),
     [busy, setBusy] = useState(false),
     [useAI, setAI] = useState(true),
@@ -470,6 +472,11 @@ export function ChatView({
                     >
                       <PenLine size={16} aria-hidden="true" /> Rename chat
                     </button>
+                    {!secret && (
+                      <button role="menuitem" onClick={() => { setMenu(false); setSharing(true); }}>
+                        <Users size={16} aria-hidden="true" /> Share
+                      </button>
+                    )}
                     <button
                       role="menuitem"
                       onClick={() => {
@@ -497,6 +504,7 @@ export function ChatView({
           </div>
         </header>
         {secret && !messages.length && <IncognitoNote />}
+        {!secret && <SharedAnswerNote chatId={id} />}
         {error && (
           <p className="inline-error" role="alert">
             {error}
@@ -615,6 +623,7 @@ export function ChatView({
             </div>
           </>
         )}
+        {sharing && <ShareDialog chat={chat} close={() => setSharing(false)} />}
         {record && <ChatRecordDialog chatId={id} close={() => setRecord(false)} />}
         {renaming && (
           <Dialog title="Rename conversation" close={() => setRenaming(false)}>

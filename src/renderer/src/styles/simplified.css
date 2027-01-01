@@ -64,14 +64,9 @@
   opacity: 1;
 }
 .sidebar-context {
-  position: absolute;
-  top: 32px;
-  right: 0;
-  z-index: 60;
-}
-.sidebar-context.opens-up {
-  top: auto;
-  bottom: 100%;
+  position: fixed;
+  inset: auto;
+  margin: 0;
 }
 .collapsed .sidebar-scroll {
   display: none;

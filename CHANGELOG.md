@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0-stage-a.62
+
+- **Ask Milo.** Say what you want to get done, on Home or with @Milo in a message. Milo says which way fits best, where it is, what it needs on your computer, what it uses of your plans and whether it was tried for real. The button opens it with your words filled in, and starts nothing.
+- **It says honestly when Milo can't do something,** and names the nearest thing that he can.
+- **A free model that does not learn from your question answers.** Your plans are never used for it. When none is free, Milo shows what fits your words by himself.
+- **A list of everything Milo can do,** on the computer and on the phone.
+- **Share a chat with somebody who has Milo.** Choose Share in the chat's menu and send them the invitation. They read the chat in their own Milo, and new messages reach them when they are finished.
+- **Both of you see the same six digits** before anybody is let in. An invitation works once, for one day.
+- **It is encrypted on your computer** before it goes anywhere. The others never reach your accounts, your other chats or your files.
+- **You see first what goes along:** messages, commands and the names of changed files. Folders of your computer, side chats and memory stay with you.
+- **Stop sharing deletes the copy for the others.** What the others already received stays with them.
+- **Write in a shared chat.** Press “Go on from here” under a message. Milo starts a chat of your own with everything up to there as a document, and you go on with your own agents and accounts.
+- **Everybody in the shared chat sees it under the original,** with the name of who wrote it. You can answer an answer too. Or choose “Only for me”, and nobody sees it.
+- **Pictures and documents go along if you switch it on.** Pictures are shown, everything else can be saved. Files with passwords or keys stay with you, and switching it off takes them out of the copy for the others.
+- **Nothing is written into the original.** Each chat has one writer. A line above your chat says who reads it, and “Keep it to myself” takes it back.
+- **Choose where the copy for the others lies.** In your Cloudflare, which is the default, or only on your own computer. That needs no account anywhere. The others then have to be in the same network, or in a private one such as Tailscale, and Milo has to run on your computer.
+- **Free services that learn from chats stay out** of such a chat, because other people's words are in it.
+- If you set up the relay for your phone earlier, it has to be set up once more for sharing through Cloudflare.
+- **The menu of a chat stays whole in a low window.** Its first entries could be cut off.
+- a.61 was not published on its own; all of it is here.
+
 ## 0.11.0-stage-a.60
 
 - **Videos drawn by Blender.** If Blender is on your computer, choose “3D by Blender” under Pictures. Reflections, shadows and colours are finer. A film of 30 seconds took about eight minutes on a laptop with its own graphics card.

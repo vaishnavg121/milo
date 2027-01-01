@@ -10,6 +10,7 @@ import {
   Clapperboard,
   Repeat,
   MessageSquarePlus,
+  MessagesSquare,
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -20,10 +21,13 @@ import {
   Square,
   X,
   Copy,
+  Users,
 } from 'lucide-react';
 import { Milo } from '../mascot/Milo';
 import { IncognitoButton, useIncognito } from './Incognito';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from './ChatKind';
+import { ShareDialog, useShares } from './Sharing';
+import type { ListedChat } from '../../../shared/contracts';
 import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from './ChatFolders';
 import type { ChatFolder } from '../../../shared/folders';
 import { IconButton, Button, Dialog } from './ui';
@@ -97,28 +101,32 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   }, [peek]);
   const atWork = useAtWork();
   const [menu, setMenu] = useState<string | null>(null),
-    [menuAbove, setMenuAbove] = useState(false),
     [rename, setRename] = useState<{ id: string; title: string } | null>(null);
-  /** Above the conversation only when it does not fit below, and the list has that much above it to scroll to. */
-  const placeMenu = (row: Element) => {
-    const list = row.closest('.sidebar-scroll')!,
-      at = row.getBoundingClientRect(),
-      around = list.getBoundingClientRect();
-    setMenuAbove(at.bottom + 140 > around.bottom && at.top - around.top + list.scrollTop >= 140);
-  };
-  function openMenu(id: string, target: HTMLElement) {
-    placeMenu(target.closest('.sidebar-chat-row')!);
-    setMenu(id);
-  }
-  // A new title or message moves the conversation to the top, and its open menu with it.
+  // The menu lies above everything: in a low window the list is lower than the menu, and would cut it off.
   useLayoutEffect(() => {
     const row = menu && aside.current?.querySelector(`[data-row="${CSS.escape(menu)}"]`);
-    if (row) placeMenu(row);
+    const box = row && row.querySelector<HTMLElement>('.sidebar-context');
+    if (!box) return;
+    const list = row.closest('.sidebar-scroll')!;
+    const place = () => {
+      const at = row.getBoundingClientRect(),
+        end = list.getBoundingClientRect().bottom,
+        high = box.offsetHeight;
+      const below = at.bottom + high <= end;
+      box.classList.toggle('opens-up', !below);
+      box.style.top = `${Math.max(8, below ? at.bottom : Math.min(at.top, end) - high)}px`;
+      box.style.left = `${at.right - box.offsetWidth}px`;
+    };
+    if (!box.matches(':popover-open')) box.showPopover();
+    place();
+    list.addEventListener('scroll', place);
+    window.addEventListener('resize', place);
+    return () => {
+      list.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
+    };
+    // A new title or message moves the conversation to the top, and its open menu with it.
   }, [menu, data.chats]);
-  // In a low window the list is hardly higher than the menu.
-  useLayoutEffect(() => {
-    if (menu) aside.current?.querySelector('.sidebar-context')?.scrollIntoView({ block: 'nearest' });
-  }, [menu, menuAbove, data.chats]);
   useEffect(() => {
     if (!menu) return;
     const escape = (event: KeyboardEvent) => {
@@ -138,6 +146,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   const { pinned, pinnedFolders, folders, inside, recent } = sorted(shown, data);
   const hasPinned = pinned.length > 0 || pinnedFolders.length > 0 || data.projects.some((p) => p.pinned);
   const opened = useOpenFolders();
+  const [shares] = useShares();
+  const [sharing, setSharing] = useState<ListedChat | null>(null);
   const [naming, setNaming] = useState<{ folder?: ChatFolder } | null>(null),
     [moving, setMoving] = useState<string | null>(null),
     [over, setOver] = useState<string | null>(null);
@@ -214,7 +224,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
         e.preventDefault();
         e.stopPropagation();
         setLayoutMenu(null);
-        openMenu(id, e.currentTarget);
+        setMenu(id);
       }}
     >
       <button
@@ -230,7 +240,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
         className="chat-row-menu"
         title={`Actions for ${chat.title}`}
         aria-label={`Actions for ${chat.title}`}
-        onClick={(e) => (menu === id ? setMenu(null) : openMenu(id, e.currentTarget))}
+        onClick={() => setMenu(menu === id ? null : id)}
       >
         ···
       </button>
@@ -239,7 +249,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           <div className="menu-dismiss" onClick={() => setMenu(null)} />
           <div
             role="menu"
-            className={`dropdown-menu sidebar-context ${menuAbove ? 'opens-up' : ''}`}
+            popover="manual"
+            className="dropdown-menu sidebar-context"
           >
             <button
               role="menuitem"
@@ -267,6 +278,9 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
               }}
             >
               Move to folder
+            </button>
+            <button role="menuitem" onClick={() => { setMenu(null); setSharing(chat); }}>
+              Share
             </button>
             {chat.projectId && (
               <button
@@ -339,7 +353,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           const target = e.target as HTMLElement;
           const row = target.closest<HTMLElement>('.sidebar-chat-row');
           if (row?.dataset.row) {
-            openMenu(row.dataset.row, row);
+            setMenu(row.dataset.row);
             return;
           }
           const r = target.getBoundingClientRect();
@@ -576,6 +590,23 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           </div>
         )}
         {!collapsed && folders.map(folderRow)}
+        {!collapsed && Boolean(shares && (shares.theirs.length || shares.mine.some((m) => m.answers))) && <>
+          <div className="sidebar-label">Shared with you</div>
+          {shares!.mine.filter((m) => m.answers).map((m) => (
+            <button key={m.box} type="button" className={`recent-item ${route.page === 'shared' && route.id === m.box ? 'selected' : ''}`} title={`Answers to your chat “${m.title}”`} onClick={() => navigate({ page: 'shared', id: m.box })}>
+              <MessagesSquare size={14} aria-hidden="true" />
+              <span>{m.title}</span>
+              {m.news && !(route.page === 'shared' && route.id === m.box) && <i className="share-news" aria-label="New answers" />}
+            </button>
+          ))}
+          {shares!.theirs.map((t) => (
+            <button key={t.box} type="button" className={`recent-item ${route.page === 'shared' && route.id === t.box ? 'selected' : ''}`} title={`${t.title}, from ${t.by}`} onClick={() => navigate({ page: 'shared', id: t.box })}>
+              <Users size={14} aria-hidden="true" />
+              <span>{t.title}</span>
+              {t.news && !(route.page === 'shared' && route.id === t.box) && <i className="share-news" aria-label="New messages" />}
+            </button>
+          ))}
+        </>}
         <div className={`sidebar-recent${over === 'out' ? ' is-over' : ''}`} {...drop(null)}>
         {recent.map((chat, index) => (
           <div key={chat.id}>
@@ -616,6 +647,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       </div>
       {naming && <FolderName folder={naming.folder} close={() => setNaming(null)} />}
       {movingChat && <MoveToFolder chat={movingChat} close={() => setMoving(null)} made={(id) => opened.set(id, true)} />}
+      {sharing && <ShareDialog chat={sharing} close={() => setSharing(null)} />}
       {rename && (
         <Dialog title="Rename conversation" close={() => setRename(null)}>
           <form
@@ -672,6 +704,7 @@ export function TitleBar({ route }: { route: Route }) {
               agents: 'Agents',
               settings: 'Settings',
               plugins: 'Plugins',
+              shared: 'A shared chat',
             } as Record<string, string>
           )[route.page];
   const control = (action: 'minimize' | 'maximize' | 'close') =>

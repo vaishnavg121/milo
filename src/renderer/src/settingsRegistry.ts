@@ -8,6 +8,7 @@ export const settingsSections = [
   ['notifications', 'Notifications'],
   ['workspace', 'Workspace'],
   ['phone', 'Phone'],
+  ['sharing', 'Sharing'],
   ['privacy', 'Data & Privacy'],
   ['advanced', 'Advanced'],
   ['about', 'About & Legal'],
@@ -15,6 +16,7 @@ export const settingsSections = [
 export type SettingsSection = (typeof settingsSections)[number][0];
 export const settingsRegistry = [
   {section:'phone',label:'Milo on your phone',keywords:'phone mobile android app pair qr code remote connect relay device',selector:'#phone-access'},
+  {section:'sharing',label:'Sharing chats',keywords:'share chat friend invite invitation somebody else read cloudflare link join together collaborate',selector:'#sharing'},
   {section:'general',label:'Keep running when closed',keywords:'background tray close window minimize clock quit',selector:'[aria-label="Keep running when closed"]'},
   {section:'general',label:'Voice typing',keywords:'voice speech microphone dictation transcribe speak talk parakeet whisper groq cloudflare language hindi telugu online',selector:'#voice-typing'},
   {section:'accounts',label:'Connections',keywords:'accounts API key profiles authentication onboarding',selector:'#connection-management'},

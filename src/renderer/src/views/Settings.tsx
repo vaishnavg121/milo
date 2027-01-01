@@ -10,6 +10,7 @@ import { ProjectIntelSettings } from '../components/ProjectIntelSettings';
 import { MemorySettings } from '../components/MemorySettings';
 import { VoiceSettings } from '../components/VoiceSettings';
 import { PhoneSettings } from '../components/PhoneSettings';
+import { SharingSettings } from '../components/SharingSettings';
 import { TypographySettings } from '../components/TypographySettings';
 import { ApprovalSettings } from '../components/ApprovalSettings';
 import { SkillSettings } from '../components/Skills';
@@ -41,7 +42,7 @@ import { AgentLogo } from '../components/AgentLogo';
 import { settingsSections as allSections, findSettings, type SettingsSection } from '../settingsRegistry';
 import { onPhone } from '../device';
 /** Pairing phones and the tools beside a conversation belong to the computer itself. */
-const settingsSections = allSections.filter(([id]) => !onPhone || !['phone', 'workspace'].includes(id));
+const settingsSections = allSections.filter(([id]) => !onPhone || !['phone', 'sharing', 'workspace'].includes(id));
 export function SettingsView({
   openWorkspace,
   initialSection,
@@ -297,6 +298,7 @@ export function SettingsView({
           </div>
           {section === 'memory' && <MemorySettings />}
           {section === 'phone' && <PhoneSettings />}
+          {section === 'sharing' && <SharingSettings />}
           {section === 'accounts' && (
             <div>
               <ConnectionManager

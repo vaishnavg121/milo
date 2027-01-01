@@ -1,4 +1,7 @@
 import { FRAME, LARGEST_FRAME, MOST_PHONES, roomProof } from './protocol';
+import { SHARE_ROUTE } from './shareProtocol';
+
+export { Share } from './share';
 
 /**
  * Milo's relay. The computer waits in a room, phones call it there, and the relay hands their bytes over.
@@ -7,13 +10,15 @@ import { FRAME, LARGEST_FRAME, MOST_PHONES, roomProof } from './protocol';
  *
  * A room is named after the computer's public key. Only who holds the private key can wait in it.
  */
-type Env = { ROOMS: DurableObjectNamespace; CALLS?: { limit(options: { key: string }): Promise<{ success: boolean }> } };
+type Limit = { limit(options: { key: string }): Promise<{ success: boolean }> };
+type Env = { ROOMS: DurableObjectNamespace; CALLS?: Limit; /** Boxes for shared chats. A relay from before sharing has none. */ SHARES?: DurableObjectNamespace; SHARE_CALLS?: Limit };
 type Seat = { role: 'new'; nonce: string; room: string } | { role: 'host' } | { role: 'phone'; id: number };
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/') return new Response('Milo relay\n');
+    if (url.pathname.startsWith('/share') && env.SHARES) return share(request, env, url);
     const [, role, room] = url.pathname.match(/^\/(host|phone)\/([0-9a-f]{40})$/) || [];
     if (!role) return new Response('Not found', { status: 404 });
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
@@ -22,6 +27,17 @@ export default {
     return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request);
   },
 };
+
+async function share(request: Request, env: Env, url: URL) {
+  if (url.pathname === '/share') return Response.json({ milo: 'share', version: 2 });
+  const [, box] = SHARE_ROUTE.exec(url.pathname) || [];
+  if (!box) return new Response('Not found', { status: 404 });
+  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
+  // Counted apart from the phones, so that shared chats never keep a phone out.
+  const caller = request.headers.get('cf-connecting-ip');
+  if (caller && env.SHARE_CALLS && !(await env.SHARE_CALLS.limit({ key: caller })).success) return new Response('Too many connections', { status: 429 });
+  return env.SHARES!.get(env.SHARES!.idFromName(box)).fetch(request);
+}
 
 const hex = (bytes: ArrayBuffer | Uint8Array) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const seat = (ws: WebSocket) => ws.deserializeAttachment() as Seat | null;

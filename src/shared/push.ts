@@ -7,6 +7,8 @@ export type Push =
   /** A routine changed: its plan, a run or a question. */
   | { type: 'routines' }
   | { type: 'videos' }
+  /** Something about shared chats changed. */
+  | { type: 'share' }
   /** Waiting messages of this conversation changed; `sent`: one of them went to the agent. */
   | { type: 'next'; chatId: string; sent: boolean }
   /** What the vault gave to this conversation changed, or the vault itself. */

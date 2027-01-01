@@ -7,6 +7,7 @@ import type { AutoReference } from '../shared/auto';
 import type { Repository } from './database';
 import { inspectZip, unzipSelected } from './files/archive';
 import { pictureType, plainText } from './files/kinds';
+import { COPY } from './share/pieces';
 import { namedKind } from './files/programs';
 import { directReader, type FileReader } from './files/reader';
 export { inspectZip, unzipSelected, type ZipEntry } from './files/archive';
@@ -530,6 +531,16 @@ export class AttachmentService {
   async excerpt(chatId: string, from: 'main' | 'side', source: string, text: string) {
     const body = text.trim().replace(/\r\n/g, '\n');
     return this.store(chatId, `From ${from === 'main' ? 'Main' : 'Side'} Chat (${source})`, Buffer.from(body), 'text/plain', 'text', { preview: body.slice(0, MAX_EXCERPT_PREVIEW) });
+  }
+  /** What somebody else shared, as a document: text to read, never the user's own words. */
+  async shared(chatId: string, name: string, text: string) {
+    return this.store(chatId, name, Buffer.from(text), 'text/markdown', 'text', { preview: text.slice(0, MAX_EXCERPT_PREVIEW), about: COPY });
+  }
+  /** An attachment as the user gave it. Null: it is gone, a folder, or one with passwords or keys. */
+  async original(id: string) {
+    const row = this.repo.setting<Row | null>(this.key(id), null);
+    if (!row?.blob || row.kind === 'directory' || row.secret !== undefined || isSecret(row.name)) return null;
+    return readFile(this.file(row)).catch(() => null);
   }
   async pasteImage(chatId: string, mime: string, base64: string) {
     if (mime !== 'image/png' || !base64 || base64.length > 28 * MB)

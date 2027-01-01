@@ -61,12 +61,12 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.60**. Windows `v0.11.0-stage-a.60` and Android `phone-v0.1.239` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.62**, being tested. Windows `v0.11.0-stage-a.60` and Android `phone-v0.1.239` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
 | `main` | 0.11.0-stage-a.60 (PR 75, merge `a98d719`). |
-| Working branch | `claude/sharing` (a.61: Ask Milo, and sharing one chat for reading, on top of `main`). PR 75 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
+| Working branch | `claude/share-branches` (a.62: Ask Milo and sharing chats, on top of `main`; a.61 is part of it and is not published on its own). PR 75 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
 | a.58 | The nightly diary, folders, incognito, Usage & Limits, Notifications, the phone's bottom row. See “a.58” below. |
 | a.57 | Better videos, plugins where they help, the phone's sidebar. See “a.57” below. |
 | a.56 | Videos, a voice that acts, the computer's settings on the phone. See “a.56” below. |
@@ -104,6 +104,10 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.60**. Wind
 | Phone app | Published as `phone-v0.1.239` from `a98d719` on main. Milo-phone.apk, 9,156,581 bytes, SHA-256 `58c1e2b195b2989c9b16b7b75f8f71d81e2be044215a643cc1bcdec1bf2329b3`. Downloaded again: package ID, version and the same signing key as 235. A physical update still needs a trial. |
 
 ### In progress
+
+**a.62, sharing** (branch `claude/share-branches`; docs/architecture/SHARING.md): a chat is read by others in their own Milo, who go on in chats of their own that everybody sees under the original. Attached files go along when the user wants it. The box lies in the user’s Cloudflare or only on this computer (`ownBox.ts`, port 47822). Works between two real windows on this PC, both ways. Open: a real Cloudflare account, two computers, a second person, Windows’ firewall with the installed app, a real agent writing the answer, a review of the encryption by somebody else. Next: GitHub, folders and projects, the phone.
+
+**a.62, Ask Milo** ( FEATURES.md section 26): “Ask Milo”. Works on the computer and on the phone. Open: the 36 fixed questions with real free models.
 
 **a.60** is published (PR 75, 2027-01-01). **Installer:** built from `3503178`, 228,676,196 bytes, unsigned, SHA-256 `F0378E962407B0DE3010D0D35B2CD9B1E786619DB696F16E661C4E36D898143E`, downloaded again and identical, never run by an agent. After it only documents changed. **Checks:** 1,046 unit tests (1 skipped); 187 window tests passed, 6 skipped, and 3 that failed passed when run again alone (a file held by Windows, another test beside it on the network, a file of the tests changed during the run); 51 tests of the packaged program. It holds the catalogue, Blender and the editing below: the catalogue of 126 entries, one skill for each job, three looks before a design, a mark for the whole (FEATURES.md section 10); and Blender for the 3D of videos (VIDEOS.md, “Blender”).
 

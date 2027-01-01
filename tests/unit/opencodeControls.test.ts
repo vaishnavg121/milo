@@ -1177,6 +1177,10 @@ test('a service that may learn gets none of Milo’s notes, and no conversation 
     f.repo.saveSetting(`chat.notesIn/${chatId}`, true);
     const before = f.calls.filter((c) => c[0] === 'prompt').length;
     await assert.rejects(() => f.service.prompt(f.id, session.id, 'And now?'), /already holds Milo’s notes.*Nothing was sent/);
+    f.repo.saveSetting(`chat.notesIn/${chatId}`, false);
+    // A chat that goes on from a shared one holds other people's words.
+    f.repo.saveSetting(`chat.fromShare/${chatId}`, true);
+    await assert.rejects(() => f.service.prompt(f.id, session.id, 'And now?'), /shared with other people.*Nothing was sent/);
     assert.equal(f.calls.filter((c) => c[0] === 'prompt').length, before);
   } finally {
     await f.close();

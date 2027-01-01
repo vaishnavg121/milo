@@ -15,7 +15,7 @@ const status = (c: CutShown) => (c.work ? c.work.text : c.problem ? 'It stopped.
 const CHUNK = 6_000_000;
 
 /** The user's own recordings: choose them, say what should happen, look at what stays, and get the finished file. */
-export function Cuts({ open, setOpen, setError }: { open: string | null; setOpen: (id: string | null) => void; setError: (text: string) => void }) {
+export function Cuts({ given = '', open, setOpen, setError }: { given?: string; open: string | null; setOpen: (id: string | null) => void; setError: (text: string) => void }) {
   const [view, setView] = useState<CutsView | null>(null);
   const act: Act = useCallback(async (work) => {
     setError('');
@@ -57,14 +57,14 @@ export function Cuts({ open, setOpen, setError }: { open: string | null; setOpen
           ))}
         </ul>
       )}
-      <New view={view} last={view.cuts[0]} created={created} setError={setError} />
+      <New key={given} given={given} view={view} last={view.cuts[0]} created={created} setError={setError} />
       <Needs view={view} />
     </>
   );
 }
 
-function New({ view, last, created, setError }: { view: CutsView; last?: CutShown; created: (work: Promise<CutsView>) => Promise<boolean>; setError: (text: string) => void }) {
-  const [wish, setWish] = useState('');
+function New({ given, view, last, created, setError }: { given: string; view: CutsView; last?: CutShown; created: (work: Promise<CutsView>) => Promise<boolean>; setError: (text: string) => void }) {
+  const [wish, setWish] = useState(given);
   const [models, setModels] = useState<RoutineModels>(last?.models || { team: 'free', share: false, budget: 10 });
   const [busy, setBusy] = useState('');
   /** A phone sends the recording itself, in parts. */

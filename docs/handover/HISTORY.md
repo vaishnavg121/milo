@@ -21,6 +21,8 @@ requests and the lessons.
 | 2026-12-31 | a.55: design guides before the plan and project fit before popularity. Published for Windows and Android in PR 70. |
 | 2026-12-31 | a.56: videos from an idea to a film, a voice that acts, and the settings, sign-ins, plugins, skills and videos of the computer on the phone. |
 | 2026-12-31 | a.57: better videos with free models, plugins where they help, and the phone's sidebar. |
+| 2027-01-01 | a.62: Ask Milo, which way in Milo fits a wish. |
+| 2027-01-01 | a.62: sharing a chat: reading, answers in chats of one’s own, files, through Cloudflare or from one’s own computer. a.61 is part of it. |
 | 2027-01-01 | a.60: editing the user's own films and sound, the catalogue of 126 skills and tools with one for each job, and 3D by Blender. |
 | 2027-01-01 | a.59: videos in real 3D, recorded instruments, changing one part, learning a look, directing rules. |
 | 2027-01-01 | a.58: a nightly diary in the user's Obsidian vault, folders and pins, incognito chats, pages for usage and notifications, and the phone's new bottom row. |

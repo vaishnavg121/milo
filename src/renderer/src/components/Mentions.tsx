@@ -4,6 +4,8 @@ import { TEAM_RUNTIMES, TOKEN, callLabel, freeToken, isCalled, mentionAt, mentio
 import { request } from '../state';
 import { AgentLogo } from './AgentLogo';
 import { AnchoredPopover } from './AnchoredPopover';
+import { askMilo } from './AskMilo';
+import { ChatKindIcon } from './ChatKind';
 import { ThinkingLevels } from './ModelFacts';
 import { getFreeModels } from '../modelChoice';
 import { modelKeys } from './SessionToolbar';
@@ -89,6 +91,15 @@ export function useMentions({ chatId, mode, text, setText, scope, off }: { chatI
   }, [open, names, ask, mode]);
 
   const rows = list ? TEAM_RUNTIMES.filter((r) => isCalled(r, list.query)).filter((r) => r !== 'cursor' || mode === 'chat') : [];
+  /** “@Milo” is no agent: he says how to get something done with Milo. */
+  const milo = Boolean(list && 'milo'.startsWith(list.query.toLowerCase()));
+  const count = rows.length + (milo ? 1 : 0);
+  const askHim = (from: number, to: number) => {
+    const words = `${text.slice(0, from)}${text.slice(to)}`.replace(/\s+/g, ' ').trim();
+    dismissed.current = from;
+    setList(null);
+    askMilo(words);
+  };
   const chosen = (token: string, runtime: TeamRuntime) => settle(agents, runtime, picks[token.toLowerCase()] || kept(LAST)[runtime]);
 
   const change = (next: string, to: number) => {
@@ -186,9 +197,9 @@ export function useMentions({ chatId, mode, text, setText, scope, off }: { chatI
     },
     /** True when the key belonged to the list. */
     key(e: KeyboardEvent): boolean {
-      if (!list || !rows.length || e.nativeEvent.isComposing) return false;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setAt((at + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length);
-      else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') pick(rows[at] || rows[0]);
+      if (!list || !count || e.nativeEvent.isComposing) return false;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setAt((at + (e.key === 'ArrowDown' ? 1 : count - 1)) % count);
+      else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') (milo && at >= rows.length ? askHim(list.start, list.end) : pick(rows[at] || rows[0]));
       else if (e.key === 'Escape') {
         dismissed.current = list.start;
         setList(null);
@@ -197,7 +208,7 @@ export function useMentions({ chatId, mode, text, setText, scope, off }: { chatI
     },
     popups: (
       <>
-        {list && rows.length > 0 && box() && (
+        {list && count > 0 && box() && (
           <AnchoredPopover anchor={box()!} close={() => setList(null)} label="Call an agent" width={340} align="start" takesFocus={false} className="mention-list">
             <div role="listbox" aria-label="Agents">
               {rows.map((r, i) => {
@@ -212,6 +223,12 @@ export function useMentions({ chatId, mode, text, setText, scope, off }: { chatI
                   </button>
                 );
               })}
+              {milo && (
+                <button type="button" role="option" aria-selected={at >= rows.length} onMouseDown={(e) => e.preventDefault()} onMouseMove={() => at !== rows.length && setAt(rows.length)} onClick={() => askHim(list.start, list.end)}>
+                  <ChatKindIcon kind="milo" size={32} />
+                  <span><strong>Milo</strong><small>Says how to get something done with Milo</small></span>
+                </button>
+              )}
             </div>
           </AnchoredPopover>
         )}

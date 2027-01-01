@@ -7,6 +7,7 @@ import { date, request, useMilo, type Route } from '../state';
 import { onPhone } from '../device';
 import { AgentLogo } from './AgentLogo';
 import { AnchoredPopover } from './AnchoredPopover';
+import { AskMiloButton } from './AskMilo';
 import { ChatKindIcon } from './ChatKind';
 import { GitHubSignIn, useGitHubAccount } from './GitHubSignIn';
 import { Button, Dialog, IconButton } from './ui';
@@ -170,6 +171,7 @@ export function HomeWidgets() {
         </div>
       )}
       <div className="home-widget-actions">
+        {!arranging && <AskMiloButton />}
         {arranging && <Button type="button" variant="primary" onClick={() => setArranging(false)}><Check size={15} aria-hidden="true" /> Done</Button>}
         <button type="button" ref={add} className="button button-ghost" aria-haspopup="dialog" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
           {widgets.length ? <LayoutGrid size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />} {widgets.length ? 'Widgets' : 'Add widgets'}

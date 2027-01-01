@@ -1638,3 +1638,28 @@ test('Speaking a message on the phone: the real model on the computer writes it'
     await end(s);
   }
 });
+
+test('Ask Milo on the phone: the computer answers, and the words are filled in on the phone', async () => {
+  test.setTimeout(130_000);
+  const s = await setup('milo-phone-ask-');
+  const { page, phone, web, faults } = s;
+  const shot = async (p: Page, name: string) => void (shots && (await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Home' }).click();
+    await phone.getByRole('button', { name: 'Ask Milo how' }).click();
+    const box = phone.getByRole('dialog', { name: 'Ask Milo' });
+    await box.getByLabel('What do you want to get done?').fill('Help me understand this PDF');
+    await box.getByRole('button', { name: 'Ask', exact: true }).click();
+    const first = box.locator('.ask-milo-ways > li').first();
+    await expect(first).toContainText('A conversation');
+    await shot(phone, 'phone-ask');
+    await first.getByRole('button', { name: 'Open it' }).click();
+    await expect(box).toBeHidden();
+    await expect(phone.locator('main textarea, .chat-view textarea').first()).toHaveValue('Help me understand this PDF');
+    await shot(phone, 'phone-ask-opened');
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
