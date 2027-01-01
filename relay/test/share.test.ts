@@ -90,6 +90,10 @@ test('a chat is read by those the owner lets in, follows along, and leaves Cloud
   assert.equal(got.messages[0].kept, 1);
   assert.deepEqual(got.messages[1].did, { commands: ['npm test'], files: [] });
 
+  // Who reads cannot write into the owner's box, let others in, or empty it.
+  const line = (riya.service as any).links.get(box);
+  for (const t of ['put', 'members', 'invite', 'end']) await assert.rejects(line.ask({ t }), /Not allowed/, t);
+
   // New, changed and taken out: the copy follows. An answer that still runs is not there yet.
   const running = message('assistant', 'Half', { state: 'streaming' });
   say(chat, message('user', 'And bread?'), running);

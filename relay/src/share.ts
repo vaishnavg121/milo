@@ -176,6 +176,8 @@ export class Share {
       return { list, last: this.last() };
     }
     if (said.t === 'put') {
+      // Members only read, so nobody else can fill the owner's storage.
+      if (seat.as !== 'owner') throw Error('Not allowed.');
       const e = said.entry;
       if (e.writer !== seat.key || typeof e.sealed !== 'string' || !Number.isInteger(e.seq) || !Number.isInteger(e.epoch) || e.sealed.length > LARGEST_ENTRY * 1.4) throw Error('Unreadable.');
       const mine = this.rows<{ n: number | null }>('SELECT MAX(seq) AS n FROM entries WHERE writer=?', seat.key)[0].n || 0;

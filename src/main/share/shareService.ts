@@ -6,7 +6,7 @@ import type { Message } from '../../shared/contracts';
 import { relayAddress } from '../../shared/phone';
 import { INVITE_MS, plainName, readShareLink, shareContent, shareLink, type ShareContent, type SharedMessage, type SharePerson, type SharePreview, type ShareView, type TheirShare } from '../../shared/share';
 import { BoxLink } from './boxLink';
-import { mark, pieceOf, type PieceDeps } from './pieces';
+import { mark, pieceOf, withoutFolders, type PieceDeps } from './pieces';
 import { answerText, digitsOf, doorOf, epochKey, identityOf, inviteCode, isSigned, lockFor, newNumber, openEntry, openKnock, promiseOf, sealEntry, sealKnock, sign, unlock, type Identity } from './seal';
 
 type Guest = { name: string; sign: string; lock: string; promise: string; ask: string; number: string; digits: string | null };
@@ -580,4 +580,4 @@ export class ShareService {
   }
 }
 const live = (t: Theirs) => t.phase === 'asking' || t.phase === 'reading';
-const pieceTitle = (title: string, deps: PieceDeps) => deps.clean(title).slice(0, 300);
+const pieceTitle = (title: string, deps: PieceDeps) => withoutFolders(deps.clean(title), deps.folder).slice(0, 300);
