@@ -124,6 +124,11 @@ test('picker → exact Settings section (in view, highlighted, focused) → back
       })
       .toBeLessThan(40);
     expect(await section.evaluate((el) => el.classList.contains('settings-target') || document.activeElement === el)).toBe(true);
+    // The window for all free services opens over them as soon as Milo knows them, and closes again.
+    const all = page.getByRole('dialog', { name: 'Connect all free services' });
+    await expect(all).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(all).toHaveCount(0);
     // One return path, in the header.
     await expect(page.getByRole('button', { name: 'Return to model picker' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
