@@ -79,7 +79,7 @@ const DRAW = `(d, shader) => {
     g.uniform2f(at('see'), d.see[0], d.see[1]);
     g.uniform2f(at('mid'), 0.5 + (over ? go * Math.min(d.room[0] * 0.8, d.see[0] * 0.45) : 0), 0.5);
     g.uniform2f(at('eye'), go * (over ? 0.07 : 0.045), (k - 0.5) * 0.02);
-    g.uniform1f(at('zoom'), d.way === 'in' ? 1.02 + 0.16 * k : d.way === 'out' ? 1.18 - 0.16 * k : 1.06);
+    g.uniform1f(at('zoom'), d.way === 'in' ? 1.02 + 0.24 * k : d.way === 'out' ? 1.26 - 0.24 * k : 1.06);
     g.uniform1f(at('deep'), d.near ? 1 : 0);
     g.viewport(0, 0, canvas.width, canvas.height);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);

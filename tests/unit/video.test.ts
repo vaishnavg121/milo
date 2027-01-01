@@ -405,3 +405,7 @@ test("nobody makes up what the person's pictures show, and the script knows that
   const flat = scriptRequest({ ...v, style: 'flat', pictures: [] } as never);
   assert.ok(!/style of anime/.test(flat) && /There are no actors and no filmed clips/.test(flat) && /never guess what the photos are called/.test(flat));
 });
+
+test('a dash between two words is no word in the captions', () => {
+  assert.deepEqual(timed('It can – like here - be half.', [], 3).map((w) => w.text), ['It', 'can', 'like', 'here', 'be', 'half.']);
+});

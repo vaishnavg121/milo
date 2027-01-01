@@ -12,7 +12,8 @@ const MOST_LETTERS = 24;
  * stands between its neighbours, by its length.
  */
 export function timed(text: string, heard: Heard[], seconds: number): Said[] {
-  const words = text.trim().split(/\s+/).filter(Boolean);
+  // A dash between two words is no word of its own.
+  const words = text.trim().split(/\s+/).filter((w) => w && !/^[-–—]+$/.test(w));
   const a = words.map(plain);
   const b = heard.map((h) => plain(h.text));
   const best = Array.from({ length: a.length + 1 }, () => new Int32Array(b.length + 1));
