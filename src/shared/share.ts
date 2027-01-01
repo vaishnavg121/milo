@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { bytesOf, textOf } from '../../relay/src/shareProtocol';
+import { bytesOf, LARGEST_FILE, textOf } from '../../relay/src/shareProtocol';
 import { relayAddress } from './phone';
 
 /** Sharing one conversation with another person's Milo (docs/architecture/SHARING.md). */
@@ -17,6 +17,8 @@ export type MyShare = {
   size: number; waiting: number; address: string;
   /** Conversations in which others went on from this one, and whether something in them is new. */
   answers: number; news: boolean;
+  /** Attached files go along, which the user switched on. */
+  files: boolean;
   /** Turned off, and the online copy is not confirmed to be gone yet. */
   ending: boolean;
 };
@@ -29,7 +31,11 @@ export type TheirShare = {
   /** The others can see what the user writes: the owner's Milo named them as a member. */
   canAnswer: boolean;
 };
-export type SharedMessage = { id: string; role: 'user' | 'assistant'; by: string; text: string; at: string; did?: { commands: string[]; files: string[] }; /** Attachments that stayed with their owner. */ kept?: number };
+export type SharedMessage = { id: string; role: 'user' | 'assistant'; by: string; text: string; at: string; did?: { commands: string[]; files: string[] }; /** Attachments that stayed with their owner. */ kept?: number; files?: SharedFile[] };
+/** An attachment that went along. `key` and `hash` open and check it. */
+export type SharedFile = { id: string; name: string; size: number; /** Only of pictures. */ mime: '' | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; parts: number; key: string; hash: string };
+/** Larger pictures are not shown by themselves. */
+export const LARGEST_SHOWN = 10 * 1024 * 1024;
 /** A conversation in which somebody went on from a shared one. Each has one writer: who started it. */
 export type SharedBranch = {
   /** `<writer>.<id>`, as `after` of other branches and with a message behind a second dot, names a place. */
@@ -37,14 +43,14 @@ export type SharedBranch = {
   by: string; title: string; at: string; messages: SharedMessage[]; /** The user's own conversation. */ chatId?: string;
 };
 /** A conversation of the user that others see as an answer. */
-export type MyBranch = { chatId: string; box: string; title: string; by: string; waiting: number };
+export type MyBranch = { chatId: string; box: string; title: string; by: string; waiting: number; files: boolean };
 export type ShareView = { name: string; address: string; mine: MyShare[]; theirs: TheirShare[]; branches: MyBranch[] };
-export type SharePreview = { messages: number; hidden: number; files: number; size: number };
+export type SharePreview = { messages: number; hidden: number; files: number; fileSize: number; size: number };
 export type ShareOperations = {
   'share.view': { input: undefined; output: ShareView };
   'share.set': { input: { name?: string; address?: string }; output: ShareView };
   'share.preview': { input: { chatId: string }; output: SharePreview };
-  'share.start': { input: { chatId: string }; output: ShareView };
+  'share.start': { input: { chatId: string; files: boolean }; output: ShareView };
   'share.invite': { input: { box: string }; output: ShareView };
   'share.uninvite': { input: { box: string; token: string }; output: ShareView };
   'share.decide': { input: { box: string; token: string; yes: boolean }; output: ShareView };
@@ -55,6 +61,12 @@ export type ShareOperations = {
   'share.read': { input: { box: string }; output: { share: TheirShare; messages: SharedMessage[]; branches: SharedBranch[] } };
   /** A new conversation of the user's own, with everything up to this message as a document. `back`: the others see it. */
   'share.branch': { input: { box: string; after: string | null; back: boolean }; output: { chatId: string } };
+  /** Whether attached files of this conversation go along: a shared one, or an answer. Off takes them out of the box. */
+  'share.files': { input: { chatId: string; on: boolean }; output: ShareView };
+  /** A picture to show. `place`: the message it belongs to. */
+  'share.picture': { input: { box: string; place: string; file: string }; output: { url: string } };
+  /** Asks where to, and saves it there. False: the user changed their mind. */
+  'share.save': { input: { box: string; place: string; file: string }; output: boolean };
   /** The others do not see it any more. The conversation itself stays. */
   'share.unbranch': { input: { chatId: string }; output: ShareView };
   'share.leave': { input: { box: string }; output: ShareView };
@@ -69,6 +81,7 @@ export const shareContent = z.discriminatedUnion('t', [
   z.object({
     t: z.literal('message'), /** The branch it belongs to; none: the shared conversation itself. */ branch: text(80).optional(), id: text(80), role: z.enum(['user', 'assistant']), by: text(60), text: text(LONGEST_MESSAGE + 200), at: text(40),
     did: z.object({ commands: z.array(text(300)).max(20), files: z.array(text(300)).max(40) }).optional(), kept: z.number().int().min(0).max(1000).optional(),
+    files: z.array(z.object({ id: text(80), name: text(200), size: z.number().int().min(0).max(LARGEST_FILE), mime: z.enum(['', 'image/png', 'image/jpeg', 'image/webp', 'image/gif']), parts: z.number().int().min(1).max(200), key, hash: key })).max(50).optional(),
   }),
   z.object({ t: z.literal('gone'), ids: z.array(text(80)).max(500) }),
 ]);

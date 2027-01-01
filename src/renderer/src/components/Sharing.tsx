@@ -90,6 +90,16 @@ function Invited({ share, set }: { share: MyShare; set: (v: ShareView) => void }
   ));
 }
 
+/** Whether attached files go along. Off at first, because a file goes as it is: Milo blacks nothing out in it. */
+export function WithFiles({ on, change, about }: { on: boolean; change: (on: boolean) => void; about?: string }) {
+  return (
+    <label className="share-files">
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => change(e.target.checked)} />
+      <span><strong>Attached files go along too{about ? ` (${about})` : ''}</strong><small>Up to 100 MB each, as they are. Files with passwords or keys, and folders, stay here.</small></span>
+    </label>
+  );
+}
+
 /** In a conversation that others see as an answer: that they do, and the way to end it. */
 export function SharedAnswerNote({ chatId }: { chatId: string }) {
   const { attempt } = useMilo();
@@ -102,6 +112,7 @@ export function SharedAnswerNote({ chatId }: { chatId: string }) {
       <p>{b.by ? `${b.by} and the others` : 'The people you let in'} see what you and your agents write here, as an answer under “{b.title}”.</p>
       <Button onClick={() => openShared(b.box)}>Show it there</Button>
       <Button onClick={() => void attempt(async () => set(await request('share.unbranch', { chatId })))}>Keep it to myself</Button>
+      <WithFiles on={b.files} change={(on) => void attempt(async () => set(await request('share.files', { chatId, on })))} />
     </div>
   );
 }
@@ -122,6 +133,7 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
     <div className="share-one">
       <p className="muted" role="status">{stateWords(share)}{share.state === 'ready' && !share.error && ` · ${share.waiting ? `${share.waiting} to send` : 'Everything is sent'}`} · {sizeWords(share.size)} online</p>
       <Invited share={share} set={set} />
+      <WithFiles on={share.files} change={(on) => act(() => request('share.files', { chatId: share.chatId, on }))} />
       {share.people.length > 0 && (
         <ul className="share-people" aria-label="People who can read it">
           {share.people.map((p) => (
@@ -157,6 +169,7 @@ export function ShareDialog({ chat, close }: { chat: Pick<ListedChat, 'id' | 'ti
   const [about, setAbout] = useState<SharePreview | null>(null);
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
+  const [files, setFiles] = useState(false);
   useEffect(() => void request('share.preview', { chatId: chat.id }).then(setAbout).catch((e: Error) => setWhy(e.message)), [chat.id]);
   const share = view?.mine.find((m) => m.chatId === chat.id);
   return (
@@ -166,14 +179,15 @@ export function ShareDialog({ chat, close }: { chat: Pick<ListedChat, 'id' | 'ti
           <p>People you invite read “{chat.title}” in their own Milo, and new messages reach them when they are finished. They cannot write in it: if they want to go on from it, they do that in a chat of their own, which all of you can read. Nobody reaches your computer or your accounts.</p>
           <dl className="share-about">
             <div><dt>Goes along</dt><dd>{about.messages} {about.messages === 1 ? 'message' : 'messages'} ({sizeWords(about.size)}), with the commands and the names of files that agents changed</dd></div>
-            <div><dt>Stays here</dt><dd>{about.files ? `${about.files} attached ${about.files === 1 ? 'file' : 'files'}, side` : 'Side'} chats, your memory and diary, accounts, keys, and where things lie on your computer</dd></div>
+            <div><dt>Stays here</dt><dd>{about.files && !files ? `${about.files} attached ${about.files === 1 ? 'file' : 'files'}, side` : 'Side'} chats, your memory and diary, accounts, keys, and where things lie on your computer</dd></div>
             <div><dt>Look first</dt><dd>Milo blacks out passwords and keys that he recognises{about.hidden ? `, here in ${about.hidden} ${about.hidden === 1 ? 'message' : 'messages'}` : ''}. He can miss some, so read the chat before you share it.</dd></div>
           </dl>
+          <WithFiles on={files} change={setFiles} about={about.files ? `${about.files}, ${sizeWords(about.fileSize)}` : ''} />
           {!view.name && <ShareName view={view} set={set} />}
           {view.name && !view.address && <ShareAddress key={view.address} view={view} set={set} />}
           <div className="dialog-actions">
             <Button type="button" onClick={close}>Cancel</Button>
-            <Button variant="primary" disabled={busy || !view.name || !view.address} onClick={() => { setBusy(true); void attempt(async () => set(await request('share.start', { chatId: chat.id }))).finally(() => setBusy(false)); }}><Users size={15} aria-hidden="true" /> Share and invite</Button>
+            <Button variant="primary" disabled={busy || !view.name || !view.address} onClick={() => { setBusy(true); void attempt(async () => set(await request('share.start', { chatId: chat.id, files }))).finally(() => setBusy(false)); }}><Users size={15} aria-hidden="true" /> Share and invite</Button>
           </div>
         </>}
       </div>

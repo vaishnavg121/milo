@@ -1,11 +1,35 @@
-import { MessagesSquare, Users } from 'lucide-react';
+import { Download, MessagesSquare, Users } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import type { Operations } from '../../../shared/contracts';
-import type { SharedBranch, SharedMessage } from '../../../shared/share';
+import { LARGEST_SHOWN, type SharedBranch, type SharedFile, type SharedMessage } from '../../../shared/share';
 import { Markdown } from '../components/Markdown';
-import { stateWords } from '../components/Sharing';
+import { sizeWords, stateWords } from '../components/Sharing';
 import { Button } from '../components/ui';
 import { fullDate, request, useMilo } from '../state';
+
+/** A file that came with a message. A picture is fetched and shown, everything else only when somebody saves it. */
+function FileOf({ box, place, file }: { box: string; place: string; file: SharedFile }) {
+  const { attempt } = useMilo();
+  const [url, setUrl] = useState('');
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const picture = Boolean(file.mime) && file.size <= LARGEST_SHOWN;
+  useEffect(() => {
+    let live = true;
+    if (picture) void request('share.picture', { box, place, file: file.id }).then((v) => live && setUrl(v.url)).catch((e: Error) => live && setWhy(e.message));
+    return () => void (live = false);
+  }, [box, place, file.hash]);
+  return (
+    <figure className="shared-file">
+      {url && <img src={url} alt={file.name} />}
+      <figcaption>
+        <span title={file.name}>{file.name}</span>
+        <small className="muted">{why || sizeWords(file.size)}</small>
+        <Button variant="ghost" disabled={busy} onClick={() => { setBusy(true); void attempt(async () => { await request('share.save', { box, place, file: file.id }); }).finally(() => setBusy(false)); }}><Download size={14} aria-hidden="true" /> {busy ? 'Saving…' : 'Save'}</Button>
+      </figcaption>
+    </figure>
+  );
+}
 
 /** A shared chat with the answers of everybody: a chat of somebody else, or one of the user's own. */
 export function SharedView({ box, left, open }: { box: string; left: () => void; open: (chatId: string) => void }) {
@@ -51,6 +75,7 @@ export function SharedView({ box, left, open }: { box: string; left: () => void;
                 <ul>{[...m.did.commands, ...m.did.files].map((x, i) => <li key={i}><code>{x}</code></li>)}</ul>
               </details>
             )}
+            {m.files?.length ? <div className="shared-files">{m.files.map((f) => <FileOf key={f.id} box={box} place={place} file={f} />)}</div> : null}
             {m.text.trim() && <Markdown content={m.text} />}
             {m.kept ? <small className="muted">{m.kept} attached {m.kept === 1 ? 'file' : 'files'} stayed with {writer}.</small> : null}
             {from !== place && (m.role === 'assistant' || i === list.length - 1) && <Button variant="ghost" className="shared-go" onClick={() => setFrom(place)}><MessagesSquare size={14} aria-hidden="true" /> Go on from here</Button>}

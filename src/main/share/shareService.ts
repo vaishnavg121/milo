@@ -1,24 +1,25 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { boxOf, CLOSED, textOf, tokenOf, type Entry, type Knock, type Lock } from '../../../relay/src/shareProtocol';
+import { boxOf, CLOSED, FILE_PART, LARGEST_FILE, textOf, tokenOf, type Entry, type Knock, type Lock } from '../../../relay/src/shareProtocol';
 import type { Message } from '../../shared/contracts';
 import { relayAddress } from '../../shared/phone';
-import { INVITE_MS, plainName, readShareLink, shareContent, shareLink, type ShareContent, type SharedBranch, type SharedMessage, type SharePerson, type SharePreview, type ShareView, type TheirShare } from '../../shared/share';
+import { INVITE_MS, LARGEST_SHOWN, plainName, readShareLink, shareContent, shareLink, type ShareContent, type SharedBranch, type SharedFile, type SharedMessage, type SharePerson, type SharePreview, type ShareView, type TheirShare } from '../../shared/share';
 import { BoxLink } from './boxLink';
-import { mark, pieceOf, withoutFolders, type PieceDeps } from './pieces';
-import { answerText, digitsOf, doorOf, epochKey, identityOf, inviteCode, isSigned, lockFor, newNumber, openEntry, openKnock, promiseOf, sealEntry, sealKnock, sign, unlock, type Identity } from './seal';
+import { pictureType } from '../files/kinds';
+import { attachedTo, mark, pieceOf, withoutFolders, type PieceDeps } from './pieces';
+import { answerText, digitsOf, doorOf, epochKey, fileKey, identityOf, inviteCode, isSigned, lockFor, newNumber, openEntry, openKnock, openPart, promiseOf, sealEntry, sealKnock, sealPart, sign, unlock, type Identity } from './seal';
 
 type Guest = { name: string; sign: string; lock: string; promise: string; ask: string; number: string; digits: string | null };
 type Invite = { n: number; token: string; until: number; sent: boolean; guest: Guest | null };
 /** What this Milo put into a box: its own numbers, and a mark of each piece as the others have it. */
-type Out = { seq: number; told: Record<string, string>; pending: { seq: number; id: string; mark: string | null } | null };
+type Out = { seq: number; told: Record<string, string>; pending: { seq: number; id: string; mark: string | null } | null; /** Files in the box. Null: it cannot go, for example because it is too large. */ files?: Record<string, SharedFile | null> };
 /** A conversation of the user that goes on from a shared one. */
-type Branch = { id: string; chatId: string; after: string | null; at: string };
+type Branch = { id: string; chatId: string; after: string | null; at: string; files?: boolean };
 type Mine = Out & {
   box: string; salt: string; chatId: string; title: string; address: string; made: boolean; epoch: number;
   people: (SharePerson & { lock: string })[]; /** The list of people is newer here than online. */ dirty: boolean;
-  invites: Invite[]; next: number; size: number; ending: boolean; lost: boolean; branches?: Branch[]; news?: boolean;
+  invites: Invite[]; next: number; size: number; ending: boolean; lost: boolean; branches?: Branch[]; news?: boolean; withFiles?: boolean;
 };
 type Theirs = {
   box: string; address: string; owner: { sign: string; lock: string }; by: string; title: string; at: string;
@@ -41,6 +42,8 @@ type Deps = {
   refuse: (chatId: string) => string | null;
   /** Starts a conversation of the user with a document in it, and answers with its id. */
   begin: (title: string, file: string, text: string) => Promise<string>;
+  /** An attachment as it was given, or null when it may not or cannot go. */
+  original: (id: string) => Promise<Buffer | null>;
   clean: PieceDeps['clean'];
   label: PieceDeps['label'];
   /** The address that phones use, unless the user has one only for sharing. */
@@ -55,6 +58,9 @@ const MOST_SHARES = 20;
 const MOST_PEOPLE = 19;
 const ABOUT = 'about';
 const MOST_BRANCHES = 50;
+const hashOf = (bytes: Uint8Array) => textOf(new Uint8Array(createHash('sha256').update(bytes).digest()));
+/** Only a name: no folders, and nothing that Windows reads in another way. */
+const plainFile = (name: string) => (name.split(/[\\/]/).at(-1) || '').replace(/[\p{C}\p{Z}<>:"|?*]+/gu, ' ').trim().replace(/[. ]+$/, '').slice(-150) || 'File';
 const isMine = (s: Mine | Theirs): s is Mine => 'salt' in s;
 const outOf = (s: Mine | Theirs): Out => (isMine(s) ? s : (s.out ??= { seq: 0, told: {}, pending: null }));
 
@@ -136,11 +142,11 @@ export class ShareService {
           people: m.people.map(({ key, name, at }) => ({ key, name, at })),
           invites: m.invites.map((i) => ({ token: i.token, until: i.until, link: i.guest ? null : this.linkOf(m, i), guest: i.guest && { name: i.guest.name, digits: i.guest.digits } })),
           state: m.lost ? 'wrong' : link?.state || 'away', error: m.lost ? 'The online copy is gone.' : link?.error || '',
-          waiting: m.ending ? 0 : this.news(m).length, answers: this.copies.get(m.box)?.branches.length || 0, news: Boolean(m.news),
+          waiting: m.ending ? 0 : this.news(m).length + this.missing(m).length, files: Boolean(m.withFiles), answers: this.copies.get(m.box)?.branches.length || 0, news: Boolean(m.news),
         };
       }),
       theirs: this.saved.theirs.map((t) => this.shown(t)),
-      branches: [...this.saved.mine, ...this.saved.theirs].flatMap((s) => (s.branches || []).map((b) => ({ chatId: b.chatId, box: s.box, title: s.title, by: isMine(s) ? '' : s.by, waiting: this.news(s, b).length }))),
+      branches: [...this.saved.mine, ...this.saved.theirs].flatMap((s) => (s.branches || []).map((b) => ({ chatId: b.chatId, box: s.box, title: s.title, by: isMine(s) ? '' : s.by, waiting: this.news(s, b).length, files: Boolean(b.files) }))),
     };
   }
   private shown(t: Theirs): TheirShare {
@@ -159,17 +165,19 @@ export class ShareService {
     this.keep();
     return this.view();
   }
-  private pieces(chatId: string) {
+  private pieces(chatId: string, files?: Out['files']) {
     const chat = this.deps.chat(chatId);
     if (!chat) return null;
-    const deps = { clean: this.deps.clean, label: this.deps.label, folder: chat.folder };
+    const deps = { clean: this.deps.clean, label: this.deps.label, folder: chat.folder, sent: (id: string) => files?.[id] || null };
     return { chat, title: pieceTitle(chat.title, deps), list: chat.messages.flatMap((m) => pieceOf(m, deps) || []) };
   }
   preview(chatId: string): SharePreview {
     const why = this.deps.refuse(chatId);
     if (why) throw Error(why);
     const { chat, list } = this.pieces(chatId)!;
+    const attached = chat.messages.flatMap(attachedTo);
     return {
+      fileSize: attached.reduce((n, a) => n + (a.size || 0), 0),
       messages: list.length, size: list.reduce((n, p) => n + Buffer.byteLength(JSON.stringify(p)), 0), files: list.reduce((n, p) => n + (p.kept || 0), 0),
       hidden: chat.messages.reduce((n, m) => n + (this.deps.clean(m.content) === m.content ? 0 : 1), 0),
     };
@@ -182,7 +190,7 @@ export class ShareService {
     if (!m) throw Error('This is not shared any more.');
     return m;
   }
-  async share(chatId: string) {
+  async share(chatId: string, withFiles = false) {
     const why = this.deps.refuse(chatId);
     if (why) throw Error(why);
     if (!this.saved.name) throw Error('Write the name that the others should see first.');
@@ -194,7 +202,7 @@ export class ShareService {
     const salt = textOf(new Uint8Array(randomBytes(16)));
     const m: Mine = {
       box: await boxOf(me.sign, salt), salt, chatId, title: this.deps.chat(chatId)!.title, address, made: false, epoch: 1, seq: 0, people: [], dirty: false,
-      invites: [], next: 1, told: {}, pending: null, size: 0, ending: false, lost: false,
+      invites: [], next: 1, told: {}, pending: null, size: 0, ending: false, lost: false, withFiles,
     };
     this.saved.mine.push(m);
     await this.newInvite(m);
@@ -282,6 +290,7 @@ export class ShareService {
   private dropMine(m: Mine) {
     this.copies.delete(m.box);
     void rm(this.place(m.box), { force: true }).catch(() => {});
+    void rm(`${this.place(m.box)}.files`, { recursive: true, force: true }).catch(() => {});
     this.links.get(m.box)?.close();
     this.links.delete(m.box);
     this.saved.mine = this.saved.mine.filter((x) => x !== m);
@@ -331,13 +340,13 @@ export class ShareService {
     const m = outOf(s);
     const all: { id: string; content: ShareContent }[] = [];
     if (isMine(s) && !only) {
-      const now = this.pieces(s.chatId);
+      const now = this.pieces(s.chatId, s.withFiles ? m.files : undefined);
       if (!now) return [];
       s.title = now.chat.title;
       all.push({ id: ABOUT, content: { t: 'about', title: now.title, by: this.saved.name || 'Someone', people: s.people.map(({ key, name }) => ({ key, name })) } }, ...now.list.map((p) => ({ id: p.id, content: p })));
     }
     for (const b of only ? [only] : s.branches || []) {
-      const now = this.pieces(b.chatId);
+      const now = this.pieces(b.chatId, b.files ? m.files : undefined);
       // Nothing is told before something was said there.
       if (!now?.list.length) continue;
       all.push({ id: b.id, content: { t: 'branch', id: b.id, title: now.title, after: b.after, at: b.at } }, ...now.list.map((p) => ({ id: p.id, content: { ...p, branch: b.id } })));
@@ -395,6 +404,7 @@ export class ShareService {
       const size = await this.put(link, m, p, m.epoch, epochKey(this.me!, m.box, m.epoch));
       if (size) m.size = size;
     }
+    if (!m.ending && !m.dirty) await this.bringFiles(link, m);
     link.error = '';
     this.keep();
   }
@@ -417,8 +427,114 @@ export class ShareService {
       if (!lock || !this.saved.theirs.includes(t)) return;
       await this.put(link, t, p, lock.epoch, unlock(this.me!, t.owner.lock, t.box, lock));
     }
+    await this.bringFiles(link, t);
     link.error = '';
     if (news.length) this.keep();
+  }
+  /** Attachments that the user lets go along and that are not in the box yet. */
+  private wanted(s: Mine | Theirs) {
+    const chats = [...(isMine(s) && s.withFiles ? [s.chatId] : []), ...(s.branches || []).filter((b) => b.files).map((b) => b.chatId)];
+    // Of a message that is not shared, its files are not either.
+    return chats.flatMap((id) => {
+      const now = this.pieces(id);
+      const there = new Set(now?.list.map((p) => p.id));
+      return (now?.chat.messages || []).filter((m) => there.has(m.id)).flatMap((m) => attachedTo(m).slice(0, 50));
+    });
+  }
+  private missing = (s: Mine | Theirs) => this.wanted(s).filter((a) => outOf(s).files?.[a.id] === undefined);
+  /**
+   * One file at a time, after all messages, and then once more from the beginning: so a new message never waits for a
+   * long film. A message names its file only when all of it is there.
+   */
+  private async bringFiles(link: BoxLink, s: Mine | Theirs) {
+    const files = (outOf(s).files ??= {});
+    const wanted = new Set(this.wanted(s).map((a) => a.id));
+    for (const id of Object.keys(files)) {
+      if (wanted.has(id)) continue;
+      if (files[id]) await link.ask({ t: 'erase', file: id });
+      delete files[id];
+      this.keep();
+    }
+    const [next] = this.missing(s);
+    if (!next) return;
+    const bytes = await this.deps.original(next.id);
+    if (!bytes?.length || bytes.length > LARGEST_FILE) files[next.id] = null;
+    else {
+      const parts = Math.ceil(bytes.length / FILE_PART);
+      const key = fileKey(this.me!, s.box, next.id);
+      for (let n = 0; n < parts; n++) {
+        const { size } = await link.ask<{ size: number }>({ t: 'store', file: next.id, part: n, sealed: sealPart(key, s.box, next.id, n, parts, bytes.subarray(n * FILE_PART, (n + 1) * FILE_PART)) });
+        if (isMine(s)) s.size = size;
+        if (isMine(s) && (s.ending || s.dirty)) return;
+      }
+      const type = pictureType(bytes) || '';
+      const mime = (['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const).find((x) => x === type) || '';
+      files[next.id] = { id: next.id, name: plainFile(next.name), size: bytes.length, mime, parts, key, hash: hashOf(bytes) };
+    }
+    this.keep();
+    this.work(s);
+  }
+  async files(chatId: string, on: boolean) {
+    for (const s of [...this.saved.mine, ...this.saved.theirs]) {
+      const b = s.branches?.find((x) => x.chatId === chatId);
+      const own = isMine(s) && s.chatId === chatId;
+      if (!b && !own) continue;
+      if (own) s.withFiles = on;
+      if (b) b.files = on;
+      this.seen.delete(s.box);
+      this.keep();
+      this.work(s);
+    }
+    return this.view();
+  }
+  /** What a message of a shared conversation says about one of its files. */
+  async fileOf(box: string, place: string, id: string): Promise<SharedFile & { writer: string; own: boolean }> {
+    const read = await this.read(box, false);
+    const at = read.messages.find((m) => m.id === place);
+    const b = at ? null : read.branches.find((x) => place.startsWith(`${x.ref}.`));
+    const message = at || b?.messages.find((m) => `${b.ref}.${m.id}` === place);
+    const file = message?.files?.find((f) => f.id === id);
+    if (!file) throw Error('This file is not there any more.');
+    const mine = this.saved.mine.some((m) => m.box === box);
+    return { ...file, writer: b ? b.ref.split('.')[0] : mine ? this.me!.sign : this.their(box).owner.sign, own: b ? Boolean(b.chatId) : mine };
+  }
+  /** Fetched once, and only when somebody wants to see it. */
+  private async bytes(box: string, place: string, id: string) {
+    const f = await this.fileOf(box, place, id);
+    if (f.own) {
+      const bytes = await this.deps.original(id);
+      if (!bytes) throw Error('This file is not there any more.');
+      return { f, bytes };
+    }
+    const folder = `${this.place(box)}.files`;
+    const kept = path.join(folder, f.hash);
+    const known = await readFile(kept).catch(() => null);
+    if (known && hashOf(known) === f.hash) return { f, bytes: known };
+    const link = this.links.get(box);
+    if (!link) throw Error('The online copy is gone, so this file cannot be fetched any more.');
+    const parts: Uint8Array[] = [];
+    for (let n = 0; n < f.parts; n++) {
+      const { sealed } = await link.ask<{ sealed: string }>({ t: 'load', writer: f.writer, file: id, part: n });
+      parts.push(openPart(f.key, box, id, n, f.parts, sealed));
+    }
+    const bytes = Buffer.concat(parts);
+    if (bytes.length !== f.size || hashOf(bytes) !== f.hash) throw Error('This file did not arrive as it was sent, so Milo does not open it.');
+    await mkdir(folder, { recursive: true });
+    await writeFile(kept, bytes);
+    return { f, bytes };
+  }
+  async picture(box: string, place: string, id: string) {
+    const { f, bytes } = await this.bytes(box, place, id);
+    // What it says about itself does not count.
+    const type = pictureType(bytes);
+    if (!f.mime || !type || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(type) || bytes.length > LARGEST_SHOWN) throw Error('Milo cannot show this picture.');
+    return { url: `data:${type};base64,${bytes.toString('base64')}` };
+  }
+  async save(box: string, place: string, id: string, target: string) {
+    const { bytes } = await this.bytes(box, place, id);
+    await writeFile(target, bytes);
+    // Windows asks before it starts something that came from outside. Not every drive can hold the mark.
+    if (process.platform === 'win32') await writeFile(`${target}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {});
   }
   private async knocked(m: Mine, token: string, knock: Knock) {
     const invite = m.invites.find((i) => i.token === token);
@@ -477,21 +593,21 @@ export class ShareService {
     this.openTheirs(t);
     return { box: t.box };
   }
-  async read(box: string): Promise<{ share: TheirShare; messages: SharedMessage[]; branches: SharedBranch[] }> {
+  async read(box: string, seen = true): Promise<{ share: TheirShare; messages: SharedMessage[]; branches: SharedBranch[] }> {
     const m = this.saved.mine.find((x) => x.box === box);
     const s = m || this.their(box);
     const c = await this.copy(box);
-    if (s.news) {
+    if (seen && s.news) {
       s.news = false;
       this.keep();
     }
-    const own = (chatId: string) => this.pieces(chatId)?.list.map(({ t: _t, branch: _b, ...x }) => x) || [];
-    const mine = (s.branches || []).map((b) => ({ ref: `${this.me?.sign}.${b.id}`, after: b.after, by: this.saved.name, title: this.deps.chat(b.chatId)?.title || '', at: b.at, messages: own(b.chatId), chatId: b.chatId }));
+    const own = (chatId: string, files?: boolean) => this.pieces(chatId, files ? outOf(s).files : undefined)?.list.map(({ t: _t, branch: _b, ...x }) => x) || [];
+    const mine = (s.branches || []).map((b) => ({ ref: `${this.me?.sign}.${b.id}`, after: b.after, by: this.saved.name, title: this.deps.chat(b.chatId)?.title || '', at: b.at, messages: own(b.chatId, b.files), chatId: b.chatId }));
     const branches = [...c.branches.map(({ writer, ...b }) => ({ ...b, by: this.nameOf(s, c, writer) })), ...mine.filter((b) => b.messages.length)].sort((a, b) => a.at.localeCompare(b.at));
     if (!m) return { share: this.shown(s as Theirs), messages: c.list, branches };
     const link = this.links.get(box);
     const share: TheirShare = { box, title: m.title, by: this.saved.name, at: '', state: link?.state || 'away', error: link?.error || '', phase: 'reading', digits: null, news: false, own: true, canAnswer: true };
-    return { share, messages: own(m.chatId), branches };
+    return { share, messages: own(m.chatId, m.withFiles), branches };
   }
   private nameOf(s: Mine | Theirs, c: Copy, writer: string) {
     return (!isMine(s) && writer === s.owner.sign ? s.by : c.people[writer]) || 'Someone';
@@ -555,6 +671,7 @@ export class ShareService {
     this.links.get(t.box)?.close();
     this.links.delete(t.box);
     this.copies.delete(t.box);
+    void rm(`${this.place(t.box)}.files`, { recursive: true, force: true }).catch(() => {});
     this.saved.theirs = this.saved.theirs.filter((x) => x !== t);
     this.keep();
   }

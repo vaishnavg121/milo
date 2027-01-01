@@ -2,10 +2,14 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { normalizeToolEvent, executionSummary, type SavedToolEvent } from '../../shared/agentEvents';
 import type { Message } from '../../shared/contracts';
-import { LONGEST_MESSAGE, type ShareContent } from '../../shared/share';
+import type { Attachment } from '../../shared/attachments';
+import { LONGEST_MESSAGE, type ShareContent, type SharedFile } from '../../shared/share';
 import { LARGEST_ENTRY } from '../../../relay/src/shareProtocol';
 
-export type PieceDeps = { clean: (text: string) => string; label: (runtime: string | null) => string; /** The folder of the conversation's project. */ folder: string | null };
+export type PieceDeps = { clean: (text: string) => string; label: (runtime: string | null) => string; /** The folder of the conversation's project. */ folder: string | null; /** An attachment that is already in the box. */ sent?: (id: string) => SharedFile | null };
+/** The document with which an answer starts. The others have all of it, so it never goes back to them. */
+export const COPY = 'copy of a shared chat';
+export const attachedTo = (m: Message) => (Array.isArray(m.contextRefs) ? (m.contextRefs as Attachment[]) : []).filter((a) => a && a.about !== COPY);
 type Piece = Extract<ShareContent, { t: 'message' }>;
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -34,11 +38,13 @@ export function pieceOf(m: Message, deps: PieceDeps): Piece | null {
   const { commands, filesChanged } = executionSummary(events);
   const short = (s: string) => safe(s).replace(/\s+/g, ' ').trim().slice(0, 200);
   const did = { commands: commands.slice(0, 20).map((c) => short(c.command)).filter(Boolean), files: filesChanged.slice(0, 40).map(short).filter(Boolean) };
-  const kept = Array.isArray(m.contextRefs) ? Math.min(m.contextRefs.length, 1000) : 0;
-  if (!text.trim() && !did.commands.length && !did.files.length && !kept) return null;
+  const attached = attachedTo(m);
+  const files = attached.slice(0, 50).flatMap((a) => deps.sent?.(a.id) || []);
+  const kept = Math.min(attached.length - files.length, 1000);
+  if (!text.trim() && !did.commands.length && !did.files.length && !attached.length) return null;
   const made = (): Piece => ({
     t: 'message', id: m.id, role: m.role as 'user' | 'assistant', by: m.role === 'user' ? '' : deps.label(m.agentId).slice(0, 60), text, at: m.createdAt,
-    ...(did.commands.length || did.files.length ? { did } : {}), ...(kept ? { kept } : {}),
+    ...(did.commands.length || did.files.length ? { did } : {}), ...(kept ? { kept } : {}), ...(files.length ? { files } : {}),
   });
   // Signs that take several bytes, so that a piece always fits.
   while (Buffer.byteLength(JSON.stringify(made())) > LARGEST_ENTRY * 0.95) text = `${text.slice(0, Math.floor(text.length / 2))}\n\n_The rest was too long to share._`;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
 import type { Message } from '../../src/shared/contracts';
@@ -38,6 +39,7 @@ const message = (role: 'user' | 'assistant', content: string, extra: Partial<Mes
   id: `m${++nr}`, chatId: 'c', content, role, agentId: role === 'assistant' ? 'codex' : null, modelId: null, accountId: null, state: 'complete', toolEvents: [], contextRefs: [], createdAt: new Date(1_800_000_000_000 + nr).toISOString(), ...extra,
 });
 const documents = new Map<string, string>();
+const attached = new Map<string, Buffer>();
 type Chat = { title: string; updatedAt: string; messages: Message[]; folder: string | null };
 function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<string, unknown>()) {
   const asked: string[] = [];
@@ -46,6 +48,7 @@ function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<str
     file: path.join(folder, `${name}.key`), protect: { seal: async (t) => Buffer.from(t), open: async (b) => b.toString() }, folder: path.join(folder, name),
     chat: (id) => chats[id] || null, refuse: (id) => (chats[id] ? null : 'This chat is gone.'), clean: (t) => t.replace(/hunter2/g, '[redacted]'), label: () => 'Codex',
     relay: () => url.replace(/^http/, 'ws'), changed: () => {}, asked: (who) => asked.push(who), lookMs: 40,
+    original: async (id) => attached.get(id) || null,
     begin: async (title, file, text) => {
       const id = `own${++nr}`;
       chats[id] = { title, updatedAt: '1', folder: null, messages: [] };
@@ -274,11 +277,14 @@ test('who wants to write goes on in a chat of their own, and the others see it u
   assert.equal(ben.service.view().branches.length, 0);
 
   // Nobody changes what another wrote, also with the same id.
+  clearInterval((ben.service as any).timer);
+  (ben.service as any).timer = null;
   const line = (ben.service as any).links.get(box);
   const t = (ben.service as any).saved.theirs[0];
   for (const content of [{ t: 'message', id: second, role: 'user', by: '', text: 'Forged', at: '1' }, { t: 'about', title: 'Forged', by: 'Forged' }, { t: 'gone', ids: [second, seen.messages[0].id, seen.ref.split('.')[1]] }])
     await (ben.service as any).put(line, t, { id: 'x', mark: 'x', content }, t.locks.at(-1).epoch, (await import('../../src/main/share/seal')).unlock((ben.service as any).me, t.owner.lock, box, t.locks.at(-1)));
   await rest(200);
+  (ben.service as any).watch();
   const after = await riya.service.read(box);
   assert.equal(after.share.title, 'Shop: a page');
   assert.ok(!JSON.stringify(after).includes('Forged'));
@@ -299,5 +305,61 @@ test('who wants to write goes on in a chat of their own, and the others see it u
   say(ben.chats[late.chatId], message('user', 'After'));
   await rest(200);
   assert.deepEqual((await riya.service.read(box)).branches.find((b) => b.by === 'Bo')!.messages.map((m) => m.text), ['Before']);
+  await owner.service.stop(box);
+});
+
+test('attached files go along only when the user wants it, arrive whole, and leave again', async () => {
+  const picture = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), randomBytes(900)]);
+  const film = randomBytes(1_500_000);
+  const file = (id: string, name: string, size: number) => ({ id, name, size, mime: '', kind: 'file' });
+  attached.set('p1', picture);
+  attached.set('f1', film);
+  const chat: Chat = { title: 'Files', updatedAt: '1', folder: null, messages: [message('user', 'Look', { contextRefs: [file('p1', 'C:\\a\\shop: one.png', picture.length), file('f1', 'film.mp4', film.length), file('k1', 'id_rsa', 9)] })] };
+  const owner = milo('Uma', { c: chat });
+  const riya = milo('Rhea');
+  const { box } = (await owner.service.share('c')).mine[0];
+  const mine = () => owner.service.view().mine[0];
+  await until(() => mine().state === 'ready' && mine().waiting === 0);
+  await letIn(owner, riya, box);
+  const first = async () => (await riya.service.read(box)).messages[0];
+  await until(async () => Boolean(await first()));
+  assert.deepEqual([(await first()).kept, (await first()).files], [3, undefined]);
+
+  await owner.service.files('c', true);
+  await until(async () => (await first()).files?.length === 2 && mine().waiting === 0);
+  const got = await first();
+  assert.equal(got.kept, 1, 'the key stays');
+  assert.deepEqual(got.files!.map((f) => [f.name, f.mime, f.parts]), [['shop one.png', 'image/png', 1], ['film.mp4', '', 3]]);
+  assert.match((await riya.service.picture(box, got.id, 'p1')).url, /^data:image\/png;base64,/);
+  await assert.rejects(() => riya.service.picture(box, got.id, 'f1'), /cannot show/);
+  const target = path.join(folder, 'film.mp4');
+  await riya.service.save(box, got.id, 'f1', target);
+  assert.ok((await readFile(target)).equals(film));
+  // Nothing readable lies in the box, and nobody changes another's file.
+  const raw = await (riya.service as any).links.get(box).ask({ t: 'load', writer: (await riya.service.fileOf(box, got.id, 'p1')).writer, file: 'p1', part: 0 });
+  assert.ok(!Buffer.from(raw.sealed, 'base64url').includes(picture.subarray(0, 8)));
+  await (riya.service as any).links.get(box).ask({ t: 'erase', file: 'p1' });
+  await (riya.service as any).links.get(box).ask({ t: 'load', writer: (await riya.service.fileOf(box, got.id, 'p1')).writer, file: 'p1', part: 0 });
+  await assert.rejects(() => riya.service.fileOf(box, got.id, 'k1'), /not there/);
+
+  // In an answer too: the others get the new file, never the document with which it began.
+  await until(async () => (await riya.service.read(box)).share.canAnswer);
+  const { chatId } = await riya.service.branch(box, got.id, true);
+  const note = Buffer.from('hello');
+  attached.set('n1', note);
+  attached.set('d1', Buffer.from('the copy'));
+  say(riya.chats[chatId], message('user', 'Mine', { contextRefs: [{ ...file('d1', 'Files.md', 8), about: 'copy of a shared chat' }, file('n1', 'note.txt', 5)] }));
+  await riya.service.files(chatId, true);
+  await until(async () => (await owner.service.read(box)).branches[0]?.messages[0]?.files?.length === 1);
+  const b = (await owner.service.read(box)).branches[0];
+  assert.equal(b.messages[0].kept, undefined);
+  const second = path.join(folder, 'note.txt');
+  await owner.service.save(box, `${b.ref}.${b.messages[0].id}`, 'n1', second);
+  assert.equal(await readFile(second, 'utf8'), 'hello');
+
+  // Switched off, they leave the box.
+  await owner.service.files('c', false);
+  await until(async () => !(await first()).files && (await first()).kept === 3);
+  await until(() => (riya.service as any).links.get(box).ask({ t: 'load', writer: b.ref && (owner.service as any).me.sign, file: 'f1', part: 0 }).then(() => false, () => true));
   await owner.service.stop(box);
 });

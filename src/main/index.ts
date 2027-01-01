@@ -1028,6 +1028,7 @@ function createSharing() {
     refuse: (id) => (repository.isIncognito(id) ? 'An incognito chat is not shared.' : SideChatService.isSide(repository, id) ? 'A side chat is not shared.' : null),
     clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
     label: (runtime) => (runtime?.startsWith('milo:') ? 'Milo' : runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode')),
+    original: (id) => attachments.original(id),
     begin: async (title, file, text) => {
       const { id } = repository.createChat(title);
       // What other people wrote goes to no free service that learns from it.
@@ -1153,7 +1154,16 @@ async function dispatch(operation: Operation, input: any) {
       case 'share.view': return s.view();
       case 'share.set': return s.set(input);
       case 'share.preview': return s.preview(input.chatId);
-      case 'share.start': return s.share(input.chatId);
+      case 'share.start': return s.share(input.chatId, input.files);
+      case 'share.files': return s.files(input.chatId, input.on);
+      case 'share.picture': return s.picture(input.box, input.place, input.file);
+      case 'share.save': {
+        const { name } = await s.fileOf(input.box, input.place, input.file);
+        const target = await dialog.showSaveDialog(mainWindow!, { title: 'Save a file of a shared chat', defaultPath: join(app.getPath('downloads'), name), properties: ['showOverwriteConfirmation'] });
+        if (target.canceled || !target.filePath) return false;
+        await s.save(input.box, input.place, input.file, target.filePath);
+        return true;
+      }
       case 'share.invite': return s.invite(input.box);
       case 'share.uninvite': return s.uninvite(input.box, input.token);
       case 'share.decide': return s.decide(input.box, input.token, input.yes);

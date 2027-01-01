@@ -3,6 +3,9 @@ export const SHARE_VERSION = 1;
 export const SHARE_ROUTE = /^\/share\/([0-9a-f]{40})$/;
 /** One entry before it is encrypted. */
 export const LARGEST_ENTRY = 700_000;
+/** One part of a file before it is encrypted, and how large a file may be. */
+export const FILE_PART = 700_000;
+export const LARGEST_FILE = 100 * 1024 * 1024;
 export const MOST_MEMBERS = 20;
 export const MOST_INVITES = 10;
 
@@ -15,6 +18,9 @@ export type ToBox =
   | { t: 'enter'; as: 'owner' | 'member' | 'guest'; key: string; sig: string; salt?: string; token?: string; make?: boolean }
   | { t: 'since'; id: number; n: number }
   | { t: 'put'; id: number; entry: Entry }
+  | { t: 'store'; id: number; file: string; part: number; sealed: string }
+  | { t: 'load'; id: number; writer: string; file: string; part: number }
+  | { t: 'erase'; id: number; file: string }
   | { t: 'knock'; id: number; token?: string; text: string }
   | { t: 'invite'; id: number; token: string; until: number }
   | { t: 'uninvite'; id: number; token: string }

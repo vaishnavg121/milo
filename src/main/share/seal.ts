@@ -58,6 +58,14 @@ export function openEntry(box: string, e: Entry, key: Uint8Array): unknown {
   return parsed(open(key, e.sealed, place(box, e)));
 }
 
+// ---------- files ----------
+
+/** Each file has a key of its own, which stands in the message it belongs to. */
+export const fileKey = (me: Identity, box: string, file: string) => textOf(part(me.secret, `file ${box} ${file}`));
+const filePlace = (box: string, file: string, n: number, of: number) => `file ${box} ${file} ${n} ${of}`;
+export const sealPart = (key: string, box: string, file: string, n: number, of: number, bytes: Uint8Array) => seal(bytesOf(key), bytes, filePlace(box, file, n, of));
+export const openPart = (key: string, box: string, file: string, n: number, of: number, sealed: string) => open(bytesOf(key), sealed, filePlace(box, file, n, of));
+
 // ---------- the invitation ----------
 
 const codeKey = (code: string, use: string) => hkdf(sha256, bytesOf(code), undefined, utf8ToBytes(`milo share 1 code ${use}`), 32);

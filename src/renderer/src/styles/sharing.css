@@ -51,6 +51,18 @@
 .share-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; width: min(100% - 40px, 720px); margin: 4px auto 0; padding: 10px 16px; border-radius: 16px; background: var(--raised); color: var(--secondary); font-size: 13.5px; }
 .share-answer p { flex: 1 1 260px; margin: 0; }
 .share-answer svg { flex: none; }
+.share-files { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.share-files input { flex: none; }
+.share-files span { display: grid; gap: 2px; }
+.share-files strong { font-weight: 600; }
+.share-files small { color: var(--muted); }
+.share-answer .share-files { flex: 1 1 100%; }
+#root .shared-messages .message .shared-files { display: flex; flex-wrap: wrap; gap: 10px; flex: 0 0 100%; margin: 4px 0 10px; }
+.shared-file { display: grid; gap: 4px; margin: 0; padding: 8px 8px 4px 14px; max-width: min(100%, 420px); border: 1px solid var(--border); border-radius: 18px; }
+.shared-file img { display: block; max-width: 100%; max-height: 320px; margin: 2px 6px 4px 0; border-radius: 10px; object-fit: contain; }
+.shared-file figcaption { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.shared-file figcaption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shared-file figcaption small { flex: none; }
 @media (max-width: 560px) {
   .shared-top { flex-direction: column; }
   .share-about > div { grid-template-columns: 1fr; gap: 2px; }
