@@ -440,6 +440,8 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     await expect(phone.locator('.moving-dots')).toBeVisible();
     await phone.waitForTimeout(800);
     await shot('phone-moving');
+    // The pill is on Home: in a conversation the title needs the room.
+    await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Home' }).click();
     const sun = phone.getByRole('switch', { name: 'Light theme' });
     await sun.click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 6000 });
