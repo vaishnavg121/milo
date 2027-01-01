@@ -22,6 +22,8 @@ export type Push =
   | { type: 'limits'; chatId: string; moved: boolean }
   /** Milo gave this conversation a folder, because its agent needs one. */
   | { type: 'project'; chatId: string }
+  /** The window closes now for an update, and opens again by itself. */
+  | { type: 'leaving' }
   /** A newer Milo was found, or whether it is there changed. */
   | { type: 'update' }
   /** A phone changed something in the settings, or the other way round. */

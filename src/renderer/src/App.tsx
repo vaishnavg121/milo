@@ -30,6 +30,7 @@ import type { ToolLaunch } from '../../shared/tools';
 import type { CodingRuntime } from '../../shared/antigravity';
 import { AskMilo } from './components/AskMilo';
 import { Asks } from './components/Asks';
+import { UpdateLeaving } from './components/MiloUpdate';
 function Desktop() {
   const { data, loading, error, refresh, attempt } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
@@ -540,6 +541,7 @@ export function App() {
         <AgentProvider>
           <Desktop />
           <Asks />
+          <UpdateLeaving />
         </AgentProvider>
       </MiloProvider>
     </ErrorBoundary>

@@ -50,6 +50,7 @@ export function AskMilo({ to }: { to: AskTo }) {
       setAsked(null);
       setError('');
       setOpen(true);
+      void request('guide.begin', undefined).catch(() => {});
     };
     window.addEventListener('milo:ask', show);
     return () => window.removeEventListener('milo:ask', show);
@@ -64,13 +65,15 @@ export function AskMilo({ to }: { to: AskTo }) {
     setAsked(question);
     setAnswer(null);
     setError('');
+    // What fits the words stands there at once. An older Milo on the computer does not know this question.
+    void request('guide.ask', { id, question, cards: true }).then((near) => latest.current === id && near.ways.length && setAnswer((now) => now ?? near), () => {});
     try {
       const said = await request('guide.ask', { id, question });
       if (latest.current === id) setAnswer(said);
     } catch (e) {
       if (latest.current === id) setError((e as Error).message);
     }
-    if (latest.current === id) setAsked(null);
+    if (latest.current === id) (latest.current = null, setAsked(null));
   };
   const start = async (go: GuideCard['go'], text: string) => {
     setBusy(true);
@@ -94,12 +97,12 @@ export function AskMilo({ to }: { to: AskTo }) {
             <small className="muted">A free model that does not learn from your question answers. Your plans are not used.</small>
           </div>
         </form>
-        {asked && <p role="status" className="muted">Looks for the best way…</p>}
+        {asked && <p role="status" className="muted">{answer ? 'These fit your words. A free model is looking for a better answer…' : 'Looks for the best way…'}</p>}
         {error && <p role="alert" className="inline-error">{error}</p>}
         {answer && (
           <section aria-label="Answer" aria-live="polite">
             {NOT[answer.can] && <h3>{NOT[answer.can]}</h3>}
-            <p>{answer.text ?? (answer.ways.length ? 'No free model could answer just now. These fit your words best:' : 'No free model could answer just now, and nothing in the list fits your words. Look through the list below.')}</p>
+            {!asked && <p>{answer.text ?? (answer.ways.length ? 'No free model could answer just now. These fit your words best:' : 'No free model could answer just now, and nothing in the list fits your words. Look through the list below.')}</p>}
             {answer.ways.length > 0 && <ol className="ask-milo-ways">{answer.ways.map((w, i) => <Way key={w.id} way={w} first={i === 0} busy={busy} start={(x) => void start(x.go, answer.question)} />)}</ol>}
           </section>
         )}

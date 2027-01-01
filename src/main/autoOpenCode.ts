@@ -61,6 +61,8 @@ const QUIET_LEAD_MS = 3 * 60_000;
 const ANSWER_MS = 20_000;
 /** While somebody else could start at once. */
 const PATIENCE_MS = 12_000;
+/** So many who answered are a choice, when somebody waits at the screen. */
+const QUICK_ENOUGH = 2;
 const ANSWER_VALID_MS = 30 * 60_000;
 /** A model on this computer has to be loaded first, and works more slowly. Only a few are tried, one at a time. */
 const LOCAL_ANSWER_MS = 2 * 60_000;
@@ -101,7 +103,7 @@ export type AutoAgents = {
   namedAccounts: (runtime: TeamRuntime) => { route: CliRoute; name: string }[];
   status: (runtime: TeamRuntime, refresh: boolean, route: CliRoute) => Promise<Pick<Awaited<ReturnType<Cli['status']>>, 'rateLimits'> & { account: { signedIn: boolean; expired?: boolean }; gate: { executionEnabled: boolean; reason: string; workEnabled: boolean; workReason: string } }>;
   /** `chatId` is the Auto conversation: OpenCode lists models for its project folder. */
-  models: (runtime: TeamRuntime, route: CliRoute, chatId: string, allow?: Allow, best?: (model: string) => number, /** Somebody else can do it at once: nobody waits long for the free ones. */ others?: boolean) => Promise<CliModel[]>;
+  models: (runtime: TeamRuntime, route: CliRoute, chatId: string, allow?: Allow, best?: (model: string) => number, /** Somebody else can do it at once: nobody waits long for the free ones. */ others?: boolean, /** Somebody waits at the screen: a few who answered are enough. */ quick?: boolean) => Promise<CliModel[]>;
   /** `pictures`: files that are shown with the message, for a model that sees. */
   sendAndWait: (runtime: TeamRuntime, chatId: string, text: string, pictures?: string[]) => Promise<TurnResult>;
   stop: (chatId: string, reason: string) => Promise<unknown>;
@@ -287,15 +289,22 @@ export class AutoOpenCode {
    * `others`: somebody else could start at once. Then no model of this computer is loaded only to hear whether it is
    * there, and after a short while the list holds who answered so far; the rest is asked beside the work.
    */
-  async models(chatId: string, allow?: Allow, best?: (model: string) => number, most = 1, others = false): Promise<CliModel[]> {
+  async models(chatId: string, allow?: Allow, best?: (model: string) => number, most = 1, others = false, quick = false): Promise<CliModel[]> {
     // Several steps may ask at the same moment: the second one finds the answer of the first.
     const list = () => this.list(chatId, allow, best, most, others);
     const mine = this.listing.then(list, list);
     this.listing = mine.catch(() => {});
     if (!others) return mine;
-    let timer: ReturnType<typeof setTimeout>;
-    const soon = new Promise<CliModel[]>((r) => (timer = setTimeout(() => r(this.known(allow)), this.deps.waits?.patience ?? PATIENCE_MS)));
-    return Promise.race([mine, soon]).finally(() => clearTimeout(timer));
+    const began = Date.now();
+    let timer: ReturnType<typeof setInterval>;
+    const soon = new Promise<CliModel[]>((r) => {
+      timer = setInterval(() => {
+        const there = this.known(allow);
+        // The slow ones of a round are not waited for when a few have said that they are there.
+        if (Date.now() - began >= (this.deps.waits?.patience ?? PATIENCE_MS) || (quick && there.length >= QUICK_ENOUGH)) r(there);
+      }, 100);
+    });
+    return Promise.race([mine, soon]).finally(() => clearInterval(timer));
   }
   /** Who answered a moment ago, without asking anybody. */
   private known(allow?: Allow) {
@@ -317,7 +326,8 @@ export class AutoOpenCode {
         let { catalogue } = agent.snapshot(slot.workspaceId);
         // OpenCode lists the models of this computer a little later than the others.
         const here = (await (this.deps.local || localModels)().catch(() => [])).filter((s) => s.models.some((m) => m.tools !== false)).map((s) => s.id as string);
-        const missing = () => here.some((s) => !catalogue.models.some((m) => m.local && m.providerId === s));
+        // Whoever waits at the screen does not wait for them.
+        const missing = () => !others && here.some((s) => !catalogue.models.some((m) => m.local && m.providerId === s));
         // Without a filter: only a list that is still empty is worth waiting for.
         for (let tries = 0; (!this.free(catalogue.models).length || missing()) && tries < 4; tries++) {
           await new Promise((r) => setTimeout(r, 1000));
@@ -663,7 +673,7 @@ export function autoAgents(cli: Cli, openCode: AutoOpenCode, points: (model: str
       const reason = !found.installed ? 'Not installed.' : !found.compatible ? `OpenCode ${found.version} is not supported.` : '';
       return { rateLimits: [], account: { signedIn: true }, gate: { executionEnabled: !reason, reason, workEnabled: !reason, workReason: reason } };
     },
-    models: (runtime, route, chatId, allow, best, others) => (runtime === 'opencode' ? openCode.models(chatId, allow, best || points, best ? CHOICE : 0, others) : cli.models(runtime, route)),
+    models: (runtime, route, chatId, allow, best, others, quick) => (runtime === 'opencode' ? openCode.models(chatId, allow, best || points, best ? CHOICE : 0, others, quick) : cli.models(runtime, route)),
     sendAndWait: (runtime, chatId, text, pictures) => (runtime === 'opencode' ? openCode.sendAndWait(chatId, text, pictures) : cli.sendAndWait(runtime, chatId, text, pictures)),
     stop: async (chatId, reason) => void (await Promise.all([openCode.stop(chatId, reason), cli.stop(chatId, reason)])),
     live: (chatId) => openCode.live(chatId) || cli.live(chatId),

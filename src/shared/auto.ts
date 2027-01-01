@@ -380,6 +380,8 @@ export type AutoOptions = {
   share?: boolean;
   /** For the user's own chats. `strict`: only services whose terms rule out learning from them. `here`: only models on this computer. */
   reads?: 'strict' | 'here';
+  /** Somebody waits at the screen: who answers first is taken, and no model of this computer is loaded for it. */
+  quick?: boolean;
   /** Who picks the agents of this project. Missing: as chosen in Settings. */
   picker?: Picker;
   /** While Codex and Claude rest, a free model may also plan and take the final look. */

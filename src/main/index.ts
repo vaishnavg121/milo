@@ -73,7 +73,7 @@ import { AccountHub } from './accountHub';
 import { HandoffService } from './handoffService';
 import { ContextArchive } from './contextArchive';
 import { ASSUMED_WINDOW } from '../shared/handoff';
-import { privacyOf, type Reach } from '../shared/workModels';
+import { neverLearns, privacyOf, type Reach } from '../shared/workModels';
 import { modelTitle } from '../shared/modelNames';
 import { JevService } from './jevService';
 import { installCommand } from './cliDiscovery';
@@ -110,7 +110,7 @@ import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
 import { ChatFolders } from './chatFolders';
-import { Guide } from './guide';
+import { Guide, guideRoom } from './guide';
 import { Incognito } from './incognito';
 import { findBlender } from './video/blender';
 import { Tells, type Telling } from './telling';
@@ -535,8 +535,8 @@ async function quitMilo(update = false) {
 /** Before an update closes the window, it says so: otherwise Milo seems to have vanished. */
 async function goodbye() {
   if (!installer || !mainWindow || mainWindow.isDestroyed() || windowHidden) return;
-  push({ type: 'ask', ask: { id: 'update', title: 'Milo is updating', message: '', detail: 'This window closes now and opens again by itself in about a minute. Your conversations and settings stay.', buttons: [], first: 0, cancel: 0, serious: false } });
-  await new Promise((done) => setTimeout(done, process.env.MILO_TEST_DATA ? 300 : 3000));
+  push({ type: 'leaving' });
+  await new Promise((done) => setTimeout(done, process.env.MILO_TEST_DATA ? 500 : 3500));
 }
 let hub: HubService;
 let phone: PhoneService;
@@ -561,6 +561,8 @@ let conversationProjects: ConversationProjects;
 let folders: ChatFolders;
 let incognito: Incognito;
 let guide: Guide | undefined;
+/** The answer if it is there in time, otherwise nothing. */
+const soon = <T,>(work: Promise<T>, ms: number) => Promise.race([work.catch(() => null), new Promise<null>((done) => setTimeout(done, ms, null))]);
 let sharing: ShareService | undefined;
 /** Looked for once: a Blender that is added later is found after a restart. */
 let blenderAt: { program: string | null } | null = null;
@@ -2078,7 +2080,8 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
-    case 'guide.ask': return guide!.ask(input.id, input.question);
+    case 'guide.begin': return guide!.begin();
+    case 'guide.ask': return input.cards ? guide!.cards(input.id, input.question) : guide!.ask(input.id, input.question);
     case 'cuts.view': return cuts!.view();
     case 'cuts.create': {
       if (input.key) return cuts!.create(await cuts!.brought(input.key), input.wish, input.models);
@@ -3227,26 +3230,22 @@ if (ownInstance)
       });
       guide = new Guide({
         think: (...a) => auto.think(...a),
+        ready: (...a) => auto.whoAnswers(...a),
+        open: () => freeServices().services.some((s) => s.models > 0 && !s.rests && (s.id === 'opencode' || neverLearns(`${s.id}/`))),
         room: () => {
-          const { id } = repository.createChat('Ask Milo');
-          repository.db.prepare('DELETE FROM activity WHERE itemId=?').run(id);
-          repository.saveSetting('auto.all', [...repository.setting<string[]>('auto.all', []), id]);
-          repository.saveSetting(`chat.autoTitle/${id}`, false);
-          // An agent works only in a folder. This one stays empty.
-          const folder = join(app.getPath('userData'), 'guide');
-          mkdirSync(folder, { recursive: true });
-          conversationProjects.set(id, { kind: 'path', path: folder });
+          const id = guideRoom(repository, conversationProjects, join(app.getPath('userData'), 'guide'));
           return { chatId: id, done: () => void removeChat(id, false).catch(() => {}) };
         },
         state: async () => {
-          const has = await media.view();
+          // Nobody waits for a slow program or for GitHub: what is not known in time is not called missing.
+          const [has, signedIn] = await Promise.all([soon(media.view(), 1500), soon(github.account(), 1500)]);
           const agent = accountHub.snapshot().accounts.some((a) => ['codex', 'claude-code'].includes(a.runtime) && a.state === 'signed-in' && !a.runtimeBlocked);
           const free = freeServices().services.some((s) => s.models > 0);
-          const ready = (part: keyof typeof has.parts) => has.parts[part].state === 'ready' && !has.parts[part].blocked;
+          const ready = (part: 'speech' | 'moods' | 'drawing' | 'music' | 'video') => !has || has.parts[part].state === 'ready' && !has.parts[part].blocked;
           return {
-            agent, free, any: agent || free, ffmpeg: has.editor.found, listen: voice.model.ready, voice: ready('speech') || ready('moods'), blender: Boolean((blenderAt ??= { program: findBlender() }).program),
-            pictures: has.services.some((s) => s.connected) || ready('drawing'), music: ready('music'), film: has.films || ready('video'),
-            github: (await github.account().catch(() => null))?.signedIn === true, phone: phone.view().phones.length > 0, vault: Boolean(vault.place()),
+            agent, free, any: agent || free, ffmpeg: !has || has.editor.found, listen: voice.model.ready, voice: ready('speech') || ready('moods'), blender: Boolean((blenderAt ??= { program: findBlender() }).program),
+            pictures: !has || has.services.some((s) => s.connected) || ready('drawing'), music: ready('music'), film: !has || has.films || ready('video'),
+            github: !signedIn || signedIn.signedIn, phone: phone.view().phones.length > 0, vault: Boolean(vault.place()),
           };
         },
       });

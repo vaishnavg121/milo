@@ -4,6 +4,14 @@
 !ifndef BUILD_UNINSTALLER
   Var MiloDesktopCheckbox
   Var MiloDesktopWanted
+  Var MiloHadStartMenu
+  ; Before the old version goes: whoever took Milo out of the Start menu does not get it back.
+  !macro customInit
+    StrCpy $MiloHadStartMenu 0
+    ${If} ${FileExists} "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+      StrCpy $MiloHadStartMenu 1
+    ${EndIf}
+  !macroend
   !macro customPageAfterChangeDir
     Page custom MiloShortcutPage MiloShortcutPageLeave
   !macroend
@@ -27,6 +35,13 @@
   FunctionEnd
 
   !macro customInstall
+    ; An update took the entry away once. It was there, so it is there again.
+    ${If} $MiloHadStartMenu == 1
+    ${AndIfNot} ${FileExists} "$newStartMenuLink"
+      CreateShortCut "$newStartMenuLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+      ClearErrors
+      WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
+    ${EndIf}
     ${If} $MiloDesktopWanted == ${BST_CHECKED}
       CreateShortCut "$DESKTOP\Milo.lnk" "$appExe" "" "$appExe" 0
       WinShell::SetLnkAUMI "$DESKTOP\Milo.lnk" "${APP_ID}"
