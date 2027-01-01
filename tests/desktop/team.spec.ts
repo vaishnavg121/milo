@@ -74,7 +74,8 @@ test('several agents at once in a conversation: called with @ in the message box
     await box.click();
     await page.keyboard.type('@');
     const list = page.getByRole('listbox', { name: 'Agents' });
-    await expect(list.getByRole('option')).toHaveCount(3);
+    // The three agents, and Milo, who says where things are.
+    await expect(list.getByRole('option')).toHaveCount(4);
     await expect(list.getByRole('option', { name: /^Codex .+/ })).not.toContainText('Looking for', { timeout: 20_000 });
     await shot('mention-list');
     // The arrow keys go through the list while the cursor stays in the message box.
