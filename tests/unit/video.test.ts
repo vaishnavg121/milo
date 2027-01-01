@@ -396,3 +396,11 @@ test("the person's photo fills the screen, with depth or flat, and only their ow
   assert.ok(see[0] < 0.4 && see[1] > 0.9 && room[0] > 0.3 && room[1] < 0.05);
   assert.ok(!LAYOUTS.includes('"photo"') && PHOTO_LAYOUT.includes('"photo"'));
 });
+
+test("nobody makes up what the person's pictures show, and the script knows that people can speak in anime", () => {
+  const v = { idea: 'The Moon', shape: 'tall', length: 30, kind: 'explain', style: 'anime', pictures: [{ file: 'moon.jpg', width: 900, height: 600 }], scenes: [], learned: null } as unknown as Parameters<typeof scriptRequest>[0];
+  assert.match(scriptRequest(v), /pictures\/moon\.jpg[^\n]*Never write or say where, when or by whom they were taken/);
+  assert.match(scriptRequest(v), /people in the style of anime/);
+  const flat = scriptRequest({ ...v, style: 'flat', pictures: [] } as never);
+  assert.ok(!/style of anime/.test(flat) && /There are no actors and no filmed clips/.test(flat) && /never guess what the photos are called/.test(flat));
+});
