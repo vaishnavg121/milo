@@ -90,6 +90,16 @@ export const PEOPLE_LAYOUT = `- people: one or two people in the style of anime.
   { "layout": "people", "title": "", "place": "studio", "people": [{ "who": "shino", "act": "point", "face": "happy", "on": "…" }], "thing": "rocket", "label": "", "on": "…" }
   "who": ${Object.entries(PEOPLE).map(([k, p]) => `${k} (${p})`).join('; ')}. "place": studio or land (hills and a meadow). "act" begins at the word in "on" of that person: tell (explains with open hands), wave, point (at the thing beside them), cheer, think, rest. "face": ${MOODS.join(', ')}. "thing" is what they speak of: it stands large beside one person. Leave it empty with two people.`;
 
+const PERSON = new RegExp('\\b(wom[ae]n|m[ae]n|girls?|boys?|lady|guide|person|people|presenter|character|somebody|someone|she|he|' + WHO.join('|') + ')\\b', 'i');
+/** In anime somebody has to be there at the start, at the end, where the person asks for it (always), and never longer than one drawn scene away (unless a photo or a clip fills the screen). */
+export const needsPeople = ({ at, of, before, wish }: { at: number; of: number; /** The scene before, when it is drawn. */ before?: Layout; wish?: string }): '' | 'always' | 'drawn' =>
+  wish ? (PERSON.test(wish) ? 'always' : '') : at === 0 || at === of - 1 ? 'always' : before && !['people', 'photo', 'clip'].includes(before.layout) ? 'drawn' : '';
+/** What is wrong with the people of this scene, or nothing. */
+export const wrongPeople = (l: Layout, needed: '' | 'always' | 'drawn', /** Who speaks in the other scenes. */ speaks: Who | undefined, wish?: string) => {
+  if (needed && l.layout !== 'people' && (needed === 'always' || (l.layout !== 'photo' && l.layout !== 'clip'))) return 'this scene needs the arrangement “people”: somebody stands there and speaks. What they speak of, also one of the pictures, goes into "thing".';
+  if (l.layout === 'people' && !wish && speaks && l.people[0].who !== speaks) return `${speaks} speaks in this video. Put ${speaks} first here too.`;
+  return '';
+};
 /** Only where the person gave pictures. */
 export const PHOTO_LAYOUT = `- photo: one of the person's own photos fills the whole screen, and the camera moves through it as if it were a real place. For photos of places, people and things; a screenshot, a logo or a drawing belongs into another arrangement as a "thing".
   { "layout": "photo", "title": "", "picture": "pictures/…", "move": "in" }

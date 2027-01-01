@@ -208,14 +208,14 @@ body{position:relative;font-family:Inter,sans-serif;-webkit-font-smoothing:antia
 ${EFFECTS_CSS}`;
 
 /** For free models: they choose an arrangement that Milo draws, and fill it in. */
-export const layoutRequest = (v: Video, scene: VideoScene, said: Said[], { look, things, used, now, seen = [], problems = [], guides = [], clips = 0 }: { /** So many clips by AI this video may still have. */ clips?: number; guides?: { name: string; text: string }[]; /** The palette is chosen already. */ look: boolean; things: string[]; used: string[]; now: Layout | null; seen?: string[]; problems?: string[] }) => `You are the art director of a short ${v.shape === 'tall' ? 'upright video for phones' : 'wide video'}. Milo draws its scenes: you choose the arrangement that shows best what is said, and fill it in. Do not run anything and do not write any file.
+export const layoutRequest = (v: Video, scene: VideoScene, said: Said[], { look, things, used, now, seen = [], problems = [], guides = [], clips = 0, people = false }: { /** In anime: somebody has to be seen here. */ people?: boolean; /** So many clips by AI this video may still have. */ clips?: number; guides?: { name: string; text: string }[]; /** The palette is chosen already. */ look: boolean; things: string[]; used: string[]; now: Layout | null; seen?: string[]; problems?: string[] }) => `You are the art director of a short ${v.shape === 'tall' ? 'upright video for phones' : 'wide video'}. Milo draws its scenes: you choose the arrangement that shows best what is said, and fill it in. Do not run anything and do not write any file.
 
 The video is about: ${v.idea.slice(0, 1500)}
 It ${GUIDES[v.kind || 'explain'].is}.
 This is scene ${v.scenes.indexOf(scene) + 1} of ${v.scenes.length}, “${scene.title}”, ${scene.seconds!.toFixed(1)} seconds long.
 What should be seen: ${scene.show}
 ${said.length ? `The voice says: “${scene.say}”` : 'Nobody speaks in this scene.'}
-${scene.wish ? `The person asked for this change: ${scene.wish}\n` : ''}${used.length ? `The other scenes use: ${used.join(', ')}. Take another arrangement or at least another place, so that no two scenes look alike.\n` : ''}${v.style === 'anime' ? 'This video is in the style of anime: people carry it. Take the arrangement “people” for the first scene, the last one and about every second between them, and keep the same one or two people in the whole video. What the picture itself has to explain gets another arrangement.\n' : ''}
+${scene.wish ? `The person asked for this change: ${scene.wish}\n` : ''}${used.length ? `The other scenes use: ${used.join(', ')}. Take another arrangement or at least another place, so that no two scenes look alike.\n` : ''}${v.style === 'anime' ? 'This video is in the style of anime: people carry it, the same one or two in the whole video. ' + (people ? 'This scene gets the arrangement “people”, also when others have it: somebody stands there and speaks, and what they speak of is the "thing".\n' : 'This scene may do without them, when the picture itself has to explain something. A person is never a "thing".\n') : ''}
 The arrangements:
 ${v.style === 'anime' ? `${PEOPLE_LAYOUT}\n` : ''}${LAYOUTS}${v.pictures.length ? `\n${PHOTO_LAYOUT}` : ''}${clips > 0 ? `\n${clipLayout(clips)}` : ''}
 

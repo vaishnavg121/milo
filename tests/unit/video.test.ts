@@ -17,7 +17,7 @@ import { lookUp, passages } from '../../src/main/video/facts';
 import { clip, clipName } from '../../src/main/video/clips';
 import { ffmpeg } from '../../src/main/video/run';
 import { findFfmpeg } from '../../src/main/media/ffmpeg';
-import { clipLayout, layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, PEOPLE, PEOPLE_LAYOUT, PHOTO_LAYOUT, thingsOf, type Palette } from '../../src/main/video/layouts';
+import { clipLayout, layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, needsPeople, PEOPLE, PEOPLE_LAYOUT, PHOTO_LAYOUT, thingsOf, wrongPeople, type Palette } from '../../src/main/video/layouts';
 import { cardOf, coloursFrom, contrast, look, lookRequest, tempo } from '../../src/main/video/learn';
 import { publicSite } from '../../src/main/video/publicSite';
 import { applied, asChanges, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
@@ -408,4 +408,17 @@ test("nobody makes up what the person's pictures show, and the script knows that
 
 test('a dash between two words is no word in the captions', () => {
   assert.deepEqual(timed('It can – like here - be half.', [], 3).map((w) => w.text), ['It', 'can', 'like', 'here', 'be', 'half.']);
+});
+
+test('an anime video is carried by one person: at both ends, after a drawn scene, and where somebody asks for them', () => {
+  const of = (scene: object) => layoutSchema.parse({ scene }).scene;
+  const people = of({ layout: 'people', people: [{ who: 'shino', act: 'tell' }] }), number = of({ layout: 'number', number: 2 }), photo = of({ layout: 'photo', picture: 'pictures/a.jpg' });
+  const need = (at: number, before?: typeof people, wish?: string) => needsPeople({ at, of: 5, before, wish });
+  assert.deepEqual([need(0), need(4), need(2, people), need(2, number), need(2, photo)], ['always', 'always', '', 'drawn', '']);
+  assert.deepEqual([need(1, people, 'The same young woman points at a bulb'), need(4, number, 'Make it darker')], ['always', '']);
+  assert.match(wrongPeople(number, 'drawn', 'shino'), /needs the arrangement “people”/);
+  assert.equal(wrongPeople(photo, 'drawn', 'shino'), '', 'a photo that fills the screen may follow');
+  assert.match(wrongPeople(photo, 'always', 'shino'), /needs the arrangement/);
+  assert.match(wrongPeople(people, '', 'vivi'), /^vivi speaks in this video/);
+  assert.equal(wrongPeople(people, 'always', 'shino'), '');
 });

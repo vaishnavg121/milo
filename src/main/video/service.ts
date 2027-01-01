@@ -21,7 +21,7 @@ import type { Repository } from '../database';
 import { tellsTooMuch } from '../../shared/miloPlugins';
 import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
-import { layoutSchema, lookOf, OWN, pageOf, kindOf, paletteOf, thingsOf, type Colours, type Layout, type Palette } from './layouts';
+import { layoutSchema, lookOf, OWN, pageOf, kindOf, needsPeople, paletteOf, thingsOf, wrongPeople, type Colours, type Layout, type Palette } from './layouts';
 import type { Blender } from './blender';
 import type { Photo } from './photo';
 import { clip, clipName, MOST_CLIPS, type Clips } from './clips';
@@ -1015,6 +1015,10 @@ export class VideoService {
     const used = v.scenes.flatMap((x) => (x !== s && v.kept[x.id]?.plan ? [v.kept[x.id].plan!] : []));
     // One picture for a whole video is dull. A person who asks for it again may have it.
     const dull = (l: Layout) => !s.wish && used.filter((u) => kindOf(u) === kindOf(l)).length >= (v.scenes.length > 5 ? 2 : 1);
+    // In anime somebody carries the video. A model that will not have it is told twice, and then has its way.
+    const here = v.scenes.indexOf(s), plans = v.scenes.map((x) => v.kept[x.id]?.plan), first = used.find((u) => u.layout === 'people');
+    const people = v.style === 'anime' ? needsPeople({ at: here, of: v.scenes.length, before: plans[here - 1] || undefined, wish: s.wish || '' }) : '';
+    let insisted = 0;
     let told = false;
     // At most two scenes are clips, and none goes on when the model that films fails.
     let clips = v.clips && this.deps.editor() && this.deps.clips?.by().includes(v.clips) ? MOST_CLIPS - used.filter((u) => u.layout === 'clip').length : 0;
@@ -1022,8 +1026,10 @@ export class VideoService {
       if (l.layout === 'photo' && !v.pictures.some((p) => `pictures/${p.file}` === l.picture)) return `“${l.picture}” is not one of the person's pictures (${v.pictures.map((p) => `pictures/${p.file}`).join(', ') || 'there are none'}).`;
       if (l.layout === 'clip' && clips < 1) return 'this video may have no more clips by AI. Take another arrangement.';
       if (l.layout === 'people' && v.style !== 'anime') return 'the arrangement “people” is only for videos in the style of anime. Take another one.';
+      const cast = v.style === 'anime' && insisted < 2 ? wrongPeople(l, people, first?.layout === 'people' ? first.people[0].who : undefined, s.wish || '') : '';
+      if (cast) return insisted++, cast;
       const none = thingsOf(l).filter((t) => !known(t));
-      if (!none.length && !told && dull(l)) {
+      if (!none.length && !told && l.layout !== 'people' && dull(l)) {
         told = true;
         return `other scenes already look like this (“${kindOf(l)}”). Show this one with another arrangement or in another place.`;
       }
@@ -1036,7 +1042,7 @@ export class VideoService {
       doing(tries ? 'Repairs' : seen ? 'Improves' : 'Draws');
       let got;
       try {
-        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, this.words(v, s), { look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v), clips }), layoutSchema, (a) => missing(a.scene), signal);
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, this.words(v, s), { look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v), clips, people: Boolean(people) }), layoutSchema, (a) => missing(a.scene), signal);
       } catch (e) {
         if (best && !signal.aborted) break;
         throw e;
