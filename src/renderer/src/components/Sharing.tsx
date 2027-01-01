@@ -115,7 +115,7 @@ export function SharedAnswerNote({ chatId }: { chatId: string }) {
         <Button onClick={() => room(false)}>Keep this chat out</Button>
       </> : <>
         <p>This chat came into the shared {b.group.kind} “{b.title}”. Only you see it so far.</p>
-        <Button onClick={() => room(true)}>Share it too</Button>
+        {!window.milo.phone && <Button onClick={() => room(true)}>Share it too</Button>}
         <Button onClick={() => room(false)}>Keep it out</Button>
       </>}
     </div>
@@ -126,7 +126,7 @@ export function SharedAnswerNote({ chatId }: { chatId: string }) {
       <p>{b.by ? `${b.by} and the others` : 'The people you let in'} see what you and your agents write here, as an answer under “{b.title}”.</p>
       <Button onClick={() => openShared(b.box)}>Show it there</Button>
       <Button onClick={() => void attempt(async () => set(await request('share.unbranch', { chatId })))}>Keep it to myself</Button>
-      <WithFiles short on={b.files} change={(on) => void attempt(async () => set(await request('share.files', { chatId, on })))} />
+      {!window.milo.phone && <WithFiles short on={b.files} change={(on) => void attempt(async () => set(await request('share.files', { chatId, on })))} />}
     </div>
   );
 }

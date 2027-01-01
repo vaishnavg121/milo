@@ -16,7 +16,8 @@ export type Page =
   /** The computer's own settings and pages. */
   | { page: 'computer'; section?: string; target?: string }
   | { page: 'plugins'; tab?: string; id?: string }
-  | { page: 'videos' };
+  | { page: 'videos' }
+  | { page: 'shared'; id: string };
 export const NEW_CHAT: Page = { page: 'start' };
 /** How many steps back the first page is. */
 type Kept = Page & { depth: number };

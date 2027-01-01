@@ -25,7 +25,7 @@ function FileOf({ box, place, file }: { box: string; place: string; file: Shared
       <figcaption>
         <span title={file.name}>{file.name}</span>
         <small className="muted">{why || sizeWords(file.size)}</small>
-        <Button variant="ghost" disabled={busy} onClick={() => { setBusy(true); void attempt(async () => { await request('share.save', { box, place, file: file.id }); }).finally(() => setBusy(false)); }}><Download size={14} aria-hidden="true" /> {busy ? 'Saving…' : 'Save'}</Button>
+        {!window.milo.phone && <Button variant="ghost" disabled={busy} onClick={() => { setBusy(true); void attempt(async () => { await request('share.save', { box, place, file: file.id }); }).finally(() => setBusy(false)); }}><Download size={14} aria-hidden="true" /> {busy ? 'Saving…' : 'Save'}</Button>}
       </figcaption>
     </figure>
   );
@@ -114,7 +114,7 @@ export function SharedView({ box, left, open }: { box: string; left: () => void;
           <h1>{inside ? inside.title : share.title}</h1>
           <p className="muted"><Users size={15} aria-hidden="true" /><span>{share.own ? `Your ${thing}, with the answers of the people you let in.` : `${share.by} shares this ${thing} with you. ${share.phase === 'reading' ? 'You read along. To write, go on in a chat of your own.' : ''}`}</span></p>
         </div>
-        {!leaving && !share.own && !inside && <Button onClick={() => setLeaving(true)}>Remove from my list</Button>}
+        {!leaving && !share.own && !inside && !window.milo.phone && <Button onClick={() => setLeaving(true)}>Remove from my list</Button>}
       </header>
       {leaving && (
         <div className="share-end" role="group" aria-label={`Remove this ${thing}?`}>

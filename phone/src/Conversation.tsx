@@ -26,6 +26,7 @@ import { NextMessages, useNextMessages } from '../../src/renderer/src/components
 import { ProjectChip, PROJECT_CHANGED } from '../../src/renderer/src/components/ProjectPicker';
 import { QuestionCard } from '../../src/renderer/src/components/QuestionCard';
 import { IncognitoIcon, IncognitoNote } from '../../src/renderer/src/components/Incognito';
+import { SharedAnswerNote } from '../../src/renderer/src/components/Sharing';
 import { MoveToFolder } from '../../src/renderer/src/components/ChatFolders';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
@@ -139,6 +140,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
             />
           )}
         </header>
+        {!secret && !start && <SharedAnswerNote chatId={id} />}
         {!milo && <div className="interface-mode" role="group" aria-label="Mode">
           <Button disabled={away} aria-pressed={!milo && mode === 'chat'} onClick={() => switchTo('chat')}>Chat</Button>
           <Button disabled={away} aria-pressed={!milo && mode === 'work'} onClick={() => switchTo('work')}>Work</Button>

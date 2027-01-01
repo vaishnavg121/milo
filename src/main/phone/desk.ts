@@ -14,6 +14,7 @@ import { serviceLimits } from '../../shared/freeSources';
 import { goodAt, PRIVACY, privacyOf } from '../../shared/workModels';
 import { FreeRests } from '../freeRests';
 import { planRoute, relativePath, schemas } from '../../shared/validation';
+import type { ShareView } from '../../shared/share';
 import { z } from 'zod';
 import { PhoneFileDesk } from './files';
 import type { Desk } from './phoneService';
@@ -83,9 +84,11 @@ const SAME = {
   'routines.stop': null, 'routines.decide': null, 'routines.read': null, 'routines.skill': null, 'routines.remove': null,
   // Signing in to LinkedIn and X, and the money for it, stay on the computer.
   'posts.save': null, 'posts.send': null, 'posts.set': null, 'posts.picture': null,
+  // Reading what others share and answering it. Whom the user lets in, and what goes out, is decided on the computer.
+  'share.view': 3000, 'share.read': null, 'share.picture': null, 'share.branch': null, 'share.unbranch': null, 'share.room': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['phone.manage', 'phone.codex', 'phone.pushes', 'guide.ask', 'routines.view', 'routines.read', 'routines.skill', 'posts.picture', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'usage.view', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
+const READS = new Set<string>(['phone.manage', 'phone.codex', 'phone.pushes', 'guide.ask', 'routines.view', 'routines.read', 'routines.skill', 'posts.picture', 'share.view', 'share.read', 'share.picture', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'usage.view', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
 /** Settings that a phone shows. Where windows and panels of the computer stand is not among them. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed', 'startup', 'defaultProjectId', 'defaultChatMode', 'automaticChatNames', 'keepRunning', 'notifications', 'tells', 'browserLinks', 'browserRestore', 'browserZoom', 'zoomFactor', 'sidebarMode', 'miloScene', 'workspaceTools', 'openCodeDefaults'] as const satisfies (keyof Preferences)[];
 
@@ -191,6 +194,7 @@ export class PhoneDesk implements Desk {
       const { github: _, ...options } = input.options || {};
       input = { ...input, options: { ...options, installs: false } };
     }
+    if (op === 'share.room' && input.on) throw new Error('Share this chat on your computer.');
     const value = await this.deps.desktop(op, input);
     if (op === 'snapshot') {
       const { chats, folders, incognito, projects, preferences } = value as Snapshot;
@@ -199,6 +203,8 @@ export class PhoneDesk implements Desk {
     // Where the folders are on the computer is not the phone's business.
     if (op === 'skills.view' || op === 'skills.set') return { ...(value as Operations['skills.view']['output']), folders: [] };
     if ((op.startsWith('routines.') && op !== 'routines.read' && op !== 'routines.skill') || (op.startsWith('posts.') && op !== 'posts.picture')) return routinesAway(value as RoutinesView);
+    // An invitation opens the chat to whoever has it, so it is not sent around.
+    if (op === 'share.view' || op === 'share.unbranch' || op === 'share.room') return { ...(value as ShareView), address: '', mine: (value as ShareView).mine.map((m) => ({ ...m, address: '', invites: [] })) };
     if (op === 'app.info') return { version: (value as Operations['app.info']['output']).version };
     return value;
   }

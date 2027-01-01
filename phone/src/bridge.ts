@@ -420,7 +420,7 @@ const pushes = new Set<(p: Push) => void>();
 export const tell = (p: Push) => pushes.forEach((l) => l(p));
 
 /** News of the computer that these screens read again after. */
-const NEWS = ['update', 'videos', 'media', 'settings', 'vault'] as const;
+const NEWS = ['update', 'videos', 'media', 'settings', 'vault', 'share'] as const;
 /** While settings of the computer are open here, the phone hears what changes there. */
 export function useComputerNews() {
   const { value } = useWatch('phone.pushes', undefined);
