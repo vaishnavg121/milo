@@ -1591,3 +1591,13 @@ html,
   height: 100%;
   margin: 0;
 }
+
+/* ---------- Shared chats ---------- */
+.phone-shared { padding: 4px 16px 28px; }
+#root .phone-shared .shared-page { padding: 0; }
+.phone-shared .shared-top h1 { font-size: 22px; }
+.phone-shared .shared-rooms button { min-height: 64px; }
+.phone-shared .shared-answer { padding-left: 12px; }
+#root .phone-shared .shared-messages .shared-go { min-height: 44px; }
+.phone-chat .share-answer { width: auto; margin: 0 14px 8px; }
+.phone-chat .share-answer .button { min-height: 40px; }

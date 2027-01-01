@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.62**. Windows `v0.11.0-stage-a.62` and Android `phone-v0.1.247` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.63**, being tested. Windows `v0.11.0-stage-a.62` and Android `phone-v0.1.247` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
@@ -105,9 +105,11 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.62**. Wind
 
 ### In progress
 
+**a.63** (branch `claude/share-folders`; docs/architecture/SHARING.md): a whole folder or project is shared, chat by chat (`Repository.chatsIn`, `share.room`). A new or empty chat in it goes along; one with messages that is moved in later stays private until the owner says yes; any chat can be kept out. On the phone shared chats are read and answered (`phone/src/Shared.tsx`); inviting, letting in and saving files stay on the computer. Tried between two windows on this PC and with the phone app in a browser. Open: the same as for a.62, and a physical phone. Next: GitHub as a third way, project files.
+
 **a.62** is published (PR 76, 2027-01-01). **Installer:** built from `31d3cab`, 228,702,627 bytes, unsigned, SHA-256 `B1253F76446BADB661038C5211A597CC3F3EEE495FB056D08E86285BBD595BDB`, downloaded again and identical, never run by an agent. After it only two counts in the tests changed. **Checks:** 1,055 unit tests (1 skipped), 11 of the relay; 191 window tests passed, 6 skipped, 3 failed; 50 tests of the packaged program passed, 5 skipped, 1 failed. Three of these four counted the settings pages and the names after “@” from before, and pass with the right counts. `middle.spec.ts` failed in the full runs of a.61 and a.62 (the Stop button stood 71 pixels higher after 400 ms) and passed four times alone; the button stands below the status card, whose height follows its text. What moved it was not seen.
 
-**a.62, sharing** (docs/architecture/SHARING.md): a chat is read by others in their own Milo, who go on in chats of their own that everybody sees under the original. Attached files go along when the user wants it. The box lies in the user’s Cloudflare or only on this computer (`ownBox.ts`, port 47822). Works between two real windows on this PC, both ways. Open: a real Cloudflare account, two computers, a second person, Windows’ firewall with the installed app, a real agent writing the answer, a review of the encryption by somebody else. Next: GitHub, folders and projects, the phone.
+**a.62, sharing** (docs/architecture/SHARING.md): a chat is read by others in their own Milo, who go on in chats of their own that everybody sees under the original. Attached files go along when the user wants it. The box lies in the user’s Cloudflare or only on this computer (`ownBox.ts`, port 47822). Works between two real windows on this PC, both ways. Open: a real Cloudflare account, two computers, a second person, Windows’ firewall with the installed app, a real agent writing the answer, a review of the encryption by somebody else. Folders, projects and the phone: a.63.
 
 **a.62, Ask Milo** ( FEATURES.md section 26): “Ask Milo”. Works on the computer and on the phone. Open: the 36 fixed questions with real free models.
 

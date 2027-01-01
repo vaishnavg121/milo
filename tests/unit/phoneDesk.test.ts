@@ -32,7 +32,7 @@ function desk(answers: Record<string, unknown> = {}, chat: Record<string, unknow
 }
 
 test('a phone cannot reach the terminal or GitHub, and settings only by their own way', async () => {
-  for (const op of ['terminal.create', 'preferences.save', 'project.chooseFolder', 'cliRuntime.login', 'project.remove', 'github.push', 'auto.preview', 'phone.remove', 'chat.remove', 'workspace.read', 'workspace.write', 'constructor', '__proto__', '']) {
+  for (const op of ['terminal.create', 'preferences.save', 'project.chooseFolder', 'cliRuntime.login', 'project.remove', 'github.push', 'auto.preview', 'phone.remove', 'chat.remove', 'share.start', 'share.invite', 'share.join', 'share.decide', 'share.files', 'share.stop', 'share.save', 'workspace.read', 'workspace.write', 'constructor', '__proto__', '']) {
     const { phone, calls } = desk();
     await assert.rejects(phone.answer(op, undefined), /only be done on your computer/, op);
     assert.equal(calls.length, 0);
@@ -341,4 +341,14 @@ test('routines on the phone: names instead of folders, and folders and Windows s
   for (const op of ['routines.source', 'routines.deliver', 'routines.open', 'routines.windows']) await assert.rejects(phone.answer(op, { id: CHAT, on: true }), /only be done on your computer/, op);
   assert.equal(calls.length, 3);
   assert.deepEqual(await phone.answer('phone.news', undefined), { news: [], asks: [], due: [] });
+});
+test('a phone reads what is shared and answers, without the invitations, and lets nothing more out', async () => {
+  const box = 'a'.repeat(40);
+  const { phone, calls } = desk({ 'share.view': { name: 'Asha', address: 'https://x', theirs: [], branches: [], mine: [{ box, address: 'https://x', invites: [{ token: 't', link: 'milo://share#secret' }], people: [] }] }, 'share.read': { messages: [] }, 'share.branch': { chatId: CHAT } });
+  const view = await phone.answer('share.view', undefined);
+  assert.doesNotMatch(JSON.stringify(view), /secret|https/);
+  assert.ok(phone.every('share.view'));
+  assert.deepEqual(await phone.answer('share.branch', { box, after: null, back: true }), { chatId: CHAT });
+  await assert.rejects(phone.answer('share.room', { box, chatId: CHAT, on: true }), /on your computer/);
+  assert.ok(!calls.some(([op]) => op === 'share.room'));
 });

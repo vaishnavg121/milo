@@ -1,14 +1,15 @@
-import { Clapperboard, FolderInput, FolderPlus, GraduationCap, MoreHorizontal, PenLine, Pin, PinOff, Plug, Repeat, Search, Settings as Gear, SquarePen, Trash2 } from 'lucide-react';
+import { Clapperboard, FolderInput, FolderPlus, GraduationCap, MessagesSquare, MoreHorizontal, PenLine, Pin, PinOff, Plug, Repeat, Search, Settings as Gear, SquarePen, Trash2, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListedChat } from '../../src/shared/contracts';
 import type { ChatFolder } from '../../src/shared/folders';
+import type { ShareView } from '../../src/shared/share';
 import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from '../../src/renderer/src/components/ChatFolders';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from '../../src/renderer/src/components/ChatKind';
 import { IncognitoButton, useIncognito } from '../../src/renderer/src/components/Incognito';
 import { Button, Dialog } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { request, useMilo } from '../../src/renderer/src/state';
-import { usePlace, useWatch } from './bridge';
+import { tell, usePlace, useWatch } from './bridge';
 import { useNews } from './newsApp';
 import type { Page } from './pages';
 import { useUpdate } from './update';
@@ -96,6 +97,10 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
   const newer = useUpdate();
   const { value: working } = useWatch('phone.working', undefined);
   const news = useNews();
+  const { value: shares } = useWatch('share.view' as never, undefined as never) as { value: ShareView | null };
+  // The note in a conversation that others read hears of it here.
+  useEffect(() => void (shares && tell({ type: 'share' })), [shares]);
+  const answered = shares?.mine.filter((m) => m.answers) || [];
   const [filter, setFilter] = useState<ChatFilter>('all');
   const [query, setQuery] = useState('');
   const [all, setAll] = useState(false);
@@ -181,6 +186,14 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
           </h2>
         )}
         {!needle && parts.folders.map(folderRow)}
+        {!needle && ready && shares && shares.theirs.length + answered.length > 0 && <h2 className="sidebar-label">Shared with you</h2>}
+        {!needle && ready && [...answered, ...(shares?.theirs || [])].map((s) => (
+          <button key={s.box} type="button" className={`recent-item${at.page === 'shared' && at.id === s.box ? ' active' : ''}`} aria-label={`${s.title}, ${'by' in s ? `from ${s.by}` : 'answers to yours'}${s.news ? ', new' : ''}`} onClick={() => to({ page: 'shared', id: s.box })}>
+            {'by' in s ? <Users size={17} aria-hidden="true" /> : <MessagesSquare size={17} aria-hidden="true" />}
+            <span>{s.title}</span>
+            {s.news && <i className="share-news" aria-hidden="true" />}
+          </button>
+        ))}
         {shown.map((chat, i) => (
           <div key={chat.id}>
             {(!i || dayOf(shown[i - 1].updatedAt) !== dayOf(chat.updatedAt)) && <h2 className="sidebar-label">{dayOf(chat.updatedAt)}</h2>}

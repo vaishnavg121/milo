@@ -819,6 +819,16 @@ export class Repository {
       preferences: this.preferences(),
     };
   }
+  /** What a folder of the sidebar or a project holds, as the sidebar shows it. Null: it is gone. */
+  chatsIn(kind: 'folder' | 'project', id: string): { name: string; chats: string[] } | null {
+    const side = new Set([...this.setting<string[]>('sidechat.all', []), ...this.setting<string[]>('auto.all', [])]);
+    const secret = this.incognitoId();
+    const places = this.setting<Record<string, string>>('ui.folderOf', {});
+    const name = kind === 'folder' ? this.setting<ChatFolder[]>('ui.folders', []).find((f) => f.id === id)?.name : this.get<{ name: string }>('SELECT name FROM projects WHERE id=?', id)?.name;
+    if (name === undefined) return null;
+    const chats = kind === 'folder' ? this.all<{ id: string }>('SELECT id FROM chats ORDER BY createdAt').filter((c) => places[c.id] === id) : this.all<{ id: string }>('SELECT id FROM chats WHERE projectId=? ORDER BY createdAt', id);
+    return { name, chats: chats.map((c) => c.id).filter((c) => !side.has(c) && c !== secret) };
+  }
   search(query: string): SearchResult[] {
     if (!query) return [];
     const pattern = `%${query.replace(/[!%_]/g, '!$&')}%`;

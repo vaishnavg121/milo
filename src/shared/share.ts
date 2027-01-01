@@ -12,7 +12,9 @@ export type ShareInvite = { token: string; until: number; /** Only as long as no
 export type ShareState = 'connecting' | 'ready' | 'away' | 'old' | 'wrong';
 /** Where the copy for the others lies: in the user's Cloudflare, or on this computer. */
 export type ShareWay = 'cloud' | 'own';
-/** A conversation of the user that others may read. */
+/** More than one conversation: a folder of the sidebar, or a project. */
+export type ShareGroup = 'folder' | 'project';
+/** A conversation of the user that others may read, or several. Then `chatId` is the folder or the project. */
 export type MyShare = {
   box: string; chatId: string; title: string; people: SharePerson[]; invites: ShareInvite[]; state: ShareState; error: string;
   /** Bytes in the user's Cloudflare, and messages that still wait to go. */
@@ -21,6 +23,7 @@ export type MyShare = {
   answers: number; news: boolean;
   /** Attached files go along, which the user switched on. */
   files: boolean;
+  group: ShareGroup | null; /** What lies in a group, and whether the others read it. */ chats: { chatId: string; title: string; on: boolean }[];
   /** Turned off, and the online copy is not confirmed to be gone yet. */
   ending: boolean;
 };
@@ -31,6 +34,7 @@ export type TheirShare = {
   /** The user's own conversation, read together with the answers of the others. */
   own: boolean;
   way: ShareWay;
+  group: ShareGroup | null;
   /** The others can see what the user writes: the owner's Milo named them as a member. */
   canAnswer: boolean;
 };
@@ -44,16 +48,24 @@ export type SharedBranch = {
   /** `<writer>.<id>`, as `after` of other branches and with a message behind a second dot, names a place. */
   ref: string; /** The message it goes on from: an id in the shared conversation, or `<ref>.<id>` in a branch. */ after: string | null;
   by: string; title: string; at: string; messages: SharedMessage[]; /** The user's own conversation. */ chatId?: string;
+  /** Not an answer: one of the conversations in a shared folder or project. */ room?: boolean;
 };
 /** A conversation of the user that others see as an answer. */
-export type MyBranch = { chatId: string; box: string; title: string; by: string; waiting: number; files: boolean };
+export type MyBranch = {
+  chatId: string; box: string; title: string; by: string; waiting: number; files: boolean;
+  /** It lies in a shared folder or project. `new`: it came there later, already with messages, and stays with the user until they decide. */
+  group?: { kind: ShareGroup; state: 'on' | 'new' };
+};
 export type ShareView = { name: string; address: string; mine: MyShare[]; theirs: TheirShare[]; branches: MyBranch[] };
-export type SharePreview = { messages: number; hidden: number; files: number; fileSize: number; size: number };
+/** What would go along: one conversation, or each one of a folder or project. */
+export type SharePreview = { chatId: string; title: string; messages: number; hidden: number; files: number; fileSize: number; size: number }[];
 export type ShareOperations = {
   'share.view': { input: undefined; output: ShareView };
   'share.set': { input: { name?: string; address?: string }; output: ShareView };
-  'share.preview': { input: { chatId: string }; output: SharePreview };
-  'share.start': { input: { chatId: string; files: boolean; way: ShareWay }; output: ShareView };
+  'share.preview': { input: { chatId: string; group?: ShareGroup }; output: SharePreview };
+  'share.start': { input: { chatId: string; files: boolean; way: ShareWay; group?: ShareGroup; /** Conversations of the group that stay with the user. */ out?: string[] }; output: ShareView };
+  /** Whether the others read this conversation of a shared folder or project. */
+  'share.room': { input: { box: string; chatId: string; on: boolean }; output: ShareView };
   'share.invite': { input: { box: string }; output: ShareView };
   'share.uninvite': { input: { box: string; token: string }; output: ShareView };
   'share.decide': { input: { box: string; token: string; yes: boolean }; output: ShareView };
@@ -79,8 +91,8 @@ const text = (most: number) => z.string().max(most);
 const key = z.string().regex(/^[\w-]{43}$/);
 /** What a member's Milo puts into the box, before it is encrypted. Read as strictly as anything from outside. */
 export const shareContent = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('about'), title: text(300), by: text(60), people: z.array(z.object({ key, name: text(60) })).max(40).optional(), /** Where the writer's own computer is now, for a box that lies there. */ near: z.array(text(60)).max(6).optional() }),
-  z.object({ t: z.literal('branch'), id: text(80), title: text(300), after: text(220).nullable(), at: text(40) }),
+  z.object({ t: z.literal('about'), title: text(300), by: text(60), group: z.enum(['folder', 'project']).optional(), people: z.array(z.object({ key, name: text(60) })).max(40).optional(), /** Where the writer's own computer is now, for a box that lies there. */ near: z.array(text(60)).max(6).optional() }),
+  z.object({ t: z.literal('branch'), id: text(80), title: text(300), after: text(220).nullable(), at: text(40), /** One of the conversations in a group, which only the owner puts in. */ room: z.literal(true).optional() }),
   z.object({
     t: z.literal('message'), /** The branch it belongs to; none: the shared conversation itself. */ branch: text(80).optional(), id: text(80), role: z.enum(['user', 'assistant']), by: text(60), text: text(LONGEST_MESSAGE + 200), at: text(40),
     did: z.object({ commands: z.array(text(300)).max(20), files: z.array(text(300)).max(40) }).optional(), kept: z.number().int().min(0).max(1000).optional(),

@@ -1,4 +1,4 @@
-import { Download, MessagesSquare, Users } from 'lucide-react';
+import { ArrowLeft, Download, MessagesSquare, Users } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import type { Operations } from '../../../shared/contracts';
 import { LARGEST_SHOWN, type SharedBranch, type SharedFile, type SharedMessage } from '../../../shared/share';
@@ -25,7 +25,7 @@ function FileOf({ box, place, file }: { box: string; place: string; file: Shared
       <figcaption>
         <span title={file.name}>{file.name}</span>
         <small className="muted">{why || sizeWords(file.size)}</small>
-        <Button variant="ghost" disabled={busy} onClick={() => { setBusy(true); void attempt(async () => { await request('share.save', { box, place, file: file.id }); }).finally(() => setBusy(false)); }}><Download size={14} aria-hidden="true" /> {busy ? 'Saving…' : 'Save'}</Button>
+        {!window.milo.phone && <Button variant="ghost" disabled={busy} onClick={() => { setBusy(true); void attempt(async () => { await request('share.save', { box, place, file: file.id }); }).finally(() => setBusy(false)); }}><Download size={14} aria-hidden="true" /> {busy ? 'Saving…' : 'Save'}</Button>}
       </figcaption>
     </figure>
   );
@@ -36,6 +36,7 @@ export function SharedView({ box, left, open }: { box: string; left: () => void;
   const { attempt, refresh } = useMilo();
   const [now, setNow] = useState<Operations['share.read']['output'] | null>(null);
   const [from, setFrom] = useState<string | null>(null);
+  const [room, setRoom] = useState('');
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -50,10 +51,15 @@ export function SharedView({ box, left, open }: { box: string; left: () => void;
   }, [box]);
   if (!now) return null;
   const { share, messages, branches } = now;
+  const rooms = branches.filter((b) => b.room);
+  const inside = rooms.find((b) => b.ref === room);
+  const thing = share.group || 'chat';
   const waits = share.phase === 'asking';
   const places = new Set([...messages.map((m) => m.id), ...branches.flatMap((b) => b.messages.map((m) => `${b.ref}.${m.id}`))]);
   // What an answer goes on from can be gone. Then the answer stands at the end.
-  const loose = branches.filter((b) => !b.after || !places.has(b.after));
+  const loose = branches.filter((b) => !b.room && (!b.after || !places.has(b.after)));
+  /** Answers under one place, and under the answers there. */
+  const under = (b: SharedBranch): number => branches.filter((x) => !x.room && x.after?.startsWith(`${b.ref}.`)).reduce((n, x) => n + 1 + under(x), 0);
   const go = (back: boolean) => {
     setBusy(true);
     void attempt(async () => {
@@ -104,13 +110,14 @@ export function SharedView({ box, left, open }: { box: string; left: () => void;
     <div className="page shared-page">
       <header className="shared-top">
         <div>
-          <h1>{share.title}</h1>
-          <p className="muted"><Users size={15} aria-hidden="true" /><span>{share.own ? 'Your chat, with the answers of the people you let in.' : `${share.by} shares this chat with you. ${share.phase === 'reading' ? 'You read along. To write, go on in a chat of your own.' : ''}`}</span></p>
+          {inside && <Button variant="ghost" className="shared-back" onClick={() => { setRoom(''); setFrom(null); }}><ArrowLeft size={15} aria-hidden="true" /> {share.title}</Button>}
+          <h1>{inside ? inside.title : share.title}</h1>
+          <p className="muted"><Users size={15} aria-hidden="true" /><span>{share.own ? `Your ${thing}, with the answers of the people you let in.` : `${share.by} shares this ${thing} with you. ${share.phase === 'reading' ? 'You read along. To write, go on in a chat of your own.' : ''}`}</span></p>
         </div>
-        {!leaving && !share.own && <Button onClick={() => setLeaving(true)}>Remove from my list</Button>}
+        {!leaving && !share.own && !inside && !window.milo.phone && <Button onClick={() => setLeaving(true)}>Remove from my list</Button>}
       </header>
       {leaving && (
-        <div className="share-end" role="group" aria-label="Remove this chat?">
+        <div className="share-end" role="group" aria-label={`Remove this ${thing}?`}>
           <p>Your copy is deleted from this computer.{share.phase === 'reading' ? ` To read it again you need a new invitation of ${share.by}.` : ''}</p>
           <Button variant="danger" onClick={() => void attempt(async () => { await request('share.leave', { box }); left(); })}>Remove</Button>
           <Button onClick={() => setLeaving(false)}>Keep it</Button>
@@ -124,12 +131,24 @@ export function SharedView({ box, left, open }: { box: string; left: () => void;
             <p>For example on a call. If their Milo shows the same one, they let you in. A different number means that somebody stands in between.</p>
           </> : <p role="status">{share.state === 'ready' ? `Waiting for ${share.by}. Their Milo has to be open.` : stateWords(share)}</p>}
         </article>
-      ) : (share.phase !== 'reading' || share.state !== 'ready' || share.error) && <p className="shared-note" role="status">{share.phase === 'reading' && share.way === 'own' && share.state !== 'ready' ? `${share.by}’s computer does not answer. Milo has to run there, and both of you have to be in the same network.` : share.error || stateWords(share)}{(share.phase === 'ended' || share.phase === 'removed') && messages.length ? ' What you received stays here.' : ''}</p>}
-      {(share.own ? branches.some((b) => !b.chatId) : messages.length > 0) && <p className="shared-note">{share.own ? 'The answers are other people’s text.' : 'This is somebody else’s text.'} Be careful with links and commands in it.</p>}
+      ) : (share.phase !== 'reading' || share.state !== 'ready' || share.error) && <p className="shared-note" role="status">{share.phase === 'reading' && share.way === 'own' && share.state !== 'ready' ? `${share.by}’s computer does not answer. Milo has to run there, and both of you have to be in the same network.` : share.error || stateWords(share)}{(share.phase === 'ended' || share.phase === 'removed') && messages.length + rooms.length ? ' What you received stays here.' : ''}</p>}
+      {(share.own ? branches.some((b) => !b.chatId) : messages.length + rooms.length > 0) && <p className="shared-note">{share.own ? 'The answers are other people’s text.' : 'This is somebody else’s text.'} Be careful with links and commands in it.</p>}
       <div className="shared-messages">
-        {show(messages, '', share.by)}
-        {loose.map(answer)}
-        {share.phase === 'reading' && !messages.length && <p role="status">The messages arrive in a moment.</p>}
+        {inside ? <>
+          {inside.chatId && <Button className="shared-own" onClick={() => open(inside.chatId!)}>Open your chat</Button>}
+          {show(inside.messages, `${inside.ref}.`, inside.by)}
+        </> : <>
+          {show(messages, '', share.by)}
+          {rooms.length > 0 && <ul className="shared-rooms" aria-label={`Chats in this ${thing}`}>
+            {rooms.map((b) => {
+              const answers = under(b);
+              return <li key={b.ref}><button type="button" onClick={() => setRoom(b.ref)}><MessagesSquare size={17} aria-hidden="true" /><span><strong>{b.title}</strong><small>{b.messages.length} {b.messages.length === 1 ? 'message' : 'messages'}{answers ? `, ${answers} ${answers === 1 ? 'answer' : 'answers'}` : ''}</small></span></button></li>;
+            })}
+          </ul>}
+          {loose.map(answer)}
+        </>}
+        {share.group && share.phase === 'reading' && !rooms.length && <p role="status">{share.own ? 'None of its chats is shared yet.' : 'No chat in it has messages yet, or they arrive in a moment.'}</p>}
+        {!share.group && share.phase === 'reading' && !messages.length && <p role="status">The messages arrive in a moment.</p>}
       </div>
     </div>
   );

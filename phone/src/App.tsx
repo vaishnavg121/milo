@@ -16,6 +16,7 @@ import { Routines } from './Routines';
 import { Computer, goUp, Plugins, Videos } from './Computer';
 import { Asked } from './Asked';
 import { Settings } from './Settings';
+import { Shared } from './Shared';
 import { Skills } from './Skills';
 import { Sidebar } from './Sidebar';
 import { draftOf, Home, Start, useUnsent } from './Start';
@@ -94,9 +95,12 @@ export function App() {
     const plugins = (e: Event) => to.current({ page: 'plugins', tab: (e as CustomEvent).detail?.tab, id: (e as CustomEvent).detail?.id });
     window.addEventListener('milo:open-settings', settings);
     window.addEventListener('milo:open-plugins', plugins);
+    const shared = (e: Event) => to.current({ page: 'shared', id: (e as CustomEvent<{ box: string }>).detail.box });
+    window.addEventListener('milo:shared', shared);
     return () => {
       window.removeEventListener('milo:open-settings', settings);
       window.removeEventListener('milo:open-plugins', plugins);
+      window.removeEventListener('milo:shared', shared);
     };
   }, []);
   if (link.at === 'starting') return null;
@@ -155,6 +159,8 @@ export function App() {
           <Plugins key={`${page.tab}/${page.id}`} tab={page.tab} id={page.id} back={back} connect={connect} />
         ) : page.page === 'videos' ? (
           <Videos back={back} connect={connect} />
+        ) : page.page === 'shared' ? (
+          <Shared key={page.id} box={page.id} back={back} open={openChat} connect={connect} />
         ) : (
           <Start menu={openMenu} go={go} error={start.error} connect={connect} />
         )}

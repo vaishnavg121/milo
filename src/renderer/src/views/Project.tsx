@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ArrowUpRight,
   Clock3,
@@ -9,9 +10,11 @@ import {
   Pencil,
   TerminalSquare,
   Trash2,
+  Users,
 } from 'lucide-react';
 import type { Project } from '../../../shared/contracts';
 import { ChatKindIcon, KIND } from '../components/ChatKind';
+import { ShareDialog } from '../components/Sharing';
 import { Button, Empty, IconButton, SectionHeading } from '../components/ui';
 import { date, fullDate, request, useMilo, type Route } from '../state';
 export function ProjectView({
@@ -28,6 +31,7 @@ export function ProjectView({
   removed: () => void;
 }) {
   const { data, attempt, refresh, notify } = useMilo();
+  const [sharing, setSharing] = useState(false);
   const chats = data.chats.filter((c) => c.projectId === project.id);
   const activity = data.activity.filter((a) => a.projectId === project.id).slice(0, 7);
   return (
@@ -61,6 +65,10 @@ export function ProjectView({
           <MessageSquarePlus size={15} />
           New project chat
         </Button>
+        <Button onClick={() => setSharing(true)}>
+          <Users size={15} aria-hidden="true" /> Share
+        </Button>
+        {sharing && <ShareDialog chat={{ id: project.id, title: project.name }} group="project" close={() => setSharing(false)} />}
         <span className="project-created" title={fullDate(project.createdAt)}>
           <Clock3 size={12} />
           Created {date(project.createdAt)}

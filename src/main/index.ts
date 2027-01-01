@@ -1026,6 +1026,7 @@ function createSharing() {
         return null;
       }
     },
+    group: (kind, id) => repository.chatsIn(kind, id),
     refuse: (id) => (repository.isIncognito(id) ? 'An incognito chat is not shared.' : SideChatService.isSide(repository, id) ? 'A side chat is not shared.' : null),
     clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
     label: (runtime) => (runtime?.startsWith('milo:') ? 'Milo' : runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode')),
@@ -1155,8 +1156,9 @@ async function dispatch(operation: Operation, input: any) {
     switch (operation) {
       case 'share.view': return s.view();
       case 'share.set': return s.set(input);
-      case 'share.preview': return s.preview(input.chatId);
-      case 'share.start': return s.share(input.chatId, input.files, input.way);
+      case 'share.preview': return s.preview(input.chatId, input.group);
+      case 'share.start': return s.share(input.chatId, input.files, input.way, input.group && { kind: input.group, out: input.out || [] });
+      case 'share.room': return s.room(input.box, input.chatId, input.on);
       case 'share.files': return s.files(input.chatId, input.on);
       case 'share.picture': return s.picture(input.box, input.place, input.file);
       case 'share.save': {

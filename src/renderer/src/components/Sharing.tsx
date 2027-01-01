@@ -1,7 +1,6 @@
 import { Check, Copy, MessagesSquare, UserPlus, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ListedChat } from '../../../shared/contracts';
-import type { MyShare, SharePreview, ShareWay, ShareState, ShareView } from '../../../shared/share';
+import type { MyShare, ShareGroup, SharePreview, ShareWay, ShareState, ShareView } from '../../../shared/share';
 import { fullDate, request, useMilo } from '../state';
 import { Button, Dialog } from './ui';
 
@@ -66,9 +65,9 @@ function Invited({ share, set }: { share: MyShare; set: (v: ShareView) => void }
     }
   });
   return share.invites.map((i) => i.guest ? (
-    <article key={i.token} className="share-guest" role="group" aria-label={`Let ${i.guest.name} read this chat?`}>
+    <article key={i.token} className="share-guest" role="group" aria-label={`Let ${i.guest.name} read this ${share.group || 'chat'}?`}>
       {i.guest.digits ? <>
-        <h3>Let “{i.guest.name}” read this chat?</h3>
+        <h3>Let “{i.guest.name}” read this {share.group || 'chat'}?</h3>
         <p>Ask them for the number on their screen, for example on a call. Say yes only if it is the same:</p>
         <strong className="phone-check">{i.guest.digits.slice(0, 3)} {i.guest.digits.slice(3)}</strong>
         <div className="settings-actions">
@@ -107,14 +106,39 @@ export function SharedAnswerNote({ chatId }: { chatId: string }) {
   const [view, set] = useShares();
   const b = view?.branches.find((x) => x.chatId === chatId);
   if (!b) return null;
+  const room = (on: boolean) => void attempt(async () => set(await request('share.room', { box: b.box, chatId, on })));
+  if (b.group) return (
+    <div className="share-answer" role="note" aria-label={b.group.state === 'on' ? 'Others read this chat' : 'Share this chat too?'}>
+      <Users size={15} aria-hidden="true" />
+      {b.group.state === 'on' ? <>
+        <p>This chat is in the shared {b.group.kind} “{b.title}”. The people you let in read along.</p>
+        <Button onClick={() => room(false)}>Keep this chat out</Button>
+      </> : <>
+        <p>This chat came into the shared {b.group.kind} “{b.title}”. Only you see it so far.</p>
+        {!window.milo.phone && <Button onClick={() => room(true)}>Share it too</Button>}
+        <Button onClick={() => room(false)}>Keep it out</Button>
+      </>}
+    </div>
+  );
   return (
     <div className="share-answer" role="note" aria-label="Others see this chat">
       <Users size={15} aria-hidden="true" />
       <p>{b.by ? `${b.by} and the others` : 'The people you let in'} see what you and your agents write here, as an answer under “{b.title}”.</p>
       <Button onClick={() => openShared(b.box)}>Show it there</Button>
       <Button onClick={() => void attempt(async () => set(await request('share.unbranch', { chatId })))}>Keep it to myself</Button>
-      <WithFiles short on={b.files} change={(on) => void attempt(async () => set(await request('share.files', { chatId, on })))} />
+      {!window.milo.phone && <WithFiles short on={b.files} change={(on) => void attempt(async () => set(await request('share.files', { chatId, on })))} />}
     </div>
+  );
+}
+
+/** What lies in a shared folder or project, each with a tick. */
+function Rooms({ list, change }: { list: { chatId: string; title: string; on: boolean; about?: string }[]; change: (chatId: string, on: boolean) => void }) {
+  return (
+    <ul className="share-rooms" aria-label="Chats in it">
+      {list.map((c) => (
+        <li key={c.chatId}><label><input type="checkbox" checked={c.on} onChange={(e) => change(c.chatId, e.target.checked)} /><span>{c.title}</span>{c.about && <small>{c.about}</small>}</label></li>
+      ))}
+    </ul>
   );
 }
 
@@ -135,6 +159,10 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
       <p className="muted" role="status">{stateWords(share)}{share.state === 'ready' && !share.error && ` · ${share.waiting ? `${share.waiting} to send` : 'Everything is sent'}`} · {sizeWords(share.size)} {share.way === 'own' ? 'on this computer' : 'online'}</p>
       <Invited share={share} set={set} />
       <WithFiles on={share.files} change={(on) => act(() => request('share.files', { chatId: share.chatId, on }))} />
+      {share.group && <details className="share-inside">
+        <summary>{share.chats.filter((c) => c.on).length} of {share.chats.length} {share.chats.length === 1 ? 'chat' : 'chats'} go along</summary>
+        <Rooms list={share.chats} change={(chatId, on) => act(() => request('share.room', { box: share.box, chatId, on }))} />
+      </details>}
       {share.people.length > 0 && (
         <ul className="share-people" aria-label="People who can read it">
           {share.people.map((p) => (
@@ -155,7 +183,7 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
       </div>
       {ending && (
         <div className="share-end" role="group" aria-label="Stop sharing?">
-          <p>Milo deletes the whole {share.way === 'own' ? 'copy for the others' : 'online copy'}. Your own chat stays as it is. {share.people.length ? 'The others keep what they already received.' : ''}</p>
+          <p>Milo deletes the whole {share.way === 'own' ? 'copy for the others' : 'online copy'}. Your own {share.group ? 'chats stay as they are' : 'chat stays as it is'}. {share.people.length ? 'The others keep what they already received.' : ''}</p>
           <Button variant="danger" onClick={() => act(() => request('share.stop', { box: share.box }))}>Stop and delete</Button>
           <Button onClick={() => setEnding(false)}>Keep sharing</Button>
         </div>
@@ -164,25 +192,36 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
   );
 }
 
-export function ShareDialog({ chat, close }: { chat: Pick<ListedChat, 'id' | 'title'>; close: () => void }) {
+/** `group`: `chat` is a folder or a project, and everything in it is shared. */
+export function ShareDialog({ chat, group, close }: { chat: { id: string; title: string }; group?: ShareGroup; close: () => void }) {
   const { attempt } = useMilo();
   const [view, set] = useShares();
-  const [about, setAbout] = useState<SharePreview | null>(null);
+  const [inside, setInside] = useState<SharePreview | null>(null);
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState(false);
   const [way, setWay] = useState<ShareWay>('cloud');
-  useEffect(() => void request('share.preview', { chatId: chat.id }).then(setAbout).catch((e: Error) => setWhy(e.message)), [chat.id]);
+  const [out, setOut] = useState<string[]>([]);
+  useEffect(() => void request('share.preview', { chatId: chat.id, group }).then(setInside).catch((e: Error) => setWhy(e.message)), [chat.id]);
   const share = view?.mine.find((m) => m.chatId === chat.id);
+  const all = (what: 'messages' | 'size' | 'files' | 'fileSize' | 'hidden') => (inside || []).reduce((n, c) => n + (out.includes(c.chatId) ? 0 : c[what]), 0);
+  const about = inside && { messages: all('messages'), size: all('size'), files: all('files'), fileSize: all('fileSize'), hidden: all('hidden') };
+  // "Read the answer" opens a page, which the dialog would cover.
+  useEffect(() => {
+    window.addEventListener('milo:shared', close);
+    return () => window.removeEventListener('milo:shared', close);
+  }, [close]);
   return (
-    <Dialog title={share ? 'Shared chat' : 'Share this chat'} close={close}>
+    <Dialog title={share ? `Shared ${group || 'chat'}` : `Share this ${group || 'chat'}`} close={close}>
       <div className="share-dialog">
         {why ? <p role="alert">{why}</p> : !view || !about ? <p role="status">Looking at the chat…</p> : share ? <SharedChat share={share} set={set} /> : <>
-          <p>People you invite read “{chat.title}” in their own Milo, and new messages reach them when they are finished. They cannot write in it: if they want to go on from it, they do that in a chat of their own, which all of you can read. Nobody reaches {way === 'own' ? 'anything else on your computer' : 'your computer'} or your accounts.</p>
+          {group ? <p>People you invite read the chats in “{chat.title}” in their own Milo, and new messages reach them when they are finished. <strong>A new chat that you start in this {group} is shared from its first message.</strong> A chat with messages that you move into it later stays with you until you say otherwise. They cannot write in your chats, only go on in chats of their own. Nobody reaches {way === 'own' ? 'anything else on your computer' : 'your computer'} or your accounts.</p>
+          : <p>People you invite read “{chat.title}” in their own Milo, and new messages reach them when they are finished. They cannot write in it: if they want to go on from it, they do that in a chat of their own, which all of you can read. Nobody reaches {way === 'own' ? 'anything else on your computer' : 'your computer'} or your accounts.</p>}
+          {group && (inside!.length ? <Rooms list={inside!.map((c) => ({ ...c, on: !out.includes(c.chatId), about: `${c.messages} ${c.messages === 1 ? 'message' : 'messages'}` }))} change={(id, on) => setOut(on ? out.filter((x) => x !== id) : [...out, id])} /> : <p>No chats are in it yet.</p>)}
           <dl className="share-about">
             <div><dt>Goes along</dt><dd>{about.messages} {about.messages === 1 ? 'message' : 'messages'} ({sizeWords(about.size)}), with the commands and the names of files that agents changed</dd></div>
             <div><dt>Stays here</dt><dd>{about.files && !files ? `${about.files} attached ${about.files === 1 ? 'file' : 'files'}, side` : 'Side'} chats, your memory and diary, accounts, keys, and where things lie on your computer</dd></div>
-            <div><dt>Look first</dt><dd>Milo blacks out passwords and keys that he recognises{about.hidden ? `, here in ${about.hidden} ${about.hidden === 1 ? 'message' : 'messages'}` : ''}. He can miss some, so read the chat before you share it.</dd></div>
+            <div><dt>Look first</dt><dd>Milo blacks out passwords and keys that he recognises{about.hidden ? `, here in ${about.hidden} ${about.hidden === 1 ? 'message' : 'messages'}` : ''}. He can miss some, so read {group ? 'the chats' : 'the chat'} before you share {group ? 'them' : 'it'}.</dd></div>
           </dl>
           <WithFiles on={files} change={setFiles} about={about.files ? `${about.files}, ${sizeWords(about.fileSize)}` : ''} />
           {!view.name && <ShareName view={view} set={set} />}
@@ -194,7 +233,7 @@ export function ShareDialog({ chat, close }: { chat: Pick<ListedChat, 'id' | 'ti
           {view.name && way === 'cloud' && !view.address && <ShareAddress key={view.address} view={view} set={set} />}
           <div className="dialog-actions">
             <Button type="button" onClick={close}>Cancel</Button>
-            <Button variant="primary" disabled={busy || !view.name || (way === 'cloud' && !view.address)} onClick={() => { setBusy(true); void attempt(async () => set(await request('share.start', { chatId: chat.id, files, way }))).finally(() => setBusy(false)); }}><Users size={15} aria-hidden="true" /> Share and invite</Button>
+            <Button variant="primary" disabled={busy || !view.name || (way === 'cloud' && !view.address)} onClick={() => { setBusy(true); void attempt(async () => set(await request('share.start', { chatId: chat.id, files, way, ...(group ? { group, out } : {}) }))).finally(() => setBusy(false)); }}><Users size={15} aria-hidden="true" /> Share and invite</Button>
           </div>
         </>}
       </div>

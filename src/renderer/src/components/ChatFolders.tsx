@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Folder, FolderMinus, FolderOpen, FolderPlus } from 'lucide-react';
+import { ChevronDown, ChevronRight, Folder, FolderMinus, FolderOpen, FolderPlus, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { ListedChat, Snapshot } from '../../../shared/contracts';
 import type { ChatFolder } from '../../../shared/folders';
@@ -38,12 +38,13 @@ export function sorted(shown: ListedChat[], data: Pick<Snapshot, 'folders'>) {
   };
 }
 
-export function FolderRow({ folder, chats, open, toggle, row }: { folder: ChatFolder; chats: ListedChat[]; open: boolean; toggle: () => void; row: (chat: ListedChat) => ReactNode }) {
+export function FolderRow({ folder, shared, chats, open, toggle, row }: { folder: ChatFolder; shared?: boolean; chats: ListedChat[]; open: boolean; toggle: () => void; row: (chat: ListedChat) => ReactNode }) {
   return (
     <>
       <button type="button" className="recent-item folder-item" aria-expanded={open} title={folder.name} onClick={toggle}>
         {open ? <FolderOpen size={15} aria-hidden="true" /> : <Folder size={15} aria-hidden="true" />}
         <span>{folder.name}</span>
+        {shared && <Users size={13} className="folder-shared" aria-label="Shared" />}
         <em aria-label={`${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}`}>{chats.length}</em>
         {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
       </button>
