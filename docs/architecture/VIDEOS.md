@@ -63,9 +63,32 @@ real bodies. The plane where things stand lies exactly on the pixels of the pict
 - A sun or a moon that is told about replaces the one in the background (`bare`).
 - Other models than free ones use the arrangements too when 3D is chosen.
 
+## Anime
+
+`Video.style` `anime` is the 3D of above with people. `isDeep` (`src/shared/videos.ts`) says whether a style is drawn in 3D; Blender stays with `solid`, because it would lose how the people are painted.
+
+- Five people in `resources/people/*.vrm`, by VRoid, free to use, change and pass on (see `LICENSE.txt` there). `scripts/make-people.mjs` makes them from the originals of 14 to 19 MB: about 4 MB each, 1.2 MB in the installer.
+- `src/scene3d/people.js` (with @pixiv/three-vrm, MIT) moves them by the second alone: breathing, blinking, the head, the arms (`ARM`), the face (`FACE`), the mouth. Only hair and cloth need the pictures before; seen out of order they settle first. They reckon in metres, so the person is moved before it gets its size.
+- The arrangement `people` of `layouts.ts` has one or two of them and a thing. Only the first one speaks, because there is one voice. The mouth moves with the moments of the words, not with the sounds themselves.
+- A page on the disk may load scripts but no other files, so each person lies beside it as `people-<name>.js`.
+- Another style later: a scene with people is marked to be drawn again, the others are kept.
+
+## Photos with depth
+
+The arrangement `photo` shows one of the person's own photos over the whole screen, and the camera moves through it (`photo.ts`, a small shader of its own, in flat videos too). How near everything is comes from
+Depth Anything V2 Small (Apache 2.0, 27 MB, the part `depth` of Milo media, downloaded on a click), which `depth.ts` runs in a process of its own (`depthProcess.ts`): about 1.3 seconds a photo on the processor. Without the model the camera moves over the flat photo.
+This is not a body that can be seen from behind. The programs that make one (TripoSR and others) want about 6 GB on the graphics card and a Python of their own, so Milo has none of them.
+
+## Clips by AI
+
+At most two scenes (`MOST_CLIPS`) can be a few seconds of film by an AI model, and only when the person chose for this video who films (`Video.clips`): the video model of Milo media on this computer, or Agnes,
+which is free and may learn from the description. Without either the choice is not shown. It is there for arranged videos only (free models, 3D, anime). The model that arranges the scenes writes what is filmed
+(`clipLayout`); `clips.ts` takes the clip apart into pictures once, in `parts/clip-<hash of who, shape and words>`, so a going back finds them again and a clip never runs on a clock of its own. It lasts as long as the scene, slower where it is shorter.
+A clip that fails is said in the talk, and the scene gets another arrangement.
+
 ## Changing one part
 
-A wish on a video is first read without a model (`tweak.ts`, `plainly`): louder, quieter, slower, darker, warmer, calmer, larger captions, 3D or flat, for the whole
+A wish on a video is first read without a model (`tweak.ts`, `plainly`): louder, quieter, slower, darker, warmer, calmer, larger captions, 3D, anime or flat, for the whole
 video or “scene 2”. Only what is not plain goes to a model, which may choose from the same list of changes or send the wish on to the script. `Video.mix` is the sound,
 `Video.tweak` and `VideoScene.tweak` are the look. A change of sound joins the film again without filming; a change of look films only the scenes it touches.
 “Take back” restores the version before (`parts/before`, ten at most).

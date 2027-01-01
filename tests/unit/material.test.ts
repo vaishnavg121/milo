@@ -89,7 +89,7 @@ test('a film is made from parts of the files: cuts beside the words, pictures ov
   const s = await folder();
   const repo = new Repository(path.join(s.base, 'milo.sqlite3'));
   const nothing = new Proxy({}, { get: () => () => undefined });
-  const media = new MediaService({ repo, secrets: new PluginSecrets(path.join(s.base, 'keys'), plain), fetch: async () => { throw Error('offline'); }, editor: () => ffmpeg, material: s.material, speech: nothing, voices: nothing, moods: nothing, music: nothing, effects: nothing, painter: nothing, card: async () => null, free: async () => null } as never);
+  const media = new MediaService({ repo, secrets: new PluginSecrets(path.join(s.base, 'keys'), plain), fetch: async () => { throw Error('offline'); }, editor: () => ffmpeg, material: s.material, speech: nothing, voices: nothing, moods: nothing, depth: nothing, music: nothing, effects: nothing, painter: nothing, card: async () => null, free: async () => null } as never);
   const use = async (name: string, args: object, secret = true) => { const r = await media.call({ root: s.root, secret }, name, args as never, signal()); return { ...r, text: r.content.map((c) => ('text' in c ? c.text : '')).join('\n') }; };
   try {
     const files = ['clips/talk.mp4', 'clips/oven.mov', 'tune.mp3', 'photos/rye.jpg', 'logo.svg'];
@@ -176,7 +176,7 @@ test('in such a folder the agents get the tools by themselves, in Work and in Mi
   const repo = new Repository(path.join(s.base, 'milo.sqlite3'));
   const ready = { ready: true, view: () => ({ state: 'ready', done: 1, total: 1, error: null }), cancel: () => {} };
   const nothing = { model: ready, close: () => {}, drawing: ready, video: ready };
-  const media = new MediaService({ repo, secrets: new PluginSecrets(path.join(s.base, 'keys'), plain), fetch: async () => { throw Error('offline'); }, editor: () => ffmpeg, material: s.material, speech: nothing, voices: nothing, moods: nothing, music: nothing, effects: nothing, painter: nothing, card: async () => null, free: async () => null } as never);
+  const media = new MediaService({ repo, secrets: new PluginSecrets(path.join(s.base, 'keys'), plain), fetch: async () => { throw Error('offline'); }, editor: () => ffmpeg, material: s.material, speech: nothing, voices: nothing, moods: nothing, depth: nothing, music: nothing, effects: nothing, painter: nothing, card: async () => null, free: async () => null } as never);
   let here = true;
   const plugins = new PluginService(repo, { secrets: new PluginSecrets(path.join(s.base, 'secrets'), plain), workspace: () => null, media, material: async () => here });
   try {

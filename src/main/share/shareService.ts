@@ -4,8 +4,9 @@ import path from 'node:path';
 import { boxOf, CLOSED, FILE_PART, LARGEST_FILE, textOf, tokenOf, type Entry, type Knock, type Lock } from '../../../relay/src/shareProtocol';
 import type { Message } from '../../shared/contracts';
 import { relayAddress } from '../../shared/phone';
-import { INVITE_MS, LARGEST_SHOWN, nearAddresses, plainName, readShareLink, shareContent, shareLink, type ShareContent, type SharedBranch, type SharedFile, type SharedMessage, type ShareGroup, type SharePerson, type SharePreview, type ShareWay, type ShareView, type TheirShare } from '../../shared/share';
-import { BoxLink } from './boxLink';
+import { GIT_ADDRESS, GIT_LOGIN, INVITE_MS, LARGEST_SHOWN, nearAddresses, plainName, readShareLink, shareContent, shareLink, type ShareContent, type SharedBranch, type SharedFile, type SharedMessage, type ShareGroup, type SharePerson, type SharePreview, type ShareWay, type ShareView, type TheirShare } from '../../shared/share';
+import { BoxLink, type Line } from './boxLink';
+import { GitLink, repoOf, statusOf, type Hub } from './gitLink';
 import { pictureType } from '../files/kinds';
 import type { OwnBoxes } from './ownBox';
 import type { PageChat } from './pageService';
@@ -13,9 +14,10 @@ import { attachedTo, mark, pieceOf, withoutFolders, type PieceDeps } from './pie
 import { answerText, digitsOf, doorOf, epochKey, fileKey, identityOf, inviteCode, isSigned, lockFor, newNumber, openEntry, openKnock, openPart, promiseOf, sealEntry, sealKnock, sealPart, sign, unlock, type Identity } from './seal';
 
 type Guest = { name: string; sign: string; lock: string; promise: string; ask: string; number: string; digits: string | null };
-type Invite = { n: number; token: string; until: number; sent: boolean; guest: Guest | null };
+type Invite = { n: number; token: string; until: number; sent: boolean; guest: Guest | null; /** At GitHub. */ login?: string };
+type Pending = { seq: number; id: string; mark: string | null };
 /** What this Milo put into a box: its own numbers, and a mark of each piece as the others have it. */
-type Out = { seq: number; told: Record<string, string>; pending: { seq: number; id: string; mark: string | null } | null; /** Files in the box. Null: it cannot go, for example because it is too large. */ files?: Record<string, SharedFile | null> };
+type Out = { seq: number; told: Record<string, string>; pending: Pending | Pending[] | null; /** Files in the box. Null: it cannot go, for example because it is too large. */ files?: Record<string, SharedFile | null> };
 /** A conversation of the user that goes on from a shared one. */
 type Branch = { id: string; chatId: string; after: string | null; at: string; files?: boolean; room?: true };
 type Mine = Out & {
@@ -29,11 +31,11 @@ type Theirs = {
   box: string; address: string; owner: { sign: string; lock: string }; by: string; title: string; at: string;
   phase: TheirShare['phase']; code: string; number: string; ask: string; digits: string | null; why: string;
   /** The box lies on the other's computer, which is there. */ near?: string[];
-  locks: Lock[]; news: boolean; branches?: Branch[]; out?: Out; group?: ShareGroup;
+  locks: Lock[]; news: boolean; branches?: Branch[]; out?: Out; group?: ShareGroup; /** The user's own account at GitHub, where the box lies there. */ login?: string;
 };
 /** What others wrote, as it was read from a box. `people`: everybody the owner ever let in, by their key. */
 type Copy = { last: number; seqs: Record<string, number>; people: Record<string, string>; list: SharedMessage[]; branches: (Omit<SharedBranch, 'by'> & { writer: string })[] };
-type Saved = { mine: Mine[]; theirs: Theirs[]; name: string; address: string };
+type Saved = { mine: Mine[]; theirs: Theirs[]; name: string; address: string; left?: { title: string; url: string }[] };
 type Deps = {
   store: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
   /** The file with this Milo's identity for sharing, and how it is kept secret there. */
@@ -55,6 +57,10 @@ type Deps = {
   label: PieceDeps['label'];
   /** Boxes on this computer. */
   own: Pick<OwnBoxes, 'open' | 'drop' | 'close' | 'here' | 'near'>;
+  /** GitHub, as the user is signed in there. */
+  hub: Hub;
+  /** Test seams. */
+  hubPace?: { lookMs: number; paceMs: number };
   /** The address that phones use, unless the user has one only for sharing. */
   relay: () => string;
   changed: () => void;
@@ -68,10 +74,15 @@ const MOST_PEOPLE = 19;
 const ABOUT = 'about';
 const MOST_BRANCHES = 50;
 const MOST_ROOMS = 200;
+/** A repository at GitHub is no place for films. */
+const LARGEST_AT_GIT = 25 * 1024 * 1024;
+/** What goes together in one commit. */
+const LARGEST_BATCH = 900_000;
 /** A conversation that began only now is a new one. An older one was private until somebody moved it. */
 const JUST_BEGUN = 10_000;
 const hashOf = (bytes: Uint8Array) => textOf(new Uint8Array(createHash('sha256').update(bytes).digest()));
 /** Only a name: no folders, and nothing that Windows reads in another way. */
+const atGit = (s: Mine | Theirs) => GIT_ADDRESS.test(s.address);
 const plainFile = (name: string) => (name.split(/[\\/]/).at(-1) || '').replace(/[\p{C}\p{Z}<>:"|?*]+/gu, ' ').trim().replace(/[. ]+$/, '').slice(-150) || 'File';
 const isMine = (s: Mine | Theirs): s is Mine => 'salt' in s;
 const outOf = (s: Mine | Theirs): Out => (isMine(s) ? s : (s.out ??= { seq: 0, told: {}, pending: null }));
@@ -89,7 +100,7 @@ const mainOf = (s: Mine | Theirs) => (isMine(s) && !s.group ? [s.chatId] : []);
 export class ShareService {
   private me: Identity | null = null;
   private saved: Saved;
-  private links = new Map<string, BoxLink>();
+  private links = new Map<string, Line>();
   private working = new Map<string, Promise<void>>();
   private seen = new Map<string, string>();
   /** After an error Milo waits longer each time, so that a full box is not sent the same film again and again. */
@@ -171,13 +182,13 @@ export class ShareService {
 
   view(): ShareView {
     return {
-      name: this.saved.name, address: this.address().replace(/^ws/, 'http'),
+      name: this.saved.name, address: this.address().replace(/^ws/, 'http'), left: this.saved.left || [],
       mine: this.saved.mine.map((m) => {
         const link = this.links.get(m.box);
         return {
-          box: m.box, chatId: m.chatId, title: m.title, address: m.address.replace(/^ws/, 'http'), way: m.way || 'cloud', ending: m.ending, size: m.size,
-          people: m.people.map(({ key, name, at }) => ({ key, name, at })),
-          invites: m.invites.map((i) => ({ token: i.token, until: i.until, link: i.guest ? null : this.linkOf(m, i), guest: i.guest && { name: i.guest.name, digits: i.guest.digits } })),
+          box: m.box, chatId: m.chatId, title: m.title, address: atGit(m) ? repoOf(m.address).url : m.address.replace(/^ws/, 'http'), way: m.way || 'cloud', ending: m.ending, size: m.size,
+          people: m.people.map(({ key, name, at, login }) => ({ key, name, at, login })),
+          invites: m.invites.map((i) => ({ token: i.token, login: i.login, until: i.until, link: i.guest ? null : this.linkOf(m, i), guest: i.guest && { name: i.guest.name, digits: i.guest.digits } })),
           state: m.lost ? 'wrong' : link?.state || 'away', error: m.refused ? 'Another Milo shares at this address, and only that one can. Set up a relay of your own with another name.' : m.lost ? 'The online copy is gone.' : link?.error || '',
           waiting: m.ending ? 0 : this.news(m).length + this.missing(m).length, files: Boolean(m.withFiles), group: m.group || null, chats: m.group ? [...(m.rooms || []).map((r) => r.chatId), ...Object.keys(m.out || {})].map((id) => ({ chatId: id, title: this.deps.chat(id)?.title || '', on: !m.out?.[id] })) : [], answers: this.copies.get(m.box)?.branches.length || 0, news: Boolean(m.news),
         };
@@ -192,7 +203,7 @@ export class ShareService {
   private shown(t: Theirs): TheirShare {
     const link = this.links.get(t.box);
     const canAnswer = t.phase === 'reading' && Boolean(this.me && this.copies.get(t.box)?.people[this.me.sign]);
-    return { own: false, group: t.group || null, way: t.near ? 'own' : 'cloud', canAnswer, box: t.box, title: t.title, by: t.by, at: t.at, phase: t.phase, digits: t.digits, news: t.news, state: link?.state || 'away', error: t.why || link?.error || '' };
+    return { own: false, group: t.group || null, way: t.near ? 'own' : atGit(t) ? 'github' : 'cloud', canAnswer, box: t.box, title: t.title, by: t.by, at: t.at, phase: t.phase, digits: t.digits, news: t.news, state: link?.state || 'away', error: t.why || link?.error || '' };
   }
   private address = () => this.saved.address || this.deps.relay();
   set({ name, address }: { name?: string; address?: string }) {
@@ -241,7 +252,7 @@ export class ShareService {
     if (!m) throw Error('This is not shared any more.');
     return m;
   }
-  async share(chatId: string, withFiles = false, way: ShareWay = 'cloud', group?: { kind: ShareGroup; out: string[] }) {
+  async share(chatId: string, withFiles = false, way: ShareWay = 'cloud', group?: { kind: ShareGroup; out: string[] }, login = '') {
     const inside = group && this.inside(group.kind, chatId);
     if (inside && inside.chats.length > MOST_ROOMS) throw Error(`A shared ${group.kind} holds up to ${MOST_ROOMS} chats.`);
     const why = !group && this.deps.refuse(chatId);
@@ -249,13 +260,15 @@ export class ShareService {
     if (!this.saved.name) throw Error('Write the name that the others should see first.');
     if (this.saved.mine.some((m) => m.chatId === chatId && !m.ending)) return this.view();
     if (this.saved.mine.length >= MOST_SHARES) throw Error(`Milo shares up to ${MOST_SHARES} chats at once.`);
-    const address = way === 'own' ? '' : this.address();
-    if (!address && way !== 'own') throw Error('Set up your Cloudflare address first.');
+    let address = way === 'cloud' ? this.address() : '';
+    if (!address && way === 'cloud') throw Error('Set up your Cloudflare address first.');
     const me = await this.identity();
     const salt = textOf(new Uint8Array(randomBytes(16)));
+    const box = await boxOf(me.sign, salt);
+    if (way === 'github') address = await this.newRepository(box, login);
     const m: Mine = {
-      box: await boxOf(me.sign, salt), salt, chatId, title: inside ? inside.name : this.deps.chat(chatId)!.title, address, made: false, epoch: 1, seq: 0, people: [], dirty: false,
-      invites: [], next: 1, told: {}, pending: null, size: 0, ending: false, lost: false, withFiles, ...(way === 'own' ? { way } : {}),
+      box, salt, chatId, title: inside ? inside.name : this.deps.chat(chatId)!.title, address, made: false, epoch: 1, seq: 0, people: [], dirty: false,
+      invites: [], next: 1, told: {}, pending: null, size: 0, ending: false, lost: false, withFiles, ...(way !== 'cloud' ? { way } : {}),
       ...(group ? { group: group.kind, rooms: inside!.chats.filter((c) => !group.out.includes(c)).map(roomOf), out: Object.fromEntries(inside!.chats.filter((c) => group.out.includes(c)).map((c) => [c, 'chosen' as const])) } : {}),
     };
     if (way === 'own') {
@@ -266,10 +279,16 @@ export class ShareService {
       }
     }
     this.saved.mine.push(m);
-    await this.newInvite(m);
+    // The repository is there now, so it stays on the list even when the person cannot be invited.
+    let wrong = '';
+    await this.newInvite(m, login).catch((e: Error) => {
+      if (way !== 'github') throw e;
+      wrong = e.message;
+    });
     this.openMine(m);
     this.watch();
     this.keep();
+    if (wrong) throw Error(`The repository is there, but nobody is invited yet. ${wrong}`);
     return this.view();
   }
   /**
@@ -313,28 +332,59 @@ export class ShareService {
     await this.working.get(box);
     return this.view();
   }
-  private async newInvite(m: Mine) {
+  private async newRepository(box: string, login: string) {
+    const me = await this.deps.hub.me();
+    await this.person(login, me);
+    const name = `milo-shared-${box.slice(0, 12)}`;
+    await this.deps.hub.call('/user/repos', { method: 'POST', body: { name, description: 'A chat that Milo shares. Everything in here is encrypted.', private: true, auto_init: true, has_issues: false, has_projects: false, has_wiki: false } });
+    return `github:${me}/${name}`;
+  }
+  private async person(login: string, me: string) {
+    if (!GIT_LOGIN.test(login)) throw Error('Write the GitHub name of the person first.');
+    if (login.toLowerCase() === me.toLowerCase()) throw Error('That is your own GitHub account.');
+    await this.deps.hub.call(`/users/${login}`).catch((e: Error) => {
+      throw statusOf(e) === 404 ? Error(`GitHub knows nobody called “${login}”.`) : e;
+    });
+  }
+  /** Nobody of this name is in the chat, or on the way into it, any more. */
+  private async outOfRepository(m: Mine, login?: string) {
+    const same = (x: { login?: string }) => x.login?.toLowerCase() === login!.toLowerCase();
+    if (!login || !atGit(m) || m.people.some(same) || m.invites.some(same)) return;
+    const at = `/repos/${repoOf(m.address).full}`;
+    const open = (await (await this.deps.hub.call(`${at}/invitations?per_page=100`)).json()) as { id: number; invitee: { login: string } | null }[];
+    const one = open.find((i) => i.invitee && same(i.invitee));
+    await this.deps.hub.call(one ? `${at}/invitations/${one.id}` : `${at}/collaborators/${login}`, { method: 'DELETE' }).catch((e) => {
+      if (statusOf(e) !== 404) throw e;
+    });
+  }
+  private async newInvite(m: Mine, login = '') {
     if (m.people.length + m.invites.length >= MOST_PEOPLE) throw Error(`A chat can be shared with up to ${MOST_PEOPLE} people.`);
+    if (atGit(m)) {
+      await this.person(login, await this.deps.hub.me());
+      await this.deps.hub.call(`/repos/${repoOf(m.address).full}/collaborators/${login}`, { method: 'PUT', body: { permission: 'push' } });
+    }
     const n = m.next++;
-    m.invites.push({ n, token: await tokenOf(doorOf(inviteCode(this.me!, m.box, n))), until: Date.now() + INVITE_MS, sent: false, guest: null });
+    m.invites.push({ n, ...(atGit(m) ? { login } : {}), token: await tokenOf(doorOf(inviteCode(this.me!, m.box, n))), until: Date.now() + INVITE_MS, sent: false, guest: null });
   }
   private linkOf(m: Mine, i: Invite) {
     return this.me && shareLink({ name: this.saved.name, ...(m.way === 'own' ? { address: '', near: this.deps.own.near } : { address: m.address }), box: m.box, sign: this.me.sign, lock: this.me.lock, code: inviteCode(this.me, m.box, i.n) });
   }
-  async invite(box: string) {
+  async invite(box: string, login?: string) {
     const m = this.need(box);
     if (m.ending) throw Error('This chat is not shared any more.');
     await this.identity();
-    await this.newInvite(m);
+    await this.newInvite(m, login);
     this.keep();
     this.work(m);
     return this.view();
   }
   async uninvite(box: string, token: string) {
     const m = this.need(box);
+    const login = m.invites.find((i) => i.token === token)?.login;
     m.invites = m.invites.filter((i) => i.token !== token);
     this.keep();
     await this.links.get(box)?.ask({ t: 'uninvite', token }).catch(() => {});
+    await this.outOfRepository(m, login);
     return this.view();
   }
   /** The user compared the digits. Only now does the other get a key. */
@@ -345,7 +395,7 @@ export class ShareService {
     const { name, sign: key, lock } = invite.guest;
     if (yes) {
       if (this.links.get(box)?.state !== 'ready') throw Error('Milo is not connected now. Try again in a moment.');
-      m.people = [...m.people.filter((p) => p.key !== key), { key, lock, name, at: new Date().toISOString() }];
+      m.people = [...m.people.filter((p) => p.key !== key), { key, lock, name, at: new Date().toISOString(), ...(invite.login ? { login: invite.login } : {}) }];
       m.dirty = true;
       this.keep();
       this.work(m);
@@ -357,13 +407,15 @@ export class ShareService {
   /** They get nothing new from now on. What they have, they have. */
   async remove(box: string, key: string) {
     const m = this.need(box);
-    if (!m.people.some((p) => p.key === key)) return this.view();
+    const person = m.people.find((p) => p.key === key);
+    if (!person) return this.view();
     m.people = m.people.filter((p) => p.key !== key);
     m.epoch++;
     m.dirty = true;
     this.keep();
     this.work(m);
     await this.working.get(box);
+    await this.outOfRepository(m, person.login);
     return this.view();
   }
   /** Deletes the online copy. Without a connection it stays on the list until that is done. */
@@ -399,9 +451,19 @@ export class ShareService {
     this.saved.mine = this.saved.mine.filter((x) => x !== m);
     this.keep();
   }
+  forgetLeft(url: string) {
+    this.saved.left = this.saved.left?.filter((l) => l.url !== url);
+    this.keep();
+    return this.view();
+  }
+  private lineTo(s: Mine | Theirs, deps: ConstructorParameters<typeof BoxLink>[0]): Line {
+    if (!atGit(s)) return new BoxLink(deps);
+    const own = isMine(s);
+    return new GitLink({ ...deps, hub: this.deps.hub, owner: own ? this.me!.sign : s.owner.sign, login: own ? repoOf(s.address).owner : s.login!, ...this.deps.hubPace });
+  }
   private openMine(m: Mine) {
     if (this.closed || this.links.has(m.box)) return;
-    this.links.set(m.box, new BoxLink({
+    this.links.set(m.box, this.lineTo(m, {
       addresses: () => [m.way === 'own' ? this.deps.own.here : m.address], box: m.box, me: this.me!, firstPauseMs: this.deps.firstPauseMs, changed: this.deps.changed,
       as: () => ({ as: 'owner', salt: m.salt, make: !m.made && !m.ending }),
       entered: (said) => {
@@ -409,7 +471,7 @@ export class ShareService {
         m.lost = false;
         m.size = said.size;
         // The last piece arrived although its answer did not.
-        if (m.pending && said.mine >= m.pending.seq) this.told(m);
+        this.told(m, said.mine);
         // Milo's own data here are older than the box, for example after a copy of the computer was put back.
         if (said.mine > m.seq) [m.seq, m.told, m.pending] = [said.mine, {}, null];
         this.keep();
@@ -434,15 +496,20 @@ export class ShareService {
       },
     }));
   }
-  private told(m: Out) {
-    const { seq, id, mark } = m.pending!;
-    if (mark === null) for (const one of id.split(' ')) delete m.told[one];
-    else m.told[id] = mark;
-    m.seq = seq;
-    m.pending = null;
+  /** Everything up to this number has arrived. */
+  private told(m: Out, upTo: number) {
+    const all = [m.pending || []].flat();
+    for (const { seq, id, mark } of all) {
+      if (seq > upTo) continue;
+      if (mark === null) for (const one of id.split(' ')) delete m.told[one];
+      else m.told[id] = mark;
+      m.seq = seq;
+    }
+    const open = all.filter((p) => p.seq > upTo);
+    m.pending = open.length ? open : null;
   }
   /** What the others do not have yet. */
-  private news(s: Mine | Theirs, only?: Branch): { id: string; mark: string | null; content: ShareContent }[] {
+  private news(s: Mine | Theirs, only?: Branch): Piece[] {
     const m = outOf(s);
     const all: { id: string; content: ShareContent }[] = [];
     if (isMine(s) && !only) {
@@ -491,8 +558,9 @@ export class ShareService {
     const link = this.links.get(m.box);
     if (link?.state !== 'ready') return;
     if (m.ending) {
-      const { gone } = await link.ask<{ gone: boolean }>({ t: 'end' });
+      const { gone, left } = await link.ask<{ gone: boolean; left?: string }>({ t: 'end' });
       if (!gone) throw Error('The online copy is still there. Milo tries again.');
+      if (left) this.saved.left = [...(this.saved.left || []), { title: m.title, url: left }];
       return this.dropMine(m);
     }
     if (m.dirty) {
@@ -507,22 +575,39 @@ export class ShareService {
       await link.ask({ t: 'invite', token: i.token, until: i.until });
       i.sent = true;
     }
-    for (const p of this.news(m)) {
+    for (const some of this.together(link, this.news(m))) {
       if (m.ending || m.dirty) break;
-      const size = await this.put(link, m, p, m.epoch, epochKey(this.me!, m.box, m.epoch));
+      const size = await this.put(link, m, some, m.epoch, epochKey(this.me!, m.box, m.epoch));
       if (size) m.size = size;
     }
     if (!m.ending && !m.dirty) await this.bringFiles(link, m);
     link.error = '';
     this.keep();
   }
-  private async put(link: BoxLink, s: Mine | Theirs, p: { id: string; mark: string | null; content: ShareContent }, epoch: number, key: Uint8Array) {
+  /** As many pieces as this way takes at once. */
+  private together(link: Line, news: Piece[]) {
+    const all: Piece[][] = [];
+    let size = 0;
+    for (const p of news) {
+      const own = JSON.stringify(p.content).length;
+      if (!all.length || all.at(-1)!.length >= (link.batch || 1) || size + own > LARGEST_BATCH) {
+        all.push([]);
+        size = 0;
+      }
+      all.at(-1)!.push(p);
+      size += own;
+    }
+    return all;
+  }
+  private async put(link: Line, s: Mine | Theirs, some: Piece[], epoch: number, key: Uint8Array) {
     const out = outOf(s);
+    const first = out.seq + 1;
     // Written down first: after a crash Milo can tell from the number whether it arrived.
-    out.pending = { seq: out.seq + 1, id: p.id, mark: p.mark };
+    out.pending = some.map((p, i) => ({ seq: first + i, id: p.id, mark: p.mark }));
     this.keep(false);
-    const { size } = await link.ask<{ size?: number }>({ t: 'put', entry: sealEntry(this.me!, s.box, out.seq + 1, epoch, key, p.content) });
-    this.told(out);
+    const [entry, ...more] = some.map((p, i) => sealEntry(this.me!, s.box, first + i, epoch, key, p.content));
+    const { size } = await link.ask<{ size?: number }>({ t: 'put', entry, ...(more.length ? { more } : {}) });
+    this.told(out, first + some.length - 1);
     return size;
   }
   /** What the user wrote in conversations of their own that go on from this one. */
@@ -530,10 +615,10 @@ export class ShareService {
     const link = this.links.get(t.box);
     if (link?.state !== 'ready' || !this.shown(t).canAnswer) return;
     const news = this.news(t);
-    for (const p of news) {
+    for (const some of this.together(link, news)) {
       const lock = t.locks.reduce<Lock | null>((a, b) => (a && a.epoch > b.epoch ? a : b), null);
       if (!lock || !this.saved.theirs.includes(t)) return;
-      await this.put(link, t, p, lock.epoch, unlock(this.me!, t.owner.lock, t.box, lock));
+      await this.put(link, t, some, lock.epoch, unlock(this.me!, t.owner.lock, t.box, lock));
     }
     await this.bringFiles(link, t);
     link.error = '';
@@ -554,7 +639,7 @@ export class ShareService {
    * One file at a time, after all messages, and then once more from the beginning: so a new message never waits for a
    * long film. A message names its file only when all of it is there.
    */
-  private async bringFiles(link: BoxLink, s: Mine | Theirs) {
+  private async bringFiles(link: Line, s: Mine | Theirs) {
     const files = (outOf(s).files ??= {});
     const wanted = new Set(this.wanted(s).map((a) => a.id));
     for (const id of Object.keys(files)) {
@@ -566,7 +651,7 @@ export class ShareService {
     const [next] = this.missing(s);
     if (!next) return;
     const bytes = await this.deps.original(next.id);
-    if (!bytes?.length || bytes.length > LARGEST_FILE) files[next.id] = null;
+    if (!bytes?.length || bytes.length > (atGit(s) ? LARGEST_AT_GIT : LARGEST_FILE)) files[next.id] = null;
     else {
       const parts = Math.ceil(bytes.length / FILE_PART);
       const key = fileKey(this.me!, s.box, next.id);
@@ -690,11 +775,17 @@ export class ShareService {
     if (known && live(known) && (known.phase === 'reading' || known.code === link.code)) return { box: link.box };
     if (this.saved.theirs.length >= 100) throw Error('Remove a chat that you do not read any more first.');
     if (known) this.dropTheirs(known);
+    let login = '';
+    if (GIT_ADDRESS.test(link.address)) {
+      login = await this.deps.hub.me();
+      // Never into a repository of one's own, whatever the invitation says.
+      if (repoOf(link.address).owner.toLowerCase() === login.toLowerCase()) throw Error('That invitation leads to your own GitHub account.');
+    }
     const number = newNumber();
     const t: Theirs = {
       box: link.box, address: link.address, owner: { sign: link.sign, lock: link.lock }, by: link.name, title: `A chat of ${link.name}`, at: new Date().toISOString(),
       phase: 'asking', code: link.code, number, ask: sealKnock(link.code, link.box, 'ask', { name: this.saved.name, sign: me.sign, lock: me.lock, promise: promiseOf(number) }), digits: null, why: '',
-      locks: [], news: false, ...(link.near ? { near: link.near } : {}),
+      locks: [], news: false, ...(link.near ? { near: link.near } : {}), ...(login ? { login } : {}),
     };
     this.saved.theirs.unshift(t);
     this.keep();
@@ -806,14 +897,14 @@ export class ShareService {
       this.keep();
       return true;
     };
-    this.links.set(t.box, new BoxLink({
+    this.links.set(t.box, this.lineTo(t, {
       addresses: () => (t.near?.length ? t.near : [t.address]), box: t.box, me: this.me!, firstPauseMs: this.deps.firstPauseMs, changed: this.deps.changed,
       as: () => (member ? { as: 'member' } : { as: 'guest', token: doorOf(t.code) }),
       entered: (said) => {
         if (said.as === 'guest') return void this.links.get(t.box)?.ask({ t: 'knock', text: t.ask }).catch(() => {});
         t.locks = said.locks;
         const out = outOf(t);
-        if (out.pending && said.mine >= out.pending.seq) this.told(out);
+        this.told(out, said.mine);
         if (said.mine > out.seq) Object.assign(out, { seq: said.mine, told: {}, pending: null });
         if (t.phase !== 'reading') Object.assign(t, { phase: 'reading', code: '', number: '', ask: '', why: '' });
         this.keep();
@@ -952,6 +1043,7 @@ export class ShareService {
     this.deps.own.close();
   }
 }
+type Piece = { id: string; mark: string | null; content: ShareContent };
 const roomOf = (chatId: string): Branch => ({ id: randomUUID(), chatId, after: null, at: new Date().toISOString(), room: true });
 const live = (t: Theirs) => t.phase === 'asking' || t.phase === 'reading';
 const pieceTitle = (title: string, deps: PieceDeps) => withoutFolders(deps.clean(title), deps.folder).slice(0, 300);

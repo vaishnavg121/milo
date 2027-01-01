@@ -16,9 +16,14 @@ export type VideoTune = keyof typeof VIDEO_TUNES;
 /** How one scene becomes the next. */
 export const VIDEO_TURNS = { cut: 'Straight cut', slide: 'Slides away', wipe: 'Wipes across', open: 'Opens in a circle', fade: 'Fades' } as const;
 export type VideoTurn = keyof typeof VIDEO_TURNS;
-/** How the pictures are made. `solid`: real light, glass, shadows and reflections. */
-export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D' } as const;
+/** How the pictures are made. `solid`: real light, glass, shadows and reflections. `anime`: the same with people. */
+export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D', anime: 'Anime' } as const;
 export type VideoStyle = keyof typeof VIDEO_STYLES;
+/** Drawn in 3D: `anime` is that too, with people who speak the words. */
+export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime';
+/** Who films up to two scenes as short clips by AI. Without one, nobody does. */
+export const VIDEO_CLIPS = { here: 'By this computer (takes long)', agnes: 'By Agnes (free, may learn from the description)' } as const;
+export type VideoClips = keyof typeof VIDEO_CLIPS;
 /** Changes to the finished sound and its tempo: loudness in decibels, the others as factors. */
 export type VideoMix = { voice?: number; music?: number; effects?: number; speed?: number; /** The size of the captions. */ words?: number };
 /** Changes to how it looks, on top of what is drawn. `warmth` goes from -1 to 1, the others are factors. */
@@ -78,6 +83,7 @@ export type Video = {
   style?: VideoStyle;
   /** Blender draws the 3D of the finished film, when it is on this computer. */
   blender?: boolean;
+  clips?: VideoClips;
   /** The learned look it follows, as it was then. */
   learned?: VideoLook;
   mix?: VideoMix;
@@ -109,11 +115,12 @@ export type Video = {
   createdAt: string;
 };
 export type VideoShown = Omit<Video, 'chatId'> & { /** The last change that can be taken back, in the words it was asked for. */ back: string | null; folder: string | null; /** Something was changed after the film was made. */ old: boolean };
-export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
+export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** Who can make clips now. */ clips?: VideoClips[]; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 export const videoVoiceSchema = z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]) as unknown as z.ZodType<VideoVoice>;
 export const videoStyleSchema = z.enum(Object.keys(VIDEO_STYLES) as [VideoStyle, ...VideoStyle[]]);
+export const videoClipsSchema = z.enum(['none', ...Object.keys(VIDEO_CLIPS)] as ['none', ...VideoClips[]]);
 export const videoMixSchema = z.strictObject({ voice: z.number().min(-24).max(10).optional(), music: z.number().min(-24).max(10).optional(), effects: z.number().min(-24).max(10).optional(), speed: z.number().min(0.7).max(1.4).optional(), words: z.number().min(0.75).max(1.35).optional() });
 export const videoTurnSchema = z.enum(Object.keys(VIDEO_TURNS) as [VideoTurn, ...VideoTurn[]]);
 export const videoTuneSchema = z.enum(Object.keys(VIDEO_TUNES) as [VideoTune, ...VideoTune[]]);
@@ -126,7 +133,7 @@ export type VideoOperations = {
   'videos.go': { input: { id: string }; output: VideosView };
   /** A change in the user's own words, for one scene or for all. */
   'videos.say': { input: { id: string; text: string; scene?: string }; output: VideosView };
-  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; style?: VideoStyle; /** The id of a learned look. */ look?: string; mix?: VideoMix; blender?: boolean; captions?: boolean; sounds?: boolean; models?: RoutineModels; skill?: { id: string; on: boolean } }; output: VideosView };
+  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; style?: VideoStyle; /** The id of a learned look. */ look?: string; mix?: VideoMix; blender?: boolean; clips?: VideoClips | 'none'; captions?: boolean; sounds?: boolean; models?: RoutineModels; skill?: { id: string; on: boolean } }; output: VideosView };
   /** What a skill of this video says, before the user's yes to it. */
   'videos.skill': { input: { id: string; skill: string }; output: SkillText };
   'videos.scene': { input: { id: string; scene: string; say?: string; show?: string; move?: -1 | 1; remove?: boolean }; output: VideosView };

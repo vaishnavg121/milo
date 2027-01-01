@@ -107,7 +107,8 @@ import { Material } from './media/material';
 import { MediaService } from './media/service';
 import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
-import { DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
+import { Depth } from './video/depth';
+import { DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
 import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
@@ -551,6 +552,7 @@ let fontLibrary: FontLibrary;
 let plugins: PluginService;
 let packages: PluginPackages;
 let media: MediaService;
+let depth: Depth;
 /** What Milo's media tools can do changed: the Plugins page and plans that wait for a yes show it. */
 async function mediaChanged<T>(work: Promise<T>) {
   const done = await work;
@@ -1051,6 +1053,7 @@ function createSharing() {
     label: (runtime) => (runtime?.startsWith('milo:') ? 'Milo' : runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode')),
     original: (id) => attachments.original(id),
     own: new OwnBoxes(join(app.getPath('userData'), 'shared', 'own'), { get: () => store.get('share.port', 0), set: (port) => store.set('share.port', port) }),
+    hub: { me: () => github.hub.me(), call: (path, init) => github.hub.call(path, init) },
     begin: async (title, file, text) => {
       const { id } = repository.createChat(title);
       // What other people wrote goes to no free service that learns from it.
@@ -1214,7 +1217,7 @@ async function dispatch(operation: Operation, input: any) {
       case 'share.view': return s.view();
       case 'share.set': return s.set(input);
       case 'share.preview': return s.preview(input.chatId, input.group);
-      case 'share.start': return s.share(input.chatId, input.files, input.way, input.group && { kind: input.group, out: input.out || [] });
+      case 'share.start': return s.share(input.chatId, input.files, input.way, input.group && { kind: input.group, out: input.out || [] }, input.login);
       case 'share.room': return s.room(input.box, input.chatId, input.on);
       case 'share.files': return s.files(input.chatId, input.on);
       case 'share.picture': return s.picture(input.box, input.place, input.file);
@@ -1225,7 +1228,8 @@ async function dispatch(operation: Operation, input: any) {
         await s.save(input.box, input.place, input.file, target.filePath);
         return true;
       }
-      case 'share.invite': return s.invite(input.box);
+      case 'share.invite': return s.invite(input.box, input.login);
+      case 'share.left': return s.forgetLeft(input.url);
       case 'share.uninvite': return s.uninvite(input.box, input.token);
       case 'share.decide': return s.decide(input.box, input.token, input.yes);
       case 'share.remove': return s.remove(input.box, input.key);
@@ -3044,7 +3048,9 @@ if (ownInstance)
         letters: () => (app.isPackaged ? join(process.resourcesPath, 'captions.ttf') : join(app.getAppPath(), 'resources', 'captions.ttf')),
         folder: join(app.getPath('userData'), 'material'),
       });
+      depth = new Depth(mediaModel('depth-anything-v2-small', 'depth', DEPTH_MODEL), mediaProcess('depth.js', 'Milo depth'));
       media = new MediaService({
+        depth,
         material,
         repo: repository,
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'media')),
@@ -3261,6 +3267,9 @@ if (ownInstance)
         fonts: () => (app.isPackaged ? join(process.resourcesPath, 'fonts') : join(app.getAppPath(), 'build', 'fonts')),
         drawings: () => (app.isPackaged ? join(process.resourcesPath, 'drawings.json') : join(app.getAppPath(), 'resources', 'drawings.json')),
         band: () => (app.isPackaged ? join(process.resourcesPath, 'band.ogg') : join(app.getAppPath(), 'resources', 'band.ogg')),
+        photo: (file, stop) => depth.photo(file, stop),
+        clips: { by: () => media?.filmers() ?? [], make: (...a) => media.clip(...a) },
+        people: () => (app.isPackaged ? join(process.resourcesPath, 'people') : join(app.getAppPath(), 'resources', 'people')),
         solid: () => (app.isPackaged ? join(process.resourcesPath, 'solid.js') : join(app.getAppPath(), 'resources', 'solid.js')),
         blender: () => {
           const program = (blenderAt ??= { program: findBlender() }).program;

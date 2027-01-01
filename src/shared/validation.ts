@@ -1,3 +1,4 @@
+import { GIT_LOGIN } from './share';
 import { TELLS, type TellKind } from './tells';
 import { REPO } from './github';
 import { WIDGETS } from './home';
@@ -14,11 +15,12 @@ import { ABOUT_MOST } from './projectMemory';
 import { PLACES } from './posts';
 import { ROUTINE_LIMITS, routineRulesSchema, routineStepSchema, routineTimeSchema } from './routines';
 import { cutChangeSchema } from './cuts';
-import { VIDEO_KINDS, VIDEO_SHAPES, videoTuneSchema, videoTurnSchema, videoStyleSchema, videoMixSchema, videoVoiceSchema, type VideoKind, type VideoShape } from './videos';
+import { VIDEO_KINDS, VIDEO_SHAPES, videoTuneSchema, videoTurnSchema, videoClipsSchema, videoStyleSchema, videoMixSchema, videoVoiceSchema, type VideoKind, type VideoShape } from './videos';
 import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
 const id = z.uuid();
 const shareBox = z.string().regex(/^[0-9a-f]{40}$/);
+const gitLogin = z.string().regex(GIT_LOGIN);
 const shareKey = z.string().regex(/^[\w-]{43}$/);
 const githubRepo = z.string().regex(REPO);
 const githubPage = z.number().int().min(1).max(1000);
@@ -777,7 +779,7 @@ export const schemas = {
   'videos.create': z.strictObject({ idea: z.string().trim().min(3).max(8000), shape: z.enum(Object.keys(VIDEO_SHAPES) as [VideoShape, ...VideoShape[]]), length: z.number().int().min(10).max(90), models: routineModels, kind: z.enum(Object.keys(VIDEO_KINDS) as [VideoKind, ...VideoKind[]]).optional(), style: videoStyleSchema.optional(), look: id.optional(), blender: z.boolean().optional() }),
   'videos.go': z.strictObject({ id }),
   'videos.say': z.strictObject({ id, text: z.string().trim().min(1).max(4000), scene: id.optional() }),
-  'videos.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), voice: videoVoiceSchema.optional(), music: videoTuneSchema.optional(), turn: videoTurnSchema.optional(), style: videoStyleSchema.optional(), look: id.optional(), mix: videoMixSchema.optional(), blender: z.boolean().optional(), captions: z.boolean().optional(), sounds: z.boolean().optional(), models: routineModels.optional(), skill: z.strictObject({ id: skill, on: z.boolean() }).optional() }),
+  'videos.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), voice: videoVoiceSchema.optional(), music: videoTuneSchema.optional(), turn: videoTurnSchema.optional(), style: videoStyleSchema.optional(), look: id.optional(), mix: videoMixSchema.optional(), clips: videoClipsSchema.optional(), blender: z.boolean().optional(), captions: z.boolean().optional(), sounds: z.boolean().optional(), models: routineModels.optional(), skill: z.strictObject({ id: skill, on: z.boolean() }).optional() }),
   'videos.skill': z.strictObject({ id, skill }),
   'videos.scene': z.strictObject({ id, scene: id, say: z.string().trim().max(700).optional(), show: z.string().trim().min(1).max(2500).optional(), move: z.union([z.literal(-1), z.literal(1)]).optional(), remove: z.boolean().optional() }),
   'videos.addPicture': z.strictObject({ id, name: z.string().trim().min(1).max(200), base64: z.string().max(28_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }),
@@ -984,12 +986,13 @@ export const schemas = {
   'share.view': empty,
   'share.set': z.strictObject({ name: z.string().max(80).optional(), address: z.string().trim().max(200).optional() }),
   'share.preview': z.strictObject({ chatId: id, group: z.enum(['folder', 'project']).optional() }),
-  'share.start': z.strictObject({ chatId: id, files: z.boolean(), way: z.enum(['cloud', 'own']), group: z.enum(['folder', 'project']).optional(), out: z.array(id).max(1000).optional() }),
+  'share.start': z.strictObject({ chatId: id, files: z.boolean(), way: z.enum(['cloud', 'own', 'github']), login: gitLogin.optional(), group: z.enum(['folder', 'project']).optional(), out: z.array(id).max(1000).optional() }),
   'share.room': z.strictObject({ box: shareBox, chatId: id, on: z.boolean() }),
   'share.files': z.strictObject({ chatId: id, on: z.boolean() }),
   'share.picture': z.strictObject({ box: shareBox, place: z.string().max(220), file: z.string().max(80) }),
   'share.save': z.strictObject({ box: shareBox, place: z.string().max(220), file: z.string().max(80) }),
-  'share.invite': z.strictObject({ box: shareBox }),
+  'share.invite': z.strictObject({ box: shareBox, login: gitLogin.optional() }),
+  'share.left': z.strictObject({ url: z.string().max(200) }),
   'share.uninvite': z.strictObject({ box: shareBox, token: shareKey }),
   'share.decide': z.strictObject({ box: shareBox, token: shareKey, yes: z.boolean() }),
   'share.remove': z.strictObject({ box: shareBox, key: shareKey }),

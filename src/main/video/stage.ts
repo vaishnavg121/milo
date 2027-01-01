@@ -12,6 +12,8 @@ import type { Line } from './words';
  * A page moves with CSS animations, with the Web Animations API, or with `window.draw = (seconds) => …`.
  */
 const ANSWER_MS = 20_000;
+/** The first picture takes longest: people and their clothes are read first, and the computer may be busy. */
+const FIRST_MS = 90_000;
 export type Change = { pace?: number; light?: number; warmth?: number };
 export type Frame = { width: number; height: number; /** BGRA, row by row. */ pixels: Buffer };
 
@@ -118,7 +120,7 @@ export class Stage {
       await web.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: BEFORE });
       let timer: NodeJS.Timeout | undefined;
       await Promise.race([web.loadURL(pathToFileURL(path.resolve(file)).href), new Promise((_r, reject) => (timer = setTimeout(() => reject(Error('The scene’s page did not load.')), ANSWER_MS)))]).finally(() => clearTimeout(timer));
-      await stage.ask('window.__milo.ready()');
+      await stage.ask('window.__milo.ready()', FIRST_MS);
       return stage;
     } catch (e) {
       stage.close();
@@ -127,9 +129,9 @@ export class Stage {
   }
 
   /** Asks the page. One that never answers ends here, so that nothing waits for it forever. */
-  async ask<T>(script: string): Promise<T> {
+  async ask<T>(script: string, limit = ANSWER_MS): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<never>((_r, reject) => (timer = setTimeout(() => reject(Error('The scene’s page stopped answering.')), ANSWER_MS)));
+    const late = new Promise<never>((_r, reject) => (timer = setTimeout(() => reject(Error('The scene’s page stopped answering.')), limit)));
     try {
       return await Promise.race([this.window.webContents.executeJavaScript(script) as Promise<T>, late]);
     } finally {

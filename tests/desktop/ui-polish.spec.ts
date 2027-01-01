@@ -115,6 +115,8 @@ test('picker → exact Settings section (in view, highlighted, focused) → back
     await picker.getByRole('button', { name: /^(Get more|Connect) free models$/ }).click();
     const section = page.locator('#free-models');
     await expect(section).toBeVisible();
+    // The highlight lasts only a moment, so it is looked for before the scrolling has ended.
+    await expect.poll(() => section.evaluate((el) => el.classList.contains('settings-target') || document.activeElement === el), { intervals: [50] }).toBe(true);
     await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'AI & Agents', exact: true })).toHaveAttribute('aria-pressed', 'true');
     // At the top of the content area, not behind the header and not at the page top.
     await expect
@@ -123,7 +125,6 @@ test('picker → exact Settings section (in view, highlighted, focused) → back
         return Math.round(s!.y - c!.y);
       })
       .toBeLessThan(40);
-    expect(await section.evaluate((el) => el.classList.contains('settings-target') || document.activeElement === el)).toBe(true);
     // The window for all free services opens over them as soon as Milo knows them, and closes again.
     const all = page.getByRole('dialog', { name: 'Connect all free services' });
     await expect(all).toBeVisible();

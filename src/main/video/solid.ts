@@ -21,5 +21,7 @@ export type SolidScene = {
   arrows?: { x1: number; y1: number; x2: number; y2: number; at: number }[];
   steps?: { x: number; y: number; w: number }[];
   number?: { sign: string; unit: string; digits: string; value: number; counts: boolean; at: number; size: number; y: number; font: string };
+  /** People in the style of anime. `size` is from the feet to the top of the head, `turn` where they look: -1 to the left of the picture, 1 to the right. */
+  people?: { who: string; x: number; foot: number; size: number; face: string; turn: number; /** When the mouth moves. */ talks: [from: number, to: number][]; does: { act: string; /** 1: the arm on the right of the picture. */ side: 1 | -1; at: number; until: number }[] }[];
   tweak?: { light?: number; camera?: number };
 };

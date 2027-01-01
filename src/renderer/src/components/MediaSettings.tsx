@@ -92,6 +92,7 @@ const PARTS: Record<MediaPart, { name: string; about: string }> = {
   music: { name: 'Music', about: 'Up to two minutes without singing, on the processor. Stable Audio 3 Small.' },
   effects: { name: 'Sound effects', about: 'Real sounds from a description, such as a creaking door or thunder, up to 30 seconds, on the processor. Stable Audio 3 Small SFX. It shares files with the music model, so the second of the two is a smaller download.' },
   drawing: { name: 'Pictures without a service', about: 'Takes over when no service above can make a picture, also for private projects. Uses the graphics card. Z-Image-Turbo, Apache 2.0, run by stable-diffusion.cpp.' },
+  depth: { name: 'Depth for photos', about: 'Your own photos in the videos that Milo makes become deep: the camera moves past what is near. A second or two for a photo, on the processor. Depth Anything V2 Small, Apache 2.0.' },
   video: { name: 'Videos', about: 'Up to 5 seconds without sound. Uses the graphics card for several minutes. FastWan 2.2, Apache 2.0, run by stable-diffusion.cpp.' },
 };
 /** The model for other languages has voices of its own. */

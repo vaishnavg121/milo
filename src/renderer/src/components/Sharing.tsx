@@ -1,7 +1,8 @@
 import { Check, Copy, MessagesSquare, UserPlus, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { MyShare, ShareGroup, SharePreview, ShareWay, ShareState, ShareView } from '../../../shared/share';
+import { GIT_ADDRESS, GIT_LOGIN, readShareLink, type MyShare, type ShareGroup, type SharePreview, type ShareWay, type ShareState, type ShareView } from '../../../shared/share';
 import { fullDate, request, useMilo } from '../state';
+import { GitHubSignIn, useGitHubAccount } from './GitHubSignIn';
 import { Button, Dialog } from './ui';
 
 export const openShared = (box: string) => window.dispatchEvent(new CustomEvent('milo:shared', { detail: { box } }));
@@ -52,6 +53,22 @@ export function ShareAddress({ view, set }: { view: ShareView; set: (v: ShareVie
   );
 }
 
+/** Who may come into the repository. GitHub invites accounts, so Milo needs the name of theirs. */
+function GitHubName({ value, change }: { value: string; change: (v: string) => void }) {
+  return <label>Their name at GitHub<input value={value} maxLength={39} autoComplete="off" spellCheck={false} placeholder="octocat" onChange={(e) => change(e.target.value.trim().replace(/^@/, ''))} /></label>;
+}
+/** Repositories that Milo could only empty. */
+export function LeftAtGitHub({ view, set }: { view: ShareView; set: (v: ShareView) => void }) {
+  const { attempt } = useMilo();
+  return view.left.map((l) => (
+    <div key={l.url} className="share-end" role="status">
+      <p>“{l.title}” is not shared any more. Your sign-in may not delete repositories, so Milo emptied this one. Delete the rest yourself at GitHub: Settings, then “Delete this repository” at the bottom.</p>
+      <Button onClick={() => void request('link.open', { url: `${l.url}/settings`, external: true })}>Open it at GitHub</Button>
+      <Button onClick={() => void attempt(async () => set(await request('share.left', { url: l.url })))}>It is deleted</Button>
+    </div>
+  ));
+}
+
 function Invited({ share, set }: { share: MyShare; set: (v: ShareView) => void }) {
   const { attempt } = useMilo();
   const [copied, setCopied] = useState('');
@@ -78,7 +95,7 @@ function Invited({ share, set }: { share: MyShare; set: (v: ShareView) => void }
     </article>
   ) : i.link && (
     <div key={i.token} className="share-link">
-      <p>Send this invitation to one person. It works once, until {fullDate(new Date(i.until).toISOString())}. They open it in their own Milo.</p>
+      <p>Send this invitation to {i.login ? `“${i.login}”, whom Milo also invited to the repository` : 'one person'}. It works once, until {fullDate(new Date(i.until).toISOString())}. They open it in their own Milo{i.login ? ', where they are signed in to GitHub' : ''}.</p>
       <div>
         <Button variant="primary" onClick={() => void attempt(async () => { await request('clipboard.write', { text: i.link! }); setCopied(i.token); setTimeout(() => setCopied(''), 2000); })}>
           {copied === i.token ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />} {copied === i.token ? 'Copied' : 'Copy invitation'}
@@ -146,18 +163,19 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
   const { attempt } = useMilo();
   const [ending, setEnding] = useState(false);
   const [leaving, setLeaving] = useState('');
+  const [adding, setAdding] = useState<string | null>(null);
   const act = (work: () => Promise<ShareView>) => void attempt(async () => set(await work()));
   if (share.ending) return (
     <div className="share-end" role="status">
-      <p>Sharing is off. The online copy of “{share.title}” is not deleted yet, because Milo cannot reach it. That happens by itself when the connection is back. If that address does not exist any more, take it off the list. Then delete the worker in your Cloudflare account yourself, if it is still there.</p>
+      <p>Sharing is off. The online copy of “{share.title}” is not deleted yet, because Milo cannot reach it. That happens by itself when the connection is back. If that address does not exist any more, take it off the list. Then delete {share.way === 'github' ? 'the repository at GitHub' : 'the worker in your Cloudflare account'} yourself, if it is still there.</p>
       <Button onClick={() => act(() => request('share.stop', { box: share.box, anyway: true }))}>Take off the list</Button>
     </div>
   );
   return (
     <div className="share-one">
-      <p className="muted" role="status">{stateWords(share)}{share.state === 'ready' && !share.error && ` · ${share.waiting ? `${share.waiting} to send` : 'Everything is sent'}`} · {sizeWords(share.size)} {share.way === 'own' ? 'on this computer' : 'online'}</p>
+      <p className="muted" role="status">{stateWords(share)}{share.state === 'ready' && !share.error && ` · ${share.waiting ? `${share.waiting} to send` : 'Everything is sent'}`} · {sizeWords(share.size)} {share.way === 'own' ? 'on this computer' : share.way === 'github' ? 'at GitHub' : 'online'}</p>
       <Invited share={share} set={set} />
-      <WithFiles on={share.files} change={(on) => act(() => request('share.files', { chatId: share.chatId, on }))} />
+      <WithFiles on={share.files} limits={share.way === 'github' ? GIT_FILES : undefined} change={(on) => act(() => request('share.files', { chatId: share.chatId, on }))} />
       {share.group && <details className="share-inside">
         <summary>{share.chats.filter((c) => c.on).length} of {share.chats.length} {share.chats.length === 1 ? 'chat' : 'chats'} go along</summary>
         <Rooms list={share.chats} change={(chatId, on) => act(() => request('share.room', { box: share.box, chatId, on }))} />
@@ -166,7 +184,7 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
         <ul className="share-people" aria-label="People who can read it">
           {share.people.map((p) => (
             <li key={p.key}>
-              <span><strong>{p.name}</strong><small>Reads along since {fullDate(p.at)}</small></span>
+              <span><strong>{p.name}</strong><small>Reads along since {fullDate(p.at)}{p.login ? ` · ${p.login} at GitHub` : ''}</small></span>
               {leaving === p.key
                 ? <Button variant="danger" onClick={() => { setLeaving(''); act(() => request('share.remove', { box: share.box, key: p.key })); }}>Remove now</Button>
                 : <Button onClick={() => setLeaving(p.key)}>Remove</Button>}
@@ -177,12 +195,19 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
       )}
       <div className="settings-actions">
         {share.answers > 0 && <Button onClick={() => openShared(share.box)}><MessagesSquare size={15} aria-hidden="true" /> {share.answers === 1 ? 'Read the answer' : `Read ${share.answers} answers`}</Button>}
-        {!share.invites.some((i) => i.link) && <Button onClick={() => act(() => request('share.invite', { box: share.box }))}><UserPlus size={15} aria-hidden="true" /> Add someone</Button>}
+        {!share.invites.some((i) => i.link) && <Button onClick={() => (share.way === 'github' ? setAdding('') : act(() => request('share.invite', { box: share.box })))}><UserPlus size={15} aria-hidden="true" /> Add someone</Button>}
         {!ending && <Button onClick={() => setEnding(true)}>Stop sharing</Button>}
       </div>
+      {adding !== null && (
+        <form className="share-name" onSubmit={(e) => { e.preventDefault(); void attempt(async () => { set(await request('share.invite', { box: share.box, login: adding })); setAdding(null); }); }}>
+          <GitHubName value={adding} change={setAdding} />
+          <Button variant="primary" disabled={!GIT_LOGIN.test(adding)}>Invite</Button>
+          <Button type="button" onClick={() => setAdding(null)}>Cancel</Button>
+        </form>
+      )}
       {ending && (
         <div className="share-end" role="group" aria-label="Stop sharing?">
-          <p>Milo deletes the whole {share.way === 'own' ? 'copy for the others' : 'online copy'}. Your own {share.group ? 'chats stay as they are' : 'chat stays as it is'}. {share.people.length ? 'The others keep what they already received.' : ''}</p>
+          <p>Milo deletes the whole {share.way === 'own' ? 'copy for the others' : share.way === 'github' ? 'repository. If your sign-in may not do that, he empties it and shows you where to delete the rest' : 'online copy'}. Your own {share.group ? 'chats stay as they are' : 'chat stays as it is'}. {share.people.length ? 'The others keep what they already received.' : ''}</p>
           <Button variant="danger" onClick={() => act(() => request('share.stop', { box: share.box }))}>Stop and delete</Button>
           <Button onClick={() => setEnding(false)}>Keep sharing</Button>
         </div>
@@ -191,6 +216,7 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
   );
 }
 
+const GIT_FILES = 'Up to 25 MB each, as they are. Files with passwords or keys, and folders, stay here. Switched off again, they stay in the history of the repository until you stop sharing.';
 /** `group`: `chat` is a folder or a project, and everything in it is shared. */
 export function ShareDialog({ chat, group, close }: { chat: { id: string; title: string }; group?: ShareGroup; close: () => void }) {
   const { attempt } = useMilo();
@@ -200,6 +226,8 @@ export function ShareDialog({ chat, group, close }: { chat: { id: string; title:
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState(false);
   const [way, setWay] = useState<ShareWay>('cloud');
+  const [login, setLogin] = useState('');
+  const github = useGitHubAccount();
   const [out, setOut] = useState<string[]>([]);
   useEffect(() => void request('share.preview', { chatId: chat.id, group }).then(setInside).catch((e: Error) => setWhy(e.message)), [chat.id]);
   const share = view?.mine.find((m) => m.chatId === chat.id);
@@ -222,17 +250,19 @@ export function ShareDialog({ chat, group, close }: { chat: { id: string; title:
             <div><dt>Stays here</dt><dd>{about.files && !files ? `${about.files} attached ${about.files === 1 ? 'file' : 'files'}, side` : 'Side'} chats, your memory and diary, accounts, keys, and where things lie on your computer</dd></div>
             <div><dt>Look first</dt><dd>Milo blacks out passwords and keys that he recognises{about.hidden ? `, here in ${about.hidden} ${about.hidden === 1 ? 'message' : 'messages'}` : ''}. He can miss some, so read {group ? 'the chats' : 'the chat'} before you share {group ? 'them' : 'it'}.</dd></div>
           </dl>
-          <WithFiles on={files} change={setFiles} about={about.files ? `${about.files}, ${sizeWords(about.fileSize)}` : ''} />
+          <WithFiles on={files} limits={way === 'github' ? GIT_FILES : undefined} change={setFiles} about={about.files ? `${about.files}, ${sizeWords(about.fileSize)}` : ''} />
           {!view.name && <ShareName view={view} set={set} />}
           <fieldset className="share-ways">
             <legend>Where the copy for the others lies</legend>
             <label><input type="radio" name="share-way" checked={way === 'cloud'} onChange={() => setWay('cloud')} /><span><strong>In your Cloudflare</strong><small>They can read it at any time, from anywhere. It needs your free account there.</small></span></label>
             <label><input type="radio" name="share-way" checked={way === 'own'} onChange={() => setWay('own')} /><span><strong>Only on this computer</strong><small>For people in the same network, or in a private one such as Tailscale. New messages reach them while Milo runs here. Windows may ask whether Milo may be reached.</small></span></label>
+            <label><input type="radio" name="share-way" checked={way === 'github'} onChange={() => setWay('github')} /><span><strong>In a private repository at GitHub</strong><small>They can read it at any time. Everybody needs a GitHub account. Milo makes one repository for this {group || 'chat'} and looks for news every few seconds, so it is a little slower. GitHub sees who takes part and when, never a word.</small></span></label>
           </fieldset>
           {view.name && way === 'cloud' && !view.address && <ShareAddress key={view.address} view={view} set={set} />}
+          {view.name && way === 'github' && github && (github.signedIn ? <div className="share-name"><GitHubName value={login} change={setLogin} /></div> : <GitHubSignIn note={github.note} />)}
           <div className="dialog-actions">
             <Button type="button" onClick={close}>Cancel</Button>
-            <Button variant="primary" disabled={busy || !view.name || (way === 'cloud' && !view.address)} onClick={() => { setBusy(true); void attempt(async () => set(await request('share.start', { chatId: chat.id, files, way, ...(group ? { group, out } : {}) }))).finally(() => setBusy(false)); }}><Users size={15} aria-hidden="true" /> Share and invite</Button>
+            <Button variant="primary" disabled={busy || !view.name || (way === 'github' && (!github?.signedIn || !GIT_LOGIN.test(login))) || (way === 'cloud' && !view.address)} onClick={() => { setBusy(true); void attempt(async () => set(await request('share.start', { chatId: chat.id, files, way, ...(way === 'github' ? { login } : {}), ...(group ? { group, out } : {}) }))).finally(() => setBusy(false)); }}><Users size={15} aria-hidden="true" /> Share and invite</Button>
           </div>
         </>}
       </div>
@@ -244,13 +274,16 @@ export function ShareDialog({ chat, group, close }: { chat: { id: string; title:
 export function JoinShare({ view, set, joined }: { view: ShareView; set: (v: ShareView) => void; joined: (box: string) => void }) {
   const { attempt } = useMilo();
   const [link, setLink] = useState('');
+  const github = useGitHubAccount();
+  const signIn = GIT_ADDRESS.test(readShareLink(link)?.address || '') && github && !github.signedIn;
   return (
     <div className="share-join">
       {!view.name && <ShareName view={view} set={set} />}
       <form className="share-name" onSubmit={(e) => { e.preventDefault(); void attempt(async () => { const { box } = await request('share.join', { link }); setLink(''); joined(box); }); }}>
         <label>Invitation<input value={link} placeholder="milo://share#…" autoComplete="off" onChange={(e) => setLink(e.target.value)} /></label>
-        <Button variant="primary" disabled={!view.name || !link.trim()}>Open</Button>
+        <Button variant="primary" disabled={!view.name || !link.trim() || Boolean(signIn)}>Open</Button>
       </form>
+      {signIn && <GitHubSignIn note={github.note}><p>This chat lies in a private repository at GitHub. Sign in with the account that was invited.</p></GitHubSignIn>}
     </div>
   );
 }

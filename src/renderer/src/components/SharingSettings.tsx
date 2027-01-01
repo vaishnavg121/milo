@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMilo } from '../state';
-import { JoinShare, openShared, ShareAddress, SharedChat, ShareName, sizeWords, useShares } from './Sharing';
+import { JoinShare, LeftAtGitHub, openShared, ShareAddress, SharedChat, ShareName, sizeWords, useShares } from './Sharing';
 import { PageLinks } from './SharePage';
 import { Button } from './ui';
 
@@ -10,7 +10,7 @@ export function SharingSettings() {
   const [view, set] = useShares();
   const [open, setOpen] = useState('');
   if (!view) return null;
-  const full = view.mine.reduce((n, m) => n + m.size, 0);
+  const full = view.mine.reduce((n, m) => n + (m.way === 'cloud' ? m.size : 0), 0);
   return (
     <section className="control-group sharing-settings" id="sharing" tabIndex={-1}>
       <h2>Sharing chats</h2>
@@ -26,6 +26,7 @@ export function SharingSettings() {
       </div></div>
       <h3>Chats with collaborators</h3>
       <div className="control-card share-card">
+        <LeftAtGitHub view={view} set={set} />
         {view.mine.map((m) => (
           <article key={m.box}>
             <header>
@@ -35,7 +36,7 @@ export function SharingSettings() {
             {(open === m.box || m.ending) && <SharedChat share={m} set={set} />}
           </article>
         ))}
-        {!view.mine.length ? <p className="muted">You have no collaborators now.</p> : <p className="muted">{sizeWords(full)} in all. Cloudflare’s free plan holds 5 GB.</p>}
+        {!view.mine.length ? <p className="muted">You have no collaborators now.</p> : full > 0 && <p className="muted">{sizeWords(full)} in all at Cloudflare. The free plan holds 5 GB.</p>}
       </div>
     </section>
   );

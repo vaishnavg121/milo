@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 // The parts of the video maker that need no window: word times, captions, music, joining, and the steps with the user's yes.
@@ -14,10 +14,13 @@ import { EFFECTS } from '../../src/main/video/effects';
 import { fitting } from '../../src/main/video/drawings';
 import { drawnByBlender, findBlender } from '../../src/main/video/blender';
 import { lookUp, passages } from '../../src/main/video/facts';
-import { layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, thingsOf, type Palette } from '../../src/main/video/layouts';
+import { clip, clipName } from '../../src/main/video/clips';
+import { ffmpeg } from '../../src/main/video/run';
+import { findFfmpeg } from '../../src/main/media/ffmpeg';
+import { clipLayout, layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, needsPeople, PEOPLE, PEOPLE_LAYOUT, PHOTO_LAYOUT, thingsOf, wrongPeople, type Palette } from '../../src/main/video/layouts';
 import { cardOf, coloursFrom, contrast, look, lookRequest, tempo } from '../../src/main/video/learn';
 import { publicSite } from '../../src/main/video/publicSite';
-import { applied, asChanges, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
+import { applied, asChanges, meantHere, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
 import type { Video } from '../../src/shared/videos';
 
 test('each word gets the moment at which it was heard, also where the model heard it differently', () => {
@@ -235,6 +238,7 @@ test('clear wishes for a finished video are understood without a model, and anyt
   assert.deepEqual(of('Make the last scene much brighter'), [{ what: 'light', to: 'much more', scene: 5 }]);
   assert.deepEqual(of('darker', 2), [{ what: 'light', to: 'less', scene: 2 }]);
   assert.deepEqual(of('Make it a bit faster and the captions bigger'), [{ what: 'speed', to: 'more' }, { what: 'caption size', to: 'more' }]);
+  assert.deepEqual(of('Make it anime'), [{ what: 'style', to: 'anime' }]);
   assert.deepEqual(of('Make it in 3D'), [{ what: 'style', to: '3d' }]);
   assert.deepEqual(of('no music'), [{ what: 'music volume', to: 'off' }]);
   assert.deepEqual(of('turn the captions off'), [{ what: 'captions', to: 'off' }]);
@@ -326,4 +330,103 @@ test('the newest Blender that is good enough is found, and a page without 3D is 
   assert.equal(findBlender({ USERPROFILE: base }), null);
   rmSync(base, { recursive: true });
   assert.equal(await drawnByBlender({ program: 'none', script: 'none' }, { ask: async () => null } as never, base, 3, 30, 1, new AbortController().signal), false);
+});
+
+test('people of the anime style speak the words, point at the thing, and are there only in that style', () => {
+  const scene = (more: object) => layoutSchema.parse({ scene: { layout: 'people', place: 'room', ...more } }).scene;
+  const one = scene({ people: [{ who: 'vita', act: 'wave', face: 'happy', on: 'ice' }, { who: 'nobody', act: 'dance' }, { who: 'vivi' }], thing: 'iceberg', on: 'floats' });
+  assert.ok(one.layout === 'people');
+  assert.deepEqual([one.place, one.people.map((p) => [p.who, p.act])], ['studio', [['vita', 'wave'], ['shino', 'tell']]], 'what is not known becomes something that is');
+  const said = [{ text: 'The', from: 0.3 }, { text: 'ice', from: 0.6 }, { text: 'floats', from: 1 }];
+  const art = (n: string) => `art/${n}.svg`;
+  const solid = { of: () => ({ thing: 'iceberg', svg: '<svg></svg>' }), font: 'Inter' };
+  const alone = pageOf(scene({ people: [{ who: 'vita', act: 'point', on: 'ice' }], thing: 'iceberg', on: 'floats' }), 'tall', 8, said, 'ice', art, 0, solid);
+  const [vita] = alone.scene!.people!;
+  assert.deepEqual([vita.talks.length, vita.talks[0][0], vita.does[0].act, vita.does[0].side], [3, 0.3, 'point', 1]);
+  assert.ok(vita.talks.every(([a, b], i) => b > a && b <= (vita.talks[i + 1]?.[0] ?? 99)), 'the mouth closes between words');
+  assert.ok(alone.scene!.things[0].x > vita.x, 'the thing is where the arm points');
+  assert.match(alone.html, /<script src="people-vita\.js"><\/script><script>window\.solid=/);
+  const both = pageOf(one, 'wide', 8, said, 'ice', art, 0, solid).scene!;
+  assert.deepEqual([both.people!.map((p) => p.talks.length), both.things.length], [[3, 0], 0], 'one voice, one who speaks');
+  assert.deepEqual(both.people![0].does.map((d) => d.act), ['wave', 'tell'], 'after the wave the speaker goes on');
+  // From nearer the second time. On the meadow the ground stays where it is, in the studio it goes down with the feet.
+  const near = (again: number) => pageOf(scene({ people: [{ who: 'vivi' }] }), 'tall', 5, said, 'clay', art, again, solid).scene!;
+  const meadow = (again: number) => pageOf(scene({ people: [{ who: 'vivi' }], place: 'land' }), 'tall', 5, said, 'clay', art, again, solid).scene!;
+  assert.ok(near(1).people![0].size > near(0).people![0].size && near(1).line === near(1).people![0].foot && meadow(1).line === meadow(0).line && meadow(1).people![0].size > meadow(0).people![0].size);
+  for (const who of Object.keys(PEOPLE)) assert.ok(existsSync(`resources/people/${who}.vrm`), who);
+  assert.ok(!LAYOUTS.includes('"people"') && PEOPLE_LAYOUT.includes('"people"'));
+});
+
+test('a clip by AI lasts as long as its scene, is made once, and only where the person allowed it', async (t) => {
+  const plan = layoutSchema.parse({ scene: { layout: 'clip', title: 'The sea at night', prompt: 'Waves roll onto a dark beach under the moon, slow camera.' } }).scene;
+  assert.deepEqual(thingsOf(plan), []);
+  const { html, scene } = pageOf(plan, 'tall', 6, [], 'night', () => null, 0, undefined, {}, { folder: 'clip-1', frames: 300 });
+  assert.ok(html.includes('clip-1/f00000.jpg') && html.includes('t/6*299') && !scene && !html.includes('solid.js'));
+  assert.throws(() => layoutSchema.parse({ scene: { layout: 'clip', prompt: 'sea' } }));
+  assert.ok(!LAYOUTS.includes('"clip"') && clipLayout(1).includes('may have one more'));
+  assert.notEqual(clipName('here', 'tall', 'a'), clipName('here', 'wide', 'a'));
+  const program = findFfmpeg();
+  if (!program) return t.skip('no FFmpeg here');
+  const parts = mkdtempSync(path.join(tmpdir(), 'milo-clip-'));
+  try {
+    let made = 0;
+    const clips = { by: () => ['here' as const], make: async (_by: unknown, _p: string, _s: unknown, seconds: number, out: string, signal: AbortSignal) => {
+      made++;
+      assert.equal(seconds, 5, 'a model films no more than five seconds at once');
+      await ffmpeg(program, ['-f', 'lavfi', '-i', 'testsrc=size=480x832:rate=24:duration=1.5', out], parts, signal).done;
+    } };
+    const wish = { by: 'here' as const, prompt: 'x', shape: 'tall' as const, seconds: 9, parts };
+    const first = await clip(clips, program, wish, new AbortController().signal);
+    assert.ok(first.frames >= 85 && first.frames <= 92, String(first.frames));
+    assert.deepEqual(await clip(clips, program, wish, new AbortController().signal), first);
+    assert.equal(made, 1);
+    await assert.rejects(clip({ ...clips, make: async () => { throw Error('busy'); } }, program, { ...wish, prompt: 'y' }, new AbortController().signal), /busy/);
+    assert.deepEqual(readdirSync(parts), [first.folder], 'nothing half made is left');
+  } finally {
+    rmSync(parts, { recursive: true, force: true });
+  }
+});
+
+test("the person's photo fills the screen, with depth or flat, and only their own", () => {
+  const plan = (move?: string) => layoutSchema.parse({ scene: { layout: 'photo', title: 'Our house', picture: 'pictures/house.jpg', ...(move ? { move } : {}) } }).scene;
+  assert.deepEqual(thingsOf(plan()), ['pictures/house.jpg']);
+  const of = (move: string, near: string | null) => pageOf(plan(move), 'tall', 5, [], 'mint', () => null, 0, undefined, {}, undefined, { image: 'data:image/jpeg;base64,AA', near, width: 3000, height: 2000 }).html;
+  assert.ok(of('left', 'data:image/png;base64,BB').includes('data:image/png;base64,BB') && of('left', null).includes('"near":null'));
+  // A wide photo on an upright screen has room at its sides and none above.
+  const { see, room } = JSON.parse(/\}\)\((\{.*?\}), "/s.exec(of('in', null))![1]);
+  assert.ok(see[0] < 0.4 && see[1] > 0.9 && room[0] > 0.3 && room[1] < 0.05);
+  assert.ok(!LAYOUTS.includes('"photo"') && PHOTO_LAYOUT.includes('"photo"'));
+});
+
+test("nobody makes up what the person's pictures show, and the script knows that people can speak in anime", () => {
+  const v = { idea: 'The Moon', shape: 'tall', length: 30, kind: 'explain', style: 'anime', pictures: [{ file: 'moon.jpg', width: 900, height: 600 }], scenes: [], learned: null } as unknown as Parameters<typeof scriptRequest>[0];
+  assert.match(scriptRequest(v), /pictures\/moon\.jpg[^\n]*Never write or say where, when or by whom they were taken/);
+  assert.match(scriptRequest(v), /people in the style of anime/);
+  const flat = scriptRequest({ ...v, style: 'flat', pictures: [] } as never);
+  assert.ok(!/style of anime/.test(flat) && /There are no actors and no filmed clips/.test(flat) && /never guess what the photos are called/.test(flat));
+});
+
+test('a dash between two words is no word in the captions', () => {
+  assert.deepEqual(timed('It can – like here - be half.', [], 3).map((w) => w.text), ['It', 'can', 'like', 'here', 'be', 'half.']);
+});
+
+test('an anime video is carried by one person: at both ends, after a drawn scene, and where somebody asks for them', () => {
+  const of = (scene: object) => layoutSchema.parse({ scene }).scene;
+  const people = of({ layout: 'people', people: [{ who: 'shino', act: 'tell' }] }), number = of({ layout: 'number', number: 2 }), photo = of({ layout: 'photo', picture: 'pictures/a.jpg' });
+  const need = (at: number, before?: typeof people, wish?: string) => needsPeople({ at, of: 5, before, wish });
+  assert.deepEqual([need(0), need(4), need(2, people), need(2, number), need(2, photo)], ['always', 'always', '', 'drawn', '']);
+  assert.deepEqual([need(1, people, 'The same young woman points at a bulb'), need(4, number, 'Make it darker')], ['always', '']);
+  assert.match(wrongPeople(number, 'drawn', 'shino'), /needs the arrangement “people”/);
+  assert.equal(wrongPeople(photo, 'drawn', 'shino'), '', 'a photo that fills the screen may follow');
+  assert.match(wrongPeople(photo, 'always', 'shino'), /needs the arrangement/);
+  assert.match(wrongPeople(people, '', 'vivi'), /^vivi speaks in this video/);
+  assert.equal(wrongPeople(people, 'always', 'shino'), '');
+});
+
+test('with one scene chosen, a setting of the whole video counts only when the person named it', () => {
+  const wish = 'The same young woman stands here and explains it, with a light bulb beside her. Keep the words.';
+  assert.deepEqual(meantHere([{ what: 'voice', to: 'x' }, { what: 'captions', to: 'on' }], wish, 2), [{ what: 'content', to: wish, scene: 2 }]);
+  assert.deepEqual(meantHere([{ what: 'captions', to: 'off' }, { what: 'voice', to: 'x' }], 'No captions', 2), [{ what: 'captions', to: 'off' }, { what: 'content', to: 'No captions', scene: 2 }]);
+  assert.deepEqual(meantHere([{ what: 'captions', to: 'off' }], 'No captions', 2), [{ what: 'captions', to: 'off' }]);
+  assert.deepEqual(meantHere([{ what: 'light', to: 'more', scene: 2 }], 'I can hardly see her', 2), [{ what: 'light', to: 'more', scene: 2 }]);
 });

@@ -17,7 +17,7 @@ export const CHANGES = {
   'music volume': VOLUMES, 'voice volume': [...WAYS], 'effects volume': VOLUMES,
   music: Object.keys(VIDEO_TUNES), voice: [...VOICES.map((v) => v.id), ...Object.keys(VIDEO_ACTORS), 'none'],
   speed: [...WAYS], captions: [...ONOFF], 'caption size': [...WAYS], cut: Object.keys(VIDEO_TURNS),
-  style: ['flat', '3d'], colours: Object.keys(PALETTES), letters: [...LETTERS],
+  style: ['flat', '3d', 'anime'], colours: Object.keys(PALETTES), letters: [...LETTERS],
   light: [...WAYS], warmth: [...WAYS], camera: [...WAYS], movement: [...WAYS],
 } as const satisfies Record<string, readonly string[]>;
 export type What = keyof typeof CHANGES;
@@ -48,11 +48,21 @@ export const asChanges = (changes: { what: string; to: string; scene?: number }[
   to: c.what === 'content' ? c.to : (CHANGES as Record<string, readonly string[]>)[c.what].find((k) => k.toLowerCase() === c.to.toLowerCase())!,
   ...(c.scene && OF_SCENE.includes(c.what as What) ? { scene: c.scene } : {}),
 }));
+const NAMED: Partial<Record<What | 'content', RegExp>> = {
+  music: /\b(music|song|tune|soundtrack)\b/i, voice: /\b(voices?|speakers?|narrat\w+|accent|speaks?|spoken|read by)\b/i, captions: /\b(captions?|subtitles?)\b/i, 'caption size': /\b(captions?|subtitles?)\b/i,
+  speed: /\b(speed|pace|faster|slower|quick\w*|slow\w*)\b/i, cut: /\b(cuts?|transitions?|turns?|slides?|wipes?|fades?)\b/i, style: /\b(styles?|flat|[23]d|anime|drawn)\b/i, letters: /\b(letters?|fonts?|typeface|writing)\b/i,
+  'music volume': /\b(music|song|tune|soundtrack|sound|loud\w*|quiet\w*)\b/i, 'voice volume': /\b(voices?|speaker|sound|loud\w*|quiet\w*)\b/i, 'effects volume': /\b(effects?|sounds?|noises?|loud\w*|quiet\w*)\b/i,
+};
+/** With one scene chosen, a setting of the whole video counts only when the person named it. What else was read into the wish is a wish for that scene. */
+export const meantHere = (changes: Change[], wish: string, scene: number): Change[] => {
+  const kept = changes.filter((c) => !NAMED[c.what] || NAMED[c.what]!.test(wish));
+  return kept.length === changes.length || kept.some((c) => c.what === 'content') ? kept : [...kept, { what: 'content', to: wish, scene }];
+};
 export const tweakRequest = (v: Video, wish: string, scene?: VideoScene) => `A short video is finished, and the person wants something in it to be different. Say which parts they mean. You change nothing yourself. Do not run anything and do not write any file.
 
 The video: ${v.name}. Its scenes:
 ${v.scenes.map((s, i) => `${i + 1}. ${s.title}: ${s.show.slice(0, 160)}`).join('\n')}
-Now: music ${v.music}, voice ${v.voice}, ${v.style === 'solid' ? '3D' : 'flat'} pictures, ${v.captions ? 'with' : 'without'} captions.
+Now: music ${v.music}, voice ${v.voice}, ${v.style === 'solid' ? '3D' : v.style === 'anime' ? 'anime' : 'flat'} pictures, ${v.captions ? 'with' : 'without'} captions.
 
 The person says${scene ? ` about scene ${v.scenes.indexOf(scene) + 1}` : ''}:
 """
@@ -100,10 +110,10 @@ export function plainly(wish: string, scenes: number, here?: number): Change[] |
     t = t.replace(/\b(?:much|a lot|far|way)\b/g, ' ').replace(FILL, ' ').replace(/\s+/g, ' ').trim();
     // A mere “please”.
     if (!t && !named) continue;
-    const own = /^(3d|flat|2d)$/.exec(t);
+    const own = /^(3d|flat|2d|anime)$/.exec(t);
     if (own) {
       if (scene) return null;
-      found.push({ what: 'style', to: own[1] === '3d' ? '3d' : 'flat' });
+      found.push({ what: 'style', to: own[1] === '2d' ? 'flat' : own[1] });
       continue;
     }
     const gone = /^(?:no|without|remove|(.+) (?:off|away)|off|mute) ?(.*)$/.exec(t);
@@ -202,7 +212,7 @@ export function applied(v: Pick<Video, 'mix' | 'tweak' | 'scenes' | 'music' | 'v
       const was = mix.words ?? 1;
       same(was, (mix.words = times(was, to, 1.15, 0.75, 1.35)), to === 'normal' ? 'The captions have their usual size' : SAID[what][down ? 0 : 1]);
     } else if (what === 'cut') v.turn = to as Video['turn'], reach.film = true, said.push(`Between scenes: ${VIDEO_TURNS[to as keyof typeof VIDEO_TURNS].toLowerCase()}`);
-    else if (what === 'style') v.style = to === '3d' ? 'solid' : 'flat', reach.pages = reach.film = true, said.push(to === '3d' ? 'It is in 3D' : 'The pictures are flat');
+    else if (what === 'style') v.style = to === '3d' ? 'solid' : to === 'anime' ? 'anime' : 'flat', reach.pages = reach.film = true, said.push(to === '3d' ? 'It is in 3D' : to === 'anime' ? 'It is in the style of anime' : 'The pictures are flat');
     else if (what === 'colours') palette = to as Palette, reach.pages = reach.film = true, said.push('The colours are different');
     else if (what === 'letters') font = to, reach.pages = reach.film = true, said.push(`The letters are ${to}`);
     else {

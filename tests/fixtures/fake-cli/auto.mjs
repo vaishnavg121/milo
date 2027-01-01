@@ -57,6 +57,12 @@ function routineAnswer(text, cwd) {
   }
   if (/Milo draws its scenes: you choose the arrangement/.test(text)) {
     const cup = /A cup in the middle/.test(text);
+    // People, a clip by AI and the person's photo, where the video may have them.
+    if (/"layout": "people"/.test(text)) {
+      const scene = cup ? { layout: 'people', title: 'Green tea?', place: 'studio', people: [{ who: 'vivi', act: 'point', face: 'happy', on: 'tea' }], thing: 'teapot', label: 'Green tea', on: 'tea' }
+        : /"layout": "clip"/.test(text) ? { layout: 'clip', title: '', prompt: 'Steam rises from a cup of green tea in the morning sun, slow camera.' } : { layout: 'photo', title: 'The cup', picture: 'pictures/My-cup.png', move: 'left' };
+      return { files: [], text: json({ palette: 'clay', font: 'Fredoka', scene }) };
+    }
     return { files: [], text: json({ palette: 'meadow', font: 'Fredoka', scene: cup ? { layout: 'place', place: 'room', title: 'Green tea?', items: [{ thing: 'teapot', on: 'tea', where: 'line', move: 'drop' }] } : { layout: 'number', number: 2, unit: ' min', words: 'at 80 degrees', on: 'Two' } }) };
   }
   if (/You are the art director of a short/.test(text)) {
