@@ -90,3 +90,12 @@
 .shared-back { margin: 0 0 6px -14px; }
 .shared-own { align-self: flex-start; }
 .folder-item .folder-shared { flex: none; color: var(--muted); }
+/* A link for everybody. */
+.page-address { display: flex; flex-wrap: wrap; gap: 10px; }
+.page-address input { flex: 1 1 260px; min-width: 0; text-overflow: ellipsis; }
+.page-ways { display: flex; flex-wrap: wrap; gap: 8px; }
+.page-others { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 4px; padding: 14px 18px; border: 0; border-radius: 20px; background: var(--hover); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.page-others svg { flex: none; }
+.page-others span { display: grid; gap: 2px; }
+.page-others strong { font-weight: 600; }
+.page-others small { color: var(--muted); }

@@ -93,6 +93,8 @@ import { Notebook } from './notebook';
 import { Recipes } from './recipes';
 import { ShareService } from './share/shareService';
 import { OwnBoxes } from './share/ownBox';
+import { PageService } from './share/pageService';
+import { pictureType } from './files/kinds';
 import { redactSecrets } from './secretRedaction';
 import { SkillService } from './skillService';
 import { ChatSkills } from './chatSkills';
@@ -567,6 +569,7 @@ let guide: Guide | undefined;
 /** The answer if it is there in time, otherwise nothing. */
 const soon = <T,>(work: Promise<T>, ms: number) => Promise.race([work.catch(() => null), new Promise<null>((done) => setTimeout(done, ms, null))]);
 let sharing: ShareService | undefined;
+let pages: PageService | undefined;
 /** Looked for once: a Blender that is added later is found after a restart. */
 let blenderAt: { program: string | null } | null = null;
 let tells: Tells;
@@ -1057,7 +1060,19 @@ function createSharing() {
     },
     relay: () => repository.setting('phone.relay', '') || (test && process.env.MILO_TEST_RELAY) || MILO_RELAY,
     changed: () => push({ type: 'share' }),
-    asked: (name, title) => notify('always', `Let ${name} read a chat?`, `“${title}”. Compare the number in the chat’s menu, Share.`),
+    asked: (name, title) => notify('always', `Let ${name} read a chat?`, `“${title}”. Compare the number in the chat’s menu, Collaborators.`),
+  });
+}
+/** A shared chat as the user sees it in the browser before others do. It is deleted when Milo starts again. */
+const lookAt = () => join(app.getPath('userData'), 'shared', 'look.html');
+function createPages(from: ShareService) {
+  return new PageService({
+    store: { get: (key, fallback) => repository.setting(key, fallback), set: (key, value) => repository.saveSetting(key, value) },
+    ...from.forPages,
+    original: (id) => attachments.original(id),
+    picture: (bytes) => (pictureType(bytes) || '') as never,
+    view: async () => (await import('../../relay/src/page.html?raw')).default,
+    changed: () => push({ type: 'share' }),
   });
 }
 /** Deletes a conversation and everything that belongs to it. `learnedToo`: also what the memory took from it. */
@@ -1101,6 +1116,7 @@ async function removeChat(id: string, learnedToo: boolean) {
   folders.forget(id);
   // A chat that is gone here does not stay online.
   await sharing?.forget(id).catch(() => {});
+  await pages?.forget(id).catch(() => {});
   if (learnedToo) {
     memory.forgetFrom(id);
     await memory.revoke();
@@ -1164,6 +1180,31 @@ async function dispatch(operation: Operation, input: any) {
         const answer=await dialog.showMessageBox(mainWindow!,{type:'question',title:'Remove connection?',message:'Remove this connection and its Milo-managed key?',detail:'Existing chats, native session references and project files are preserved. Bound sessions will require this connection; use a reviewed handoff to continue elsewhere.',buttons:['Keep connection','Remove connection'],defaultId:0,cancelId:0});
         if(answer.response!==1)return false;
         antigravity.disconnectProfile(input.id);closeProfileTerminals(input.id);await antigravityCredentials.remove(input.id);return connectionProfiles.remove(input.id);
+      }
+    }
+  }
+  if (operation.startsWith('page.')) {
+    const p = pages!;
+    switch (operation) {
+      case 'page.view': return p.view();
+      case 'page.start': return p.share(input.chatId, input.files);
+      case 'page.update': return p.update(input.page, input.files);
+      case 'page.stop': return p.stop(input.page, input.anyway);
+      case 'page.file': {
+        const { title, html } = await p.file(input.chatId, input.files);
+        const name = title.replace(/[\p{C}<>:"/\\|?*]+/gu, ' ').trim().replace(/[. ]+$/, '').slice(0, 80) || 'Chat';
+        const target = await dialog.showSaveDialog(mainWindow!, { title: 'Save the chat as a file', defaultPath: join(app.getPath('downloads'), `${name}.html`), filters: [{ name: 'Web page', extensions: ['html'] }], properties: ['showOverwriteConfirmation'] });
+        if (target.canceled || !target.filePath) return false;
+        await writeFile(target.filePath, html);
+        return true;
+      }
+      case 'page.look': {
+        const { html } = await p.file(input.chatId, input.files);
+        await mkdir(join(lookAt(), '..'), { recursive: true });
+        await writeFile(lookAt(), html);
+        const wrong = process.env.MILO_TEST_DATA ? '' : await shell.openPath(lookAt());
+        if (wrong) throw Error(wrong);
+        return true;
       }
     }
   }
@@ -3389,6 +3430,9 @@ if (ownInstance)
       void phone.start();
       sharing = createSharing();
       void sharing.start();
+      pages = createPages(sharing);
+      void pages.start();
+      void rm(lookAt(), { force: true }).catch(() => {});
       powerMonitor.on('resume', () => {
         phone.awake();
         sharing?.retry();
@@ -3555,6 +3599,7 @@ app.on('will-quit', () => {
   media?.close();
   phone?.close();
   sharing?.close();
+  pages?.close();
   routines?.close();
   videos?.close();
   cuts?.close();

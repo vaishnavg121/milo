@@ -28,6 +28,7 @@ import { Milo } from '../mascot/Milo';
 import { IncognitoButton, useIncognito } from './Incognito';
 import { ChatKindIcon, ChatKindSelect, KIND, ofKind, type ChatFilter } from './ChatKind';
 import { ShareDialog, useShares } from './Sharing';
+import { SharePageDialog } from './SharePage';
 import type { ListedChat } from '../../../shared/contracts';
 import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from './ChatFolders';
 import type { ChatFolder } from '../../../shared/folders';
@@ -151,6 +152,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   const opened = useOpenFolders();
   const [shares] = useShares();
   const [sharing, setSharing] = useState<{ id: string; title: string; group?: ShareGroup } | null>(null);
+  const [page, setPage] = useState<{ id: string; title: string } | null>(null);
   const sharedGroup = (id: string) => shares?.mine.some((m) => m.group && m.chatId === id && !m.ending);
   const [naming, setNaming] = useState<{ folder?: ChatFolder } | null>(null),
     [moving, setMoving] = useState<string | null>(null),
@@ -305,8 +307,11 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
             >
               Move to folder
             </button>
-            <button role="menuitem" onClick={() => { setMenu(null); setSharing(chat); }}>
+            <button role="menuitem" onClick={() => { setMenu(null); setPage(chat); }}>
               Share
+            </button>
+            <button role="menuitem" onClick={() => { setMenu(null); setSharing(chat); }}>
+              Collaborators
             </button>
             {chat.projectId && (
               <button
@@ -412,7 +417,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
                         await refresh();
                       }),
                   },
-                  { label: sharedGroup(layoutMenu.folder.id) ? 'Shared folder' : 'Share folder', action: () => setSharing({ id: layoutMenu.folder!.id, title: layoutMenu.folder!.name, group: 'folder' }) },
+                  { label: sharedGroup(layoutMenu.folder.id) ? 'Collaborators' : 'Add collaborators', action: () => setSharing({ id: layoutMenu.folder!.id, title: layoutMenu.folder!.name, group: 'folder' }) },
                   {
                     label: 'Remove folder, keep its chats',
                     action: () =>
@@ -428,7 +433,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
                     label: 'Open project',
                     action: () => navigate({ page: 'project', id: layoutMenu.project! }),
                   },
-                  { label: sharedGroup(layoutMenu.project) ? 'Shared project' : 'Share project', action: () => setSharing({ id: layoutMenu.project!, title: data.projects.find((p) => p.id === layoutMenu.project)?.name || 'Project', group: 'project' }) },
+                  { label: sharedGroup(layoutMenu.project) ? 'Collaborators' : 'Add collaborators', action: () => setSharing({ id: layoutMenu.project!, title: data.projects.find((p) => p.id === layoutMenu.project)?.name || 'Project', group: 'project' }) },
                   {
                     label: 'Unpin project',
                     action: () =>
@@ -677,6 +682,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       </div>
       {naming && <FolderName folder={naming.folder} close={() => setNaming(null)} />}
       {movingChat && <MoveToFolder chat={movingChat} close={() => setMoving(null)} made={(id) => opened.set(id, true)} />}
+      {page && <SharePageDialog chat={page} close={() => setPage(null)} collaborators={() => { setSharing(page); setPage(null); }} />}
       {sharing && <ShareDialog chat={sharing} group={sharing.group} close={() => setSharing(null)} />}
       {rename && (
         <Dialog title="Rename conversation" close={() => setRename(null)}>

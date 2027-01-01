@@ -1,6 +1,8 @@
 import { FRAME, LARGEST_FRAME, MOST_PHONES, roomProof } from './protocol';
+import { page, type PageEnv } from './page';
 import { SHARE_ROUTE } from './shareProtocol';
 
+export { Page } from './page';
 export { Share } from './share';
 
 /**
@@ -11,13 +13,14 @@ export { Share } from './share';
  * A room is named after the computer's public key. Only who holds the private key can wait in it.
  */
 type Limit = { limit(options: { key: string }): Promise<{ success: boolean }> };
-type Env = { ROOMS: DurableObjectNamespace; CALLS?: Limit; /** Boxes for shared chats. A relay from before sharing has none. */ SHARES?: DurableObjectNamespace; SHARE_CALLS?: Limit };
+type Env = { ROOMS: DurableObjectNamespace; CALLS?: Limit; /** Boxes for shared chats. A relay from before sharing has none. */ SHARES?: DurableObjectNamespace; SHARE_CALLS?: Limit } & PageEnv;
 type Seat = { role: 'new'; nonce: string; room: string } | { role: 'host' } | { role: 'phone'; id: number };
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === '/') return new Response('Milo relay\n');
+    if (/^\/s(\/|$)/.test(url.pathname) && env.PAGES) return page(request, env, url);
     if (url.pathname.startsWith('/share') && env.SHARES) return share(request, env, url);
     const [, role, room] = url.pathname.match(/^\/(host|phone)\/([0-9a-f]{40})$/) || [];
     if (!role) return new Response('Not found', { status: 404 });

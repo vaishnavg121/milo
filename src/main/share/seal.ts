@@ -39,6 +39,8 @@ const parsed = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().deco
 
 /** The owner makes these from the one secret, so that none of them has to be kept. */
 export const epochKey = (me: Identity, box: string, epoch: number) => part(me.secret, `epoch ${box} ${epoch}`);
+/** What opens a page for everybody. It stands in its link. */
+export const pageKey = (me: Identity, page: string) => part(me.secret, `page ${page}`);
 export const inviteCode = (me: Identity, box: string, n: number) => textOf(part(me.secret, `invite ${box} ${n}`).slice(0, 16));
 
 /** The key of an epoch for one person. Only the two of them can make or open it, so it is also proof of who sent it. */

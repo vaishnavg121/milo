@@ -66,7 +66,7 @@ export function ProjectView({
           New project chat
         </Button>
         <Button onClick={() => setSharing(true)}>
-          <Users size={15} aria-hidden="true" /> Share
+          <Users size={15} aria-hidden="true" /> Collaborators
         </Button>
         {sharing && <ShareDialog chat={{ id: project.id, title: project.name }} group="project" close={() => setSharing(false)} />}
         <span className="project-created" title={fullDate(project.createdAt)}>
