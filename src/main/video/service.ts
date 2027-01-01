@@ -30,7 +30,7 @@ import { FPS, SIZE } from './shape';
 import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, layoutRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
 import { measure } from './measure';
 import { Stage, type Change as PageChange } from './stage';
-import { applied, asChanges, plainly, tweakOf, tweakRequest, tweakSchema, wrongTweak, type Change } from './tweak';
+import { applied, asChanges, meantHere, plainly, tweakOf, tweakRequest, tweakSchema, wrongTweak, type Change } from './tweak';
 import { sounds as mixed, tune, wav, type Cue } from './tune';
 import { captions, srt, timed, understood, type Heard, type Line, type Said } from './words';
 
@@ -631,7 +631,8 @@ export class VideoService {
     if (sure) return this.possible(v, sure, text);
     try {
       const { changes } = await this.ask(v, v.chatId, 'Works out what should be different', tweakRequest(v, text, one), tweakSchema, (a) => wrongTweak(a.changes, v.scenes.length), signal, [], PATIENCE_LOOK);
-      return this.possible(v, asChanges(changes).map((c) => (here && ['light', 'warmth', 'camera', 'movement', 'content'].includes(c.what) ? { ...c, scene: here } : c)), text);
+      const read = asChanges(changes).map((c) => (here && ['light', 'warmth', 'camera', 'movement', 'content'].includes(c.what) ? { ...c, scene: here } : c));
+      return this.possible(v, here ? meantHere(read, text, here) : read, text);
     } catch (e) {
       signal.throwIfAborted();
       console.warn('Milo: a wish was taken as one for the script:', first(e));

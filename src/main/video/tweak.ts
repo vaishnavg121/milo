@@ -48,6 +48,16 @@ export const asChanges = (changes: { what: string; to: string; scene?: number }[
   to: c.what === 'content' ? c.to : (CHANGES as Record<string, readonly string[]>)[c.what].find((k) => k.toLowerCase() === c.to.toLowerCase())!,
   ...(c.scene && OF_SCENE.includes(c.what as What) ? { scene: c.scene } : {}),
 }));
+const NAMED: Partial<Record<What | 'content', RegExp>> = {
+  music: /\b(music|song|tune|soundtrack)\b/i, voice: /\b(voices?|speakers?|narrat\w+|accent|speaks?|spoken|read by)\b/i, captions: /\b(captions?|subtitles?)\b/i, 'caption size': /\b(captions?|subtitles?)\b/i,
+  speed: /\b(speed|pace|faster|slower|quick\w*|slow\w*)\b/i, cut: /\b(cuts?|transitions?|turns?|slides?|wipes?|fades?)\b/i, style: /\b(styles?|flat|[23]d|anime|drawn)\b/i, letters: /\b(letters?|fonts?|typeface|writing)\b/i,
+  'music volume': /\b(music|song|tune|soundtrack|sound|loud\w*|quiet\w*)\b/i, 'voice volume': /\b(voices?|speaker|sound|loud\w*|quiet\w*)\b/i, 'effects volume': /\b(effects?|sounds?|noises?|loud\w*|quiet\w*)\b/i,
+};
+/** With one scene chosen, a setting of the whole video counts only when the person named it. What else was read into the wish is a wish for that scene. */
+export const meantHere = (changes: Change[], wish: string, scene: number): Change[] => {
+  const kept = changes.filter((c) => !NAMED[c.what] || NAMED[c.what]!.test(wish));
+  return kept.length === changes.length || kept.some((c) => c.what === 'content') ? kept : [...kept, { what: 'content', to: wish, scene }];
+};
 export const tweakRequest = (v: Video, wish: string, scene?: VideoScene) => `A short video is finished, and the person wants something in it to be different. Say which parts they mean. You change nothing yourself. Do not run anything and do not write any file.
 
 The video: ${v.name}. Its scenes:

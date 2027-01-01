@@ -20,7 +20,7 @@ import { findFfmpeg } from '../../src/main/media/ffmpeg';
 import { clipLayout, layoutSchema, LAYOUTS, lookOf, OWN, pageOf, PALETTES, paletteOf, needsPeople, PEOPLE, PEOPLE_LAYOUT, PHOTO_LAYOUT, thingsOf, wrongPeople, type Palette } from '../../src/main/video/layouts';
 import { cardOf, coloursFrom, contrast, look, lookRequest, tempo } from '../../src/main/video/learn';
 import { publicSite } from '../../src/main/video/publicSite';
-import { applied, asChanges, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
+import { applied, asChanges, meantHere, plainly, tweakOf, wrongTweak } from '../../src/main/video/tweak';
 import type { Video } from '../../src/shared/videos';
 
 test('each word gets the moment at which it was heard, also where the model heard it differently', () => {
@@ -421,4 +421,12 @@ test('an anime video is carried by one person: at both ends, after a drawn scene
   assert.match(wrongPeople(photo, 'always', 'shino'), /needs the arrangement/);
   assert.match(wrongPeople(people, '', 'vivi'), /^vivi speaks in this video/);
   assert.equal(wrongPeople(people, 'always', 'shino'), '');
+});
+
+test('with one scene chosen, a setting of the whole video counts only when the person named it', () => {
+  const wish = 'The same young woman stands here and explains it, with a light bulb beside her. Keep the words.';
+  assert.deepEqual(meantHere([{ what: 'voice', to: 'x' }, { what: 'captions', to: 'on' }], wish, 2), [{ what: 'content', to: wish, scene: 2 }]);
+  assert.deepEqual(meantHere([{ what: 'captions', to: 'off' }, { what: 'voice', to: 'x' }], 'No captions', 2), [{ what: 'captions', to: 'off' }, { what: 'content', to: 'No captions', scene: 2 }]);
+  assert.deepEqual(meantHere([{ what: 'captions', to: 'off' }], 'No captions', 2), [{ what: 'captions', to: 'off' }]);
+  assert.deepEqual(meantHere([{ what: 'light', to: 'more', scene: 2 }], 'I can hardly see her', 2), [{ what: 'light', to: 'more', scene: 2 }]);
 });
