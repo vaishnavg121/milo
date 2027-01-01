@@ -364,7 +364,8 @@ export class ShareService {
     const next = (this.working.get(m.box) || Promise.resolve()).then(() => (isMine(m) ? this.bring(m) : this.answer(m))).catch((e: Error) => {
       this.seen.delete(m.box);
       const link = this.links.get(m.box);
-      if (link?.state === 'ready') link.error = e.message;
+      // A relay of a.61 lets only the owner write.
+      if (link?.state === 'ready') link.error = !isMine(m) && e.message === 'Not allowed.' ? `Your answer is not with the others yet: ${m.by} has to set up the relay once more.` : e.message;
       this.deps.changed();
     });
     this.working.set(m.box, next);
@@ -524,7 +525,7 @@ export class ShareService {
       ...way.map((m) => `## ${m.who}, ${m.at.slice(0, 16).replace('T', ' ')}\n\n${m.text}${m.did ? `\n\n(${[...m.did.commands.map((x) => `ran ${x}`), ...m.did.files.map((x) => `changed ${x}`)].join('; ')})` : ''}`),
     ].join('\n\n');
     const title = read.share.title.slice(0, 200);
-    const chatId = await this.deps.begin(title, `${title.replace(/[^\p{L}\p{N}._-]+/gu, ' ').trim().slice(0, 80) || 'Shared chat'}.md`, text);
+    const chatId = await this.deps.begin(`Re: ${title}`, `${title.replace(/[^\p{L}\p{N}._-]+/gu, ' ').trim().slice(0, 80) || 'Shared chat'}.md`, text);
     if (back) {
       (s.branches ??= []).push({ id: randomUUID(), chatId, after: after ?? read.messages.at(-1)?.id ?? null, at: new Date().toISOString() });
       this.keep();

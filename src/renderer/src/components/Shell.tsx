@@ -10,6 +10,7 @@ import {
   Clapperboard,
   Repeat,
   MessageSquarePlus,
+  MessagesSquare,
   Minus,
   PanelLeftClose,
   PanelLeftOpen,
@@ -584,8 +585,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           </div>
         )}
         {!collapsed && folders.map(folderRow)}
-        {!collapsed && Boolean(shares?.theirs.length) && <>
+        {!collapsed && Boolean(shares && (shares.theirs.length || shares.mine.some((m) => m.answers))) && <>
           <div className="sidebar-label">Shared with you</div>
+          {shares!.mine.filter((m) => m.answers).map((m) => (
+            <button key={m.box} type="button" className={`recent-item ${route.page === 'shared' && route.id === m.box ? 'selected' : ''}`} title={`Answers to your chat “${m.title}”`} onClick={() => navigate({ page: 'shared', id: m.box })}>
+              <MessagesSquare size={14} aria-hidden="true" />
+              <span>{m.title}</span>
+              {m.news && !(route.page === 'shared' && route.id === m.box) && <i className="share-news" aria-label="New answers" />}
+            </button>
+          ))}
           {shares!.theirs.map((t) => (
             <button key={t.box} type="button" className={`recent-item ${route.page === 'shared' && route.id === t.box ? 'selected' : ''}`} title={`${t.title}, from ${t.by}`} onClick={() => navigate({ page: 'shared', id: t.box })}>
               <Users size={14} aria-hidden="true" />

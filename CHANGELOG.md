@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.62
+
+- **Write in a shared chat.** Press “Go on from here” under a message. Milo starts a chat of your own with everything up to there as a document, and you go on with your own agents and accounts.
+- **Everybody in the shared chat sees it under the original,** with the name of who wrote it. You can answer an answer too. Or choose “Only for me”, and nobody sees it.
+- **Nothing is written into the original.** Each chat has one writer. A line above your chat says who reads it, and “Keep it to myself” takes it back.
+- Whoever shares a chat has to set up the relay once more for this. Until then reading works as before.
+
 ## 0.11.0-stage-a.61
 
 - **Ask Milo.** Say what you want to get done, on Home or with @Milo in a message. Milo says which way fits best, where it is, what it needs on your computer, what it uses of your plans and whether it was tried for real. The button opens it with your words filled in, and starts nothing.

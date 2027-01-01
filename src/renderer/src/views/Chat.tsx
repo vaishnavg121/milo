@@ -18,7 +18,7 @@ import { AutoTextarea } from '../components/AutoTextarea';
 import { VoiceButton } from '../components/VoiceButton';
 import { MemoryCard } from '../components/MemoryCard';
 import { VaultCard } from '../components/VaultCard';
-import { ShareDialog } from '../components/Sharing';
+import { ShareDialog, SharedAnswerNote } from '../components/Sharing';
 import { ChatRecordDialog, UnfinishedCard } from '../components/ChatRecord';
 import { ComposerMentions, nameOf, useMentions } from '../components/Mentions';
 import { TeamSplit, TeamSwitch, useDesk } from '../components/TeamDesk';
@@ -504,6 +504,7 @@ export function ChatView({
           </div>
         </header>
         {secret && !messages.length && <IncognitoNote />}
+        {!secret && <SharedAnswerNote chatId={id} />}
         {error && (
           <p className="inline-error" role="alert">
             {error}

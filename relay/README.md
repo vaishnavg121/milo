@@ -19,6 +19,6 @@ Try it here without an account: `pnpm test`, or `pnpm dev` for a relay on this c
 
 ## Sharing a chat
 
-The same worker holds the chats that you share from Milo (from version 0.11.0-stage-a.61), encrypted on your computer before they are sent. It sees sizes, times and which device writes, not the words. “Stop and delete” in Milo empties the box. The people you invite connect only to this box, never to your computer.
+The same worker holds the chats that you share from Milo (from version 0.11.0-stage-a.61), encrypted on your computer before they are sent. The people you invite can add their own answers, up to 50 MB each (from a.62). It sees sizes, times and which device writes, not the words. “Stop and delete” in Milo empties the box. The people you invite connect only to this box, never to your computer.
 
 If you set up the relay before, it does not know this yet: update your copy of this folder on GitHub, or deploy it once more, and Milo finds it at the same address. Your phone keeps working as before.

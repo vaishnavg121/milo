@@ -33,12 +33,24 @@
 .shared-messages { display: flex; flex-direction: column; gap: 18px; padding-bottom: 32px; }
 .shared-messages .message { width: 100%; max-width: none; margin: 0; }
 .shared-messages .agent-message .message-body { width: 100%; }
+/* Several people write here, so each message says whose it is. */
+#root .shared-messages .message.own-message .message-body { justify-content: flex-start; width: 100%; max-width: none; }
+#root .shared-messages .message.own-message .message-meta { display: flex; flex: 0 0 100%; }
 .share-guest h2, .share-guest h3 { font-size: 17px; font-weight: 700; }
 .share-setup { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .share-you { display: grid; gap: 18px; }
 .shared-did summary { cursor: pointer; color: var(--secondary); font-size: 13px; }
 .shared-did ul { margin: 6px 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
 .recent-item .share-news { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+/* An answer stands a little to the right of what it goes on from, with one plain line beside it. */
+.shared-answer { border-left: 2px solid var(--border); padding-left: 18px; }
+.shared-answer > summary { cursor: pointer; padding: 4px 0; }
+.shared-answer[open] > summary { margin-bottom: 12px; }
+.shared-messages .shared-answer > * + * { margin-top: 18px; }
+#root .shared-messages .shared-go { display: flex; order: 2; margin: 4px 0 0 -18px; color: var(--muted); }
+.share-answer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; width: min(100% - 40px, 720px); margin: 4px auto 0; padding: 10px 16px; border-radius: 16px; background: var(--raised); color: var(--secondary); font-size: 13.5px; }
+.share-answer p { flex: 1 1 260px; margin: 0; }
+.share-answer svg { flex: none; }
 @media (max-width: 560px) {
   .shared-top { flex-direction: column; }
   .share-about > div { grid-template-columns: 1fr; gap: 2px; }

@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { useMilo } from '../state';
-import { JoinShare, ShareAddress, SharedChat, ShareName, sizeWords, useShares } from './Sharing';
+import { JoinShare, openShared, ShareAddress, SharedChat, ShareName, sizeWords, useShares } from './Sharing';
 import { Button } from './ui';
-
-export const openShared = (box: string) => window.dispatchEvent(new CustomEvent('milo:shared', { detail: { box } }));
 
 /** Settings > Sharing. */
 export function SharingSettings() {

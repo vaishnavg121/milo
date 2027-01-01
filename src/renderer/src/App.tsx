@@ -431,7 +431,7 @@ function Desktop() {
           {route.page === 'skills' && <SkillsPage />}
           {route.page === 'routines' && <RoutinesPage />}
           {route.page === 'videos' && <VideosPage />}
-          {route.page === 'shared' && <SharedView key={route.id} box={route.id} left={() => setRoute({ page: 'home' })} />}
+          {route.page === 'shared' && <SharedView key={route.id} box={route.id} left={() => setRoute({ page: 'home' })} open={(id) => setRoute({ page: 'chat', id })} />}
           {route.page === 'plugins' && <PluginsView key={`${pluginsTarget.at}/${fresh}`} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
           {route.page === 'settings' && (
             <SettingsView

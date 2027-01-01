@@ -1,15 +1,18 @@
-import { Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import type { SharedMessage, TheirShare } from '../../../shared/share';
+import { MessagesSquare, Users } from 'lucide-react';
+import { Fragment, useEffect, useState } from 'react';
+import type { Operations } from '../../../shared/contracts';
+import type { SharedBranch, SharedMessage } from '../../../shared/share';
 import { Markdown } from '../components/Markdown';
 import { stateWords } from '../components/Sharing';
 import { Button } from '../components/ui';
 import { fullDate, request, useMilo } from '../state';
 
-/** A chat of somebody else, to read. */
-export function SharedView({ box, left }: { box: string; left: () => void }) {
-  const { attempt } = useMilo();
-  const [now, setNow] = useState<{ share: TheirShare; messages: SharedMessage[] } | null>(null);
+/** A shared chat with the answers of everybody: a chat of somebody else, or one of the user's own. */
+export function SharedView({ box, left, open }: { box: string; left: () => void; open: (chatId: string) => void }) {
+  const { attempt, refresh } = useMilo();
+  const [now, setNow] = useState<Operations['share.read']['output'] | null>(null);
+  const [from, setFrom] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     let live = true;
@@ -22,16 +25,64 @@ export function SharedView({ box, left }: { box: string; left: () => void }) {
     };
   }, [box]);
   if (!now) return null;
-  const { share, messages } = now;
+  const { share, messages, branches } = now;
   const waits = share.phase === 'asking';
+  const places = new Set([...messages.map((m) => m.id), ...branches.flatMap((b) => b.messages.map((m) => `${b.ref}.${m.id}`))]);
+  // What an answer goes on from can be gone. Then the answer stands at the end.
+  const loose = branches.filter((b) => !b.after || !places.has(b.after));
+  const go = (back: boolean) => {
+    setBusy(true);
+    void attempt(async () => {
+      const { chatId } = await request('share.branch', { box, after: from, back });
+      await refresh();
+      open(chatId);
+    }).finally(() => setBusy(false));
+  };
+  const show = (list: SharedMessage[], ref: string, writer: string) => list.map((m, i) => {
+    const place = ref + m.id;
+    return (
+      <Fragment key={place}>
+        <article className={`message ${m.role === 'assistant' ? 'agent-message' : 'own-message'}`}>
+          <div className="message-body">
+            <div className="message-meta"><strong>{m.role === 'user' ? writer : m.by || 'Agent'}</strong><time title={fullDate(m.at)}>{fullDate(m.at)}</time></div>
+            {m.did && (
+              <details className="shared-did">
+                <summary>{[m.did.commands.length && `${m.did.commands.length} ${m.did.commands.length === 1 ? 'command' : 'commands'}`, m.did.files.length && `${m.did.files.length} changed ${m.did.files.length === 1 ? 'file' : 'files'}`].filter(Boolean).join(', ')}</summary>
+                <ul>{[...m.did.commands, ...m.did.files].map((x, i) => <li key={i}><code>{x}</code></li>)}</ul>
+              </details>
+            )}
+            {m.text.trim() && <Markdown content={m.text} />}
+            {m.kept ? <small className="muted">{m.kept} attached {m.kept === 1 ? 'file' : 'files'} stayed with {writer}.</small> : null}
+            {from !== place && (m.role === 'assistant' || i === list.length - 1) && <Button variant="ghost" className="shared-go" onClick={() => setFrom(place)}><MessagesSquare size={14} aria-hidden="true" /> Go on from here</Button>}
+          </div>
+        </article>
+        {from === place && (
+          <div className="share-end shared-choice" role="group" aria-label="Go on from here">
+            <p>Milo starts a chat of your own. Everything up to here goes along as a document, and you go on with your own agents and accounts.{share.canAnswer ? ' Should the others read what you write there?' : ' The others do not see it.'}</p>
+            {share.canAnswer && <Button variant="primary" disabled={busy} onClick={() => go(true)}>The others read it too</Button>}
+            <Button disabled={busy} onClick={() => go(false)}>Only for me</Button>
+            <Button disabled={busy} onClick={() => setFrom(null)}>Cancel</Button>
+          </div>
+        )}
+        {branches.filter((b) => b.after === place).map(answer)}
+      </Fragment>
+    );
+  });
+  const answer = (b: SharedBranch) => (
+    <details key={b.ref} className="shared-answer" open>
+      <summary><strong>{b.chatId ? 'You' : b.by}</strong> went on from here <span className="muted">· {b.messages.length} {b.messages.length === 1 ? 'message' : 'messages'}</span></summary>
+      {b.chatId && <Button onClick={() => open(b.chatId!)}>Open your chat</Button>}
+      {show(b.messages, `${b.ref}.`, b.by)}
+    </details>
+  );
   return (
     <div className="page shared-page">
       <header className="shared-top">
         <div>
           <h1>{share.title}</h1>
-          <p className="muted"><Users size={15} aria-hidden="true" /><span>{share.by} shares this chat with you. {share.phase === 'reading' ? 'You read along. Only they can write in it.' : ''}</span></p>
+          <p className="muted"><Users size={15} aria-hidden="true" /><span>{share.own ? 'Your chat, with the answers of the people you let in.' : `${share.by} shares this chat with you. ${share.phase === 'reading' ? 'You read along. To write, go on in a chat of your own.' : ''}`}</span></p>
         </div>
-        {!leaving && <Button onClick={() => setLeaving(true)}>Remove from my list</Button>}
+        {!leaving && !share.own && <Button onClick={() => setLeaving(true)}>Remove from my list</Button>}
       </header>
       {leaving && (
         <div className="share-end" role="group" aria-label="Remove this chat?">
@@ -49,23 +100,10 @@ export function SharedView({ box, left }: { box: string; left: () => void }) {
           </> : <p role="status">{share.state === 'ready' ? `Waiting for ${share.by}. Their Milo has to be open.` : stateWords(share)}</p>}
         </article>
       ) : (share.phase !== 'reading' || share.state !== 'ready' || share.error) && <p className="shared-note" role="status">{share.error || stateWords(share)}{(share.phase === 'ended' || share.phase === 'removed') && messages.length ? ' What you received stays here.' : ''}</p>}
-      {messages.length > 0 && <p className="shared-note">This is somebody else’s text. Be careful with links and commands in it.</p>}
+      {(share.own ? branches.some((b) => !b.chatId) : messages.length > 0) && <p className="shared-note">{share.own ? 'The answers are other people’s text.' : 'This is somebody else’s text.'} Be careful with links and commands in it.</p>}
       <div className="shared-messages">
-        {messages.map((m) => (
-          <article key={m.id} className={`message ${m.role === 'assistant' ? 'agent-message' : 'own-message'}`}>
-            <div className="message-body">
-              <div className="message-meta"><strong>{m.role === 'user' ? share.by : m.by || 'Agent'}</strong><time title={fullDate(m.at)}>{fullDate(m.at)}</time></div>
-              {m.did && (
-                <details className="shared-did">
-                  <summary>{[m.did.commands.length && `${m.did.commands.length} ${m.did.commands.length === 1 ? 'command' : 'commands'}`, m.did.files.length && `${m.did.files.length} changed ${m.did.files.length === 1 ? 'file' : 'files'}`].filter(Boolean).join(', ')}</summary>
-                  <ul>{[...m.did.commands, ...m.did.files].map((x, i) => <li key={i}><code>{x}</code></li>)}</ul>
-                </details>
-              )}
-              {m.text.trim() && <Markdown content={m.text} />}
-              {m.kept ? <small className="muted">{m.kept} attached {m.kept === 1 ? 'file' : 'files'} stayed with {share.by}.</small> : null}
-            </div>
-          </article>
-        ))}
+        {show(messages, '', share.by)}
+        {loose.map(answer)}
         {share.phase === 'reading' && !messages.length && <p role="status">The messages arrive in a moment.</p>}
       </div>
     </div>

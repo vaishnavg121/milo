@@ -1,9 +1,11 @@
-import { Check, Copy, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, MessagesSquare, UserPlus, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ListedChat } from '../../../shared/contracts';
 import type { MyShare, SharePreview, ShareState, ShareView } from '../../../shared/share';
 import { fullDate, request, useMilo } from '../state';
 import { Button, Dialog } from './ui';
+
+export const openShared = (box: string) => window.dispatchEvent(new CustomEvent('milo:shared', { detail: { box } }));
 
 /** What is shared now. It is read anew when something changed, so both sides see the digits at once. */
 export function useShares() {
@@ -88,6 +90,22 @@ function Invited({ share, set }: { share: MyShare; set: (v: ShareView) => void }
   ));
 }
 
+/** In a conversation that others see as an answer: that they do, and the way to end it. */
+export function SharedAnswerNote({ chatId }: { chatId: string }) {
+  const { attempt } = useMilo();
+  const [view, set] = useShares();
+  const b = view?.branches.find((x) => x.chatId === chatId);
+  if (!b) return null;
+  return (
+    <div className="share-answer" role="note" aria-label="Others see this chat">
+      <Users size={15} aria-hidden="true" />
+      <p>{b.by ? `${b.by} and the others` : 'The people you let in'} see what you and your agents write here, as an answer under “{b.title}”.</p>
+      <Button onClick={() => openShared(b.box)}>Show it there</Button>
+      <Button onClick={() => void attempt(async () => set(await request('share.unbranch', { chatId })))}>Keep it to myself</Button>
+    </div>
+  );
+}
+
 /** One shared chat: who reads it, who may come in, and the end of it. */
 export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView) => void }) {
   const { attempt } = useMilo();
@@ -118,6 +136,7 @@ export function SharedChat({ share, set }: { share: MyShare; set: (v: ShareView)
         </ul>
       )}
       <div className="settings-actions">
+        {share.answers > 0 && <Button onClick={() => openShared(share.box)}><MessagesSquare size={15} aria-hidden="true" /> {share.answers === 1 ? 'Read the answer' : `Read ${share.answers} answers`}</Button>}
         {!share.invites.some((i) => i.link) && <Button onClick={() => act(() => request('share.invite', { box: share.box }))}><UserPlus size={15} aria-hidden="true" /> Invite someone</Button>}
         {!ending && <Button onClick={() => setEnding(true)}>Stop sharing</Button>}
       </div>
@@ -144,7 +163,7 @@ export function ShareDialog({ chat, close }: { chat: Pick<ListedChat, 'id' | 'ti
     <Dialog title={share ? 'Shared chat' : 'Share this chat'} close={close}>
       <div className="share-dialog">
         {why ? <p role="alert">{why}</p> : !view || !about ? <p role="status">Looking at the chat…</p> : share ? <SharedChat share={share} set={set} /> : <>
-          <p>People you invite read “{chat.title}” in their own Milo, and new messages reach them when they are finished. They cannot write in it, and they cannot reach your computer or your accounts.</p>
+          <p>People you invite read “{chat.title}” in their own Milo, and new messages reach them when they are finished. They cannot write in it: if they want to go on from it, they do that in a chat of their own, which all of you can read. Nobody reaches your computer or your accounts.</p>
           <dl className="share-about">
             <div><dt>Goes along</dt><dd>{about.messages} {about.messages === 1 ? 'message' : 'messages'} ({sizeWords(about.size)}), with the commands and the names of files that agents changed</dd></div>
             <div><dt>Stays here</dt><dd>{about.files ? `${about.files} attached ${about.files === 1 ? 'file' : 'files'}, side` : 'Side'} chats, your memory and diary, accounts, keys, and where things lie on your computer</dd></div>
