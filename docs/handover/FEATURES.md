@@ -465,10 +465,19 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
   a fixed order. `material.css` is the present look, `moonlight.css` the one light, `fit.css` comes last and says how things give way when room is short.
 - Rules in `material.css` sit inside `:is(#root, body)`, so rules for narrow layouts must be repeated there, and container queries must come after what they change.
 - Milo is pixel art made of parts (`mascot/sprite.ts`) with 29 moves and 16 outfits, picked from a shuffled bag (`reactions.ts`), and only for real events.
-- **No gradients** (a.36): a unit test in `appearance.test.ts` refuses them, apart from four shapes with hard edges. Presets have one, two or three tones
-  (`palettes`); the second colour is what is selected (`--secondary-container`), the third is for labels (`--tertiary-container`). `ThemeStudio` is version 4, and
-  `studioForLegacy` turns what older versions saved into it. Presets are chosen in two lists (a.45), the number of tones and the theme, with
+- **No gradients** (a.36): a unit test in `appearance.test.ts` refuses them, apart from four shapes with hard edges and the change between light and dark. Presets have one, two or three tones
+  (`palettes`); the second colour is what is selected (`--secondary-container`), the third is for labels (`--tertiary-container`). `ThemeStudio` is version 5, and
+  `studioForLegacy` turns what older versions saved into it; an older phone app may still send version 4. Presets are chosen in two lists (a.45), the number of tones and the theme, with
   Custom beside them. Another number of tones alone changes nothing yet.
+- **Calm palettes:** 146 in 9 groups (`src/shared/looks.ts`), found by name in `PaletteList.tsx`. Each is a few colours; `resolveLook` makes all others from them, for dark,
+  light and black. A test works out the contrast of every one, also of words on a dot.
+- **Moving background** (`MovingBackground.tsx`, `look/dots.ts`, the 69 ways in `src/shared/ways.ts`): dots behind the start page and the chats on the computer, and behind the
+  start page on the phone, which has a switch of its own. Around words the dots fade (`places`, `calmFor`). They stand still while you type or scroll, when the window is not
+  in front, with a low battery and with reduced motion. WebGL in two passes: one pixel for each dot first, then the page only looks its dots up. Measured on the owner's
+  laptop at full size, Intel graphics: 38% of the graphics chip with everything in one pass at 30 pictures a second, 4% now at 8 (5 on battery). What is left is the browser
+  putting the window together again with every picture, so fewer pictures are the only thing that saves more.
+- **Light and dark:** the pill with sun and moon (`DayNight.tsx`) stands in a chat's head and on the phone's start pages. `look/spread.ts` lets the new look spread from it
+  as a View Transition, in 7 ways. Playwright's screenshots do not show such a transition: pause its animations and use `capturePage()`.
 - `highlightGlide.ts` lets the highlight of any group of choices stretch to the new one (a.45): its front edge arrives first while the back edge stays, then the back edge
   follows (`wayBetween`). It notes where it stands on a click or key, and moves a stand-in under the words; the next click goes on from there. Groups in its list are found by
   name, others by themselves: things around the clicked one of which exactly one is chosen. To another line it moves without stretching. The knob of a switch is drawn from one number, `--flip` (`material.css`), which runs a little past the end.

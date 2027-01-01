@@ -109,7 +109,11 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 
 - Google's Material You as the direction: round, calm, lively buttons, short movements. Approved: the pixel landscape
   ("Landscape" of the four mockups), pixel Milo, and one soft moonlight over the whole app ("don't overdo it").
-- **No gradients** (2026-12-28, built in a.36): "just colors and maybe dual or triple tones with presets". The moving backgrounds are gone; do not bring them back.
+- **No gradients** (2026-12-28, built in a.36): "just colors and maybe dual or triple tones with presets". Surfaces, buttons and bubbles stay flat.
+- **The moving background came back in another form** (2027-01-01, replaces "do not bring them back" of 2026-12-28): small dots on the flat ground, chosen by the
+  owner from many samples. 146 calm palettes, 69 ways to move, and a pill with sun and moon whose change spreads over the window in one of 7 ways. Only that change
+  may use gradients. It must be possible to switch the dots off, words come first, and they must cost next to nothing. Milo mode keeps its landscape and has no dots.
+- **The open conversation is clearly marked in the sidebar** (2027-01-01), on the computer and the phone, also when its folder is shut.
 - **No rainbow or many-coloured effects.** One calm palette of one, two or three tones. Only the agents' logos keep their colours.
 - Calm shapes behind agent logos, never spiky ones.
 - Flat, quiet background. The landscape is subtle by default and can be off or full.
