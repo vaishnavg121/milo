@@ -42,12 +42,13 @@ const message = (role: 'user' | 'assistant', content: string, extra: Partial<Mes
 const documents = new Map<string, string>();
 const attached = new Map<string, Buffer>();
 type Chat = { title: string; updatedAt: string; messages: Message[]; folder: string | null };
-function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<string, unknown>()) {
+function milo(name: string, chats: Record<string, Chat> = {}, kept = new Map<string, unknown>(), groups: Record<string, { name: string; chats: string[] }> = {}) {
   const asked: string[] = [];
   const service = new ShareService({
     store: { get: (k, f) => structuredClone(kept.has(k) ? (kept.get(k) as typeof f) : f), set: (k, v) => void kept.set(k, structuredClone(v)) },
     file: path.join(folder, `${name}.key`), protect: { seal: async (t) => Buffer.from(t), open: async (b) => b.toString() }, folder: path.join(folder, name),
     chat: (id) => chats[id] || null, refuse: (id) => (chats[id] ? null : 'This chat is gone.'), clean: (t) => t.replace(/hunter2/g, '[redacted]'), label: () => 'Codex',
+    group: (_kind, id) => groups[id] || null,
     relay: () => url.replace(/^http/, 'ws'), changed: () => {}, asked: (who) => asked.push(who), lookMs: 40,
     original: async (id) => attached.get(id) || null,
     own: new OwnBoxes(path.join(folder, `${name}-own`), { get: () => 0, set: () => {} }),
@@ -395,5 +396,61 @@ test('a chat that lies on the own computer comes back at the same place, and its
   await until(() => owner.service.view().mine[0].state === 'ready' && owner.service.view().mine[0].waiting === 0);
   await owner.service.stop(box);
   await until(() => readFile(file).then(() => false, () => true));
+  assert.equal(owner.service.view().mine.length, 0);
+});
+
+test('a folder is shared with its chats: new ones go along, older ones wait for a yes, and one can be kept out', async () => {
+  const chat = (title: string, ...m: Message[]): Chat => ({ title, updatedAt: '1', folder: null, messages: m });
+  const chats: Record<string, Chat> = {
+    a: chat('Plan', message('user', 'The plan'), message('assistant', 'A good plan')), b: chat('Costs', message('user', 'The costs')), secret: chat('Salary', message('user', 'My salary')),
+  };
+  const groups: Record<string, { name: string; chats: string[] }> = { f: { name: 'Bakery', chats: ['a', 'b', 'secret'] } };
+  const owner = milo('Ona2', chats, undefined, groups);
+  const riya = milo('Rika2');
+  const sam = milo('Sam2');
+  assert.deepEqual(owner.service.preview('f', 'folder').map((c) => [c.title, c.messages]), [['Plan', 2], ['Costs', 1], ['Salary', 1]]);
+  const { box } = (await owner.service.share('f', false, 'cloud', { kind: 'folder', out: ['secret'] })).mine[0];
+  await until(() => owner.service.view().mine[0].state === 'ready');
+  await letIn(owner, riya, box);
+  await owner.service.invite(box);
+  await letIn(owner, sam, box);
+  const rooms = async (who: typeof riya) => (await who.service.read(box)).branches.filter((b) => b.room).map((b) => `${b.title}: ${b.messages.map((m) => m.text).join(', ')}`).sort();
+  await until(async () => (await rooms(riya)).length === 2);
+  assert.deepEqual(await rooms(riya), ['Costs: The costs', 'Plan: The plan, A good plan']);
+  const seen = riya.service.view().theirs[0];
+  assert.deepEqual([seen.title, seen.group, seen.by], ['Bakery', 'folder', 'Ona2']);
+
+  // An answer under a message of one of them, which the third person sees too.
+  const plan = (await riya.service.read(box)).branches.find((b) => b.title === 'Plan')!;
+  const { chatId } = await riya.service.branch(box, `${plan.ref}.${plan.messages[1].id}`, true);
+  assert.match(documents.get(chatId)!, /# Plan[\s\S]*The plan[\s\S]*A good plan/);
+  assert.doesNotMatch(documents.get(chatId)!, /The costs/);
+  assert.equal(riya.chats[chatId].title, 'Re: Plan');
+  say(riya.chats[chatId], message('user', 'Cheaper flour'));
+  await until(async () => (await sam.service.read(box)).branches.some((b) => !b.room && b.by === 'Rika2' && b.messages[0]?.text === 'Cheaper flour'));
+
+  // A new chat goes along from its first message. One with an older message does not, until the owner says so.
+  const old = message('user', 'Written before');
+  chats.new = chat('Oven', { ...message('user', 'Which oven?'), createdAt: new Date().toISOString() });
+  chats.old = chat('Diary', { ...old, createdAt: '2026-01-01T00:00:00.000Z' });
+  groups.f.chats.push('new', 'old');
+  await until(async () => (await rooms(riya)).includes('Oven: Which oven?'));
+  await until(() => owner.service.view().branches.some((b) => b.chatId === 'old' && b.group?.state === 'new'));
+  await rest(150);
+  assert.ok(!(await rooms(riya)).some((r) => /Diary|Salary/.test(r)));
+  await owner.service.room(box, 'old', true);
+  await until(async () => (await rooms(riya)).includes('Diary: Written before'));
+  // Kept out, moved away, renamed.
+  await owner.service.room(box, 'b', false);
+  groups.f.chats = groups.f.chats.filter((c) => c !== 'old');
+  groups.f.name = 'Bakery 2';
+  await until(async () => (await rooms(riya)).join('|') === 'Oven: Which oven?|Plan: The plan, A good plan');
+  await until(() => riya.service.view().theirs[0].title === 'Bakery 2');
+  assert.deepEqual(owner.service.view().mine[0].chats.map((c) => [c.title, c.on]), [['Plan', true], ['Oven', true], ['Salary', false], ['Costs', false]]);
+  // Only the owner adds chats to the folder: what a member calls one is an answer.
+  assert.equal((await sam.service.read(box)).branches.filter((b) => b.room && b.by !== 'Ona2').length, 0);
+  // The folder is removed, and with it the copy of the others.
+  delete groups.f;
+  await until(() => riya.service.view().theirs[0].phase === 'ended');
   assert.equal(owner.service.view().mine.length, 0);
 });

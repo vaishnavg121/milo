@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.63
+
+- **Share a whole folder or a project.** Choose “Share folder” in the folder's menu, or Share on a project's page. Tick the chats that go along; the others read them in their own Milo and answer in chats of their own, as with a single chat.
+- **A new chat in it is shared from its first message.** A chat that already has messages and comes in later stays with you, and Milo asks in that chat whether the others should read it too.
+- **Any chat can be kept out,** at the start, later in the list, or in the chat itself. A line in each shared chat says that others read along.
+- “Read the answer” closes the window it was pressed in.
+
 ## 0.11.0-stage-a.62
 
 - **Ask Milo.** Say what you want to get done, on Home or with @Milo in a message. Milo says which way fits best, where it is, what it needs on your computer, what it uses of your plans and whether it was tried for real. The button opens it with your words filled in, and starts nothing.

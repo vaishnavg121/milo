@@ -30,6 +30,7 @@ import { ShareDialog, useShares } from './Sharing';
 import type { ListedChat } from '../../../shared/contracts';
 import { FolderName, FolderRow, MoveToFolder, sorted, useOpenFolders } from './ChatFolders';
 import type { ChatFolder } from '../../../shared/folders';
+import type { ShareGroup } from '../../../shared/share';
 import { IconButton, Button, Dialog } from './ui';
 import { MediaNews } from './MediaSettings';
 import { UpdateNews } from './MiloUpdate';
@@ -147,7 +148,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   const hasPinned = pinned.length > 0 || pinnedFolders.length > 0 || data.projects.some((p) => p.pinned);
   const opened = useOpenFolders();
   const [shares] = useShares();
-  const [sharing, setSharing] = useState<ListedChat | null>(null);
+  const [sharing, setSharing] = useState<{ id: string; title: string; group?: ShareGroup } | null>(null);
+  const sharedGroup = (id: string) => shares?.mine.some((m) => m.group && m.chatId === id && !m.ending);
   const [naming, setNaming] = useState<{ folder?: ChatFolder } | null>(null),
     [moving, setMoving] = useState<string | null>(null),
     [over, setOver] = useState<string | null>(null);
@@ -201,7 +203,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     return (
       <div className={`folder-block${over === f.id ? ' is-over' : ''}`} key={f.id} data-folder-id={f.id} {...drop(f.id)} onContextMenu={at}>
         <div className="sidebar-folder-head">
-          <FolderRow folder={f} chats={inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c, f.id)} />
+          <FolderRow folder={f} shared={sharedGroup(f.id)} chats={inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.set(f.id, !opened.isOpen(f.id))} row={(c) => row(c, f.id)} />
           <button className="chat-row-menu" title={`Actions for ${f.name}`} aria-label={`Actions for the folder ${f.name}`} onClick={at}>···</button>
         </div>
       </div>
@@ -384,6 +386,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
                         await refresh();
                       }),
                   },
+                  { label: sharedGroup(layoutMenu.folder.id) ? 'Shared folder' : 'Share folder', action: () => setSharing({ id: layoutMenu.folder!.id, title: layoutMenu.folder!.name, group: 'folder' }) },
                   {
                     label: 'Remove folder, keep its chats',
                     action: () =>
@@ -399,6 +402,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
                     label: 'Open project',
                     action: () => navigate({ page: 'project', id: layoutMenu.project! }),
                   },
+                  { label: sharedGroup(layoutMenu.project) ? 'Shared project' : 'Share project', action: () => setSharing({ id: layoutMenu.project!, title: data.projects.find((p) => p.id === layoutMenu.project)?.name || 'Project', group: 'project' }) },
                   {
                     label: 'Unpin project',
                     action: () =>
@@ -593,7 +597,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
         {!collapsed && Boolean(shares && (shares.theirs.length || shares.mine.some((m) => m.answers))) && <>
           <div className="sidebar-label">Shared with you</div>
           {shares!.mine.filter((m) => m.answers).map((m) => (
-            <button key={m.box} type="button" className={`recent-item ${route.page === 'shared' && route.id === m.box ? 'selected' : ''}`} title={`Answers to your chat “${m.title}”`} onClick={() => navigate({ page: 'shared', id: m.box })}>
+            <button key={m.box} type="button" className={`recent-item ${route.page === 'shared' && route.id === m.box ? 'selected' : ''}`} title={`Answers to your ${m.group || 'chat'} “${m.title}”`} onClick={() => navigate({ page: 'shared', id: m.box })}>
               <MessagesSquare size={14} aria-hidden="true" />
               <span>{m.title}</span>
               {m.news && !(route.page === 'shared' && route.id === m.box) && <i className="share-news" aria-label="New answers" />}
@@ -647,7 +651,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       </div>
       {naming && <FolderName folder={naming.folder} close={() => setNaming(null)} />}
       {movingChat && <MoveToFolder chat={movingChat} close={() => setMoving(null)} made={(id) => opened.set(id, true)} />}
-      {sharing && <ShareDialog chat={sharing} close={() => setSharing(null)} />}
+      {sharing && <ShareDialog chat={sharing} group={sharing.group} close={() => setSharing(null)} />}
       {rename && (
         <Dialog title="Rename conversation" close={() => setRename(null)}>
           <form

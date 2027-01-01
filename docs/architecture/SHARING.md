@@ -1,6 +1,6 @@
 # Sharing a chat
 
-Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading**, the second **answers in chats of one's own**, and the third **attached files**, and **from one's own computer** as a second way. All of it came with a.62. Still open: GitHub, folders and projects, and the phone.
+Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading**, the second **answers in chats of one's own**, and the third **attached files**, and **from one's own computer** as a second way. All of it came with a.62. **Folders and projects** came with a.63. Still open: GitHub and the phone.
 
 ## Parts
 
@@ -57,6 +57,17 @@ One member may keep 200 MB in the box and show 50 answers. When somebody is remo
 - Each file has its own key (`fileKey`), which stands in the encrypted message together with the SHA-256 of the whole. The reader checks both, so the box can hold a file back but not change it.
 - A picture is shown when its bytes are PNG, JPEG, WebP or GIF, up to 10 MB. Everything else is only saved, with Windows' mark for files from outside. Milo opens nothing by itself.
 - Switching it off, or deleting the message, takes the files out of the box. Nothing leaves by itself after some days yet; the share window shows the size.
+
+## Folders and projects
+
+A folder of the sidebar or a project is one box too. It has no main chat: each of its chats is a `branch` piece of the owner with `room: true` and nothing before it, and answers go on from messages in there as everywhere. A `room` of anybody else is read as an answer.
+
+Every few seconds the owner's Milo compares the group with what is shared (`sort`). A chat that left takes its pieces along. One that came:
+
+- without a message, or begun less than ten seconds ago: it is new and shared, as the dialog says;
+- with messages: it was private until now, so it stays here (`out: came`) until the owner decides in the chat or in the list.
+
+Incognito and side chats never count. When the folder or project itself is removed, sharing ends. One box holds 200 chats of the owner.
 
 ## Two ways
 

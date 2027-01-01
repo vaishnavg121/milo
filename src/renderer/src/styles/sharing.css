@@ -74,3 +74,19 @@
   .shared-top { flex-direction: column; }
   .share-about > div { grid-template-columns: 1fr; gap: 2px; }
 }
+.share-rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 220px; overflow: auto; }
+.share-rooms label { display: flex; align-items: center; gap: 10px; padding: 7px 0; cursor: pointer; }
+.share-rooms input { flex: none; accent-color: var(--accent); }
+.share-rooms span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-rooms small { flex: none; color: var(--muted); }
+.share-inside summary { cursor: pointer; }
+.shared-rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.shared-rooms button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 18px; border: 1px solid var(--border); border-radius: 20px; background: var(--raised); color: var(--text); text-align: left; cursor: pointer; }
+.shared-rooms button:hover { background: var(--hover); }
+.shared-rooms svg { flex: none; }
+.shared-rooms span { display: grid; gap: 2px; min-width: 0; }
+.shared-rooms strong { font-weight: 600; overflow-wrap: anywhere; }
+.shared-rooms small { color: var(--muted); }
+.shared-back { margin: 0 0 6px -14px; }
+.shared-own { align-self: flex-start; }
+.folder-item .folder-shared { flex: none; color: var(--muted); }
