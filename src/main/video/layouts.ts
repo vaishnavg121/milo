@@ -44,6 +44,8 @@ export type Who = keyof typeof PEOPLE;
 const WHO = Object.keys(PEOPLE) as [Who, ...Who[]];
 const ACTS = ['tell', 'wave', 'point', 'cheer', 'think', 'open', 'heart', 'one', 'rest'] as const;
 const MOODS = ['happy', 'calm', 'plain', 'surprised', 'sad', 'angry'] as const;
+/** One of two things side by side, and up to two short words about it. */
+const side = thing.extend({ facts: z.array(z.object({ text: word(24), on })).nullish().catch(null).transform((f) => (f || []).filter((x) => x.text).slice(0, 2)) });
 const layout = z.discriminatedUnion('layout', [
   z.object({ layout: z.literal('place'), title, place: pick(['water', 'ice', 'land', 'room'], 'land'), items: z.array(item).min(1).transform((i) => i.slice(0, 5)) }),
   z.object({ layout: z.literal('balance'), title, left: thing, right: thing, heavier: pick(['left', 'right', 'same'], 'same') }),
@@ -52,6 +54,8 @@ const layout = z.discriminatedUnion('layout', [
   z.object({ layout: z.literal('number'), title, sign: word(4), number: num, unit: word(10), words: word(60), thing: word(60), on }),
   z.object({ layout: z.literal('bars'), title, unit: word(10), bars: z.array(z.object({ label: z.string().trim().min(1).max(22), value: num.refine((n) => n >= 0), on })).min(2).transform((b) => b.slice(0, 5)) }),
   z.object({ layout: z.literal('steps'), title, steps: z.array(thing).min(2).transform((s) => s.slice(0, 4)) }),
+  z.object({ layout: z.literal('versus'), title, left: side, right: side }),
+  z.object({ layout: z.literal('cycle'), title, steps: z.array(thing).min(3).transform((s) => s.slice(0, 4)) }),
   z.object({
     layout: z.literal('people'), title, place: pick(['land', 'studio'], 'studio'), thing: word(60), label: word(28), on,
     people: z.array(z.object({ who: pick(WHO, 'shino'), act: pick(ACTS, 'tell'), face: pick(MOODS, 'happy'), on })).min(1).transform((p) => p.slice(0, 2)),
@@ -80,8 +84,12 @@ export const LAYOUTS = `- place: a real place with things in it, for what happen
   { "layout": "number", "title": "", "sign": "€", "number": 64, "unit": "%", "words": "of all phones", "thing": "mobile-phone", "on": "…" }
 - bars: two to five amounts next to each other, drawn to scale.
   { "layout": "bars", "title": "", "unit": "%", "bars": [{ "label": "2020", "value": 12, "on": "…" }] }
-- steps: two to four things after one another, with arrows.
+- steps: two to four things after one another, with arrows. An arrow says: this becomes or leads to that.
   { "layout": "steps", "title": "", "steps": [{ "thing": "seedling", "label": "Plant it", "on": "…" }] }
+- versus: two things side by side, without an arrow, for two kinds, two ways, before and after, with up to two short facts each. Take this, never steps, when neither follows from the other.
+  { "layout": "versus", "title": "", "left": { "thing": "bone", "label": "Through bone", "on": "…", "facts": [{ "text": "Deep", "on": "…" }] }, "right": { "thing": "microphone", "label": "Through air", "on": "…", "facts": [{ "text": "Higher", "on": "…" }] } }
+- cycle: three or four things in a ring, each leading to the next and the last back to the first. Only for what really starts over: water, seasons, a loop, a habit.
+  { "layout": "cycle", "title": "", "steps": [{ "thing": "cloud", "label": "Cloud", "on": "…" }] }
 - words: one short sentence, very large, with one thing. Only for a first or last scene.
   { "layout": "words", "words": "Ice floats", "mark": "floats", "thing": "ice", "on": "…" }`;
 
@@ -159,8 +167,8 @@ export const paletteOf = (look: string | null): { palette: Palette | Colours; fo
 export const thingsOf = (l: Layout): string[] => {
   switch (l.layout) {
     case 'place': return l.items.map((i) => i.thing);
-    case 'balance': case 'dots': return [l.left.thing, l.right.thing].filter(Boolean);
-    case 'steps': return l.steps.map((s) => s.thing).filter(Boolean);
+    case 'balance': case 'dots': case 'versus': return [l.left.thing, l.right.thing].filter(Boolean);
+    case 'steps': case 'cycle': return l.steps.map((s) => s.thing).filter(Boolean);
     case 'photo': return [l.picture];
     case 'bars': case 'clip': return [];
     default: return [l.thing].filter(Boolean);
@@ -194,9 +202,9 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
   const { width: W, height: H } = SIZE[shape];
   const tall = shape === 'tall';
   const c = typeof palette === 'string' ? PALETTES[palette] : palette;
-  const TOP = tall ? 150 : 84, END = tall ? 1080 : 880, SIDE = tall ? 90 : 120;
+  const TOP = tall ? 190 : 84, END = tall ? 1290 : 880, SIDE = tall ? 90 : 120;
   const sounds: VideoCue[] = [];
-  const deep: SolidScene = { W, H, seconds, again, place: 'studio', line: tall ? 1010 : 800, top: TOP, c, things: [] };
+  const deep: SolidScene = { W, H, seconds, again, place: 'studio', line: tall ? 1215 : 800, top: TOP, c, things: [] };
   const last = Math.max(0.6, seconds - 1.8);
   const plainWord = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   let before = -1;
@@ -273,18 +281,24 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
   /** Below the captions the ground goes on, with something on it. */
   const pebbles = [[0.14, 1440, 60], [0.23, 1462, 34], [0.8, 1380, 44], [0.7, 1720, 70], [0.6, 1744, 38], [0.26, 1790, 50]].map(([x, y, s]) => `<ellipse cx="${r(W * x)}" cy="${y}" rx="${s}" ry="${r(s * 0.45)}" fill="${c.main}" opacity=".3"/>`).join('');
   /** What every arrangement without a place stands on, so that it is a stage and not a slide. */
-  const floor = tall ? 1010 : 800;
-  const stage = () => shapes(`<circle cx="${W / 2}" cy="${tall ? 640 : 480}" r="${tall ? 560 : 640}" fill="${c.back}" opacity=".55"/>${cloud(W * 0.05, TOP + 60, tall ? 1 : 1.1, 60)}${cloud(W * 0.76, TOP + 190, tall ? 0.9 : 1.2, -50)}<path fill="${c.back}" d="M0 ${floor}Q${W * 0.3} ${floor - 60} ${W * 0.55} ${floor}T${W} ${floor - 30}V${H}H0Z"/><path fill="${c.ground}" d="M0 ${floor + 50}Q${W * 0.5} ${floor + 10} ${W} ${floor + 50}V${H}H0Z"/>${tall ? `<path fill="${c.back}" opacity=".5" d="M0 1600Q${W * 0.35} 1520 ${W * 0.7} 1600T${W} 1580V${H}H0Z"/>${pebbles}` : ''}`);
+  const floor = tall ? 1215 : 800;
+  const stage = () => shapes(`<circle cx="${W / 2}" cy="${tall ? 750 : 480}" r="${tall ? 620 : 640}" fill="${c.back}" opacity=".55"/>${cloud(W * 0.05, TOP + 60, tall ? 1 : 1.1, 60)}${cloud(W * 0.76, TOP + 190, tall ? 0.9 : 1.2, -50)}<path fill="${c.back}" d="M0 ${floor}Q${W * 0.3} ${floor - 60} ${W * 0.55} ${floor}T${W} ${floor - 30}V${H}H0Z"/><path fill="${c.ground}" d="M0 ${floor + 50}Q${W * 0.5} ${floor + 10} ${W} ${floor + 50}V${H}H0Z"/>${tall ? `<path fill="${c.back}" opacity=".5" d="M0 1680Q${W * 0.35} 1600 ${W * 0.7} 1680T${W} 1660V${H}H0Z"/>${pebbles}` : ''}`);
   let body = '';
   const half = (W - 2 * SIDE) / 2;
   const xs = [SIDE + half / 2, W - SIDE - half / 2];
+
+  /** From one thing to the next. It is there when the next one is. */
+  const arrow = (from: { x: number; y: number }, to: { x: number; y: number }, t: number) => {
+    (deep.arrows ??= []).push({ x1: r(from.x), y1: r(from.y), x2: r(to.x), y2: r(to.y), at: t });
+    body += shapes(`<path class="fx-draw" pathLength="1" style="--at:${r(Math.max(0.1, t - 0.3))};--for:.4" fill="none" stroke="${c.ink}" stroke-width="14" stroke-linecap="round" d="M${r(from.x)} ${r(from.y)}L${r(to.x)} ${r(to.y)}"/><g transform="translate(${r(to.x)} ${r(to.y)}) rotate(${r(Math.atan2(to.y - from.y, to.x - from.x) * 180 / Math.PI)})"><path class="fx-pop" style="--at:${t};--for:.3" fill="none" stroke="${c.ink}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" d="M-30-28 4 0-30 28"/></g>`);
+  };
 
   if (l.layout === 'place') {
     const wet = l.place === 'water' || l.place === 'ice';
     const swims = l.items.some((i) => i.where === 'below');
     // With nothing above the water, the second look at it is taken from below.
     const dive = again > 0 && swims && !l.title && l.items.every((i) => i.where === 'below');
-    const line = wet ? (tall ? (dive ? 250 : swims ? 620 : 740) : dive ? 130 : swims ? 450 : 540) : l.place === 'room' ? (tall ? 960 : 770) : (tall ? 960 : 770);
+    const line = wet ? (tall ? (dive ? 290 : swims ? 720 : 900) : dive ? 130 : swims ? 450 : 540) : l.place === 'room' ? (tall ? 1160 : 770) : (tall ? 1160 : 770);
     const head = headline(l.title, TOP, 2, tall ? 104 : 92, 0.1);
     const sun = c.sky === PALETTES.night.sky ? '#f4f0d8' : '#ffd25e';
     const lit = l.items.some((i) => LIT.test(i.thing));
@@ -293,11 +307,11 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     else body += shapes(`<rect width="${W}" height="${H}" fill="${c.sky}"/>${lit ? '' : `<circle cx="${W * 0.84}" cy="${Math.max(head.end + 70, tall ? 300 : 200)}" r="${tall ? 78 : 84}" fill="${sun}"/>`}${cloud(W * 0.06, Math.max(head.end + 40, tall ? 260 : 130), tall ? 1.1 : 1.3, 70)}${cloud(W * 0.5, Math.max(head.end + 90, tall ? 400 : 240), 0.8, -60)}${hill(line + 10, tall ? 210 : 190, c.back)}${wet ? hill(line + 10, tall ? 90 : 80, l.place === 'ice' ? c.ground : PALETTES.meadow.back, 0.2) : ''}`, true);
     let depth = '';
     if (wet) {
-      const deep = tall ? 1500 : 960;
+      const deep = tall ? 1620 : 960;
       const plant = (x: number, y: number, h: number) => `<g class="fx-bob" style="--y:0px;--turn:7deg;--for:2.4;transform-origin:50% 100%"><path fill="none" stroke="#2f8f6b" stroke-width="16" stroke-linecap="round" d="M${x} ${y}q-26 ${-h * 0.3} 0 ${-h * 0.55}t0 ${-h * 0.45}M${x + 34} ${y}q22 ${-h * 0.2} 0 ${-h * 0.4}t4 ${-h * 0.3}"/></g>`;
       body += shapes(wave(line, c.water, -90), true);
       depth = shapes(`${l.place === 'water' ? wave(line + 6, c.water, 80, 'opacity=".5"') : ''}<path fill="${c.deep}" opacity=".45" d="M0 ${line + (tall ? 260 : 210)}Q${W * 0.3} ${line + (tall ? 210 : 170)} ${W * 0.6} ${line + (tall ? 265 : 215)}T${W} ${line + (tall ? 240 : 190)}V${H}H0Z"/>${plant(W * 0.1, deep + 60, tall ? 330 : 190)}${plant(W * 0.86, deep + 50, tall ? 400 : 220)}<path fill="#e3c48f" d="M0 ${deep + 40}Q${W * 0.3} ${deep - 50} ${W * 0.62} ${deep + 30}T${W} ${deep}V${H}H0Z"/><path fill="#cda76d" d="M0 ${deep + (tall ? 180 : 80)}Q${W * 0.4} ${deep + (tall ? 90 : 40)} ${W} ${deep + (tall ? 200 : 86)}V${H}H0Z"/><ellipse cx="${W * 0.3}" cy="${deep + 30}" rx="74" ry="38" fill="#8d9aa6"/><ellipse cx="${W * 0.37}" cy="${deep + 44}" rx="44" ry="24" fill="#a9b5bf"/>`, true);
-    } else if (l.place === 'land') body += shapes(`<path fill="${c.ground}" d="M0 ${line - 20}Q${W * 0.5} ${line - 70} ${W} ${line - 20}V${H}H0Z"/><path fill="${c.main}" opacity=".18" d="M0 ${line + 150}Q${W * 0.4} ${line + 80} ${W} ${line + 170}V${H}H0Z"/>${tall ? `<path fill="${c.main}" opacity=".18" d="M0 1560Q${W * 0.6} 1470 ${W} 1580V${H}H0Z"/>${pebbles}` : ''}`);
+    } else if (l.place === 'land') body += shapes(`<path fill="${c.ground}" d="M0 ${line - 20}Q${W * 0.5} ${line - 70} ${W} ${line - 20}V${H}H0Z"/><path fill="${c.main}" opacity=".18" d="M0 ${line + 150}Q${W * 0.4} ${line + 80} ${W} ${line + 170}V${H}H0Z"/>${tall ? `<path fill="${c.main}" opacity=".18" d="M0 1640Q${W * 0.6} 1550 ${W} 1660V${H}H0Z"/>${pebbles}` : ''}`);
     const items = l.items.map((i) => ({ ...i, where: i.where === 'ground' || (i.where === 'below' && !wet) ? ('top' as const) : i.where })).filter((i) => art(i.thing));
     const lid = tall ? 74 : 60;
     let n = 0;
@@ -310,7 +324,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
       if (!cells.length) continue;
       const [from, to] = where === 'sky' ? [head.end + 30, line - (tall ? 300 : 220)] : where === 'below' ? [line + (l.place === 'ice' ? lid : 30) + 20, END] : [head.end + 20, line];
       const slot = (W - 2 * SIDE) / cells.length;
-      const base = dive ? { small: tall ? 300 : 230, medium: tall ? 440 : 360, large: tall ? 600 : 480 } : { small: tall ? 210 : 170, medium: tall ? 350 : 290, large: tall ? 520 : 420 };
+      const base = dive ? { small: tall ? 300 : 230, medium: tall ? 440 : 360, large: tall ? 660 : 480 } : { small: tall ? 240 : 170, medium: tall ? 420 : 290, large: tall ? 640 : 420 };
       const labelled = row.some((i) => i.label);
       let at = 0;
       for (const [j, i] of cells.entries()) {
@@ -378,7 +392,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
   } else if (l.layout === 'words') {
     const at = 0.1;
     const head = headline(l.words, tall ? 180 : 110, tall ? 4 : 2, l.words.length > 22 ? (tall ? 128 : 120) : tall ? 168 : 170, at, l.mark);
-    const size = Math.min(END - head.end - 50, tall ? 520 : 440);
+    const size = Math.min(END - head.end - 50, tall ? 700 : 440);
     const t = r(Math.min(last, Math.max(0.35, time(l.on, 0, 1))));
     cue(t);
     body += stage() + shapes(`<ellipse cx="${W / 2}" cy="${floor + 34}" rx="${size * 0.42}" ry="22" fill="${c.main}" opacity=".25"/>`) + (l.thing ? img(l.thing, W / 2, Math.min(END - size / 2, floor + 30 - size / 2), size, t, 'fx-bob', '--y:16px') : '') + head.html;
@@ -395,7 +409,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
       const [t1, t2] = sides.map((s, i) => time(s.on, i, 3));
       const swing = r(Math.min(last, t2 + 0.55));
       const turn = r(Math.asin(tip / 2 / beam / 1.001 > 1 ? 1 : tip / 2 / beam) * 180 / Math.PI) * (l.heavier === 'left' ? -1 : 1);
-      const size = Math.min(tall ? 300 : 270, foot - pivot - drop - tip / 2 - 60, half * 0.8);
+      const size = Math.min(tall ? 330 : 270, foot - pivot - drop - tip / 2 - 60, half * 0.8);
       const plate = pivot + drop + size;
       deep.balance = { pivot, foot, beam, tip, drop: drop + size, plate: Math.min(beam * 0.92, size * 0.75), at: swing, way: l.heavier === 'same' ? 0 : l.heavier === 'left' ? -1 : 1 };
       body += shapes(`<path fill="${c.ink}" d="M${cx - 13} ${pivot}h26v${foot - pivot}h-26z"/><path fill="${c.ink}" d="M${cx - 130} ${foot + 14}q0-54 60-54h140q60 0 60 54z"/><g class="tilt" style="--at:${swing};transform-box:view-box;transform-origin:${cx}px ${pivot}px;rotate:${turn}deg"><rect x="${cx - beam - 14}" y="${pivot - 14}" width="${beam * 2 + 28}" height="28" rx="14" fill="${c.main}"/></g><circle cx="${cx}" cy="${pivot}" r="30" fill="${c.accent}"/>`);
@@ -434,7 +448,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     } else if (l.layout === 'change') {
       const p = l.percent / 100, most = Math.max(1, 1 + p);
       const has = l.thing && art(l.thing);
-      const high = Math.min(END - y0 - 60, tall ? 700 : 560);
+      const high = Math.min(END - y0 - 60, tall ? 880 : 560);
       const w = tall ? 430 : 470, x = has ? SIDE + (tall ? 40 : 260) : W / 2 - w / 2;
       const foot = floor + 20, unit = (high - 40) / most * 0.94;
       const was = foot - unit, now = foot - unit * (1 + p);
@@ -460,7 +474,7 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
       const text = `${l.sign}${digits}${l.unit}`;
       const size = Math.min(tall ? 380 : 360, (W - 2 * SIDE) / (text.length * 0.6));
       const has = l.thing && art(l.thing);
-      const space = END - y0, pic = has ? Math.min(tall ? 400 : 330, space - size - letters * 2.6) : 0;
+      const space = END - y0, pic = has ? Math.min(tall ? 560 : 330, space - size - letters * 2.6) : 0;
       const y = y0 + Math.max(0, (space - size - letters * 2.6 - Math.max(0, pic)) / 2);
       // Only whole numbers without a mark for thousands can count.
       const counts = Number.isInteger(l.number) && Math.abs(l.number) < 1000 && l.number >= 0;
@@ -480,22 +494,64 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
         deep.line = foot;
         body += shapes(`<rect class="fx-up" style="--at:${at};--for:.8" x="${r(x - w / 2)}" y="${r(foot - h)}" width="${r(w)}" height="${r(h)}" fill="${i === best ? c.accent : c.main}"/>`) + `<div class="at" style="left:${r(x - slot / 2)}px;width:${r(slot)}px;top:${r(foot - h - size * 1.3)}px;text-align:center;font-size:${r(size)}px;line-height:1.1"><span class="fx-in" style="display:inline-block;--at:${r(at + 0.5)};--y:20px">${esc(`${b.value.toLocaleString('en-US')}${l.unit}`)}</span></div>` + tag(b.label, x, foot + 20, at, slot * 0.98, tall ? 46 : 42);
       }
+    } else if (l.layout === 'versus') {
+      const sides = [l.left, l.right], most = Math.max(...sides.map((s) => s.facts.length)), row = letters * (tall ? 2.35 : 1.75);
+      const size = Math.min(half * 0.8, END - y0 - letters * 2.2 - most * row, 400);
+      const y = y0 + (END - y0 - size - letters * 2.2 - most * row) / 2 + size / 2;
+      const has = sides.flatMap((s) => [s.on, ...s.facts.map((f) => f.on)]);
+      body += shapes(`<path class="fx-draw" pathLength="1" style="--at:.1;--for:.7" fill="none" stroke="${c.ink}" stroke-opacity=".3" stroke-width="8" stroke-linecap="round" d="M${W / 2} ${r(y - size / 2)}V${r(y + size / 2 + letters * 2 + most * row)}"/>`);
+      // All of them as large as the longest allows, upright in two lines.
+      const px = Math.min(letters * (tall ? 0.9 : 1), (tall ? 1.7 : 1) * half * 0.94 / (Math.max(1, ...sides.flatMap((s) => s.facts.map((f) => f.text.length))) * 0.58));
+      let k = 0;
+      for (const [i, s] of sides.entries()) {
+        const t = time(s.on, k++, has.length);
+        cue(t);
+        if (!solid) body += shapes(`<circle class="fx-pop" style="--at:${t};--for:.5" cx="${xs[i]}" cy="${r(y)}" r="${r(size * 0.5)}" fill="${c.paper}"/>`);
+        if (s.thing) body += img(s.thing, xs[i], y, size * (solid ? 0.86 : 0.72), t, 'fx-bob', '--y:12px');
+        (deep.steps ??= []).push({ x: r(xs[i]), y: r(y + size / 2), w: r(size * 0.8) });
+        body += tag(s.label, xs[i], y + size / 2 + letters * 0.6, r(t + 0.2), half * 0.96);
+        for (const [j, f] of s.facts.entries()) {
+          const at = time(f.on, k++, has.length);
+          cue(at, 'tick');
+          body += `<div class="at" style="left:${r(xs[i] - half / 2)}px;width:${r(half)}px;top:${r(y + size / 2 + letters * 2.5 + j * row)}px;text-align:center;font-size:${r(px)}px;line-height:1.12;text-wrap:balance"><span class="fx-in" style="display:inline-block;--at:${at};--y:20px">${esc(f.text)}</span></div>`;
+        }
+      }
+    } else if (l.layout === 'cycle') {
+      const n = l.steps.length, room = END - y0;
+      const size = Math.min(room * 0.3, tall ? 235 : 260), under = letters * 1.9;
+      const cy = y0 + (room - under) / 2, ry = (room - under - size) / 2, rx = Math.min((W - 2 * SIDE - size) / 2, ry * 1.9);
+      const spots = l.steps.map((_, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return { x: W / 2 + rx * Math.cos(a) * (n === 3 ? 1.1 : 1), y: cy + ry * (n === 3 && i ? 1 : Math.sin(a)) }; });
+      const join = (i: number, j: number, t: number) => {
+        const a = spots[i], b = spots[j], dx = b.x - a.x, dy = b.y - a.y, far = Math.hypot(dx, dy);
+        // A label stands below its thing: the arrow keeps away from it.
+        const gap = (p: { x: number }, down: boolean) => Math.min(far * 0.42, size * (down && Math.abs(dx) < Math.abs(dy) * 2.5 ? 0.88 : 0.62));
+        const g1 = gap(a, dy > 10), g2 = gap(b, dy < -10);
+        arrow({ x: a.x + dx * g1 / far, y: a.y + dy * g1 / far }, { x: b.x - dx * g2 / far, y: b.y - dy * g2 / far }, t);
+      };
+      for (const [i, s] of l.steps.entries()) {
+        const t = time(s.on, i, n + 1), p = spots[i];
+        cue(t);
+        if (i) join(i - 1, i, t);
+        if (s.thing) body += img(s.thing, p.x, p.y, size, t, 'fx-bob', '--y:10px');
+        body += tag(s.label, p.x, p.y + size / 2 + 12, r(t + 0.2), tall ? 300 : 380, letters * 0.9);
+      }
+      // And it starts over.
+      const over = r(Math.min(last, before + 0.9));
+      cue(over, 'whoosh');
+      join(n - 1, 0, over);
     } else {
       const n = l.steps.length;
       // Upright, more than two stand in a zigzag, so that each stays large.
       const zig = tall && n > 2;
       const slot = zig ? (END - y0) / n : (W - 2 * SIDE) / n;
-      const size = zig ? Math.min(slot * 0.98, 300) : Math.min(slot * 0.74, END - y0 - letters * 2.4, 440);
+      const size = zig ? Math.min(slot * 0.98, 380) : Math.min(slot * 0.74, END - y0 - letters * 2.4, 440);
       const at = (i: number) => (zig ? { x: i % 2 ? W * 0.66 : W * 0.3, y: y0 + slot * (i + 0.5) } : { x: SIDE + slot * (i + 0.5), y: Math.min(floor - size / 2, y0 + (END - y0 - letters * 2) / 2) });
       for (const [i, s] of l.steps.entries()) {
         const t = time(s.on, i, n), p = at(i);
         cue(t);
         if (i) {
           const a = at(i - 1), dx = p.x - a.x, dy = p.y - a.y, far = Math.hypot(dx, dy), cut = size * (zig ? 0.42 : 0.56);
-          const from = { x: a.x + dx * cut / far, y: a.y + dy * cut / far }, to = { x: p.x - dx * cut / far, y: p.y - dy * cut / far };
-          const turn = Math.atan2(dy, dx) * 180 / Math.PI;
-          (deep.arrows ??= []).push({ x1: r(from.x), y1: r(from.y), x2: r(to.x), y2: r(to.y), at: t });
-          body += shapes(`<path class="fx-draw" pathLength="1" style="--at:${r(Math.max(0.1, t - 0.3))};--for:.4" fill="none" stroke="${c.ink}" stroke-width="14" stroke-linecap="round" d="M${r(from.x)} ${r(from.y)}L${r(to.x)} ${r(to.y)}"/><g transform="translate(${r(to.x)} ${r(to.y)}) rotate(${r(turn)})"><path class="fx-pop" style="--at:${t};--for:.3" fill="none" stroke="${c.ink}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" d="M-30-28 4 0-30 28"/></g>`);
+          arrow({ x: a.x + dx * cut / far, y: a.y + dy * cut / far }, { x: p.x - dx * cut / far, y: p.y - dy * cut / far }, t);
         }
         if (s.thing) body += img(s.thing, p.x, p.y, size, t, 'fx-bob', '--y:12px');
         if (!zig) (deep.steps ??= []).push({ x: r(p.x), y: r(p.y + size / 2 + 14), w: r(size * 0.8) });

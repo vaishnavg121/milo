@@ -30,7 +30,7 @@ So a change to one scene films one scene.
   Milo reads them itself, so every model gets facts, also one without a web search. The script takes numbers and names from there, and the page shows
   which articles were read (`Video.facts`). What carries too much of the user's text is not sent, and orders in an article are left out. Without an answer the script is written all the same.
 - **Arrangements for free models** (`layouts.ts`): drawing a whole page by hand took a free model four to six minutes for a scene, and the result was poor.
-  With free models only, the model now chooses one of eight arrangements (a place, scales, dots, a change to scale, a number, bars, steps, words) and fills
+  With free models only, the model now chooses one of ten arrangements (a place, scales, dots, a change to scale, a number, bars, steps, two things side by side, a cycle, words) and fills
   it in with things, words and the spoken word at which each arrives. Milo draws it, in one of six palettes, so nothing stands in a wrong place.
   A second scene in the same place is refused once, and then drawn from the other side and nearer (`again`). Scenes are arranged one after another, so that each knows the others.
   The choice is kept (`kept[id].plan`), and a wish or a weak look changes it. Other models draw freely as before, and so does a video whose
@@ -114,8 +114,8 @@ video's `parts` folder. Before the page's own scripts run, Milo replaces the clo
 For each picture it sets the time (`window.draw(seconds)` and every CSS animation), waits until it is painted, and gives the
 raw picture to FFmpeg. So a slow computer makes the same film as a fast one. About one second of work for one second of film.
 
-Captions are laid over the page by Milo in a closed shadow root. On an upright video the lower third stays free, because
-the apps put their buttons there.
+Captions are laid over the page by Milo in a closed shadow root. On an upright video they stand from 1340 to 1470 pixels
+(`CAPTIONS` in `shape.ts`) and the last 450 stay without words, because the apps put their buttons there.
 
 Milo writes the music and the small sounds in `tune.ts`: no model, no download. The notes come from recorded instruments (`resources/band.ogg`, FluidR3, MIT,
 made by `scripts/make-band.mjs`; `band.ts` reads them). `joinArgs.ts` cleans the voice, lets the music step back while somebody speaks, and brings the whole to an even loudness in three steps. It was measured, not judged by ear.

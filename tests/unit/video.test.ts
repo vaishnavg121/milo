@@ -206,6 +206,8 @@ test('arrangements are filled in by a model and drawn by Milo, whatever the word
     { layout: 'number', number: 1234567, sign: '€', words: 'in ten years' },
     { layout: 'bars', bars: [{ label: 'a', value: 0 }, { label: 'b', value: 2.5 }] },
     { layout: 'steps', steps: [{ thing: 'ice' }, { label: 'two' }, { label: 'three' }] },
+    { layout: 'versus', left: { thing: 'ice', label: 'Ice', facts: [{ text: 'Cold & hard', on: 'floats' }] }, right: { thing: 'water-glass' } },
+    { layout: 'cycle', steps: [{ thing: 'ice', label: 'Ice' }, { label: 'two' }, { label: 'three' }, { thing: 'fish' }] },
     { layout: 'words', words: 'Look for ice on top', mark: 'on top' },
   ];
   const art = (n: string) => (n === 'nothing-like-it' ? null : `art/${n}.svg`);

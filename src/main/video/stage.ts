@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import type { VideoTurn } from '../../shared/videos';
 import { LEAVE, TURN_SECONDS } from './effects';
 import type { Line } from './words';
+import { CAPTIONS as PLACE } from './shape';
 
 /**
  * Films a scene: a page whose movement depends on the time and on nothing else. Milo stops the page's clock and sets it
@@ -54,7 +55,7 @@ const BEFORE = `(() => {
   } });
 })()`;
 
-/** On an upright video the apps cover the lower third and the right edge, so the words stand above that. */
+/** On an upright video the apps cover about the last 420 pixels and the right edge, so the words stand above that. */
 const CAPTIONS = `(lines, shape, big) => {
   const host = document.createElement('div');
   host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;font-family:' + getComputedStyle(document.body).fontFamily.replace(/"/g, "'");
@@ -70,7 +71,7 @@ const CAPTIONS = `(lines, shape, big) => {
   const light = () => rgb.map((c) => (c / 255) ** 2.2).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
   for (let i = 0; i < 12 && light() < 0.42; i++) rgb = rgb.map((c) => c + (255 - c) * 0.15);
   const key = 'rgb(' + rgb.map(Math.round).join(',') + ')';
-  root.innerHTML = '<style>p{position:absolute;margin:0;left:50%;transform:translateX(-50%);' + (tall ? 'top:1140px;font-size:' + 58 * big + 'px;max-width:900px' : 'bottom:64px;font-size:' + 50 * big + 'px;max-width:1500px')
+  root.innerHTML = '<style>p{position:absolute;margin:0;left:50%;transform:translateX(-50%);' + (tall ? 'top:${PLACE.tall[0] + 10}px;font-size:' + 58 * big + 'px;max-width:900px' : 'bottom:64px;font-size:' + 50 * big + 'px;max-width:1500px')
     + ';width:max-content;padding:.24em .62em .3em;border-radius:.62em;background:#0a0f0ccc;color:#fff;font-weight:720;line-height:1.24;text-align:center;letter-spacing:-.01em}b{font-weight:inherit;color:' + key + '}</style><p hidden></p>';
   document.documentElement.append(host);
   const p = root.querySelector('p');

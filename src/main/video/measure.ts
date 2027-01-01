@@ -1,11 +1,11 @@
 import { difference, filled, plain } from './look';
-import type { Shape } from './shape';
+import { CAPTIONS, type Shape } from './shape';
 import type { Stage } from './stage';
 
 /** Looks at the words of a page as they stand at this moment. Runs inside the page. */
 const WORDS = `(shape, spoken) => {
   const W = innerWidth, H = innerHeight, tall = shape === 'tall';
-  const zone = tall ? [1130, 1260] : [910, 1030];
+  const zone = ${JSON.stringify(CAPTIONS)}[shape];
   const out = [];
   const parts = [];
   const name = (t) => '“' + t.trim().replace(/\\s+/g, ' ').slice(0, 40) + '”';
