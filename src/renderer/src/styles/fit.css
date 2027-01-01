@@ -71,8 +71,8 @@
     }
   }
 
-  /* Beside wide tools the name of the chat needs the room. Settings has the same pill. */
-  @container (max-width: 600px) {
+  /* With less room the name of the chat and the middle of Chat, Work and Milo come first. Settings has the same pill. */
+  @container (max-width: 830px) {
     .chat-header .day-night {
       display: none;
     }

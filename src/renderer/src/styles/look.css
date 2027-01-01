@@ -23,7 +23,7 @@
 .palette-search { margin-top: var(--space-4); display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--hollow); color: var(--muted); box-shadow: var(--hollow-part); }
 #root .palette-search input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; color: var(--text); outline: none; }
 .palette-search:focus-within { box-shadow: var(--focus); }
-.palette-groups { max-height: 440px; margin: var(--space-3) -4px 0; padding: 6px 8px var(--space-3); overflow-y: auto; }
+.palette-groups { max-height: 440px; margin: var(--space-3) -8px 0; padding: 6px 8px var(--space-3); overflow-y: auto; }
 .palette-groups h3 { margin: var(--space-3) 0 0; font-size: 14px; }
 .palette-groups p { margin: 2px 0 var(--space-2); color: var(--muted); font-size: 13px; }
 .palette-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: var(--space-2); }

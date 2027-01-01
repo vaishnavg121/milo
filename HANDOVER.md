@@ -117,7 +117,7 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.66** (not 
 and dark whose change spreads over the window, and a clear mark on the open chat in the sidebar (FEATURES.md 21, DECISIONS.md "Look"). All unit tests pass; the full window tests
 were started. Pictures went to the owner, who has to say yes before it is released. Not tried on a real phone.
 
-**Found by the full window run:** the pill squeezed the name of a chat beside wide tools (it is hidden there now, below 600 px), and the frame around a palette was cut off at the edge of its list (more room). Both are mended, and the tests of them have to run once more on the new build.
+**Found by the full window run:** the pill squeezed the name of a chat beside wide tools and pushed Chat, Work and Milo out of the middle (it is hidden there now, in a conversation narrower than 830 px), and the frame around a palette was cut off at the edge of its list (more room). Both are mended, and the tests of them have to run once more on the new build.
 
 **Next after it: videos drawn in 2D like an anime series.** A first sample of 13 seconds was made outside the repository: the same free figures with hard shadows and ink lines at 12
 pictures a second, and clouds, water, speed lines and black and white strikes painted by code. It needs no download. Original figures only, never ones from a series.
