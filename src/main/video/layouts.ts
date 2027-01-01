@@ -39,7 +39,7 @@ const item = z.object({
 });
 const title = word(48);
 /** The people of Milo's videos in the style of anime (resources/people). */
-export const PEOPLE = { vita: 'a girl from the future, short white hair, blue suit: technology, space, science', victoria: 'a lady with long blond and pink hair, a pale dress: stories, art, history', fumiriya: 'a young man with brown hair, vest and tie: business, study, sport', shino: 'a young woman with long black hair, vest and bow: study, language, daily life', vivi: 'a cook with brown hair and an apron: food, home, nature' } as const;
+export const PEOPLE = { shino: 'a young woman with long black hair, vest and bow: for most videos, science, study, daily life', fumiriya: 'a young man with brown hair, vest and tie: for most videos, technology, business, sport', vivi: 'a cook with brown hair and an apron: food, home, nature', victoria: 'a lady with long blond and pink hair, a pale dress: stories, art, history', vita: 'a fighter from a far future, short white hair, a tight blue suit: only for made-up stories of the future and games, never for lessons' } as const;
 export type Who = keyof typeof PEOPLE;
 const WHO = Object.keys(PEOPLE) as [Who, ...Who[]];
 const ACTS = ['tell', 'wave', 'point', 'cheer', 'think', 'rest'] as const;
@@ -54,7 +54,7 @@ const layout = z.discriminatedUnion('layout', [
   z.object({ layout: z.literal('steps'), title, steps: z.array(thing).min(2).transform((s) => s.slice(0, 4)) }),
   z.object({
     layout: z.literal('people'), title, place: pick(['land', 'studio'], 'studio'), thing: word(60), label: word(28), on,
-    people: z.array(z.object({ who: pick(WHO, 'vita'), act: pick(ACTS, 'tell'), face: pick(MOODS, 'happy'), on })).min(1).transform((p) => p.slice(0, 2)),
+    people: z.array(z.object({ who: pick(WHO, 'shino'), act: pick(ACTS, 'tell'), face: pick(MOODS, 'happy'), on })).min(1).transform((p) => p.slice(0, 2)),
   }),
   z.object({ layout: z.literal('photo'), title, picture: z.string().trim().min(1).max(200), move: pick(WAYS, 'in') }),
   z.object({ layout: z.literal('clip'), title, prompt: z.string().trim().min(12).max(900) }),
@@ -87,7 +87,7 @@ export const LAYOUTS = `- place: a real place with things in it, for what happen
 
 /** Only for videos in the style of anime. */
 export const PEOPLE_LAYOUT = `- people: one or two people in the style of anime. The first one speaks the words of the voice, with a moving mouth; a second one listens and reacts.
-  { "layout": "people", "title": "", "place": "studio", "people": [{ "who": "vita", "act": "point", "face": "happy", "on": "…" }], "thing": "rocket", "label": "", "on": "…" }
+  { "layout": "people", "title": "", "place": "studio", "people": [{ "who": "shino", "act": "point", "face": "happy", "on": "…" }], "thing": "rocket", "label": "", "on": "…" }
   "who": ${Object.entries(PEOPLE).map(([k, p]) => `${k} (${p})`).join('; ')}. "place": studio or land (hills and a meadow). "act" begins at the word in "on" of that person: tell (explains with open hands), wave, point (at the thing beside them), cheer, think, rest. "face": ${MOODS.join(', ')}. "thing" is what they speak of: it stands large beside one person. Leave it empty with two people.`;
 
 /** Only where the person gave pictures. */
@@ -314,11 +314,13 @@ export function pageOf(l: Layout, shape: Shape, seconds: number, said: Said[], p
     const two = l.people.length > 1, thing = !two && l.thing && art(l.thing) ? l.thing : '';
     const head = headline(l.title, TOP, 2, tall ? 104 : 84, 0.1);
     const top = tall ? Math.max(head.end + 60, l.title ? 400 : 330) : Math.max(head.end + 24, 130);
-    // Every second time somebody who stands alone is seen from nearer, down to the knees.
-    const ground = tall ? 1590 : 985, foot = ground + (!two && !thing && again % 2 ? (tall ? 560 : 600) : 0);
+    // Somebody who stands alone is seen from near, so that the face is large enough on a phone; every second time from nearer still.
+    // In the studio the ground goes down with the feet. On the meadow it stays, and the grass covers them.
+    const meadow = l.place === 'land';
+    const ground = tall ? 1590 : 985, foot = ground + (two ? 0 : meadow ? (again % 2 && !thing ? 300 : 170) : again % 2 && !thing ? (tall ? 760 : 560) : tall ? 460 : 330);
     const place = (i: number) => (two ? (i ? 0.73 : 0.27) : thing ? 0.5 + (again % 2 ? 1 : -1) * (tall ? 0.21 : 0.16) : 0.5);
     const way = again % 2 ? -1 : 1;
-    Object.assign(deep, { place: l.place, line: ground, top: head.end, bare: false });
+    Object.assign(deep, { place: l.place, line: meadow ? ground : foot, top: head.end, bare: false });
     deep.people = l.people.map((p, i) => {
       const at = time(p.on, i, l.people.length);
       const end = p.act === 'wave' || p.act === 'cheer' ? Math.min(seconds + 1, at + 2.4) : seconds + 1;

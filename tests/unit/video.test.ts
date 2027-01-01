@@ -336,7 +336,7 @@ test('people of the anime style speak the words, point at the thing, and are the
   const scene = (more: object) => layoutSchema.parse({ scene: { layout: 'people', place: 'room', ...more } }).scene;
   const one = scene({ people: [{ who: 'vita', act: 'wave', face: 'happy', on: 'ice' }, { who: 'nobody', act: 'dance' }, { who: 'vivi' }], thing: 'iceberg', on: 'floats' });
   assert.ok(one.layout === 'people');
-  assert.deepEqual([one.place, one.people.map((p) => [p.who, p.act])], ['studio', [['vita', 'wave'], ['vita', 'tell']]], 'what is not known becomes something that is');
+  assert.deepEqual([one.place, one.people.map((p) => [p.who, p.act])], ['studio', [['vita', 'wave'], ['shino', 'tell']]], 'what is not known becomes something that is');
   const said = [{ text: 'The', from: 0.3 }, { text: 'ice', from: 0.6 }, { text: 'floats', from: 1 }];
   const art = (n: string) => `art/${n}.svg`;
   const solid = { of: () => ({ thing: 'iceberg', svg: '<svg></svg>' }), font: 'Inter' };
@@ -349,9 +349,10 @@ test('people of the anime style speak the words, point at the thing, and are the
   const both = pageOf(one, 'wide', 8, said, 'ice', art, 0, solid).scene!;
   assert.deepEqual([both.people!.map((p) => p.talks.length), both.things.length], [[3, 0], 0], 'one voice, one who speaks');
   assert.deepEqual(both.people![0].does.map((d) => d.act), ['wave', 'tell'], 'after the wave the speaker goes on');
-  // From nearer the second time, on the same ground.
+  // From nearer the second time. On the meadow the ground stays where it is, in the studio it goes down with the feet.
   const near = (again: number) => pageOf(scene({ people: [{ who: 'vivi' }] }), 'tall', 5, said, 'clay', art, again, solid).scene!;
-  assert.ok(near(1).people![0].size > near(0).people![0].size && near(1).line === near(0).line);
+  const meadow = (again: number) => pageOf(scene({ people: [{ who: 'vivi' }], place: 'land' }), 'tall', 5, said, 'clay', art, again, solid).scene!;
+  assert.ok(near(1).people![0].size > near(0).people![0].size && near(1).line === near(1).people![0].foot && meadow(1).line === meadow(0).line && meadow(1).people![0].size > meadow(0).people![0].size);
   for (const who of Object.keys(PEOPLE)) assert.ok(existsSync(`resources/people/${who}.vrm`), who);
   assert.ok(!LAYOUTS.includes('"people"') && PEOPLE_LAYOUT.includes('"people"'));
 });
