@@ -139,7 +139,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
     <div key={f.id} className="folder-block">
       <div className={`sidebar-folder-head${ready && opened.pill(f.id) ? ' has-pill' : ''}`}>
         <FolderRow
-          folder={f} chats={parts.inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.click(f.id)} row={(c) => row(c)}
+          folder={f} here={(at.page === 'folder' && at.id === f.id) || (!opened.isOpen(f.id) && at.page === 'chat' && parts.inside(f).some((c) => c.id === at.id))} chats={parts.inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.click(f.id)} row={(c) => row(c)}
           pill={ready && opened.pill(f.id) && (
             <div className="folder-pill" role="group" aria-label={f.name}>
               <button type="button" aria-label={`Home page of ${f.name}`} onClick={() => to({ page: 'folder', id: f.id })}><House size={17} aria-hidden="true" /></button>
@@ -161,7 +161,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
     const state = states.get(chat.id);
     const here = at.page === 'chat' && at.id === chat.id;
     return (
-      <button key={chat.id} type="button" className={`recent-item${here ? ' active' : ''}`} aria-current={here ? 'page' : undefined} aria-label={`${chat.title}, ${KIND[chat.kind].name}${state === 'asks' ? ', needs you' : state === 'working' ? ', working' : ''}`} onClick={() => to({ page: 'chat', id: chat.id })} onContextMenu={(e) => { if (!ready || !data.folders) return; e.preventDefault(); setActing({ chat: chat.id }); }}>
+      <button key={chat.id} type="button" className={`recent-item${here ? ' selected' : ''}`} aria-current={here ? 'page' : undefined} aria-label={`${chat.title}, ${KIND[chat.kind].name}${state === 'asks' ? ', needs you' : state === 'working' ? ', working' : ''}`} onClick={() => to({ page: 'chat', id: chat.id })} onContextMenu={(e) => { if (!ready || !data.folders) return; e.preventDefault(); setActing({ chat: chat.id }); }}>
         <ChatKindIcon kind={chat.kind} size={17} />
         <span>{chat.title}</span>
         {(state === 'asks' || state === 'working') && <b className={`phone-dot is-${state}`} aria-hidden="true" />}
@@ -201,7 +201,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
         {!needle && parts.folders.map(folderRow)}
         {!needle && ready && shares && shares.theirs.length + answered.length > 0 && <h2 className="sidebar-label">Shared with you</h2>}
         {!needle && ready && [...answered, ...(shares?.theirs || [])].map((s) => (
-          <button key={s.box} type="button" className={`recent-item${at.page === 'shared' && at.id === s.box ? ' active' : ''}`} aria-label={`${s.title}, ${'by' in s ? `from ${s.by}` : 'answers to yours'}${s.news ? ', new' : ''}`} onClick={() => to({ page: 'shared', id: s.box })}>
+          <button key={s.box} type="button" className={`recent-item${at.page === 'shared' && at.id === s.box ? ' selected' : ''}`} aria-current={at.page === 'shared' && at.id === s.box ? 'page' : undefined} aria-label={`${s.title}, ${'by' in s ? `from ${s.by}` : 'answers to yours'}${s.news ? ', new' : ''}`} onClick={() => to({ page: 'shared', id: s.box })}>
             {'by' in s ? <Users size={17} aria-hidden="true" /> : <MessagesSquare size={17} aria-hidden="true" />}
             <span>{s.title}</span>
             {s.news && <i className="share-news" aria-hidden="true" />}

@@ -2,6 +2,7 @@ import { withoutSent } from '../../../shared/sentText';
 import { useEffect, useState, useRef } from 'react';
 import { ArrowLeft, AtSign, BookMarked, Copy, Download, Folder, Globe, LayoutDashboard, Link2, ListChecks, MessagesSquare, MoreHorizontal, NotebookPen, PenLine, Pin, PinOff, Trash2, X, Users } from 'lucide-react';
 import { useWork } from '../work';
+import { DayNight } from '../components/DayNight';
 import { RightDock, type DockTab } from '../components/RightDock';
 import { SideChatPanel, askSideChat } from '../components/SideChatPanel';
 import { AskSideSelection } from '../components/AskSideSelection';
@@ -358,6 +359,7 @@ export function ChatView({
             )}
           </div>
           <div className="chat-header-actions">
+            <DayNight />
             <IconButton
               label="Side chat"
               title="Side chat (Ctrl+Shift+J): ask another agent about this conversation"

@@ -109,15 +109,15 @@
 }
 .plugin-badge.is-good {
   color: var(--success, #2e9d5b);
-  background: color-mix(in srgb, var(--success, #2e9d5b) 14%, var(--surface));
+  background: color-mix(in srgb, var(--success, #2e9d5b) 8%, var(--surface));
 }
 .plugin-badge.is-warn {
   color: var(--warning, #c58a12);
-  background: color-mix(in srgb, var(--warning, #c58a12) 14%, var(--surface));
+  background: color-mix(in srgb, var(--warning, #c58a12) 8%, var(--surface));
 }
 .plugin-badge.is-bad {
   color: var(--danger, #d9534f);
-  background: color-mix(in srgb, var(--danger, #d9534f) 14%, var(--surface));
+  background: color-mix(in srgb, var(--danger, #d9534f) 8%, var(--surface));
 }
 .plugin-badge.is-official {
   color: var(--accent-text);

@@ -30,7 +30,7 @@ So a change to one scene films one scene.
   Milo reads them itself, so every model gets facts, also one without a web search. The script takes numbers and names from there, and the page shows
   which articles were read (`Video.facts`). What carries too much of the user's text is not sent, and orders in an article are left out. Without an answer the script is written all the same.
 - **Arrangements for free models** (`layouts.ts`): drawing a whole page by hand took a free model four to six minutes for a scene, and the result was poor.
-  With free models only, the model now chooses one of eight arrangements (a place, scales, dots, a change to scale, a number, bars, steps, words) and fills
+  With free models only, the model now chooses one of ten arrangements (a place, scales, dots, a change to scale, a number, bars, steps, two things side by side, a cycle, words) and fills
   it in with things, words and the spoken word at which each arrives. Milo draws it, in one of six palettes, so nothing stands in a wrong place.
   A second scene in the same place is refused once, and then drawn from the other side and nearer (`again`). Scenes are arranged one after another, so that each knows the others.
   The choice is kept (`kept[id].plan`), and a wish or a weak look changes it. Other models draw freely as before, and so does a video whose
@@ -70,6 +70,8 @@ real bodies. The plane where things stand lies exactly on the pixels of the pict
 - Five people in `resources/people/*.vrm`, by VRoid, free to use, change and pass on (see `LICENSE.txt` there). `scripts/make-people.mjs` makes them from the originals of 14 to 19 MB: about 4 MB each, 1.2 MB in the installer.
 - `src/scene3d/people.js` (with @pixiv/three-vrm, MIT) moves them by the second alone: breathing, blinking, the head, the arms (`ARM`), the face (`FACE`), the mouth. Only hair and cloth need the pictures before; seen out of order they settle first. They reckon in metres, so the person is moved before it gets its size.
 - The arrangement `people` of `layouts.ts` has one or two of them and a thing. Only the first one speaks, because there is one voice. The mouth moves with the moments of the words, not with the sounds themselves.
+- Scenes do not look alike: each time a person comes back they stand on the other side and nearer or farther, and with every sentence the hands do something else (`speaking`). Beside a thing the hand at the edge stays near the body, or it would leave the picture.
+- Free models forget the person easily, so Milo asks again, twice at most (`needsPeople`, `wrongPeople`).
 - A page on the disk may load scripts but no other files, so each person lies beside it as `people-<name>.js`.
 - Another style later: a scene with people is marked to be drawn again, the others are kept.
 
@@ -112,8 +114,8 @@ video's `parts` folder. Before the page's own scripts run, Milo replaces the clo
 For each picture it sets the time (`window.draw(seconds)` and every CSS animation), waits until it is painted, and gives the
 raw picture to FFmpeg. So a slow computer makes the same film as a fast one. About one second of work for one second of film.
 
-Captions are laid over the page by Milo in a closed shadow root. On an upright video the lower third stays free, because
-the apps put their buttons there.
+Captions are laid over the page by Milo in a closed shadow root. On an upright video they stand from 1340 to 1470 pixels
+(`CAPTIONS` in `shape.ts`) and the last 450 stay without words, because the apps put their buttons there.
 
 Milo writes the music and the small sounds in `tune.ts`: no model, no download. The notes come from recorded instruments (`resources/band.ogg`, FluidR3, MIT,
 made by `scripts/make-band.mjs`; `band.ts` reads them). `joinArgs.ts` cleans the voice, lets the music step back while somebody speaks, and brings the whole to an even loudness in three steps. It was measured, not judged by ear.

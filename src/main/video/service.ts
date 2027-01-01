@@ -724,7 +724,7 @@ export class VideoService {
     // A page on the disk may load scripts from its folder, and no other files.
     if (plan.layout === 'people')
       for (const { who } of plan.people) await writeFile(path.join(parts, `people-${who}.js`), `(window.people??={}).${who}="${(await readFile(path.join(this.deps.people(), `${who}.vrm`))).toString('base64')}"`);
-    const again = v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && kindOf(v.kept[x.id].plan!) === kindOf(plan)).length;
+    const again = v.scenes.slice(0, v.scenes.indexOf(s)).filter((x) => v.kept[x.id]?.plan && (plan.layout === 'people' ? v.kept[x.id].plan!.layout === 'people' : kindOf(v.kept[x.id].plan!) === kindOf(plan))).length;
     const page = pageOf(plan, v.shape, s.seconds!, this.words(v, s), palette, (t) => {
       const name = known(t);
       return name && (all[name] ? `art/${name}.svg` : name);
@@ -937,7 +937,7 @@ export class VideoService {
       console.warn('Milo: a scene was not made better:', first(e));
     }
   }
-  /** Null: no model that sees pictures is there. */
+  /** Null: no model that sees pictures is there. A scene that Milo arranged is right without a look, so nobody is waited for. */
   private async seen(v: Own, s: VideoScene, d: Drawn, chatId: string, parts: string, signal: AbortSignal): Promise<Seen | null> {
     const trial = path.join(parts, `.${s.id}.html`);
     const file = path.join(parts, `look-${s.id}.jpg`);
@@ -945,7 +945,7 @@ export class VideoService {
     try {
       await writeFile(trial, d.html);
       await this.on(v, s, trial, parts, async (stage) => writeFile(file, await stage.sheet(moments, v.shape === 'tall' ? 480 : 760)));
-      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], PATIENCE_LOOK);
+      return await this.ask(v, chatId, `Looks at “${s.title}”`, seeRequest(v, s, moments), seenSchema, () => '', signal, [file], d.plan ? 0 : PATIENCE_LOOK);
     } catch (e) {
       signal.throwIfAborted();
       console.warn('Milo: nobody looked at a scene:', first(e));

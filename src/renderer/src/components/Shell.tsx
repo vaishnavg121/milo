@@ -220,9 +220,9 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     };
     return (
       <div className={`folder-block${over === f.id ? ' is-over' : ''}`} key={f.id} data-folder-id={f.id} {...drop(f.id)} onContextMenu={at}>
-        <div className={`sidebar-folder-head${opened.pill(f.id) ? ' has-pill' : ''}${route.page === 'folder' && route.id === f.id ? ' is-here' : ''}`}>
+        <div className={`sidebar-folder-head${opened.pill(f.id) ? ' has-pill' : ''}`}>
           <FolderRow
-            folder={f} shared={sharedGroup(f.id)} chats={inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.click(f.id)} row={(c) => row(c, f.id)}
+            folder={f} here={(route.page === 'folder' && route.id === f.id) || (!opened.isOpen(f.id) && route.page === 'chat' && inside(f).some((c) => c.id === route.id))} shared={sharedGroup(f.id)} chats={inside(f)} open={opened.isOpen(f.id)} toggle={() => opened.click(f.id)} row={(c) => row(c, f.id)}
             pill={opened.pill(f.id) && (
             <div className="folder-pill" role="group" aria-label={f.name}>
               <button type="button" title="Home page of this folder" aria-label={`Home page of ${f.name}`} onClick={() => navigate({ page: 'folder', id: f.id })}><House size={15} aria-hidden="true" /></button>
@@ -257,6 +257,7 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
     >
       <button
         className={`recent-item ${route.page === 'chat' && route.id === chat.id ? 'selected' : ''}`}
+        aria-current={route.page === 'chat' && route.id === chat.id ? 'page' : undefined}
         title={`${chat.title} · ${KIND[chat.kind].name}${atWork[chat.id] === 'asks' ? ' · waits for you' : atWork[chat.id] ? ' · at work' : ''}`}
         onClick={() => navigate({ page: 'chat', id: chat.id })}
       >
@@ -597,7 +598,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
                 }}
               >
                 <button
-                  className="recent-item"
+                  className={`recent-item${route.page === 'project' && route.id === p.id ? ' selected' : ''}`}
+                  aria-current={route.page === 'project' && route.id === p.id ? 'page' : undefined}
                   onClick={() => navigate({ page: 'project', id: p.id })}
                 >
                   <Folder size={14} />

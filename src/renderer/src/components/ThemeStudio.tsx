@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Palette, RotateCcw, Sparkles, Waves } from 'lucide-react';
 import { defaultStudio, palettes, type ThemeStudio, type Tones } from '../../../shared/appearance';
+import { lookName } from '../../../shared/looks';
 import { request, useMilo } from '../state';
 import { Button, Dialog } from './ui';
 import { ChoiceSelect } from './ChoiceSelect';
+import { MovingSettings } from './MovingSettings';
+import { PaletteList } from './PaletteList';
 import { SettingsGroup, useOpenPage } from './SettingsControls';
 
 const TONES: [Tones, string, string][] = [
@@ -48,7 +51,7 @@ export function ThemeStudioView() {
               type="button"
               aria-pressed={studio.base === value}
               className={studio.base === value ? 'selected' : ''}
-              onClick={() => update('base', value)}
+              onClick={() => updateStudio({ base: value, ...((value === 'dark' || value === 'black') && { night: value }) })}
             >
               {label}
             </button>
@@ -65,7 +68,7 @@ export function ThemeStudioView() {
           <label>
             Theme
             <ChoiceSelect
-              below showIcon label="Theme preset" value={studio.palette} none="Choose one"
+              below showIcon label="Theme preset" value={studio.palette} none={lookName(studio.palette) || 'Choose one'}
               options={palettes.filter((p) => p.tones === tones).map((p) => ({ id: p.id, label: p.name, icon: <Swatches colors={p.colors.slice(0, COUNT[p.tones])} /> }))}
               change={(id) => {
                 const palette = palettes.find((p) => p.id === id)!;
@@ -85,7 +88,9 @@ export function ThemeStudioView() {
             <Sparkles size={16} aria-hidden="true" /> Custom
           </Button>
         </div>
+        <PaletteList chosen={() => setLooking(null)} />
       </fieldset>
+      <MovingSettings />
       <SettingsGroup
         icon={<Palette size={20} />}
         title="Your own colours"
@@ -201,7 +206,7 @@ export function ThemeStudioView() {
       {reset && (
         <Dialog title="Reset theme?" close={() => setReset(false)}>
           <p>
-            Restore the default appearance, palette, accents and effects. Fonts, zoom, workspace
+            Restore the default appearance, palette, accents, moving background and effects. Fonts, zoom, workspace
             preferences and data stay unchanged.
           </p>
           <div className="dialog-actions">

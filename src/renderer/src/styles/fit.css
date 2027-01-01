@@ -71,6 +71,13 @@
     }
   }
 
+  /* With less room the name of the chat and the middle of Chat, Work and Milo come first. Settings has the same pill. */
+  @container (max-width: 980px) {
+    .chat-header .day-night {
+      display: none;
+    }
+  }
+
   /* A low window has no room to spare for a second row. */
   @media (max-height: 520px) {
     @container (min-width: 460px) {

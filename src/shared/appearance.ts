@@ -1,4 +1,6 @@
+import { calmOf, calmed, dotsOf, isLook, LOOK_IDS, resolveLook } from './looks';
 import { hueOf, tone } from './tones';
+import { WAY_NAMES } from './ways';
 /** How many colours a theme has beside its greys. */
 export type Tones = 'single' | 'dual' | 'triple';
 export const PALETTE_IDS = [
@@ -8,16 +10,45 @@ export const PALETTE_IDS = [
   'custom',
 ] as const;
 export type PaletteId = (typeof PALETTE_IDS)[number];
+/** What a theme can be called: one of the presets, the user's own colours, or one of the calm palettes of looks.ts. */
+export const THEME_IDS: string[] = [...PALETTE_IDS, ...LOOK_IDS];
+/** The moving background behind the start page and the chats. */
+export type Moving = {
+  on: boolean;
+  /** Its name in ways.ts. */
+  way: string;
+  strength: 'calm' | 'full';
+  dots: 'fine' | 'finer';
+  speed: 'slow' | 'normal';
+};
+/** How the new colours come over the window when the button for light and dark is pressed. */
+export const SPREADS = [
+  ['Fine dots', 'The new theme arrives as tiny dots that grow until they close.'],
+  ['Colour dots', 'The dots, with a soft wave of your palette running ahead of them.'],
+  ['Random pixels', 'Loose pixels fly ahead, then more and more, until the screen has changed.'],
+  ['Colour pixels', 'The random pixels over a soft wave of your palette.'],
+  ['Soft light', 'One wide, gradual glow, with no visible edge.'],
+  ['Colour wave', 'A broad band of all your palette’s colours sweeps across the screen.'],
+  ['Ink', 'The new theme soaks in like ink into paper.'],
+] as const;
+export type SpreadName = (typeof SPREADS)[number][0];
+export const SPREAD_MS = { quick: 1300, slow: 2200, 'very-slow': 3600 } as const;
 export type ThemeStudio = {
-  version: 4;
+  version: 5;
   base: 'dark' | 'light' | 'black' | 'system';
-  palette: PaletteId;
+  palette: string;
   accentMode: Tones;
   colors: [string, string, string];
   glass: 'off' | 'subtle' | 'frosted';
+  /** What the button for light and dark goes back to. */
+  night: 'dark' | 'black';
+  moving: Moving;
+  change: { spread: SpreadName; time: keyof typeof SPREAD_MS };
 };
+/** As it was saved from 0.11.0-stage-a.36 to a.66. */
+export type PlainStudio = Omit<ThemeStudio, 'version' | 'night' | 'moving' | 'change'> & { version: 4 };
 /** As it was saved up to 0.11.0-stage-a.35, with a moving background of soft colours (see `studioForLegacy`). */
-export type OldStudio = Omit<ThemeStudio, 'version'> & {
+export type OldStudio = Omit<PlainStudio, 'version'> & {
   version: 1 | 2 | 3;
   background: 'solid' | 'waves' | 'aurora' | 'mesh' | 'radial';
   motion: 'off' | 'subtle' | 'normal';
@@ -63,12 +94,15 @@ export const palettes: Preset[] = [
   one('amber', 'Amber', 'Yellow', '#e3b15c'),
 ];
 export const defaultStudio: ThemeStudio = {
-  version: 4,
+  version: 5,
   base: 'dark',
   palette: 'milo',
   accentMode: 'triple',
   colors: [...palettes[0].colors],
   glass: 'off',
+  night: 'dark',
+  moving: { on: true, way: WAY_NAMES[0], strength: 'full', dots: 'fine', speed: 'normal' },
+  change: { spread: 'Colour dots', time: 'slow' },
 };
 export const defaultLayout: WorkspaceLayout = {
   explorer: 21,
@@ -79,18 +113,21 @@ export const defaultLayout: WorkspaceLayout = {
   projectId: null,
 };
 
-export function studioForLegacy(theme: 'obsidian' | 'warm', studio?: ThemeStudio | OldStudio): ThemeStudio {
-  if (studio?.version === 4) return studio;
+/** What was saved by an older Milo, with the newer settings at their defaults. */
+export function studioForLegacy(theme: 'obsidian' | 'warm', studio?: ThemeStudio | PlainStudio | OldStudio): ThemeStudio {
+  if (studio?.version === 5) return studio;
+  const { night, moving, change } = defaultStudio;
   // Brightness, colours and glass stay. Obsidian was grey three times and is one tone now. Who never chose colours
   // before the redesign gets Milo's green.
   if (studio) {
     const { base, palette, accentMode, colors, glass } = studio;
     const never = studio.version === 1 && palette === 'aurora';
     return {
-      version: 4, base, glass,
+      version: 5, base, glass,
       palette: never ? defaultStudio.palette : palette,
       colors: [...(never ? defaultStudio : { colors }).colors],
-      accentMode: palette === 'obsidian' ? 'single' : accentMode,
+      accentMode: studio.version !== 4 && palette === 'obsidian' ? 'single' : accentMode,
+      night: base === 'black' ? 'black' : night, moving, change,
     };
   }
   return theme === 'warm' ? { ...defaultStudio, palette: 'sunset', colors: [...palettes.find((p) => p.id === 'sunset')!.colors], accentMode: 'single' } : defaultStudio;
@@ -160,6 +197,14 @@ const ROLES = {
 } as const;
 export function resolveTheme(studio: ThemeStudio, systemLight = false) {
   const base = studio.base === 'system' ? (systemLight ? 'light' : 'dark') : studio.base;
+  return isLook(studio.palette) ? resolveLook(studio.palette, base) : resolvePreset(studio, base);
+}
+/** How strong the dots may be behind the words of a theme, on the page and under a selected row's tint. */
+export function calmFor(theme: ReturnType<typeof resolveTheme>) {
+  const { text, secondary, ...small } = theme.text;
+  return calmOf(theme.background, [text, secondary], [...Object.values(small), theme.accentText, theme.secondaryText], theme.dots);
+}
+function resolvePreset(studio: ThemeStudio, base: 'dark' | 'light' | 'black') {
   const light = base === 'light';
   const pick = (dark: number, bright: number) => (light ? bright : dark);
   const seeds = [
@@ -231,5 +276,7 @@ export function resolveTheme(studio: ThemeStudio, systemLight = false) {
     },
     inverse: neutral(pick(90, 20)),
     onInverse: neutral(pick(20, 95)),
+    /** The colours of the moving dots: one, two or three, as calm as those of the palettes. */
+    dots: dotsOf(studio.colors.slice(0, { single: 1, dual: 2, triple: 3 }[studio.accentMode]).map((c) => calmed(c, false)), light),
   };
 }

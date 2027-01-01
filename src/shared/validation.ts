@@ -3,7 +3,8 @@ import { TELLS, type TellKind } from './tells';
 import { REPO } from './github';
 import { WIDGETS } from './home';
 import { LANGUAGES, MEDIA_PARTS, MOODS, VOICES } from './media';
-import { PALETTE_IDS } from './appearance';
+import { SPREADS, THEME_IDS, type SpreadName } from './appearance';
+import { WAY_NAMES } from './ways';
 import { zoomSteps } from './zoom';
 import type { DockNode } from './dock';
 import { z } from 'zod';
@@ -99,13 +100,28 @@ const projectId = id.nullable();
 const colour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const tellSwitches = z.partialRecord(z.enum(TELLS.map((t) => t.id) as [TellKind, ...TellKind[]]), z.boolean());
 const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-export const themeStudioSchema = z.strictObject({
-  version: z.literal(4),
+const plainStudio = {
   base: z.enum(['dark', 'light', 'black', 'system']),
-  palette: z.enum(PALETTE_IDS),
+  palette: z.enum(THEME_IDS as [string, ...string[]]),
   accentMode: z.enum(['single', 'dual', 'triple']),
   colors: z.tuple([colour, colour, colour]),
   glass: z.enum(['off', 'subtle', 'frosted']),
+};
+export const themeStudioSchema = z.strictObject({
+  version: z.literal(5),
+  ...plainStudio,
+  night: z.enum(['dark', 'black']),
+  moving: z.strictObject({
+    on: z.boolean(),
+    way: z.enum(WAY_NAMES as [string, ...string[]]),
+    strength: z.enum(['calm', 'full']),
+    dots: z.enum(['fine', 'finer']),
+    speed: z.enum(['slow', 'normal']),
+  }),
+  change: z.strictObject({
+    spread: z.enum(SPREADS.map(([name]) => name) as [SpreadName, ...SpreadName[]]),
+    time: z.enum(['quick', 'slow', 'very-slow']),
+  }),
 });
 const workspaceLayoutSchema = z.strictObject({
   explorer: z.number().min(15).max(32),
@@ -640,7 +656,8 @@ export const schemas = {
     approvalLevel: z.enum(APPROVAL_LEVELS).optional(),
     chatHistoryCollapsed: z.boolean().optional(),
     miloScene: z.enum(['off', 'subtle', 'full']).optional(),
-    themeStudio: themeStudioSchema.optional(),
+    // Version 4 comes from a phone app that is older than this Milo.
+    themeStudio: z.union([themeStudioSchema, z.strictObject({ version: z.literal(4), ...plainStudio })]).optional(),
     workspaceLayout: workspaceLayoutSchema.optional(),
     workspaceTools: z
       .strictObject({

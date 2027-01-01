@@ -46,10 +46,10 @@ export function sorted(shown: ListedChat[], data: Pick<Snapshot, 'folders'>) {
   };
 }
 
-export function FolderRow({ folder, shared, chats, open, toggle, pill, row }: { folder: ChatFolder; shared?: boolean; chats: ListedChat[]; open: boolean; toggle: () => void; /** The ways of this folder, beside its name. */ pill?: ReactNode; row: (chat: ListedChat) => ReactNode }) {
+export function FolderRow({ folder, shared, here, chats, open, toggle, pill, row }: { folder: ChatFolder; shared?: boolean; /** Its home page is open, or the open chat is inside and the folder is shut. */ here?: boolean; chats: ListedChat[]; open: boolean; toggle: () => void; /** The ways of this folder, beside its name. */ pill?: ReactNode; row: (chat: ListedChat) => ReactNode }) {
   return (
     <>
-      <button type="button" className="recent-item folder-item" aria-expanded={open} title={folder.name} onClick={toggle}>
+      <button type="button" className={`recent-item folder-item${here ? ' selected' : ''}`} aria-current={here ? 'page' : undefined} aria-expanded={open} title={folder.name} onClick={toggle}>
         {open ? <FolderOpen size={15} aria-hidden="true" /> : <Folder size={15} aria-hidden="true" />}
         <span>{folder.name}</span>
         {shared && <Users size={13} className="folder-shared" aria-label="Shared" />}

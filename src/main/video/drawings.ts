@@ -11,6 +11,7 @@ export const svgOf = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" 
 
 /** Things that people call something else. */
 const ALSO: Record<string, string[]> = {
+  earth: ['full-earth', 'half-earth', 'crescent-earth'], phase: ['half-earth', 'crescent-earth', 'crescent-moon', 'first-quarter-moon'],
   phone: ['mobile-phone'], smartphone: ['mobile-phone'], computer: ['laptop', 'desktop-computer'], money: ['coin', 'money-bag'], euro: ['coin', 'euro-banknote'], savings: ['coin', 'money-bag'], glass: ['tumbler-glass'], drink: ['cup-with-straw', 'tumbler-glass'], pond: ['fish', 'duck'], lake: ['fish', 'canoe'],
   stone: ['rock'], pebble: ['rock'],
   winter: ['snowflake', 'snow-capped-mountain'], snow: ['snowflake', 'snow-capped-mountain', 'cloud-with-snow'], forest: ['evergreen-tree', 'deciduous-tree'], tree: ['deciduous-tree', 'evergreen-tree'], plant: ['potted-plant', 'seedling'], flower: ['tulip', 'sunflower'], idea: ['light-bulb'], letter: ['envelope'], mail: ['envelope'],

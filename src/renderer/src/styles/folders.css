@@ -12,7 +12,7 @@
 .sidebar .folder-pill > button:hover { background: var(--selected); color: var(--text); }
 .sidebar-folder-head.has-pill > .folder-item { padding-right: 92px; }
 .sidebar-folder-head.has-pill > .folder-item > :is(em, svg:last-child, .folder-shared) { display: none; }
-.sidebar-folder-head.is-here > .folder-item { background: var(--selected); }
+.sidebar .folder-item.selected, .folder-item.selected > :is(em, svg) { color: inherit; }
 .folder-inside { margin-inline-start: 20px; border-inline-start: 1.5px solid var(--border); padding-inline-start: 4px; }
 .folder-inside > .sidebar-hint { margin: 0; padding: 6px 12px; }
 .sidebar .folders-label { display: flex; align-items: center; justify-content: space-between; }

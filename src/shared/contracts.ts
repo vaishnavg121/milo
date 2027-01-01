@@ -37,7 +37,7 @@ import type { PhoneSettingsOperations } from './phone';
 import type { ConnectionOperations } from './connections';
 import type { AntigravityOperations } from './antigravity';
 import type { ToolOperations } from './tools';
-import type { OldStudio, ThemeStudio, WorkspaceLayout } from './appearance';
+import type { OldStudio, PlainStudio, ThemeStudio, WorkspaceLayout } from './appearance';
 import type { AttachmentOperations, Attachment } from './attachments';
 import type { PreviewOperations } from './browser';
 import type { WorkspaceOperations } from './workspace';
@@ -114,7 +114,7 @@ export type Preferences = {
   chatHistoryCollapsed?: boolean;
   /** The pixel landscape behind Milo mode; without a choice it is `subtle`. */
   miloScene?: 'off' | 'subtle' | 'full';
-  themeStudio?: ThemeStudio | OldStudio;
+  themeStudio?: ThemeStudio | PlainStudio | OldStudio;
   workspaceLayout?: WorkspaceLayout;
   workspaceTools?: { editorFontSize: number; terminalFontSize: number; wordWrap: boolean };
   /** v0.10.4: the right-hand panel beside a conversation (Side Chat, Workspace Hub). */

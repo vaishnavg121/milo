@@ -14,6 +14,9 @@ const THEMES: [string, Partial<ThemeStudio>][] = [
   ['sunset-black', { base: 'black', palette: 'sunset', colors: colors('sunset'), glass: 'frosted' }],
   ['arctic-light', { base: 'light', palette: 'arctic', colors: colors('arctic') }],
   ['citrus-light', { base: 'light', palette: 'citrus', accentMode: 'dual', colors: colors('citrus') }],
+  // Two of the calm palettes: a red one, and a grey one.
+  ['burgundy-light', { base: 'light', palette: 'burgundy-rose' }],
+  ['modern-dark', { palette: 'modern-neutral' }],
 ];
 
 /** Every visible text on the page that is smaller than 11px or has too little contrast with what may lie behind it. */

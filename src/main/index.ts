@@ -2,7 +2,7 @@ import { AntigravityInstaller } from './antigravityInstaller';
 import { Asks } from './asks';
 import { AntigravitySetup } from './antigravitySetup';
 import { RecoveryService } from './recoveryService';
-import { studioForLegacy, type ThemeStudio } from '../shared/appearance';
+import { studioForLegacy, type PlainStudio, type ThemeStudio } from '../shared/appearance';
 import { zoomSteps } from '../shared/zoom';
 import {
   app,
@@ -1800,7 +1800,7 @@ async function dispatch(operation: Operation, input: any) {
       return repository.search(input.query);
     case 'preferences.update': {
       const heard = tellsOn(repository.preferences(), 'phone', 'routines');
-      const result = repository.updatePreferences(input as Partial<Preferences>);
+      const result = repository.updatePreferences({ ...input, ...(input.themeStudio && { themeStudio: studioFrom(input.themeStudio) }) } as Partial<Preferences>);
       if (input.tells) tells.changed(heard);
       if (input.zoomFactor !== undefined) mainWindow?.webContents.setZoomFactor(result.zoomFactor!);
       if (input.keepRunning !== undefined) background.show(input.keepRunning);
@@ -2454,6 +2454,12 @@ const ownIcon = () => {
 };
 let appIcon: AppIcon | undefined;
 const miloIcon = () => appIcon?.path || ownIcon();
+/** A phone app from before the moving background knows nothing of it, so what is set here stays. */
+const studioFrom = (given: ThemeStudio | PlainStudio): ThemeStudio => {
+  if (given.version === 5) return given;
+  const { theme, themeStudio } = repository.preferences();
+  return { ...studioForLegacy(theme, themeStudio), ...given, version: 5 };
+};
 const iconTheme = (): [ThemeStudio, boolean] => {
   const { theme, themeStudio } = repository.preferences();
   return [studioForLegacy(theme, themeStudio), !nativeTheme.shouldUseDarkColors];
