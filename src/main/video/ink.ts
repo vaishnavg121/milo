@@ -24,26 +24,40 @@ export type ShotsLayout = z.infer<typeof shotsLayout>;
 
 export const SHOTS_LAYOUT = (cast: string) => `- shots: one to four shots that follow each other with straight cuts, as in an anime series. A new one about every two seconds keeps it alive.
   { "layout": "shots", "title": "", "shots": [{ "shot": "eyes", "who": "shino", "face": "angry", "on": "…" }, { "shot": "strike", "who": "shino", "power": "water", "on": "…" }] }
-  "shot": eyes (a band of light falls on two eyes that open: a start, a decision), stand (the whole figure before the sky, seen from below), back (from behind, before something wide: a goal, an end, being alone), portrait (head and shoulders, says the words with a moving mouth), think (the same with a hand at the chin), run (towards us through lines of speed: hurry, effort), strike (a cut with a sword, followed by its "power"; only in stories about a fight or for a great effort), versus (two pairs of eyes, "who" against "other"), thing (one "thing", very large: what is being spoken of).
+  "shot": eyes (a band of light falls on two eyes that open: a start, a decision), stand (the whole figure before the sky, seen from below), back (from behind, before something wide: a goal, an end, being alone), portrait (head and shoulders, says the words with a moving mouth), think (the same with a hand at the chin, only for somebody who really wonders), run (towards us through lines of speed: hurry, effort), strike (a cut with a sword, followed by its "power"; only in stories about a fight or for a great effort), versus (two pairs of eyes, "who" against "other"), thing (one "thing", very large: what is being spoken of).
   "who" and "other": ${cast}. "face": ${INK_FACES.join(', ')}. "place": ${INK_PLACES.join(', ')} (city and room are at night). "power": water, fire, lightning, petals, ink (black brush strokes on paper). "sword": true only when somebody carries one in this story. "on": one word that the voice says in this scene, exactly as it is said: there the shot begins; the first begins at once.
-  "title" is at most three words, stands large below, and is for the name of the film or of a part. Mostly it is empty.`;
+  "title" is at most three words, stands large below, and is for the name of the film or of a part. Only the first scene has one; elsewhere it is empty.`;
 
 export type InkShot = { shot: 'eyes' | 'stand' | 'back' | 'portrait' | 'run' | 'strike' | 'versus' | 'thing'; at: number; who?: string; other?: string; face: string; place: string; power: string; sword?: boolean; think?: boolean; thing?: string; /** The same once more, seen from elsewhere. */ v: number };
 export type InkScene = { W: number; H: number; seconds: number; talks: [from: number, to: number][]; shots: InkShot[]; pictures: Record<string, string>; tweak?: { light?: number } };
 
 /** Nobody stands still for longer than this. */
 const LONG = 3.4;
-/** No shot is shorter. */
+/** No shot is shorter, and a blow or eyes that open need their time. */
 const SHORT = 0.9;
+const LEAST: Partial<Record<(typeof SHOTS)[number], number>> = { strike: 2, eyes: 1.5, versus: 1.5, run: 1.2 };
 export const kindOfShots = (l: ShotsLayout) => `shots ${l.shots.map((s) => [s.shot, s.who, s.shot === 'thing' ? s.thing : s.shot === 'strike' ? s.power : s.place].filter(Boolean).join(' ')).join(', ')}`;
+
+/** What a model is told about the other scenes of the same film. */
+export const filmSoFar = (used: ShotsLayout[], before?: ShotsLayout) => {
+  const seen = new Set(used.flatMap((l) => l.shots.map((s) => s.shot))), fresh = SHOTS.filter((s) => !seen.has(s)), place = before?.shots.findLast((s) => s.place)?.place, last = before?.shots.at(-1)?.shot;
+  return [
+    used.length ? `The other scenes show: ${used.map(kindOfShots).join('; ')}.` : 'This is the first scene to be drawn: begin with something that makes people stay.',
+    place ? `The scene before this one is in the place “${place}”. Stay there, unless the story itself goes somewhere else or a new day comes.` : '',
+    last ? `It ends with the shot “${last}”, so begin with another one.` : '',
+    fresh.length && used.length ? `Not seen in this film yet: ${fresh.join(', ')}. Take one of them where it fits the words.` : '',
+  ].filter(Boolean).join(' ');
+};
+/** A person as a flat drawing looks wrong beside the cast. */
+export const noThing = (name: string) => /silhouette|^(?:man|woman|person|people|boy|girl|child|baby|old|prince|princess|ninja|older)(?:-|$)/.test(name);
 
 /** When each shot begins, with everything that the model left out. */
 export function plan(l: ShotsLayout, seconds: number, time: (on: string, i: number, of: number) => number, again: number): { shots: InkShot[]; sounds: VideoCue[] } {
   const shots: InkShot[] = [];
   let who: string = l.shots.find((s) => s.who)?.who || 'shino', place: string = l.shots.find((s) => s.place)?.place || 'dusk';
   for (const [i, s] of l.shots.entries()) {
-    const at = i ? time(s.on, i, l.shots.length) : 0;
-    if (i && (at < shots.at(-1)!.at + SHORT || at > seconds - SHORT)) continue;
+    const last = shots.at(-1), early = i ? time(s.on, i, l.shots.length) : 0, at = last ? Math.max(early, Math.round((last.at + (LEAST[last.shot] || SHORT)) * 100) / 100) : 0;
+    if (at > seconds - (LEAST[s.shot] || SHORT) && i) continue;
     who = s.who || who;
     place = s.place || place;
     const shot = s.shot === 'think' ? 'portrait' : s.shot;

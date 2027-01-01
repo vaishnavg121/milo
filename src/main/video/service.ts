@@ -22,7 +22,7 @@ import { tellsTooMuch } from '../../shared/miloPlugins';
 import type { SkillService } from '../skillService';
 import { lookUp, type Fact } from './facts';
 import { layoutSchema, lookOf, OWN, pageOf, kindOf, needsPeople, paletteOf, thingsOf, wrongPeople, type Colours, type Layout, type Palette } from './layouts';
-import { castOf } from './ink';
+import { castOf, filmSoFar, noThing } from './ink';
 import type { Blender } from './blender';
 import type { Photo } from './photo';
 import { clip, clipName, MOST_CLIPS, type Clips } from './clips';
@@ -1019,7 +1019,7 @@ export class VideoService {
   private async arranged(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, look: string | null, signal: AbortSignal, seen: string[] | undefined, doing: (what: string) => void): Promise<Drawn> {
     const all: Record<string, string> = { ...(await drawings(this.deps.drawings())), ...OWN };
     const names = Object.keys(all);
-    const things = [...v.pictures.map((p) => `pictures/${p.file}`), ...fitting(names, `${s.title} ${s.show} ${s.say} ${s.wish || ''}`, 24)];
+    const things = [...v.pictures.map((p) => `pictures/${p.file}`), ...fitting(names, `${s.title} ${s.show} ${s.say} ${s.wish || ''}`, 24).filter((n) => v.style !== 'drawn' || !noThing(n))];
     const known = this.knows(v, names);
     const used = v.scenes.flatMap((x) => (x !== s && v.kept[x.id]?.plan ? [v.kept[x.id].plan!] : []));
     // One picture for a whole video is dull. A person who asks for it again may have it.
@@ -1028,6 +1028,7 @@ export class VideoService {
     const here = v.scenes.indexOf(s), plans = v.scenes.map((x) => v.kept[x.id]?.plan), speaker = used.find((u) => u.layout === 'people');
     const needed = v.style === 'anime' ? needsPeople({ at: here, of: v.scenes.length, before: plans[here - 1] || undefined, wish: s.wish || '' }) : '';
     let insisted = 0;
+    const earlier = plans[here - 1], before = earlier?.layout === 'shots' ? earlier : undefined;
     let told = false;
     // At most two scenes are clips, and none goes on when the model that films fails.
     let clips = v.clips && this.deps.editor() && this.deps.clips?.by().includes(v.clips) ? MOST_CLIPS - used.filter((u) => u.layout === 'clip').length : 0;
@@ -1043,6 +1044,12 @@ export class VideoService {
       if (l.layout === 'people' && v.style !== 'anime') return 'the arrangement “people” is only for videos in the style of anime. Take another one.';
       const cast = v.style === 'anime' && insisted < 2 ? wrongPeople(l, needed, speaker?.layout === 'people' ? speaker.people[0].who : undefined, s.wish || '') : '';
       if (cast) return insisted++, cast;
+      if (l.layout === 'shots' && !s.wish && insisted < 2) {
+        const odd = l.shots.find((x) => x.shot === 'thing' && noThing(x.thing)), last = before?.shots.at(-1)!.shot;
+        if (odd) return insisted++, `“${odd.thing}” is a person. People are seen as “who” in another shot.`;
+        if (l.shots.length < 2 && s.seconds! > 3.2) return insisted++, 'one shot is too little for this scene. Take two or three, each from its word on.';
+        if (l.shots[0].shot === last) return insisted++, `the scene before ends with “${last}”. Begin with another shot.`;
+      }
       const none = thingsOf(l).filter((t) => !known(t));
       if (!none.length && !told && l.layout !== 'people' && dull(l)) {
         told = true;
@@ -1057,7 +1064,7 @@ export class VideoService {
       doing(tries ? 'Repairs' : seen ? 'Improves' : 'Draws');
       let got;
       try {
-        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, this.words(v, s), { look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v), clips, people: Boolean(needed) }), layoutSchema, (a) => missing(a.scene), signal);
+        got = await this.ask(v, chatId, `Draws “${s.title}”`, layoutRequest(v, s, this.words(v, s), { ...(v.style === 'drawn' ? { film: filmSoFar(used.flatMap((u) => (u.layout === 'shots' ? [u] : [])), before) } : {}), look: look !== null, things, used: used.map((u) => `${kindOf(u)}${thingsOf(u).length ? ` with ${thingsOf(u).join(' and ')}` : ''}`), now, seen: tries ? [] : seen, problems, guides: this.taught(v), clips, people: Boolean(needed) }), layoutSchema, (a) => missing(a.scene), signal);
       } catch (e) {
         if (best && !signal.aborted) break;
         throw e;

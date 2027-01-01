@@ -130,7 +130,7 @@ const COIL = { y: -0.16, hips: [0.1, -0.75, 0], spine: [0.15, -0.3, 0], chest: [
 const CUT = { y: -0.2, hips: [0.12, 0.7, 0], spine: [0.1, 0.35, 0], chest: [0, 0.35, 0], neck: [0, -0.4, 0], head: [0, -0.5, 0], leftUpperArm: [0.2, 0.55, -0.5], leftLowerArm: [0, -0.5, 0], rightUpperArm: [0, 0.35, -0.2], rightLowerArm: [0, 0.12, 0], rightCurl: 1.3, leftCurl: 0.5, leftUpperLeg: [0.5, 0, 0.3], leftLowerLeg: [0.5, 0, 0], rightUpperLeg: [-0.95, 0, -0.25], rightLowerLeg: [1.05, 0, 0] };
 const RUN = (t) => { const s = Math.sin(t * 15), c = Math.cos(t * 15); return { y: -0.06 + Math.abs(c) * 0.05, hips: [0.55, 0, 0], spine: [0.2, s * 0.15, 0], head: [-0.6, 0, 0], leftUpperArm: [0, 0.9, -1.0], leftLowerArm: [0, -0.25, 0], rightUpperArm: [0, -0.9, 1.0], rightLowerArm: [0, 0.2, 0], rightCurl: 1.3, leftUpperLeg: [-0.5 - s * 0.9, 0, 0.05], leftLowerLeg: [0.9 + s * 0.6, 0, 0], rightUpperLeg: [-0.5 + s * 0.9, 0, -0.05], rightLowerLeg: [0.9 - s * 0.6, 0, 0] }; };
 const THINK = { rightUpperArm: [0.25, 0.75, 1.0], rightLowerArm: [0, 2.15, -0.35], rightHand: [0, 0.1, -0.2], rightCurl: 1.1, rightIndex: 0.5 };
-const FACES = { calm: { relaxed: 0.3 }, happy: { happy: 0.5 }, angry: { angry: 0.7 }, sad: { sad: 0.7 }, surprised: { Surprised: 0.8, surprised: 0.8 }, cold: { angry: 0.3 } };
+const FACES = { calm: { relaxed: 0.3 }, happy: { happy: 0.5 }, angry: { angry: 0.7 }, sad: { sad: 0.7 }, surprised: { Surprised: 0.45, surprised: 0.45 }, cold: { angry: 0.3 } };
 const ALL = ['blink', 'angry', 'happy', 'relaxed', 'sad', 'Surprised', 'surprised', 'aa', 'oh', 'ih'];
 const speaks = (t) => (D.talks || []).some(([a, b]) => t >= a - 0.04 && t <= b);
 /** Two drawn mouths and a closed one, as series have them. */
@@ -218,12 +218,12 @@ const firs = (g, y, c) => { for (let i = 0; i < 22 * W / 1080; i++) { const x = 
 const Y = H / 1920, far = (y) => y * Y;
 /** Where it happens: what is painted behind, before, and how the light falls on people. `low`: where the ground begins, or nothing. */
 const PLACES = {
-  night: { shade: '#191545', tint: '#a8afec', wind: [1.1, 0.15, -0.1], back(t, low) { sky(B, [[0, '#0c0a24'], [far(520), '#14113a'], [far(900), '#1d1750'], [far(1240), '#2a1e63']]); moon(B, W * 0.52 - t * 10, far(800), TALL ? 480 : 420, '#ffe9c4', '#f2cf9c'); cloud(B, W * 0.14 - t * 40, far(1120), 1.3, 6, '#e9dcff', '#8f7fce', INK); cloud(B, W * 0.89 - t * 26, far(560), 0.95, 5, '#cfc2f5', '#7465b8', INK); if (low) roof(B, low); }, front(t) { petals(F, t, 20, '#ff8fae', 15, [-520, 150]); } },
+  night: { shade: '#37308a', tint: '#a8afec', wind: [1.1, 0.15, -0.1], back(t, low) { sky(B, [[0, '#0c0a24'], [far(520), '#14113a'], [far(900), '#1d1750'], [far(1240), '#2a1e63']]); moon(B, W * 0.52 - t * 10, far(800), TALL ? 480 : 420, '#ffe9c4', '#f2cf9c'); cloud(B, W * 0.14 - t * 40, far(1120), 1.3, 6, '#e9dcff', '#8f7fce', INK); cloud(B, W * 0.89 - t * 26, far(560), 0.95, 5, '#cfc2f5', '#7465b8', INK); if (low) roof(B, low); }, front(t) { petals(F, t, 20, '#ff8fae', 15, [-520, 150]); } },
   dusk: { shade: '#2b1f63', tint: '#fff1ea', wind: [0.75, -0.1, 0], back(t, low) { sky(B, [[0, '#1b1550'], [far(500), '#2f2078'], [far(860), '#5a2f92'], [far(1180), '#a0478f'], [far(1420), '#e8747f'], [far(1620), '#ffb27a']]); cloud(B, W * 0.21 - t * 20, far(1260), 1.5, 7, '#ffd9d2', '#d07aa6', INK); cloud(B, W * 0.89 - t * 13, far(700), 1, 5, '#c79bdc', '#7f55b0', INK); if (low) hill(B, low, '#43265f', '#6a3a7c', t); }, front(t) { petals(F, t, 9, '#ff8fae', 22, [-240, 190]); } },
   day: { shade: '#8f9fe0', tint: '#ffffff', wind: [0.6, 0, 0], back(t, low) { sky(B, [[0, '#2f8fe8'], [far(480), '#4ba8f4'], [far(900), '#7cc6fb'], [far(1260), '#b5e2fd']]); cloud(B, W * 0.75 - t * 22, far(820), 2, 7, '#ffffff', '#a9cdf0', INK); cloud(B, W * 0.15 - t * 14, far(420), 1.1, 5, '#ffffff', '#a9cdf0', INK); cloud(B, W * 0.1 - t * 30, far(1260), 1.6, 6, '#ffffff', '#a9cdf0', INK); if (low) hill(B, low, '#3fa35a', '#2a7d47', t); }, front(t) { petals(F, t, 8, '#8fe0a0', 14, [-380, 120]); } },
-  rain: { shade: '#121c3a', tint: '#a8b9dc', wind: [0.3, -0.7, 0], back(t, low) { sky(B, [[0, '#0e1526'], [far(500), '#162036'], [far(900), '#1f2d49'], [far(1250), '#2a3c5e']]); town(B, far(1380), '#121b30', '', 1.1, 3); town(B, far(1560), '#0c1322', '#ffce73', 1.5, 9); if (low) roof(B, low); streaks(B, t, 70, '#5f7ba8', 70, -0.12, 2600, 4); }, front(t) { streaks(F, t, 46, '#cfe2ff', 120, -0.12, 3900, 5); } },
+  rain: { shade: '#2c3f74', tint: '#a8b9dc', wind: [0.3, -0.7, 0], back(t, low) { sky(B, [[0, '#0e1526'], [far(500), '#162036'], [far(900), '#1f2d49'], [far(1250), '#2a3c5e']]); town(B, far(1380), '#121b30', '', 1.1, 3); town(B, far(1560), '#0c1322', '#ffce73', 1.5, 9); if (low) roof(B, low); streaks(B, t, 70, '#5f7ba8', 70, -0.12, 2600, 4); }, front(t) { streaks(F, t, 46, '#cfe2ff', 120, -0.12, 3900, 5); } },
   snow: { shade: '#4a5fa8', tint: '#eef4ff', wind: [0.5, -0.1, 0], back(t, low) { sky(B, [[0, '#7d97c9'], [far(520), '#9db4dc'], [far(960), '#c0d2ec'], [far(1280), '#dfe9f7']]); firs(B, far(1330), '#54719f'); if (low) hill(B, low, '#f4f8ff', '#b5c8e6', 0); else hill(B, far(1420), '#f4f8ff', '#b5c8e6', 0); flakes(B, t, 70, 7); }, front(t) { flakes(F, t, 34, 15); } },
-  city: { shade: '#241650', tint: '#e6d8ff', wind: [0.7, 0, 0], back(t, low) { sky(B, [[0, '#130c33'], [far(520), '#231452'], [far(900), '#3b1c70'], [far(1260), '#6b2a84']]); moon(B, W * 0.78, far(420), 130, '#ffe9f4', '#e8bcd6'); town(B, far(1300), '#2a1a5c', '#ff9ac4', 1, 4, t * 6); town(B, far(1520), '#170e36', '#ffd166', 1.5, 12, t * 16); if (low) roof(B, low); }, front() {} },
+  city: { shade: '#45308c', tint: '#e6d8ff', wind: [0.7, 0, 0], back(t, low) { sky(B, [[0, '#130c33'], [far(520), '#231452'], [far(900), '#3b1c70'], [far(1260), '#6b2a84']]); moon(B, W * 0.78, far(420), 130, '#ffe9f4', '#e8bcd6'); town(B, far(1300), '#2a1a5c', '#ff9ac4', 1, 4, t * 6); town(B, far(1520), '#170e36', '#ffd166', 1.5, 12, t * 16); if (low) roof(B, low); }, front() {} },
   room: { shade: '#0d0b1c', tint: '#ffe2bb', wind: [0.02, -0.5, 0], back(t) { sky(B, [[0, '#15121f'], [far(1250), '#0f0c18']]); const x = W * 0.55 - t * 8, n = 11; B.save(); B.transform(1, -0.14, 0, 1, 0, W * 0.07); for (let i = 0; i < n; i++) { B.fillStyle = INK; B.fillRect(x - 6, far(300) + i * 82 * Y - 6, TALL ? 470 : 720, 46 * Y + 12); B.fillStyle = i % 2 ? '#f0a24b' : '#ffbd66'; B.fillRect(x, far(300) + i * 82 * Y, TALL ? 458 : 708, 46 * Y); } B.restore(); for (let i = 0; i < 24; i++) { const a = wrap(hash(i) * H - t * 26, H); B.fillStyle = '#ffce8a'; B.beginPath(); B.arc(hash(i + 2) * W + Math.sin(t + i) * 20, a, 2 + hash(i + 5) * 4, 0, 7); B.fill(); } }, front() {} },
 };
 /** What follows the blade. */
@@ -300,8 +300,8 @@ const SHOTS = {
   stand(s, q, L, t) {
     const p = PLACES[s.place]; on(s.who, s.sword);
     const dark = ['night', 'rain', 'city', 'room'].includes(s.place);
-    look({ shade: p.shade, tint: p.tint, shift: dark ? -0.4 : -0.1, line: 0.0028 });
-    dark ? light(-4, 3.2, -0.9) : light(-3, 3, 2.4);
+    look({ shade: p.shade, tint: p.tint, shift: dark ? -0.15 : -0.1, line: 0.0028 });
+    dark ? light(-4, 3.2, 1.6) : light(-3, 3, 2.4);
     body((z) => between(STAND, s.sword ? { ...STAND, rightUpperArm: [0, 0.3, 0.55], rightLowerArm: [0, 0.1, 0], head: [0, 0.35, 0] } : { ...STAND, hips: [0, 0.25, 0], head: [-0.05, 0.3, 0] }, ease(z - t + q, L * 0.35, L * 0.35 + 0.9)), t, p.wind, { ...FACES[s.face], ...mouth(t), blink: blinking(t) });
     const side = s.v % 2 ? -1 : 1; see([0.35 * side + q * 0.05 * side, s.v ? 0.35 : 0.55, (TALL ? 5.2 : 4.6) - q * 0.25], [0, TALL ? 0.72 : 0.9, 0], 27, s.v ? 0.06 * side : 0);
     p.back(q, at2(V(0, 0, 0))[1] - 26); p.front(t);
@@ -310,7 +310,7 @@ const SHOTS = {
   // From behind, before something wide.
   back(s, q, L, t) {
     const p = PLACES[s.place]; on(s.who, s.sword);
-    look({ shade: p.shade, tint: p.tint, shift: -0.3, line: 0.0028 }); light(3, 3, 1);
+    look({ shade: p.shade, tint: p.tint, shift: -0.1, line: 0.0028 }); light(3, 3, -2.4);
     body((z) => ({ ...STAND, hips: [0, 0.05, 0], spine: [Math.sin(z * 1.6) * 0.012, 0, 0], head: [-0.06, 0.55 * ease(q, L - 1.5, L - 0.5), 0] }), t, [p.wind[0], p.wind[1], -0.1], { ...FACES[s.face], blink: blinking(t) });
     see([-0.3 + q * 0.05, 1.0, (TALL ? -4.4 : -3.9) + q * 0.16], [0, TALL ? 0.72 : 1.0, 0], 27);
     p.back(q * 1.6, at2(V(0, 0, 0))[1] - 26); p.front(t);
