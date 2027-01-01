@@ -61,12 +61,12 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.62**, being tested. Windows `v0.11.0-stage-a.60` and Android `phone-v0.1.239` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.62**. Windows `v0.11.0-stage-a.62` and Android `phone-v0.1.247` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
-| `main` | 0.11.0-stage-a.60 (PR 75, merge `a98d719`). |
-| Working branch | `claude/share-branches` (a.62: Ask Milo and sharing chats, on top of `main`; a.61 is part of it and is not published on its own). PR 75 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
+| `main` | 0.11.0-stage-a.62 (PR 76, merge `43def5e`). |
+| Working branch | `claude/share-folders` (a.63: sharing whole folders and projects, and sharing on the phone, on top of `main`). PR 76 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
 | a.58 | The nightly diary, folders, incognito, Usage & Limits, Notifications, the phone's bottom row. See “a.58” below. |
 | a.57 | Better videos, plugins where they help, the phone's sidebar. See “a.57” below. |
 | a.56 | Videos, a voice that acts, the computer's settings on the phone. See “a.56” below. |
@@ -100,12 +100,14 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.62**, bein
 | a.26 | Complete: the phone app's second round (PR 31, 32), and words written while a message is sent no longer keep the sent text in the box. **Installer:** built from `bef9445`, in `release` on the owner's PC (SHA-256 starts `BA0D63E7`), never run by an agent, not published. Later commits change only the phone app, tests and documents. **Windows, `bef9445`, stand-in agents:** type checks, builds, 673 of 675 unit tests (1 skipped; 1 waited too short a time and is corrected), the file rules for phones, and 26 window spec files: 55 passed, 1 skipped, 1 failed. That one (`phone.spec.ts`) looked for a deleted chat too early; the corrected test passed on Linux only. **Linux:** the phone tests with PR 32. **Not tested:** real agents, a real phone, the installer, an update from an earlier version. |
 | a.27 | Complete: the user chooses who picks the agents in Milo mode, Jev or Milo (PR 33). **Installer:** built from `f7be494`, in `release` on the owner's PC (SHA-256 starts `A7650FF4`), never run by an agent, not published. **Windows, stand-in agents and a fake key:** type checks, builds, 676 unit tests (1 skipped), and the packaged, jev, jev-or-milo, auto-mode, phone and settings-audit window tests: 21 passed, 1 skipped. **Not run:** layout-pass. **Not tested:** a real Jev key, real agents, a real phone, the installer. |
 | a.28 | Published on `main` (PR 35, tag `v0.11.0-stage-a.28`, target `bc54975`). All six changes merged in PR 34. The unsigned Windows installer `Milo-Setup-0.11.0-stage-a.28-x64.exe` is in `release` and on GitHub Releases (SHA-256 `10D2C4C006FA930ECECAFC76EF42D7696B037C4AD94C3B97C61EB843CCADBB78`, 217,783,057 bytes, re-downloaded from the public page and verified). App code did not change after it was built. Type check and unit tests re-ran on `a363733` (681 passed, 0 failed, 1 skipped). Earlier Windows checks with stand-ins: both type checks and builds, both relay tests, desktop project and layout checks, all eight phone journeys across runs, 42 packaged checks passed across runs and five opt-in checks skipped. A local relay and simulated mobile route covered reconnect and the mobile data check. Never run by an agent. |
-| Public download | `README.md` links to a.60 (`v0.11.0-stage-a.60`). The public installer matches the local SHA-256. |
-| Phone app | Published as `phone-v0.1.239` from `a98d719` on main. Milo-phone.apk, 9,156,581 bytes, SHA-256 `58c1e2b195b2989c9b16b7b75f8f71d81e2be044215a643cc1bcdec1bf2329b3`. Downloaded again: package ID, version and the same signing key as 235. A physical update still needs a trial. |
+| Public download | `README.md` links to a.62 (`v0.11.0-stage-a.62`). The public installer matches the local SHA-256. |
+| Phone app | Published as `phone-v0.1.247` from `43def5e` on main. Milo-phone.apk, 9,168,869 bytes, SHA-256 `14b135bdf667889084d0a5bc9b04ea417e2127b05382a757dc87172e34ec7ae3`. Downloaded again: package ID, version and the same signing key as 239. A physical update still needs a trial. |
 
 ### In progress
 
-**a.62, sharing** (branch `claude/share-branches`; docs/architecture/SHARING.md): a chat is read by others in their own Milo, who go on in chats of their own that everybody sees under the original. Attached files go along when the user wants it. The box lies in the user’s Cloudflare or only on this computer (`ownBox.ts`, port 47822). Works between two real windows on this PC, both ways. Open: a real Cloudflare account, two computers, a second person, Windows’ firewall with the installed app, a real agent writing the answer, a review of the encryption by somebody else. Next: GitHub, folders and projects, the phone.
+**a.62** is published (PR 76, 2027-01-01). **Installer:** built from `31d3cab`, 228,702,627 bytes, unsigned, SHA-256 `B1253F76446BADB661038C5211A597CC3F3EEE495FB056D08E86285BBD595BDB`, downloaded again and identical, never run by an agent. After it only two counts in the tests changed. **Checks:** 1,055 unit tests (1 skipped), 11 of the relay; 191 window tests passed, 6 skipped, 3 failed; 50 tests of the packaged program passed, 5 skipped, 1 failed. Three of these four counted the settings pages and the names after “@” from before, and pass with the right counts. `middle.spec.ts` failed in the full runs of a.61 and a.62 (the Stop button stood 71 pixels higher after 400 ms) and passed four times alone; the button stands below the status card, whose height follows its text. What moved it was not seen.
+
+**a.62, sharing** (docs/architecture/SHARING.md): a chat is read by others in their own Milo, who go on in chats of their own that everybody sees under the original. Attached files go along when the user wants it. The box lies in the user’s Cloudflare or only on this computer (`ownBox.ts`, port 47822). Works between two real windows on this PC, both ways. Open: a real Cloudflare account, two computers, a second person, Windows’ firewall with the installed app, a real agent writing the answer, a review of the encryption by somebody else. Next: GitHub, folders and projects, the phone.
 
 **a.62, Ask Milo** ( FEATURES.md section 26): “Ask Milo”. Works on the computer and on the phone. Open: the 36 fixed questions with real free models.
 
@@ -291,7 +293,7 @@ The owner's order of 2026-12-31: the dashboard comparison, the video maker, voic
    makes one, OpenCode 2.0.32 has none, so Milo has to give it one; never invent steps); **all free services connected in one place**, one after another (OpenRouter and Kilo offer apps an official sign-in, the others need a pasted key);
    the new model window on the phone. All three are done (a.40 to a.42). Then Version 4 of the skills (a.45). Then a.46 to a.48 (above). **Now, in this order:** Milo's side of the Obsidian vault (format 1, made-up vault only, on a branch of its own); then the next version, which begins with voice typing in the phone app
    (the owner's request of 2026-12-29: speak on the phone, the PC writes it down with its own model and settings), then routines, and voices that can be deeper, louder and show feelings.
-2. Try **Check for updates** on Windows and Android. The two releases are `v0.11.0-stage-a.60` and `phone-v0.1.239`. Verify the pairing remains in place after the update.
+2. Try **Check for updates** on Windows and Android. The two releases are `v0.11.0-stage-a.62` and `phone-v0.1.247`. Verify the pairing remains in place after the update.
 3. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
    file. Use `original-fs` there. Until then never close the owner's Milo for a build: build into another folder and copy the installer.
@@ -299,7 +301,7 @@ The owner's order of 2026-12-31: the dashboard comparison, the video maker, voic
 
 ### Waiting for the owner
 
-- Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.239`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
+- Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.247`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
 - Keep a safe backup copy of `Documents\Milo phone key\key.txt` (it already exists and is stored as `MILO_PHONE_KEY` in the `phone-release` GitHub environment).
 - For real pictures: a free Cloudflare account and key, entered in Settings > AI & Agents > Pictures, voice and video, never in a chat. NVIDIA is optional.
 - The relay is deployed ([relay/README.md](relay/README.md)). Whether the phone's test over mobile data passed is not known yet.
