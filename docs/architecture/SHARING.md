@@ -41,7 +41,7 @@ What is read from others lies in `shared/` beside Milo's data, not among the use
 
 ## Going on in a chat of one's own (a.62)
 
-Nobody writes into somebody else's chat. “Go on from here” starts a normal conversation in the reader's own Milo. Everything up to that message, over the answers that lead there, goes along as an attached document (`attachments.shared`), not as messages: it is other people's text, and the document says so. From there on the conversation is like any other, with the user's own agents, accounts, memory and diary.
+Nobody writes into somebody else's chat. “Go on from here” starts a normal conversation in the reader's own Milo. Everything up to that message, over the answers that lead there, goes along as an attached document (`attachments.shared`), not as messages: it is other people's text, and the document says so. From there on the conversation is like any other, with the user's own agents, accounts, memory and diary. One difference: a free service that learns from chats gets nothing there (`chat.fromShare`), because the words are other people's. In Milo mode the user's own choice about such services counts.
 
 With “The others read it too” Milo puts the finished messages of that conversation into the box, in the same way and through the same filters as the owner's. The pieces are `branch` (name, and which message it goes on from) and `message` with `branch`. A place is `<id>` in the shared chat or `<writer>.<branch>.<id>` in an answer, so an answer can be answered, also by the owner. Nothing is told before something was said there. “Keep it to myself”, and deleting the conversation, take it out of the box again (`gone`); who already received it may have a copy.
 

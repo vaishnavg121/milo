@@ -1030,6 +1030,8 @@ function createSharing() {
     label: (runtime) => (runtime?.startsWith('milo:') ? 'Milo' : runtimeLabel[runtime as CliRuntimeId] || (runtime === 'antigravity' ? 'Antigravity' : 'OpenCode')),
     begin: async (title, file, text) => {
       const { id } = repository.createChat(title);
+      // What other people wrote goes to no free service that learns from it.
+      repository.saveSetting(`chat.fromShare/${id}`, true);
       await attachments.shared(id, file, text);
       return id;
     },
@@ -3269,7 +3271,7 @@ if (ownInstance)
         route: (runtime, chatId) => cliRuntimes.last(runtime, chatId).route,
         // What came from the vault goes to no service that may learn from it, whatever the project allows.
         shares: (chatId) => (vault.has(chatId) ? false : auto.shares(chatId)),
-        holdsNotes: (chatId) => vault.has(chatId) || holdsNotes(repository, chatId),
+        holdsNotes: (chatId) => vault.has(chatId) || repository.setting(`chat.fromShare/${chatId}`, false) || holdsNotes(repository, chatId),
         share: (chatId, on) => auto.allowShare(chatId, on),
         switchTo: async (chatId, runtime, why) => {
           const preview = await handoffs.prepare(chatId, undefined, runtime);

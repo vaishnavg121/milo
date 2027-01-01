@@ -986,6 +986,8 @@ export class AgentService {
     preparation.signal.throwIfAborted();
     this.guard?.(session.chatId, { providerId: session.providerId, modelId: session.modelId, local: Boolean(this.modelCatalogue.get(session.providerId, session.modelId)?.local) });
     const learns = this.learns(session);
+    if (learns && !this.background && this.repo.setting(`chat.fromShare/${session.chatId}`, false))
+      throw Error(`${modelTitle(session.modelId)} may learn from what it gets, and this chat goes on from one that is shared with other people. Choose a model marked “Private”. Nothing was sent.`);
     // In Milo mode and for helpers the project decides, and they get no more than its own notes there.
     if (learns && !this.background && holdsNotes(this.repo, session.chatId))
       throw Error(`${modelTitle(session.modelId)} may learn from what it gets, and this conversation already holds Milo’s notes about your projects. Start a new conversation for it, or choose a model marked “Private”. Nothing was sent.`);
