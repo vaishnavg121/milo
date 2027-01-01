@@ -5,6 +5,7 @@
 - **Share a whole folder or a project.** Choose “Share folder” in the folder's menu, or Share on a project's page. Tick the chats that go along; the others read them in their own Milo and answer in chats of their own, as with a single chat.
 - **A new chat in it is shared from its first message.** A chat that already has messages and comes in later stays with you, and Milo asks in that chat whether the others should read it too.
 - **Any chat can be kept out,** at the start, later in the list, or in the chat itself. A line in each shared chat says that others read along.
+- **On the phone** you read what others share with you, and answer in a chat of your own. Inviting, letting somebody in and saving files stay on the computer.
 - “Read the answer” closes the window it was pressed in.
 
 ## 0.11.0-stage-a.62

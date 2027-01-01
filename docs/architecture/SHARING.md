@@ -1,6 +1,6 @@
 # Sharing a chat
 
-Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading**, the second **answers in chats of one's own**, and the third **attached files**, and **from one's own computer** as a second way. All of it came with a.62. **Folders and projects** came with a.63. Still open: GitHub and the phone.
+Somebody with Milo reads a chat of somebody else in their own Milo. Plan approved for the night of 1 January 2027; the first step was **one chat, by Cloudflare, for reading**, the second **answers in chats of one's own**, and the third **attached files**, and **from one's own computer** as a second way. All of it came with a.62. **Folders and projects** and **the phone** came with a.63. Still open: GitHub.
 
 ## Parts
 
@@ -68,6 +68,10 @@ Every few seconds the owner's Milo compares the group with what is shared (`sort
 - with messages: it was private until now, so it stays here (`out: came`) until the owner decides in the chat or in the list.
 
 Incognito and side chats never count. When the folder or project itself is removed, sharing ends. One box holds 200 chats of the owner.
+
+## On the phone
+
+The phone asks the computer, as for everything (`src/main/phone/desk.ts`): `share.view` without invitations and addresses, `share.read`, `share.picture`, `share.branch`, `share.unbranch`, and `share.room` only to keep a chat out. What lets more out, or somebody in, is done on the computer. `phone/src/Shared.tsx` shows the same view as the window.
 
 ## Two ways
 
