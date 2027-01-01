@@ -69,7 +69,7 @@ export const wrongScript = (scenes: { say: string }[], length: number) => {
   const words = scenes.reduce((n, s) => n + wordsIn(s.say), 0);
   const most = Math.round(length * PACE * 1.25);
   if (words > most) return `the words to speak are too long: ${words} words, but ${length} seconds hold about ${Math.round(length * PACE)}. Shorten them.`;
-  if (words < length * PACE * 0.75) return `the words to speak are too few: ${words} words, but ${length} seconds hold about ${Math.round(length * PACE)}.`;
+  if (words < length * PACE * 0.7) return `the words to speak are too few: ${words} words, but ${length} seconds hold about ${Math.round(length * PACE)}.`;
   return '';
 };
 

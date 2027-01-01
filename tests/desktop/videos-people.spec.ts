@@ -50,16 +50,17 @@ test('people speak in a video, the photo of the person fills the screen, and a c
       BrowserWindow.getAllWindows()[0].setBounds({ width: 1360, height: 900 });
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
     }, picture);
-    await standIn(app);
-    await app.evaluate(({ net }) => {
-      const real = net.fetch;
-      net.fetch = (async (url: string, init: RequestInit) => String(url).startsWith('https://en.wikipedia.org/') ? Response.json({ query: { pages: [{ title: 'Green tea', extract: `Green tea is a drink. ${'It has a long history. '.repeat(20)}GREEN TEA FACT: steep it for two minutes at 80 degrees.` }] } }) : real(url, init)) as typeof net.fetch;
-    });
+    // Before the internet is replaced.
     const invoke = (op: string, input?: object) => page.evaluate(async ([o, i]) => (window as any).milo.invoke(o, i), [op, input] as const);
     for (const part of depth ? ['video', 'depth'] : ['video']) {
       await invoke('media.download', { part, action: 'start' });
       await expect.poll(async () => (await invoke('media.view')).value.parts[part].state, { timeout: 30_000 }).toBe('ready');
     }
+    await standIn(app);
+    await app.evaluate(({ net }) => {
+      const real = net.fetch;
+      net.fetch = (async (url: string, init: RequestInit) => String(url).startsWith('https://en.wikipedia.org/') ? Response.json({ query: { pages: [{ title: 'Green tea', extract: `Green tea is a drink. ${'It has a long history. '.repeat(20)}GREEN TEA FACT: steep it for two minutes at 80 degrees.` }] } }) : real(url, init)) as typeof net.fetch;
+    });
     const main = page.locator('.videos-page');
     await page.getByRole('button', { name: 'Videos', exact: true }).click();
     await main.getByLabel('What should the video be about?').fill('How long green tea needs, for people who always make it bitter');

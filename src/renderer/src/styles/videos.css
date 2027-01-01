@@ -32,7 +32,8 @@
 .video-title strong { overflow-wrap: anywhere; }
 .video-title small { flex: 1; padding-left: var(--space-2); }
 .video-faults ul { display: grid; gap: var(--space-1); color: var(--secondary); }
-.video-faults svg { vertical-align: -2px; }
+.video-faults summary { cursor: pointer; }
+.video-faults svg { display: inline-block; vertical-align: -2px; }
 .video-sound h2, .videos-page .routine-yes h2 { margin: 0; }
 @media (max-width: 760px) {
   .video-scenes > li { flex-direction: column; }
