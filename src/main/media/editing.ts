@@ -125,6 +125,26 @@ export function beats(tone: Int16Array, rate: number): number[] {
   for (let x = best.first; x < long; x += best.lag) out.push((x * hop) / rate);
   return out;
 }
+/** A piece that begins or ends in the middle of a sentence, with the seconds that would hold the whole of it. Free models shorten films like that. */
+export function torn(words: { text: string; at: number }[], from: number, to: number): { begins?: number; ends?: number; text: string } | null {
+  const ended = (w: string) => /[.,!?;:…]["”’)]*$/.test(w);
+  const first = words.findIndex((w) => w.at >= from - 0.01), last = words.findLastIndex((w) => w.at < to - 0.04);
+  if (first < 0 || last < first) return null;
+  // Whoever pauses for so long begins anew, whatever the model for speech wrote.
+  const joined = (i: number) => i > 0 && i < words.length && !ended(words[i - 1].text) && words[i].at - words[i - 1].at < 1.2;
+  const out: { begins?: number; ends?: number; text: string } = { text: words.slice(first, last + 1).map((w) => w.text).join(' ') };
+  if (joined(first)) {
+    let i = first;
+    while (joined(i)) i--;
+    out.begins = Math.max(0, Math.round((words[i].at - 0.05) * 10) / 10);
+  }
+  if (joined(last + 1)) {
+    let i = last + 1;
+    while (joined(i)) i++;
+    out.ends = Math.round((words[i] ? Math.min(words[i].at - 0.05, words[i - 1].at + 0.8) : words[i - 1].at + 0.8) * 10) / 10;
+  }
+  return out.begins !== undefined || out.ends !== undefined ? out : null;
+}
 /** Where one stretch of a film changes its picture, in seconds of the result and on its pictures. The first picture shown is the first one after `from`. */
 export function turnsIn(shots: number[], from: number, seconds: number, speed: number, own: number, rate: number): number[] {
   const first = Math.ceil(from * own - 0.01) / own;

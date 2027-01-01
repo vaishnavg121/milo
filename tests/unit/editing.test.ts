@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import { calmest, rises, turnsIn, HIGH, WIDE, beats, evened, focusOf, oneShot, slips, stretches, toBeat, toneOf } from '../../src/main/media/editing';
+import { calmest, rises, turnsIn, torn, HIGH, WIDE, beats, evened, focusOf, oneShot, slips, stretches, toBeat, toneOf } from '../../src/main/media/editing';
 import { AT_ONCE, broken, lettering, readLetters, wide } from '../../src/main/media/lettering';
 import { rough } from '../../src/main/media/material';
 import { captions } from '../../src/main/video/words';
@@ -117,4 +117,13 @@ test('a change of the picture is found to the very picture, and a caption begins
   assert.equal(Math.round(t * 30), Math.round((60.733333 - 55.6) * 30));
   const said = [['and', 0], ['the', 0.2], ['moon', 0.5], ['my', 1], ['friends', 1.2]].map(([text, from]) => ({ text: String(text), from: Number(from) }));
   assert.deepEqual(captions(said, 2, AT_ONCE.cinema, [1]).map((l) => l.words.map((w) => w.text).join(' ')), ['and the moon', 'my friends']);
+});
+
+test('a part that stops in the middle of a sentence is told, with the seconds of the whole one', () => {
+  const words = 'It represents history. It is a witness plate. And so on'.split(' ').map((text, i) => ({ text, at: 10 + i * 0.4 }));
+  assert.equal(torn(words, 9.9, 13.1), null, 'two whole sentences');
+  const half = torn(words, 9.9, 12)!;
+  assert.equal(half.text, 'It represents history. It is');
+  assert.ok(half.begins === undefined && Math.abs(half.ends! - 13.1) < 0.11, JSON.stringify(half));
+  assert.ok(Math.abs(torn(words, 11.5, 13.1)!.begins! - 11.15) < 0.11, 'the beginning is missing');
 });

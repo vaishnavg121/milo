@@ -12,7 +12,7 @@ import { probe, shots } from '../cuts/probe';
 import { gain, measureArgs, mixArgs } from '../video/joinArgs';
 import { ffmpeg, whole as wholeFile } from '../video/run';
 import { captions } from '../video/words';
-import { GRADES, HIGH, LOOKS, WIDE, beats, evened, calmest, focusOf, oneShot, turnsIn, rises, slips, stretches, toBeat, toneOf, type Slip, type Tone } from './editing';
+import { GRADES, HIGH, LOOKS, WIDE, beats, evened, calmest, focusOf, oneShot, turnsIn, rises, slips, stretches, torn, toBeat, toneOf, type Slip, type Tone } from './editing';
 import { AT_ONCE, LETTERING, TITLE_KINDS, lettering, readLetters, type Title } from './lettering';
 import { listened, type Ear } from './listen';
 import { SOUND_RATE, makeSound, wav } from './sounds';
@@ -468,6 +468,16 @@ export class Material {
         const used = new Set(names.map((n) => found.get(n)!.name));
         const other = files.filter((f) => (f.kind === 'film' || f.kind === 'picture') && !used.has(f.name) && !/(^|\/)Milo results\//i.test(f.name)).map((f) => f.name);
         const spare = [...new Set([...other, ...plan.parts.flatMap((p) => (p.over || []).map((o) => o.file))])];
+        for (const [i, p] of placed.entries()) {
+          if (!p.o?.words.length || p.part.mute || p.kind !== 'film' && p.kind !== 'sound') continue;
+          const broken = torn(p.o.words, p.subs[0].from, p.subs.at(-1)!.to), [before, next] = [placed[i - 1], placed[i + 1]];
+          // The next part may go on with the same sentence.
+          const begins = broken?.begins !== undefined && !(before?.part.file === p.part.file && Math.abs(before.to - p.from) < 0.5) ? broken.begins : undefined;
+          const ends = broken?.ends !== undefined && !(next?.part.file === p.part.file && Math.abs(next.from - p.to) < 0.5) ? broken.ends : undefined;
+          if (begins !== undefined || ends !== undefined) odd.push(`Part ${p.n} ${begins !== undefined ? 'begins' : 'ends'} in the middle of a sentence: “${broken!.text.length > 110 ? `…${broken!.text.slice(-110)}` : broken!.text}”. The whole of it goes${begins !== undefined ? ` from ${at(begins)}` : ''}${ends !== undefined ? ` to ${at(ends)}` : ''}. Fewer whole sentences are better than many halves.`);
+        }
+        const many = placed.filter((p, i) => i && i < placed.length - 1 && p.part.title && (p.part.kind || 'line') === 'line').length;
+        if (plan.captions && many > Math.max(1, now / 15)) odd.push(`${many} titles stand over the captions, and nobody can read both. Keep the first and the last title and the names of those who speak (kind "name"), and leave the others out.`);
         odd.push(...rough(placed.filter((p) => p.o && !p.part.mute).map((p) => ({ n: p.n, slips: slips(p.o!.parts, p.subs) })), this.views(placed, covers), now, tall, spare, model ? pace(model) : undefined));
       }
       if (odd.length) throw new Fault(`Nothing is made yet, because this may not be what you want:\n${odd.map((t) => `- ${t}`).join('\n')}\nChange the parts and call it again. If all of it is meant so, call it with "sure": true.`);
