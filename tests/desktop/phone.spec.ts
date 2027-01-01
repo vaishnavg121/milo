@@ -12,6 +12,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
+import { Repository } from '../../src/main/database';
 import { closeMilo, environment } from './helpers';
 import { fakeCliEnvironment, installFakeClis } from '../support/fakeCli';
 
@@ -1660,6 +1661,64 @@ test('Ask Milo on the phone: the computer answers, and the words are filled in o
     await shot(phone, 'phone-ask-opened');
     expect(faults).toEqual([]);
   } finally {
+    await end(s);
+  }
+});
+
+test('A shared chat on the phone: read there, and answered in a chat of one’s own', async () => {
+  test.setTimeout(150_000);
+  const s = await setup('milo-phone-shared-');
+  const { root, page, phone, web, faults } = s;
+  const shot = async (p: Page, name: string) => void (shots && (await p.waitForTimeout(500), await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  // Somebody else's Milo, which shares a chat from its own computer.
+  const data = path.join(root, 'asha');
+  await mkdir(data, { recursive: true });
+  const repo = new Repository(path.join(data, 'milo.sqlite3'));
+  const { id: chatId } = repo.createChat('A page for the bakery');
+  repo.addRuntimeMessage(chatId, 'user', 'Make the opening hours easier to find.', { runtime: 'codex' });
+  repo.addRuntimeMessage(chatId, 'assistant', 'The hours stand at the top now.', { runtime: 'codex' });
+  repo.close();
+  const asha = await electron.launch({ args: ['.'], env: environment(data) });
+  const invoke = async (p: Page, op: string, input?: unknown) => {
+    const r = await p.evaluate(async ([op, input]) => (await (window as any).milo.invoke(op, input)) as { ok: boolean; value: any; error: string }, [op, input] as const);
+    if (!r.ok) throw Error(r.error);
+    return r.value;
+  };
+  try {
+    await pairUp(page, phone, web.url, async () => {});
+    const theirs = await asha.firstWindow();
+    await invoke(theirs, 'share.set', { name: 'Asha' });
+    const { mine } = await invoke(theirs, 'share.start', { chatId, files: false, way: 'own' });
+    await invoke(page, 'share.set', { name: 'Riya' });
+    const { box } = await invoke(page, 'share.join', { link: mine[0].invites[0].link });
+    const digits = async () => (await invoke(theirs, 'share.view')).mine[0].invites[0].guest?.digits;
+    await expect.poll(digits).toMatch(/^\d{6}$/);
+    await invoke(theirs, 'share.decide', { box, token: mine[0].invites[0].token, yes: true });
+
+    await phone.getByRole('button', { name: /^Open menu/ }).first().click();
+    await phone.getByRole('button', { name: /A page for the bakery, from Asha/ }).click({ timeout: 15_000 });
+    const shared = phone.locator('.phone-shared');
+    await expect(shared).toContainText('The hours stand at the top now.');
+    // Leaving, saving files and inviting stay on the computer.
+    await expect(shared.getByRole('button', { name: 'Remove from my list' })).toHaveCount(0);
+    await shot(phone, 'phone-shared');
+    // What Asha writes now comes by itself.
+    const more = new Repository(path.join(data, 'milo.sqlite3'));
+    more.addRuntimeMessage(chatId, 'user', 'And the phone number?', { runtime: 'codex' });
+    more.close();
+    await expect(shared).toContainText('And the phone number?', { timeout: 20_000 });
+    await shared.locator('.message').nth(1).getByRole('button', { name: 'Go on from here' }).click();
+    await shared.getByRole('button', { name: 'The others read it too' }).click();
+    const note = phone.getByRole('note', { name: 'Others see this chat' });
+    await expect(note).toContainText('Asha and the others see what you and your agents write here');
+    await shot(phone, 'phone-shared-answer');
+    await expect.poll(async () => (await invoke(page, 'share.view')).branches.length).toBe(1);
+    await note.getByRole('button', { name: 'Keep it to myself' }).click();
+    await expect(note).toHaveCount(0);
+    await expect.poll(async () => (await invoke(page, 'share.view')).branches.length).toBe(0);
+    expect(faults).toEqual([]);
+  } finally {
+    await closeMilo(asha);
     await end(s);
   }
 });

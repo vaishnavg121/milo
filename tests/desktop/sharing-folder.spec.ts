@@ -36,15 +36,17 @@ test('a folder is shared: what is in it, a chat kept out, a new one, and an answ
   repo.saveSetting('ui.folderOf', Object.fromEntries(ids.map((id) => [id, FOLDER])));
   const project = repo.createProject('Second shop', '', null);
   repo.addRuntimeMessage(repo.createChat('The lease', project.id).id, 'user', 'How long is it?', { runtime: 'codex' });
-  repo.saveSetting('ui.route', { page: 'project', id: project.id });
   repo.close();
   const a = await milo(mine);
   const b = await milo(theirs);
   try {
     // A project has the same dialog on its page.
-    await a.page.locator('.project-page').getByRole('button', { name: 'Share', exact: true }).click();
+    await a.page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await a.page.locator('.project-card').filter({ hasText: 'Second shop' }).click();
+    await a.page.locator('.project-actions').getByRole('button', { name: 'Share', exact: true }).click();
     const first = a.page.getByRole('dialog', { name: 'Share this project' });
     await expect(first.getByRole('checkbox', { name: /The lease/ })).toBeChecked();
+    await shot(a.page, 'folder-0-project');
     await first.getByRole('button', { name: 'Cancel' }).click();
 
     await a.page.getByRole('button', { name: 'Actions for the folder Bakery' }).click();
