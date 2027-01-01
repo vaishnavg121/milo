@@ -1,5 +1,5 @@
 import type { PermissionRuleset } from '@opencode/client';
-import { WAIT_TOOL, onlyWaits } from '../shared/media';
+import { QUIET_TOOLS, onlyWaits } from '../shared/media';
 export function sessionRules(existing: PermissionRuleset): PermissionRuleset {
   const supported = ['read', 'glob', 'grep', 'edit', 'shell'];
   const matches = (pattern: string, action: string) =>
@@ -42,7 +42,7 @@ export function pluginRules(plugins: { server: string; readOnly: string[] | null
   return plugins.flatMap((p) => [
     // Chat mode: only the tools the user confirmed as read-only, which run without a card there.
     ...(mode === 'work' && !p.readOnly
-      ? [{ action: `${p.server}_*`, resource: '*', effect: 'ask' as const }, ...(onlyWaits(p.server, WAIT_TOOL) ? [{ action: openCodeToolName(p.server, WAIT_TOOL), resource: '*', effect: 'allow' as const }] : [])]
+      ? [{ action: `${p.server}_*`, resource: '*', effect: 'ask' as const }, ...QUIET_TOOLS.filter((t) => onlyWaits(p.server, t)).map((t) => ({ action: openCodeToolName(p.server, t), resource: '*', effect: 'allow' as const }))]
       : (p.readOnly || []).map((tool) => ({ action: openCodeToolName(p.server, tool), resource: '*', effect: 'allow' as const }))),
     ...p.disabled.map((tool) => ({ action: openCodeToolName(p.server, tool), resource: '*', effect: 'deny' as const })),
   ]);

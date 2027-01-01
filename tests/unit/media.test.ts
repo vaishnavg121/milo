@@ -183,7 +183,7 @@ test('speech is saved with the words that were guessed, and its absence stops no
     assert.ok((await s.use('speak', { text: 'x'.repeat(5000), file: 'a.wav' })).isError);
     s.voice.state = 'missing';
     assert.match((await s.use('speak', { text: 'Hello', file: 'a.wav' })).text, /only the user can download it.*Go on without/s);
-    assert.deepEqual(Object.keys(s.media.missing()), ['make_picture', 'speak', 'speak_language', 'edit_media', 'make_video', 'make_music', 'make_effect']);
+    assert.deepEqual(Object.keys(s.media.missing()), ['make_picture', 'speak', 'speak_language', 'edit_media', 'look_at_material', 'make_film', 'make_video', 'make_music', 'make_effect']);
   } finally {
     await s.done();
   }
@@ -297,7 +297,7 @@ test('it is a plugin like others: there from the start, off in Work until allowe
     for (const t of MEDIA_TOOLS) assert.equal(ordersIn(JSON.stringify(t)), null, t.name);
     await plugins.addOwn();
     const [p] = (await plugins.list()).plugins;
-    assert.deepEqual([p.id, p.health.state, p.discovery?.tools.length, Object.values(p.runtimes).some(Boolean)], [MEDIA, 'ready', 9, false]);
+    assert.deepEqual([p.id, p.health.state, p.discovery?.tools.length, Object.values(p.runtimes).some(Boolean)], [MEDIA, 'ready', 11, false]);
     await assert.rejects(plugins.install({ name: 'Fake', transport: 'milo' }), /not a tool of Milo/);
     const chat = s.repo.createChat('Work').id;
     assert.deepEqual((await plugins.forRuntime(chat, 'codex', 'work', s.root)).included, []);
@@ -307,8 +307,8 @@ test('it is a plugin like others: there from the start, off in Work until allowe
     const server = (given.codex as Record<string, { url: string; default_tools_approval_mode: string; enabled_tools: string[]; tools: object }>)['milo-media'];
     assert.equal(server.default_tools_approval_mode, 'prompt', 'the user is asked');
     assert.deepEqual(given.included.map((p) => p.tools), [null], 'a list would mean: without asking');
-    assert.deepEqual(server.tools, { wait_for_media: { approval_mode: 'approve' } }, 'waiting is not asked about');
-    assert.deepEqual(server.enabled_tools, MEDIA_TOOLS.map((t) => t.name).filter((n) => n !== 'edit_media'), 'what can be downloaded is offered: the user is asked');
+    assert.deepEqual(server.tools, { wait_for_media: { approval_mode: 'approve' } }, 'waiting is not asked about; without FFmpeg nothing can look');
+    assert.deepEqual(server.enabled_tools, MEDIA_TOOLS.map((t) => t.name).filter((n) => !['edit_media', 'look_at_material', 'make_film'].includes(n)), 'what can be downloaded is offered: the user is asked');
     const client = new Client({ name: 'agent', version: '1' });
     await client.connect(new StreamableHTTPClientTransport(new URL(server.url)));
     await client.callTool({ name: 'make_sound', arguments: { kind: 'pop', file: 'pop.wav' } });
@@ -335,7 +335,7 @@ test('a plan shows what is missing, and what the user sets up meanwhile comes on
   const plugins = new PluginService(s.repo, { secrets: new PluginSecrets(path.join(s.base, 'secrets'), plain), workspace: () => null, media: s.media });
   try {
     await plugins.addOwn();
-    assert.match(plugins.offers(s.repo.createChat('x').id).find((o) => o.id === MEDIA)!.about, /asks the user to download or connect what these need: make_picture, speak, speak_language, edit_media, make_video, make_music, make_effect/);
+    assert.match(plugins.offers(s.repo.createChat('x').id).find((o) => o.id === MEDIA)!.about, /asks the user to download or connect what these need: make_picture, speak, speak_language, edit_media, look_at_material, make_film, make_video, make_music, make_effect/);
     const auto = new AutoPlugins(() => plugins, { save: () => {}, log: () => {}, news: () => {}, wake: () => {}, folder: () => s.root, talking: () => true, read: async () => null });
     const run = { chatId: s.repo.createChat('y').id, awaiting: 'approval', options: { share: false }, plugins: [], steps: [] } as unknown as AutoRun;
     await auto.plan(run, AbortSignal.timeout(20_000), { steps: [{ title: 'a', plugins: ['media'] }], plugins: [{ name: 'media', why: 'pictures', tools: ['make_picture', 'make_sound'] }] } as never, true);

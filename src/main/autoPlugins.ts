@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AutoNews, AutoPlan, AutoRun, AutoStep } from '../shared/auto';
 import { PLUGIN_LIMITS, WEB, type PlanConnect, type PlanPlugin, type PluginClick, type PluginGrant } from '../shared/miloPlugins';
-import { MEDIA, SLOW_TOOLS, WAIT_TOOL } from '../shared/media';
+import { MATERIAL_TOOLS, MEDIA, SLOW_TOOLS, WAIT_TOOL } from '../shared/media';
 import { redactArgs, type FoundPlugin, type PluginService } from './pluginService';
 
 export type PluginOffer = ReturnType<PluginService['offers']>[number] & Partial<Pick<FoundPlugin, 'found' | 'url' | 'publisher'>>;
@@ -42,7 +42,7 @@ export class AutoPlugins {
     const off = (run.plugins || []).filter((p) => !p.on && p.state === 'ready');
     const all = [WEB_OFFER, ...service.offers(run.chatId, [run.statement, ...(run.discussion || []).filter((t) => t.by === 'user').map((t) => t.text), ...(run.instructions || []), ...(run.pluginWords || [])].join('\n')).filter((o) => o.id !== WEB)].filter((o) => !off.some((p) => p.id === o.id));
     if (this.hooks.talking(run)) return [...all, ...(this.found.get(run.chatId) || []).filter((o) => !all.some((a) => a.id === o.id))];
-    return all.filter((o) => run.plugins?.some((p) => p.id === o.id && p.on) || (o.id === WEB ? service.quickWeb() : o.quick));
+    return all.filter((o) => run.plugins?.some((p) => p.id === o.id && p.on) || (o.id === WEB ? service.quickWeb() : o.quick || (o.id === MEDIA && run.material)));
   }
 
   /** What the primary agent saw of the plugins in the result. It says so once for each step. */
@@ -82,7 +82,9 @@ export class AutoPlugins {
     if (!service || !plan.steps?.length) return;
     const talking = this.hooks.talking(run);
     const offers = this.offers(run);
-    const wanted = [...new Set(plan.steps.flatMap((s) => (s.plugins || []).slice(0, PLUGIN_LIMITS.perStep).map(known)))].slice(0, PLUGIN_LIMITS.perPlan);
+    const named = plan.steps.flatMap((s) => (s.plugins || []).slice(0, PLUGIN_LIMITS.perStep).map(known));
+    // Nobody can work with films and recordings without these, so they are there also when the plan forgets them.
+    const wanted = [...new Set([...(run.material && offers.some((o) => o.id === MEDIA) ? [MEDIA] : []), ...named])].slice(0, PLUGIN_LIMITS.perPlan);
     const left = (plan.pluginsLeft || []).flatMap((l) => {
       const offer = offers.find((o) => o.id === known(l.name) || known(o.name) === known(l.name));
       return offer && !wanted.includes(offer.id) ? [{ name: offer.name, why: l.why }] : [];
@@ -108,14 +110,14 @@ export class AutoPlugins {
         chosen.push({ ...was, why, tools: was.tools.map((t) => (more.has(t.name) && !t.on ? { ...t, wanted: true } : t)) });
         continue;
       }
-      const now = !offers.some((o) => o.id === id) ? null : id === WEB ? web() : await (talking ? service.describe(id) : service.quickPlan(id)).catch((e) => (this.hooks.log(run, `${id} does not answer: ${first(e)}`), null));
+      const now = !offers.some((o) => o.id === id) ? null : id === WEB ? web() : await (talking ? service.describe(id) : service.quickPlan(id).then((p) => p || (id === MEDIA && run.material ? service.describe(id).then((m) => m && { ...m, tools: m.tools.map((t) => ({ ...t, on: t.on && !t.blocked && MATERIAL_TOOLS.includes(t.name) })) }) : null))).catch((e) => (this.hooks.log(run, `${id} does not answer: ${first(e)}`), null));
       if (signal.aborted) return;
       if (!now) {
         this.hooks.log(run, talking ? `The plugin “${id}” is not there, so the plan goes on without it.` : `The plugin “${id}” is left out: you have not approved it for this project.`);
         continue;
       }
       // The primary agent knows best which of many tools this work needs. The user sees all of them.
-      const named = new Set((asked?.tools || []).map((t) => t.trim()));
+      const named = new Set([...(asked?.tools || []).map((t) => t.trim()), ...(id === MEDIA && run.material ? MATERIAL_TOOLS : [])]);
       // Without it the agent could not get what it started.
       if (id === MEDIA && SLOW_TOOLS.some((t) => named.has(t))) named.add(WAIT_TOOL);
       if (talking && now.tools.some((t) => named.has(t.name) && (t.on || t.blocked))) now.tools = now.tools.map((t) => ({ ...t, on: t.on && named.has(t.name) }));
@@ -126,7 +128,7 @@ export class AutoPlugins {
   }
   /** Of the plugins that a step names, those that the plan really has. */
   of(run: AutoRun, names: string[] | null | undefined): { plugins?: string[] } {
-    const ids = [...new Set((names || []).map(known))].filter((id) => run.plugins?.some((p) => p.id === id)).slice(0, PLUGIN_LIMITS.perStep);
+    const ids = [...new Set([...(run.material ? [MEDIA] : []), ...(names || []).map(known)])].filter((id) => run.plugins?.some((p) => p.id === id)).slice(0, PLUGIN_LIMITS.perStep);
     return ids.length ? { plugins: ids } : {};
   }
 

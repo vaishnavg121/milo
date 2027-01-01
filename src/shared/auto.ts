@@ -478,6 +478,10 @@ export type AutoRun = {
   clicks?: PluginClick[];
   /** What Milo looked for among skills on the internet. */
   skillWords?: string[];
+  /** The folder holds the user's own films, recordings or pictures. */
+  material?: boolean;
+  /** Files of the user that are not what they were, and that the user was told about. */
+  touched?: string[];
   news?: AutoNews[];
   /** The primary agent the user chose. */
   wantedLead?: AutoPick;

@@ -506,6 +506,8 @@ docs/architecture/VIDEOS.md. Since a.57: rules for each kind, skills, a model th
 
 **Editing one's own recordings** (a.60, built): on the same page, “Edit my recording”. Films and sound, up to eight files and an hour together. Milo writes the words down, finds pauses and second tries, a model or a clear wish decides what stays, the user sees it as a text, and FFmpeg cuts here. Captions, titles, another shape, speed, music, less noise. Also from the phone. docs/architecture/CUTS.md. Tests: `tests/unit/cuts.test.ts`, `tests/desktop/cuts.spec.ts`. *Not there yet:* other languages than English, following a face, several speakers.
 
+**A folder with the user's own material** (branch `claude/material-folder`): a chat in Work, or Milo mode, is pointed at a folder with films, recordings, photos, music and a logo. Milo media then has `look_at_material` (what is in every file, each sentence with its seconds, numbered small pictures) and `make_film` (one film or sound from parts of them). Both stay on this computer. In such a folder the agents get these tools without a setup, and the originals are never written over. docs/architecture/MATERIAL.md. Tests: `tests/unit/material.test.ts`. *Not there yet:* other languages than English, a page with buttons for it.
+
 ## 26. Ask Milo
 
 Somebody says what they want to get done, and Milo names the way (`Guide` in `guide.ts`, plan: the document “getting every kind of work right”, approved for the night of 1 January).

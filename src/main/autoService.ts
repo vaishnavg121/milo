@@ -116,6 +116,8 @@ type Deps = {
   skills?: SkillUse;
   /** Tools beyond an agent's own, approved with the plan. */
   plugins?: Pick<PluginService, 'offers' | 'describe' | 'addFromCatalog' | 'lookFor' | 'addFound' | 'helped' | 'remove' | 'connect' | 'stopConnect' | 'connect' | 'stopConnect' | 'quickPlan' | 'quickWeb' | 'release' | 'perform' | 'fetchFor' | 'loadingFor'>;
+  /** Looks into a folder with the user's own films, recordings and pictures. */
+  material?: { is: (root: string) => Promise<boolean>; look: (root: string, words: boolean, signal: AbortSignal) => Promise<{ text: string; speaks: boolean }>; touched: (root: string) => Promise<string[]> };
   /** The run finished, stopped or needs the user: the project's memory takes down what it learned. */
   learned?: (run: AutoRun) => void;
   /** Something the user said about themselves: Milo asks them before it is kept. */
@@ -1612,6 +1614,48 @@ export class AutoService {
     this.commit(run, signal, { phase: 'work', current: added[0].id, approved: true });
   }
 
+  /** Before anybody plans, Milo looks into the user's films, recordings and pictures. */
+  private async material(run: AutoRun, signal: AbortSignal) {
+    const root = this.folder(run.chatId);
+    if (!this.deps.material || !root || run.options.routine) return;
+    if (run.material === undefined) {
+      const is = await this.deps.material.is(root).catch(() => false);
+      if (signal.aborted) throw new Ended();
+      this.commit(run, signal, { material: is });
+    }
+    if (!run.material || run.lead?.briefed || this.seen.has(run.chatId)) return;
+    this.log(run, 'Milo looks into your films, recordings and pictures. The first time takes a while.');
+    const look = (words: boolean) => this.deps.material!.look(root, words, signal);
+    try {
+      let { text, speaks } = await look(!run.options.share);
+      if (speaks && run.options.share) {
+        // What people say in a recording is private, whatever the switch for the project says.
+        this.commit(run, signal, { options: { ...run.options, share: false } });
+        this.log(run, 'Somebody speaks in your recordings, so this project uses only services that do not learn from them.');
+        ({ text } = await look(true));
+      }
+      this.seen.set(run.chatId, text);
+    } catch (e) {
+      if (signal.aborted) throw new Ended();
+      this.log(run, `Milo could not look into the files: ${(e as Error).message.slice(0, 200)}`);
+      this.seen.set(run.chatId, '');
+    }
+  }
+  /** What was seen in the user's own files, for the primary agent. */
+  private seen = new Map<string, string>();
+  /** The user's own files have to stay as they are. Somebody has to hear it when one did not. */
+  private async untouched(run: AutoRun, step: AutoStep) {
+    const root = this.folder(run.chatId);
+    if (!run.material || !root || !this.deps.material) return;
+    const now = (await this.deps.material.touched(root).catch(() => [])).filter((f) => !run.touched?.includes(f));
+    if (!now.length) return;
+    run.touched = [...(run.touched || []), ...now];
+    const names = now.slice(0, 5).join(', ') + (now.length > 5 ? ` and ${now.length - 5} more` : '');
+    this.log(run, `Your own files are not what they were after “${step.title}”: ${names}.`);
+    this.news(run, 'needs-you', 'Files of yours were changed', `${names}. Milo told the agents to leave them alone. Look at them, and take them back from your copy if you need to.`, step.id);
+    run.notices.push(`After “${step.title}”, these files of the user are changed or gone: ${names}. That must not happen again. Say in the next prompts that nobody touches them.`);
+  }
+
   private async plan(run: AutoRun, signal: AbortSignal) {
     if (run.options.routine && !run.steps.length) return this.planned(run, signal, run.options.routine);
     await this.readDocuments(run);
@@ -1887,6 +1931,7 @@ export class AutoService {
     const onward = decided.text ? 'Go on with this step from where you are, and finish it.' : '';
     const attempt = await this.attempt(run, signal, step, (since, pick) => [since ? '' : skills(pick), since && onward ? '' : prompt, since ? '' : plugins, decided.text, onward, signedIn, facts(since), handoff(run, step, since, agentName), workerRules(run, step, since > 0, map)].filter(Boolean).join('\n\n'));
     this.log(run, `${agentName(attempt.pick)} worked on “${step.title}”.`);
+    await this.untouched(run, step);
     decided.read();
     if (this.plugins.asked(run, step)) {
       // Not finished: it goes on with the answer. That is no repair, and the same agent knows it best.
@@ -2877,6 +2922,7 @@ export class AutoService {
     }
   }
   private async askLead<T extends { ask?: AutoAsk | null }>(run: AutoRun, signal: AbortSignal, request: () => string, schema: z.ZodType<T>, wrong: (answer: T) => string, plain: (text: string) => T | null = () => null, builder = '', judging = false): Promise<T> {
+    await this.material(run, signal);
     // While the user talks the project through, nobody else is at work: the small tests come after the yes to the plan.
     // Free models are the exception, because many of them give no answer at all.
     if (!this.talking(run) || run.options.free) await this.tryModels(run, signal);
@@ -2910,7 +2956,7 @@ export class AutoService {
       ].filter(Boolean);
       const root = lead.briefed ? null : this.folder(run.chatId);
       const listing = root ? await changedSince(root, 0, 150) : [];
-      let text = [lead.briefed ? '' : leadBrief(run, listing.map((f) => f.replaceAll('\\', '/')).join('\n')), ...news, request()].filter(Boolean).join('\n\n');
+      let text = [lead.briefed ? '' : leadBrief(run, listing.map((f) => f.replaceAll('\\', '/')).join('\n'), this.seen.get(run.chatId)), ...news, request()].filter(Boolean).join('\n\n');
       let assumed = false;
       for (let corrections = 0; corrections < 3; corrections++) {
         const turn = await this.turn(run, signal, lead, lead.chatId, text, 'lead').catch((e) => {

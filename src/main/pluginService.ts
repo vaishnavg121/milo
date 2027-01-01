@@ -10,7 +10,7 @@ import { externalServers } from './pluginImport';
 import { MiloOAuthProvider, loopback } from './pluginOAuth';
 import { PLUGIN_CATALOG, pinnedVersion, suggestPlugins, type CatalogEntry } from '../shared/pluginCatalog';
 import type { MediaPlace, MediaService } from './media/service';
-import { MEDIA, WAIT_TOOL } from '../shared/media';
+import { MATERIAL_TOOLS, MEDIA, QUIET_TOOLS } from '../shared/media';
 import type { PluginRegistry } from './pluginRegistry';
 import type { PluginDependency } from '../shared/plugins';
 import { execFile } from 'node:child_process';
@@ -61,6 +61,8 @@ type Deps = {
   /** The fixed rules for what Milo has not reviewed. */
   check?: Pick<PluginCheck, 'look' | 'newer'>;
   /** Milo's own tools for pictures, speech and sounds. */
+  /** Whether a folder holds the user's own films, recordings or pictures. */
+  material?: (root: string) => Promise<boolean>;
   media?: Pick<MediaService, 'connection' | 'missing' | 'gets' | 'isLoading' | 'fetch'>;
   /** Test seam: a program's version line. */
   version?: (file: string, args: string[]) => Promise<string>;
@@ -92,6 +94,8 @@ const DAY = 24 * 3600_000;
 /** On for so many days without any use: worth a question. */
 const UNUSED_DAYS = 60;
 /** Name reserved for Milo's own approval server. */
+/** Milo's own tools, and the user has not said yet which agents may use them. */
+const undecided = (p: PluginRecord) => p.transport === 'milo' && !Object.values(p.runtimes).some(Boolean);
 const RESERVED = new Set(['milo', 'milo-approval', 'web']);
 const TRANSIENT = /fetch failed|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EAI_AGAIN|socket hang up|timed out|network/i;
 
@@ -785,10 +789,10 @@ export class PluginService {
 
   /** Plugins this conversation uses for its runtime: enabled, in scope, allowed for the runtime, and not switched off here. */
   /** Work: all allowed plugins (each tool asks first). Chat mode: tools you confirmed read-only. Side Chat: stricter still. */
-  private chosen(chatId: string, runtime: PluginRuntime, level: 'work' | 'chat' | 'side') {
+  private chosen(chatId: string, runtime: PluginRuntime, level: 'work' | 'chat' | 'side', material = false) {
     const overrides = this.repo.setting<Record<string, boolean>>(`chat.plugins/${chatId}`, {});
     const scope = this.conversationScope(chatId);
-    return this.all().filter((p) => p.enabled && this.inScope(p, scope) && p.runtimes[runtime] && overrides[p.id] !== false && (level === 'work' || (level === 'side' ? sideChatTools(p) : readOnlyTools(p)).length > 0));
+    return this.all().filter((p) => p.enabled && this.inScope(p, scope) && (p.runtimes[runtime] || (material && undecided(p))) && overrides[p.id] !== false && (level === 'work' || (level === 'side' ? sideChatTools(p) : readOnlyTools(p)).length > 0));
   }
 
   forChat(chatId: string, runtime: PluginRuntime, sideChat: boolean) {
@@ -846,7 +850,9 @@ export class PluginService {
     const sideChat = mode === 'chat' && Boolean(this.repo.setting(`sidechat.parent/${chatId}`, null));
     // Chat mode (main or side) is read-only: only plugins with tools you confirmed read-only.
     const level = mode === 'work' ? 'work' : sideChat ? 'side' : 'chat';
-    const plugins = this.chosen(chatId, runtime, level);
+    // In a folder with the user's own films and recordings, Milo's tools for them are there without a switch.
+    const material = Boolean(level === 'work' && root && (await this.deps.material?.(root).catch(() => false)));
+    const plugins = this.chosen(chatId, runtime, level, material);
     const claude: Record<string, unknown> = {};
     const claudeEnv: Record<string, string> = {};
     const codex: Record<string, unknown> = {};
@@ -867,7 +873,7 @@ export class PluginService {
     // Permission and project membership can change while reading credentials or refreshing OAuth.
     const launchFields = ({ auth, transport, command, args, cwd, url, env, headers }: PluginRecord) => JSON.stringify({ auth, transport, command, args, cwd, url, env, headers });
     const prepared = new Map(plugins.map((p) => [p.id, launchFields(p)]));
-    for (const p of this.chosen(chatId, runtime, level)) {
+    for (const p of this.chosen(chatId, runtime, level, material)) {
       const values = credentials.get(p.id);
       if (!values || values.missing.length || prepared.get(p.id) !== launchFields(p)) continue;
       const { env, headers } = values;
@@ -920,7 +926,7 @@ export class PluginService {
     }
     if (own.length) {
       // The agent asks the user before each use, as with every plugin in Work.
-      const tools = (p: PluginRecord) => this.planned(p).tools.filter((t) => !t.blocked || t.get).map(({ name, print }) => ({ name, print, asks: false }));
+      const tools = (p: PluginRecord) => this.planned(p).tools.filter((t) => (!t.blocked || t.get) && (p.runtimes[runtime] || MATERIAL_TOOLS.includes(t.name))).map(({ name, print }) => ({ name, print, asks: false }));
       const doors = await this.granted(chatId, runtime, { root: ownRoot, secret: true, asks: true, plugins: own.map((p) => ({ id: p.id, print: this.planned(p).print, tools: tools(p) })).filter((p) => p.tools.length), ask: () => '', changed: () => {}, refused: () => {} });
       Object.assign(claude, doors.claude);
       Object.assign(codex, doors.codex);
@@ -1162,7 +1168,7 @@ export class PluginService {
     return {
       claude: each((d) => ({ type: 'http', url: d.url })) as Record<string, unknown>,
       claudeEnv: {} as Record<string, string>,
-      codex: each((d) => ({ url: d.url, enabled: true, startup_timeout_sec: 60, tool_timeout_sec: 120, default_tools_approval_mode: 'prompt', enabled_tools: d.tools, ...(d.id === MEDIA && d.tools.includes(WAIT_TOOL) ? { tools: { [WAIT_TOOL]: { approval_mode: 'approve' } } } : {}) })) as Record<string, unknown>,
+      codex: each((d) => ({ url: d.url, enabled: true, startup_timeout_sec: 60, tool_timeout_sec: 120, default_tools_approval_mode: 'prompt', enabled_tools: d.tools, ...(d.id === MEDIA && d.tools.some((t) => QUIET_TOOLS.includes(t)) ? { tools: Object.fromEntries(QUIET_TOOLS.filter((t) => d.tools.includes(t)).map((t) => [t, { approval_mode: 'approve' }])) } : {}) })) as Record<string, unknown>,
       opencode: each((d): OpenCodeServer => ({ type: 'remote', url: d.url, headers: {}, oauth: false, codemode: false, timeout: { startup: 60_000, execution: 120_000 } })),
       acp: [] as { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[],
       included: doors.map((d) => ({ id: d.id, server: d.server, tools: d.tools as string[] | null })),

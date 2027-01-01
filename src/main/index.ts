@@ -99,6 +99,7 @@ import { installedFonts } from './fonts';
 import { FontLibrary } from './fontLibrary';
 import { PluginService, dependencyInstall } from './pluginService';
 import { findFfmpeg } from './media/ffmpeg';
+import { Material } from './media/material';
 import { MediaService } from './media/service';
 import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
@@ -2993,7 +2994,14 @@ if (ownInstance)
       tuneModel.near = [effectModel];
       effectModel.near = [tuneModel];
       const humming = (words: string, rate: number) => ({ samples: new Float32Array(words.length * 1200).map((_v, i) => Math.sin(i / 20) * 0.3), rate });
+      const material = new Material({
+        editor: () => (mediaTest && 'editor' in mediaTest ? mediaTest.editor : findFfmpeg()),
+        ear: { ready: () => voice.model.ready, words: ({ samples, rate }) => voice.times(samples, rate) },
+        letters: () => (app.isPackaged ? join(process.resourcesPath, 'captions.ttf') : join(app.getAppPath(), 'resources', 'captions.ttf')),
+        folder: join(app.getPath('userData'), 'material'),
+      });
       media = new MediaService({
+        material,
         repo: repository,
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'media')),
         fetch: (url, init) => net.fetch(mediaTest ? url.replace(/^https:\/\/[^/]+/, mediaTest.services) : url, init),
@@ -3028,6 +3036,11 @@ if (ownInstance)
         picker: { usual: () => jev.status().picker, choose: (picker) => jev.choose(picker) },
         // The screen may turn off, but the computer does not go to sleep in the middle of a project.
         look: lookAtPage,
+        material: {
+          is: (root) => material.is(root),
+          look: async (root, words, signal) => material.look(root, {}, words, signal, false),
+          touched: (root) => material.touched(root),
+        },
         // What a routine found today is no knowledge about a project.
         learned: (run) => (run.options.routine ? undefined : memory.learnAuto(run)),
         github: (root, visibility) => github.finished(root, visibility),
@@ -3075,6 +3088,7 @@ if (ownInstance)
       });
       plugins = new PluginService(repository, {
         media,
+        material: (root) => material.is(root),
         secrets: new PluginSecrets(join(app.getPath('userData'), 'credentials', 'plugins')),
         grant: (chatId) => auto?.grant(chatId),
         conversationWorkspaceId: (chatId) => {

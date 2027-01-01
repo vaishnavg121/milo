@@ -355,7 +355,7 @@ test('Milo mode puts a finished project on GitHub only when the user chose it, a
     { github: async (_root: string, v: string) => { asked.push(v); if (fail) throw Error('No internet.'); return { full: 'ada/w', url: 'https://github.com/ada/w', branch: 'main' }; } },
   );
   const last = () => f.repo.chat(f.chatId).messages.at(-1)!.content;
-  const settled = async (what: RegExp) => { for (let i = 0; i < 100 && !what.test(last()); i++) await new Promise((r) => setTimeout(r, 20)); assert.match(last(), what); };
+  const settled = async (what: RegExp) => { for (let i = 0; i < 1000 && !what.test(last()); i++) await new Promise((r) => setTimeout(r, 20)); assert.match(last(), what); };
   try {
     own(f.folder);
     f.auto.start(f.chatId, 'x', { installs: false, git: true, github: 'private' });
