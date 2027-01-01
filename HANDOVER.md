@@ -105,6 +105,9 @@ Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68** (not 
 
 ### In progress
 
+**Branch `claude/skill-kinds`, on top of `claude/settings-pages` (2 January 2027), for a later version:** one leading guide for each of 38 kinds of work, and what decides between guides that clash (FEATURES.md 10). Unit tests pass, 50 usual requests among them; each guide was loaded and checked against the real
+sites once, without a model. **Open:** the scanners hold back Anthropic's guides for PowerPoint, Word and PDF, so the next best is taken; whether these may be used all the same is the owner's choice. The window tests have not run, and no project was made with it yet.
+
 **Branch `claude/settings-pages`, version a.68 (2 January 2027), not published:** the owner asked for it on 1 January: a live preview in which one chooses easily, a few minimal menus, one round button for light and dark,
 the ways of changing between them to choose from, and every page of the settings in order, on the phone first. Built: FEATURES.md 21 “Trying a look”. `settings-pages.spec.ts` opens every page of the computer's settings in three window sizes
 and the walk in `phone.spec.ts` opens every page on the phone; both measure overlaps, cut-off words, edges and the size of buttons, and both pass in dark, light and true black. **Waits for:** the owner's look at the pictures, then the release.

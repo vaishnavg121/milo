@@ -4,8 +4,9 @@ import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { guideDiff, inspectSkill, isCode, isDisguised, readSkill, skillId, SKILL_LIMITS, type DroppedSkill, type FetchedSkill, type PlanSkill, type Skill, type SkillNews, type SkillPlace, type SkillsView, type SkillText, type SkillUpdate } from '../shared/skills';
-import { entryOf, fitting, heldBack } from './catalogue';
+import { entryOf, fitting, heldBack, kindsOf, pickFor, type Around } from './catalogue';
 import { repoOf } from '../shared/catalogue';
+import { LOOKED_THROUGH } from '../shared/skillWork';
 import type { Repository } from './database';
 import { borrowedName, checkFiles, knownMaker, type SkillFile } from './skillCheck';
 import { blocksOf, chosenBlocks, cutByRules, LONG, shortRequest, textOf, type Block } from './skillForm';
@@ -14,11 +15,11 @@ import { needOf, type ReaderNote } from './skillReader';
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 type Entry = { path: string; size: number; sha: string };
 /** A skill that a search found. Only its SKILL.md is read until the primary agent chooses it. */
-export type FoundSkill = Skill & { text: string; repo: string; dir: string; entries: Entry[] };
+export type FoundSkill = Skill & { text: string; repo: string; dir: string; entries: Entry[]; /** The version it was read from, when that is not the newest. */ at?: string };
 /** A guide in a package for coding agents. A command or a helper agent is one text, and becomes a skill of its own. */
 export type FoundGuide = { kind: 'skill' | 'command' | 'agent'; path: string; id: string };
 /** One line of a public list. Nothing of the skill itself is loaded yet. */
-type Listed = Pick<Skill, 'id' | 'name' | 'source' | 'installs' | 'stars' | 'grade'> & { /** Its page in Skills Directory, which names the grade. */ slug?: string; /** From Milo's catalogue: 2 when it leads its job there. */ pick?: number };
+type Listed = Pick<Skill, 'id' | 'name' | 'source' | 'installs' | 'stars' | 'grade'> & { /** Its page in Skills Directory, which names the grade. */ slug?: string; /** From Milo's catalogue: 2 when it leads its job there. */ pick?: number; /** The version that was looked through. */ at?: string };
 export type SkillOffer = Skill & { /** Its sections, so it can be judged without reading all of it. */ parts: string[]; /** Exactly the files that were checked. Only for one from the internet. */ hash?: string };
 /** Has a model read a skill. Null: no model that can be trusted with it is there. */
 export type ReadSkill = (skill: { name: string; files: SkillFile[] }, need: string) => Promise<{ note: ReaderNote; by: string } | null>;
@@ -427,16 +428,16 @@ export class SkillService {
     return Object.assign(Error(`GitHub answers no more questions until ${new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`), { shut: true });
   }
   /** The files of a repository that belong to skills. Asked once a day, also across restarts. */
-  private files(repo: string, signal: AbortSignal, fresh = false) {
-    const key = repo.toLowerCase();
+  private files(repo: string, signal: AbortSignal, fresh = false, at = 'HEAD') {
+    const key = `${repo.toLowerCase()}${at === 'HEAD' ? '' : `@${at}`}`;
     const known = this.repos.get(key);
     if (!fresh && known && Date.now() - known.at < DAY) return known.tree;
-    const reading = this.readFiles(repo, path.join(this.deps.root, 'looked', `${key.replace('/', '__')}.json`), signal, fresh);
+    const reading = this.readFiles(repo, at, path.join(this.deps.root, 'looked', `${key.replace('/', '__')}.json`), signal, fresh);
     this.repos.set(key, { at: Date.now(), tree: reading });
     reading.catch(() => this.repos.delete(key));
     return reading;
   }
-  private async readFiles(repo: string, kept: string, signal: AbortSignal, fresh: boolean): Promise<Files> {
+  private async readFiles(repo: string, at: string, kept: string, signal: AbortSignal, fresh: boolean): Promise<Files> {
     const before = fresh ? null : ((await readFile(kept, 'utf8').then(JSON.parse).catch(() => null)) as Looked | null);
     const shut = this.shut > Date.now();
     // Older knowledge is better than none: each file is compared with it before it is used.
@@ -450,7 +451,7 @@ export class SkillService {
       await writeFile(kept, JSON.stringify({ at: Date.now(), tree: files } satisfies Looked));
     };
     try {
-      const all = tree.parse(JSON.parse((await this.get(`${API}/repos/${repo}/git/trees/HEAD?recursive=1`, MOST.json, signal)).toString('utf8'))).tree.filter((e) => e.type === 'blob' && e.mode !== '120000');
+      const all = tree.parse(JSON.parse((await this.get(`${API}/repos/${repo}/git/trees/${at}?recursive=1`, MOST.json, signal)).toString('utf8'))).tree.filter((e) => e.type === 'blob' && e.mode !== '120000');
       const dirs = new Set(all.filter((e) => path.posix.basename(e.path) === MAIN).map((e) => path.posix.dirname(e.path)));
       // A large repository has tens of thousands of files, and only those of its skills matter here.
       const files = all.filter((e) => {
@@ -468,34 +469,41 @@ export class SkillService {
     }
   }
   /** A file exactly as GitHub lists it: one that changed since then is not taken. */
-  private async file(repo: string, name: string, sha: string, max: number, signal: AbortSignal) {
-    const data = await this.get(`${RAW}/${repo}/HEAD/${name.split('/').map(encodeURIComponent).join('/')}`, max, signal);
+  private async file(repo: string, name: string, sha: string, max: number, signal: AbortSignal, at = 'HEAD') {
+    const data = await this.get(`${RAW}/${repo}/${at}/${name.split('/').map(encodeURIComponent).join('/')}`, max, signal);
     if (blobOf(data) !== sha) throw Error(`${name} ${CHANGED}`);
     return data;
   }
-  private async look(repo: string, name: string, installs: number | null, signal: AbortSignal): Promise<FoundSkill | null> {
+  private async look(repo: string, name: string, installs: number | null, signal: AbortSignal, at?: string): Promise<FoundSkill | null> {
+    // A version that its maker took back is no longer there: then the newest one, which goes through the same checks.
+    if (at) {
+      const then = await this.files(repo, signal, false, at).then((all) => this.lookAt(all, repo, name, installs, signal, at)).catch(() => null);
+      if (then) return then;
+    }
     // What Milo remembers of a repository can be a day old: when a file is not the listed one, it asks again, once.
     return this.lookAt(await this.files(repo, signal), repo, name, installs, signal).catch(async (e: Error) => {
       if (!e.message.endsWith(CHANGED)) throw e;
       return this.lookAt(await this.files(repo, signal, true), repo, name, installs, signal);
     });
   }
-  private async lookAt(all: Files, repo: string, name: string, installs: number | null, signal: AbortSignal): Promise<FoundSkill | null> {
+  private async lookAt(all: Files, repo: string, name: string, installs: number | null, signal: AbortSignal, at = 'HEAD'): Promise<FoundSkill | null> {
     const id = skillId(name);
     const mains = all.filter((e) => path.posix.basename(e.path) === MAIN).map((e) => ({ e, folder: skillId(path.posix.basename(path.posix.dirname(e.path)) === '.' ? repo.split('/')[1] : path.posix.basename(path.posix.dirname(e.path))) }));
     // Some repositories name the folder a little differently from the skill in it.
+    // The guide itself before a translation or a copy of it deeper in the project.
+    mains.sort((a, b) => Number(/^docs?\//.test(a.e.path)) - Number(/^docs?\//.test(b.e.path)) || a.e.path.split('/').length - b.e.path.split('/').length);
     const near = [...mains.filter((m) => m.folder === id), ...mains.filter((m) => m.folder !== id && (id.endsWith(m.folder) || m.folder.endsWith(id)))].slice(0, 3);
     for (const { e, folder } of near) {
       if ((e.size ?? 0) > MOST.text) continue;
-      const text = (await this.file(repo, e.path, e.sha, MOST.text, signal)).toString('utf8');
+      const text = (await this.file(repo, e.path, e.sha, MOST.text, signal, at)).toString('utf8');
       const skill = readSkill(text);
       if ((skillId(skill.name) !== id && folder !== id) || !skill.about || isDisguised(text)) continue;
       const dir = path.posix.dirname(e.path) === '.' ? '' : `${path.posix.dirname(e.path)}/`;
       // A skill at the top of a repository would bring the whole repository along.
       const entries = all.filter((x) => (dir ? x.path.startsWith(dir) : x === e)).map((x) => ({ path: x.path.slice(dir.length), size: x.size ?? 0, sha: x.sha }));
       return {
-        id, name: skill.name || name, about: skill.about, origin: 'online', source: repo, url: `https://github.com/${repo}/tree/HEAD/${dir.replace(/\/$/, '')}`, installs,
-        code: entries.filter((x) => isCode(x.path)).length, ...inspectSkill(text), text, repo, dir, entries,
+        id, name: skill.name || name, about: skill.about, origin: 'online', source: repo, url: `https://github.com/${repo}/tree/${at}/${dir.replace(/\/$/, '')}`, installs,
+        code: entries.filter((x) => isCode(x.path)).length, ...inspectSkill(text), text, repo, dir, entries, ...(at === 'HEAD' ? {} : { at }),
       };
     }
     return null;
@@ -617,8 +625,8 @@ export class SkillService {
    * The skills that the primary agent may choose from: the best for each kind of work, each one checked and read. One
    * that does not pass gives its place to the next. Nothing here can stop a project: without a good one it goes on.
    */
-  async choose(chatId: string, words: string[], known: string[], read: ReadSkill, stop: AbortSignal): Promise<{ offers: SkillOffer[]; dropped: DroppedSkill[]; problem: string }> {
-    const { lists, problem } = await this.lists(words, (w) => this.listed(w));
+  async choose(chatId: string, words: string[], known: string[], read: ReadSkill, stop: AbortSignal, about?: Around): Promise<{ offers: SkillOffer[]; dropped: DroppedSkill[]; problem: string }> {
+    const { lists, problem } = await this.lists(words, (w) => this.listed(w), about);
     const taken = new Set(known);
     const offers: { offer: SkillOffer; pushed: string }[] = [];
     const dropped: DroppedSkill[] = [];
@@ -626,7 +634,7 @@ export class SkillService {
     await Promise.all(lists.map(async ({ need, skills }, i) => {
       // Each kind of work gets its share, so one with many results does not crowd out the others.
       const wanted = Math.min(SKILL_LIMITS.perNeed, Math.floor(SKILL_LIMITS.offers / lists.length) + Number(i < SKILL_LIMITS.offers % lists.length));
-      let tries = wanted + SKILL_LIMITS.replace;
+      let tries = wanted + SKILL_LIMITS.replace + skills.filter((s) => s.at).length;
       const one = async () => {
         while (tries > 0 && Date.now() < end && !stop.aborted) {
           const s = skills.find((x) => !taken.has(x.id));
@@ -635,12 +643,15 @@ export class SkillService {
           tries--;
           const drop = (why: string) => void dropped.push({ name: s.name, source: s.source, why });
           try {
+            // One that Milo wanted by itself and cannot reach now is nobody's news: the search brings others.
+            const own = s.at ? await this.look(s.source, s.name, null, AbortSignal.timeout(SEARCH_MS), s.at).catch(() => null) : null;
+            if (s.at && !own) continue;
             const { wrong, checks, pushed, grade } = await this.known(s);
             if (wrong.length) {
               drop(wrong.join(' '));
               continue;
             }
-            const loaded = await this.look(s.source, s.name, s.installs, AbortSignal.timeout(SEARCH_MS));
+            const loaded = own || (await this.look(s.source, s.name, s.installs, AbortSignal.timeout(SEARCH_MS)));
             if (!loaded) {
               drop('Milo did not find a usable guide where the list says it is.');
               continue;
@@ -828,12 +839,15 @@ export class SkillService {
   }
 
   /** What the searches found, for each kind of work the best first. */
-  private async lists<T extends Listed>(words: string[], look: (need: string) => Promise<T[]>) {
+  private async lists<T extends Listed>(words: string[], look: (need: string) => Promise<T[]>, about?: Around, first?: (s: Listed) => Promise<T | null>) {
     const wanted = [...new Set(words.map((w) => w.trim().replace(/\s+/g, ' ')).filter((w) => w.length > 1))].slice(0, SKILL_LIMITS.words);
     let problem = '';
     const best = async (need: string) => [...(await look(need).catch((e: Error) => ((problem = why(e)), [])))].sort((a, b) => near(need, b) - near(need, a));
     const lists = await Promise.all(wanted.map(async (need) => {
-      const skills = await best(need);
+      const { lead, without } = this.leading(need, about);
+      if (without) return { need, skills: [] };
+      const [found, front] = await Promise.all([best(need), first ? Promise.all(lead.map((s) => first(s).catch(() => null))).then((all) => all.filter((s) => s !== null)) : (lead as T[])]);
+      const skills = [...front, ...found.filter((s) => !front.some((x) => x.id === s.id))];
       // Little for “react dashboard”: “dashboard” alone finds more. What fits all the words stays in front.
       const plainer = need.split(' ').slice(1).join(' ');
       if (skills.length < ENOUGH && plainer.length > 2 && !TOO_PLAIN.test(plainer) && !problem) skills.push(...(await best(plainer)).filter((s) => !skills.some((x) => x.id === s.id)));
@@ -843,7 +857,7 @@ export class SkillService {
   }
   /** Skills for these words that Milo does not have yet. A search that fails is no reason to stop: the plan goes on. */
   async search(words: string[], known: string[]): Promise<{ offers: SkillOffer[]; dropped: DroppedSkill[]; problem: string }> {
-    const { lists, problem } = await this.lists(words, (w) => this.one(w));
+    const { lists, problem } = await this.lists(words, (w) => this.one(w), undefined, (s) => this.look(s.source, s.name, null, AbortSignal.timeout(SEARCH_MS), s.at));
     const offers = new Map<string, FoundSkill>();
     const dropped: DroppedSkill[] = [];
     // Each search gets its turn, so one with many results does not crowd out the others.
@@ -943,6 +957,13 @@ export class SkillService {
     if (repo) return this.once(this.listings, repo, async () => (await this.guidesIn(repo, AbortSignal.timeout(SEARCH_MS))).slice(0, TRIED).map((name): Listed => ({ id: skillId(name), name, source: repo, installs: null, pick: 1 })));
     return this.once(this.listings, words, () => this.both<Listed>(words, TRIED, (w, s) => this.picked(w, s), (w, s) => this.listInstalled(w, s), (w, s) => this.listGraded(w, s)));
   }
+  /** The guides that lead for these words: one for each kind of work, and others to choose from. None at all, when the work is better done without. */
+  private leading(need: string, about?: Around): { lead: Listed[]; without: boolean } {
+    if (repoOf(need) || fromGitHub(need)) return { lead: [], without: false };
+    const all = kindsOf(need).map((k) => pickFor(k, need, about));
+    const lead = [0, 1, 2].flatMap((i) => all.flatMap(({ picks }) => picks[i] || [])).map((p): Listed => ({ id: p.id, name: p.id, source: p.from, installs: null, pick: 2, at: LOOKED_THROUGH[p.from] }));
+    return { lead: lead.filter((s, i) => !heldBack(s.id, s.source) && lead.findIndex((x) => x.id === s.id) === i), without: all.length > 0 && all.every((x) => x.without) };
+  }
   /** From Milo's catalogue: the guides in the projects that fit this kind of work. */
   private async picked(words: string, signal: AbortSignal): Promise<Listed[]> {
     const all = await Promise.all(fitting(words).map(async (i) => {
@@ -993,7 +1014,7 @@ export class SkillService {
     const wanted = wantedOf(s.entries);
     const files = new Map<string, Buffer>([[MAIN, Buffer.from(s.text)]]);
     const rest = wanted.filter((e) => e.path !== MAIN);
-    while (rest.length) await Promise.all(rest.splice(0, 8).map(async (e) => void files.set(e.path, await this.file(s.repo, s.dir + e.path, e.sha, MOST.file, signal))));
+    while (rest.length) await Promise.all(rest.splice(0, 8).map(async (e) => void files.set(e.path, await this.file(s.repo, s.dir + e.path, e.sha, MOST.file, signal, s.at))));
     // The files beside it are instructions as well.
     const texts = [...files].filter(([f]) => !isCode(f)).map(([, b]) => b.toString('utf8'));
     if (texts.some(isDisguised)) throw Error('it hides characters that you could not see');

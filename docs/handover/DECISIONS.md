@@ -70,6 +70,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   models only belongs to it, no Codex or Claude plan. Version 1 is a.37, Version 2 is a.43, Version 3 is a.44, Version 4 is a.45. Looking for newer versions once a day, when the page is opened, was chosen by an agent.
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
+- **Clashing skills are settled by the context** (2026-12-31 and 2027-01-01): never two for the same work; the better one for this project and case is taken. One best setup for each kind of work.
 
 ## Milo mode
 

@@ -106,7 +106,8 @@ test('what GitHub said is remembered over a restart, a repository that is gone g
   const s = await service(net);
   const root = path.join(s.base, 'data');
   const again = (fetch: unknown = net.fetch) => new SkillService(settings(), { root, home: null, fetch: fetch as never });
-  const trees = () => net.asked.filter((u) => u.includes('api.github.com')).length;
+  // Apart from the guides that lead for charts, which are not there either.
+  const trees = () => net.asked.filter((u) => u.includes('api.github.com') && !u.includes('/wshobson/')).length;
   try {
     assert.deepEqual((await s.skills.search(['charts'], [])).offers.map((o) => o.id).sort(), ['a', 'b', 'c', 'd', 'e', 'f']);
     assert.equal(trees(), 7, 'the one that is gone, and six that are there');

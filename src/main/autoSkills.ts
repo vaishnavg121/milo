@@ -4,7 +4,7 @@ import { readAnswer, type AutoCandidate, type AutoPick, type AutoPlan, type Auto
 import type { Asked } from '../shared/miloPlugins';
 import { aboutLook, SKILL_LIMITS, skillId, type PlanSkill } from '../shared/skills';
 import { skillsGiven, unreadable, type LookGuide } from './autoPrompts';
-import { clash, jobOf, namedIn } from './catalogue';
+import { clash, jobOf, madeOf, namedIn } from './catalogue';
 import { repoOf } from '../shared/catalogue';
 import type { Repository } from './database';
 import { chosenSchema } from './skillForm';
@@ -84,7 +84,7 @@ export class AutoSkills {
     // Those that are in the plan already are the ones the user saw.
     const planned = (run.skills || []).filter((s) => s.origin === 'online').map((s) => ({ ...s, parts: [] }));
     this.hooks.log(run, `Milo looks for skills: ${looked.map((w) => named.find((i) => w.endsWith(repoOf(i.source) || ' '))?.name || w).join(', ')}. Each one is checked and read before the primary agent may choose it.`);
-    const { offers, dropped, problem } = await skills.choose(run.chatId, looked, [...own, ...planned].map((s) => s.id), this.reading(run, signal), signal);
+    const { offers, dropped, problem } = await skills.choose(run.chatId, looked, [...own, ...planned].map((s) => s.id), this.reading(run, signal), signal, this.about(run));
     if (signal.aborted) return { offers: own, problem: '' };
     run.droppedSkills = [...(run.droppedSkills || []).filter((d) => !dropped.some((x) => x.name === d.name && x.source === d.source)), ...dropped].slice(-DROPPED);
     this.hooks.log(run, problem ? `Milo could not look for skills: ${problem}. The plan goes on without them.`
@@ -92,6 +92,9 @@ export class AutoSkills {
     this.found.set(run.chatId, { words, offers, problem });
     return { offers: [...own, ...planned, ...offers], problem };
   }
+
+  /** What decides which guide fits: the user's words and what the project is made of. */
+  private about = (run: AutoRun) => ({ text: [run.statement, ...(run.discussion || []).filter((d) => d.by === 'user').map((d) => d.text)].join('\n'), files: madeOf(this.hooks.folder(run.chatId)) });
 
   /** For work that has no plan of its own, such as a routine: the same search and the same checks. */
   async look(run: AutoRun, words: string[], signal: AbortSignal) {
