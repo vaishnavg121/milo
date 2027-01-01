@@ -13,6 +13,7 @@ import { MAX_HANDOFF_CHARS } from './handoff';
 import { ABOUT_MOST } from './projectMemory';
 import { PLACES } from './posts';
 import { ROUTINE_LIMITS, routineRulesSchema, routineStepSchema, routineTimeSchema } from './routines';
+import { cutChangeSchema } from './cuts';
 import { VIDEO_KINDS, VIDEO_SHAPES, videoTuneSchema, videoTurnSchema, videoStyleSchema, videoMixSchema, videoVoiceSchema, type VideoKind, type VideoShape } from './videos';
 import { TEAM_RUNTIMES } from './team';
 import { LIMIT_HELPERS } from './workLimits';
@@ -754,11 +755,22 @@ export const schemas = {
   'free.notices': z.strictObject({}),
   'free.later': z.strictObject({ service: z.string().max(100) }),
   'free.keyEnds': z.strictObject({ service: z.string().max(100), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() }),
+  'cuts.view': z.undefined(),
+  'cuts.create': z.strictObject({ wish: z.string().trim().min(3).max(4000), models: routineModels, key: z.uuid().optional() }),
+  'cuts.bring': z.strictObject({ key: z.uuid(), name: z.string().trim().min(1).max(200), at: z.number().int().min(0), base64: z.string().max(12_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }),
+  'cuts.go': z.strictObject({ id }),
+  'cuts.say': z.strictObject({ id, text: z.string().trim().min(1).max(4000) }),
+  'cuts.set': z.strictObject({ id, change: cutChangeSchema.optional(), models: routineModels.optional(), part: z.strictObject({ n: z.number().int().min(1), on: z.boolean() }).optional() }),
+  'cuts.back': z.strictObject({ id }),
+  'cuts.file': z.strictObject({ id, at: z.number().int().min(0) }),
+  'cuts.stop': z.strictObject({ id }),
+  'cuts.open': z.strictObject({ id }),
+  'cuts.remove': z.strictObject({ id }),
   'videos.view': z.undefined(),
-  'videos.create': z.strictObject({ idea: z.string().trim().min(3).max(8000), shape: z.enum(Object.keys(VIDEO_SHAPES) as [VideoShape, ...VideoShape[]]), length: z.number().int().min(10).max(90), models: routineModels, kind: z.enum(Object.keys(VIDEO_KINDS) as [VideoKind, ...VideoKind[]]).optional(), style: videoStyleSchema.optional(), look: id.optional() }),
+  'videos.create': z.strictObject({ idea: z.string().trim().min(3).max(8000), shape: z.enum(Object.keys(VIDEO_SHAPES) as [VideoShape, ...VideoShape[]]), length: z.number().int().min(10).max(90), models: routineModels, kind: z.enum(Object.keys(VIDEO_KINDS) as [VideoKind, ...VideoKind[]]).optional(), style: videoStyleSchema.optional(), look: id.optional(), blender: z.boolean().optional() }),
   'videos.go': z.strictObject({ id }),
   'videos.say': z.strictObject({ id, text: z.string().trim().min(1).max(4000), scene: id.optional() }),
-  'videos.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), voice: videoVoiceSchema.optional(), music: videoTuneSchema.optional(), turn: videoTurnSchema.optional(), style: videoStyleSchema.optional(), look: id.optional(), mix: videoMixSchema.optional(), captions: z.boolean().optional(), sounds: z.boolean().optional(), models: routineModels.optional(), skill: z.strictObject({ id: skill, on: z.boolean() }).optional() }),
+  'videos.set': z.strictObject({ id, name: z.string().trim().min(1).max(60).optional(), voice: videoVoiceSchema.optional(), music: videoTuneSchema.optional(), turn: videoTurnSchema.optional(), style: videoStyleSchema.optional(), look: id.optional(), mix: videoMixSchema.optional(), blender: z.boolean().optional(), captions: z.boolean().optional(), sounds: z.boolean().optional(), models: routineModels.optional(), skill: z.strictObject({ id: skill, on: z.boolean() }).optional() }),
   'videos.skill': z.strictObject({ id, skill }),
   'videos.scene': z.strictObject({ id, scene: id, say: z.string().trim().max(700).optional(), show: z.string().trim().min(1).max(2500).optional(), move: z.union([z.literal(-1), z.literal(1)]).optional(), remove: z.boolean().optional() }),
   'videos.addPicture': z.strictObject({ id, name: z.string().trim().min(1).max(200), base64: z.string().max(28_000_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }),

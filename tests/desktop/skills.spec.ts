@@ -277,6 +277,17 @@ test('the page for skills: found on the internet, read, kept, and a newer versio
     const shot = async (name: string) => void (shots && (await page.waitForTimeout(600), await page.screenshot({ path: path.join(shots, `${name}.png`) })));
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Skills', exact: true }).click();
     await expect(page.getByText('No skills yet.')).toBeVisible();
+    // Everything that was looked through, also what is held back, with the reason.
+    await page.getByRole('tab', { name: 'Catalogue 126' }).click();
+    const all = page.getByRole('tabpanel', { name: 'Catalogue' });
+    await expect(all.getByRole('listitem')).toHaveCount(126);
+    await shot('skills-catalogue');
+    await all.getByRole('button', { name: /^Not used/ }).click();
+    await expect(all.getByText(/^Why: /).first()).toBeVisible();
+    await shot('skills-catalogue-held');
+    await all.getByRole('button', { name: /^Not used/ }).click();
+    await all.getByRole('searchbox', { name: 'Search the catalogue' }).fill('frontend-design');
+    await expect(all.getByRole('button', { name: 'Look at the guides of frontend-design' })).toBeVisible();
     await page.getByRole('tab', { name: 'Find more' }).click();
     await page.getByRole('searchbox', { name: 'Search for skills' }).fill('receipt design');
     await page.getByRole('button', { name: 'Search', exact: true }).last().click();

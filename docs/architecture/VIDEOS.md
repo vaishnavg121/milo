@@ -48,6 +48,11 @@ So a change to one scene films one scene.
 
 ## Real 3D
 
+**Blender (a.60).** `Video.blender` is offered as “3D by Blender” where `findBlender` finds version 4.2 or newer (Program Files, `%USERPROFILE%\Blender`, Steam). Stills are still drawn by the page. When the
+film is made, `drawnByBlender` asks the page for the same scene as numbers (`window.solidParts` in `kit.js`: bodies, materials, places, camera) for each picture, `resources/blender/render.py` draws them with Eevee,
+and the page shows those pictures in place of its own, so words and captions stay as they are. About 0.4 seconds a picture on an RTX 4060; a whole film of 31 seconds took 7 minutes 43. When Blender fails, the page draws the rest and
+the video says so. The script uses Blender's Python interface, so it is GPL and stays a program of its own; Blender does not come with Milo. *Missing against the page:* stars at night and the soft glow.
+
 `Video.style` is `flat` or `solid` (“3D”, the default for a new video). In 3D the same arrangements of `layouts.ts` are used, but the page loads
 `resources/solid.js`, and `src/scene3d/kit.js` (three.js, MIT, bundled by `scripts/make-solid.mjs`) builds the picture: soft light with shadows, glass, water,
 mirrored floors, letters as bodies (`letters.json`, made by `scripts/make-letters.py`), and a camera that moves a little. Every drawing gets a thickness from its own SVG; fish, ice and a few more are

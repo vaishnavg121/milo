@@ -76,6 +76,8 @@ export type Video = {
   kind?: VideoKind;
   /** Flat when there is none. */
   style?: VideoStyle;
+  /** Blender draws the 3D of the finished film, when it is on this computer. */
+  blender?: boolean;
   /** The learned look it follows, as it was then. */
   learned?: VideoLook;
   mix?: VideoMix;
@@ -107,7 +109,7 @@ export type Video = {
   createdAt: string;
 };
 export type VideoShown = Omit<Video, 'chatId'> & { /** The last change that can be taken back, in the words it was asked for. */ back: string | null; folder: string | null; /** Something was changed after the film was made. */ old: boolean };
-export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
+export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
 
 const line = (max: number) => z.string().trim().min(1).max(max);
 export const videoVoiceSchema = z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]) as unknown as z.ZodType<VideoVoice>;
@@ -119,12 +121,12 @@ export const sceneWordsSchema = z.object({ title: line(80), say: z.string().trim
 
 export type VideoOperations = {
   'videos.view': { input: undefined; output: VideosView };
-  'videos.create': { input: { idea: string; shape: VideoShape; length: number; models: RoutineModels; kind?: VideoKind; style?: VideoStyle; look?: string }; output: VideosView };
+  'videos.create': { input: { idea: string; shape: VideoShape; length: number; models: RoutineModels; kind?: VideoKind; style?: VideoStyle; look?: string; blender?: boolean }; output: VideosView };
   /** The next step: the script, then the scenes, then the film. It also goes on after something went wrong. */
   'videos.go': { input: { id: string }; output: VideosView };
   /** A change in the user's own words, for one scene or for all. */
   'videos.say': { input: { id: string; text: string; scene?: string }; output: VideosView };
-  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; style?: VideoStyle; /** The id of a learned look. */ look?: string; mix?: VideoMix; captions?: boolean; sounds?: boolean; models?: RoutineModels; skill?: { id: string; on: boolean } }; output: VideosView };
+  'videos.set': { input: { id: string; name?: string; voice?: VideoVoice; music?: VideoTune; turn?: VideoTurn; style?: VideoStyle; /** The id of a learned look. */ look?: string; mix?: VideoMix; blender?: boolean; captions?: boolean; sounds?: boolean; models?: RoutineModels; skill?: { id: string; on: boolean } }; output: VideosView };
   /** What a skill of this video says, before the user's yes to it. */
   'videos.skill': { input: { id: string; skill: string }; output: SkillText };
   'videos.scene': { input: { id: string; scene: string; say?: string; show?: string; move?: -1 | 1; remove?: boolean }; output: VideosView };

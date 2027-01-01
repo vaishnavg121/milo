@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.59**. Windows `v0.11.0-stage-a.59` and Android `phone-v0.1.235` are published and visible to the two update checks.
+Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.60**, tested and on its way out. Windows `v0.11.0-stage-a.59` and Android `phone-v0.1.235` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
@@ -104,6 +104,11 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.59**. Wind
 | Phone app | Published as `phone-v0.1.235` from `121d2f4` on main. Milo-phone.apk, 9,144,293 bytes, SHA-256 `795b69f9157dd680e83d7380100a7c3e2cb0637778769b52a64750204af1c8a7`. Downloaded again: package ID, version and the same signing key as 231. A physical update still needs a trial. |
 
 ### In progress
+
+**a.60, also in it** (branch `claude/skill-catalogue`): the catalogue of 126 entries, one skill for each job, three looks before a design, a mark for the whole (FEATURES.md section 10); and Blender for the 3D of videos (VIDEOS.md, “Blender”).
+
+**a.60** (branch `claude/video-editing`, docs/architecture/CUTS.md): the user's own films and sound are cut on the Videos page. A free model chose the right parts of a made-up recording in 52 seconds.
+Tried with real files made here: a talk with false starts, a silent film, one on its side, HDR, sound only, and without the speech model. Open: a real recording of a person, a physical phone, long files, and two of the ten test setups (those with Claude).
 
 **a.59** is published (PR 74, 2027-01-01; docs/architecture/VIDEOS.md). **Installer:** built from `dca2320`, 228,610,672 bytes, unsigned, SHA-256 `71775E439746ABAA678497AADDD7F36FE62C6422FDC1A8593CF0028D50BBA800`, downloaded again and identical, never run by an agent. **Packaged program:** all 51 tests passed (5 skipped), three of them in a second run, because `package.json` was raised to a.60 while the first run went on: don't touch the folder during a run. It holds: recorded instruments and a clearer voice, real 3D, changing one part of a video in the user's words with a way back,
 looks learned from a film, a picture, a website or words, and directing rules adapted from cinetic (MIT). A whole film, “Why the sea is salty”, was made in 3D with real free models on 1 January, without Groq and Cloudflare, in about 15 minutes.

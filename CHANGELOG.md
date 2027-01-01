@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.0-stage-a.60
+
+- **Videos drawn by Blender.** If Blender is on your computer, choose “3D by Blender” under Pictures. Reflections, shadows and colours are finer. A film of 30 seconds took about eight minutes on a laptop with its own graphics card.
+- **A catalogue of 126 skills, libraries, services and ideas** on the Skills page. Each one says what it is good for, what it costs, its licence and whether Milo can use it. What Milo leaves alone is there too, with the reason.
+- **Milo picks from it by itself.** It looks there first for the work at hand, checks the files again, and says why it took one. Name one in your request, such as “use Hallmark”, and Milo looks at that one first.
+- **Two for the same job never work on one step,** so one guide for the look does not fight another.
+- **Three looks are weighed before a page is designed.** The plan shows them, and you can ask for another one by its name.
+- **The finished whole gets a mark out of ten.** Below eight, Milo improves it, at most twice.
+- **Pages follow clear rules:** one large effect at most, less motion where you want less, corners that fit into each other, and nothing that jumps while it loads.
+- **Milo edits your own recordings.** On the Videos page, choose “Edit my recording” and say what should happen, for example “take out mistakes and what is said twice”, “cut the pauses and add captions” or “an upright reel of 30 seconds with calm music”. It works for films and for sound.
+- **You see what stays before anything is cut.** The recording stands there as a text. What goes is struck through, with the reason, and one click brings it back. You can also choose the parts yourself, without any model.
+- **Everything is cut on your computer.** Your recording is never changed and never sent. Only its words, or a few small pictures of a silent film, go to the model that decides. Clear wishes, such as “cut the pauses”, need no model.
+- **Captions in which the spoken word stands out,** less noise with an evenly loud voice, music under your voice, another shape, another speed, and a way back from every change. English is understood for now.
+- **On the phone too:** choose a recording there, your computer cuts it, and you save the result on the phone.
+- **Agents that add a sound to a film keep its length and its own sound,** and they can join films.
+
 ## 0.11.0-stage-a.59
 
 - **Videos in real 3D.** Scenes have light, shadows, glass, reflections and a camera that moves. Your computer's own graphics draw them, and free models can make them too. Flat drawings are still there: choose under Pictures.

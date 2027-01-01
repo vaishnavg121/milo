@@ -108,6 +108,7 @@ import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
 import { ChatFolders } from './chatFolders';
 import { Incognito } from './incognito';
+import { findBlender } from './video/blender';
 import { Tells, type Telling } from './telling';
 import { tellsOn } from '../shared/tells';
 import { ConversationProjects, PROJECT_HOME, same as sameDirectory } from './conversationProjects';
@@ -167,6 +168,7 @@ import type { GitHubTarget } from '../shared/github';
 import { SIDE_RUNTIMES, SIDE_RUNTIME_REASON } from '../shared/sideChat';
 import { ApplicationLogs } from './applicationLogs';
 import path from 'node:path';
+import { CutService } from './cuts/service';
 import { servedPart } from './servedPart';
 import { INSTALLER_ARGS, RELEASES_PAGE, Updater } from './updater';
 import { forPhone, isAway } from './phone/away';
@@ -237,6 +239,7 @@ let sideChats: SideChatService;
 let auto: AutoService;
 let routines: RoutineService | undefined;
 let videos: VideoService | undefined;
+let cuts: CutService | undefined;
 let posts: PostService | undefined;
 let skills: SkillService;
 let chatSkills: ChatSkills;
@@ -543,6 +546,8 @@ function mediaMoved() {
 let conversationProjects: ConversationProjects;
 let folders: ChatFolders;
 let incognito: Incognito;
+/** Looked for once: a Blender that is added later is found after a restart. */
+let blenderAt: { program: string | null } | null = null;
 let tells: Tells;
 let antigravityCredentials: AntigravityCredentials;
 const toolLaunches = new ToolLaunches();
@@ -1989,8 +1994,28 @@ async function dispatch(operation: Operation, input: any) {
     case 'auto.account': return auto.account(input.chatId, input.runtime, input.route as CliRoute | null);
     case 'hub.state': return hub.state(input.chatId, input.git !== false);
     case 'project.forChat': return projectView(input.chatId);
+    case 'cuts.view': return cuts!.view();
+    case 'cuts.create': {
+      if (input.key) return cuts!.create(await cuts!.brought(input.key), input.wish, input.models);
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose your recordings', filters: [{ name: 'Films and sounds', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'mp3', 'wav', 'm4a', 'flac', 'ogg', 'opus', 'aac'] }], properties: ['openFile', 'multiSelections', 'dontAddToRecent'] });
+      return chosen.canceled ? cuts!.view() : cuts!.create(chosen.filePaths, input.wish, input.models);
+    }
+    case 'cuts.bring': return cuts!.bring(input.key, input.name, input.at, Buffer.from(input.base64, 'base64'));
+    case 'cuts.go': return cuts!.go(input.id);
+    case 'cuts.say': return cuts!.say(input.id, input.text);
+    case 'cuts.set': return cuts!.set(input.id, input);
+    case 'cuts.back': return cuts!.back(input.id);
+    case 'cuts.file': return cuts!.part(input.id, input.at);
+    case 'cuts.stop': return cuts!.stop(input.id);
+    case 'cuts.open': {
+      const { folder, film } = cuts!.open(input.id);
+      if (film) shell.showItemInFolder(film);
+      else if (await shell.openPath(folder)) throw Error('The folder could not be opened.');
+      return true;
+    }
+    case 'cuts.remove': return cuts!.remove(input.id);
     case 'videos.view': return videos!.view();
-    case 'videos.create': return videos!.create(input.idea, input.shape, input.length, input.models, input.kind, input.style, input.look);
+    case 'videos.create': return videos!.create(input.idea, input.shape, input.length, input.models, input.kind, input.style, input.look, input.blender);
     case 'videos.go': return videos!.go(input.id);
     case 'videos.say': return videos!.say(input.id, input.text, input.scene);
     case 'videos.set': {
@@ -3089,6 +3114,10 @@ if (ownInstance)
         drawings: () => (app.isPackaged ? join(process.resourcesPath, 'drawings.json') : join(app.getAppPath(), 'resources', 'drawings.json')),
         band: () => (app.isPackaged ? join(process.resourcesPath, 'band.ogg') : join(app.getAppPath(), 'resources', 'band.ogg')),
         solid: () => (app.isPackaged ? join(process.resourcesPath, 'solid.js') : join(app.getAppPath(), 'resources', 'solid.js')),
+        blender: () => {
+          const program = (blenderAt ??= { program: findBlender() }).program;
+          return program ? { program, script: app.isPackaged ? join(process.resourcesPath, 'blender', 'render.py') : join(app.getAppPath(), 'resources', 'blender', 'render.py') } : null;
+        },
         data: (file, most) => {
           const image = nativeImage.createFromPath(file);
           if (image.isEmpty()) return null;
@@ -3106,6 +3135,17 @@ if (ownInstance)
           const image = nativeImage.createFromPath(file);
           return image.isEmpty() ? null : image.getSize();
         },
+        tell: (title, text) => notify('videos', title, text, { page: 'videos' }),
+        changed: () => push({ type: 'videos' }),
+        forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
+      });
+      cuts = new CutService(repository, {
+        auto, projects: conversationProjects,
+        place: () => join(ownFolders(), '..', 'Milo Videos'),
+        band: () => (app.isPackaged ? join(process.resourcesPath, 'band.ogg') : join(app.getAppPath(), 'resources', 'band.ogg')),
+        letters: () => (app.isPackaged ? join(process.resourcesPath, 'captions.ttf') : join(app.getAppPath(), 'resources', 'captions.ttf')),
+        editor: () => findFfmpeg(),
+        hear: { ready: () => voice.model.ready, words: ({ samples, rate }) => voice.times(samples, rate) },
         tell: (title, text) => notify('videos', title, text, { page: 'videos' }),
         changed: () => push({ type: 'videos' }),
         forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
@@ -3236,6 +3276,8 @@ if (ownInstance)
             return new Response(await readFile(file), { headers: { 'content-type': type, 'cache-control': 'max-age=86400' } });
           }
           const shown = url.hostname === 'app' ? url.pathname.match(/^\/videos\/([\w-]+)\/([\w-]+)$/) : null;
+          const cut = url.hostname === 'app' ? url.pathname.match(/^\/cuts\/([\w-]+)$/) : null;
+          if (cut) return await servedPart(cuts?.served(cut[1]) || null, request.headers.get('range'));
           if (shown) return await servedPart(videos?.served(shown[1], shown[2]) || null, request.headers.get('range'));
           return await net.fetch(pathToFileURL(resourcePath(request.url, rendererRoot)).href);
         } catch {
@@ -3383,6 +3425,7 @@ app.on('will-quit', () => {
   phone?.close();
   routines?.close();
   videos?.close();
+  cuts?.close();
   auto?.close();
   cliRuntimes?.close();
   // Plugin connections Milo opened itself (tests, direct calls) end with the app.

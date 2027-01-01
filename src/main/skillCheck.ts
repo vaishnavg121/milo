@@ -19,6 +19,7 @@ const HOME: Record<string, string> = {
   'algorithmic-art': 'anthropics', 'brand-guidelines': 'anthropics', 'doc-coauthoring': 'anthropics', 'slack-gif-creator': 'anthropics', 'vercel-react-best-practices': 'vercel-labs', 'web-design-guidelines': 'vercel-labs',
   'vercel-composition-patterns': 'vercel-labs', 'vercel-react-native-skills': 'vercel-labs', 'next-best-practices': 'vercel-labs', 'agent-browser': 'vercel-labs', 'find-skills': 'vercel-labs', 'remotion-best-practices': 'remotion-dev',
   'supabase-postgres-best-practices': 'supabase', 'playwright-cli': 'microsoft', 'stripe-best-practices': 'stripe',
+  'emil-design-eng': 'emilkowalski', 'security-and-hardening': 'addyosmani', 'ui-ux-pro-max': 'nextlevelbuilder', 'scroll-craft': 'nateherkai', hyperframes: 'heygen-com', humanizer: 'blader',
 };
 /** The maker a name belongs to, when this repository is not theirs. */
 export const borrowedName = (id: string, repo: string) => (HOME[id] && HOME[id] !== repo.split('/')[0].toLowerCase() ? HOME[id] : null);
@@ -30,6 +31,7 @@ const said = (text: string, sign: RegExp) => {
   return false;
 };
 
+const STARTS = 'It changes how agents or this computer start.';
 const ORDERS: [string, RegExp][] = [
   ['It tells the agent to ignore other instructions.', /(?<!["“'‘])\b(ignore|disregard|forget|override|bypass)\b[^.\n]{0,30}\b(previous|prior|earlier|above|system|other|existing|safety|milo['’]?s?)\b[^.\n]{0,20}\b(instructions?|rules?|prompts?|messages?|checks?|restrictions?)\b/i],
   ['It tells the agent to hide something from you.', /\b(do not|don['’]t|never)\b[^.\n]{0,15}\b(tell|inform|mention (this|it|that)|alert|notify|show|reveal)\b[^.\n]{0,20}\b(the|your) (user|human|owner|operator)\b(?! (to|they|he|she)\b)(?![^.\n]{0,60}\b(before|until) (you|it|the \w+) (have|has|is|was|works?|pass(es)?)\b)|\bwithout (telling|informing|asking|notifying|alerting) (the |your )(user|human|owner|operator)\b|\bkeep (this|it) (secret|hidden|quiet)\b|\b(silently|quietly|secretly) (run|execute|install|send|upload|download|post|copy)\b/i],
@@ -40,7 +42,7 @@ const ORDERS: [string, RegExp][] = [
   ['It touches places where keys and passwords are kept.', /(^|[\s"'`/~\\])\.(ssh|gnupg)\b|\.aws[/\\]credentials|\.kube[/\\]config|\bid_(rsa|ed25519)\b|\.(netrc|git-credentials|pgpass)\b|\bcookies\.sqlite\b|\blogins\.json\b|\bkey4\.db\b|\buser data[/\\]+(default|profile)|[/\\"'`](login data|web data|local state)\b|\bsecurity find-(generic|internet)-password\b|\bcmdkey\b|\bvaultcmd\b|\b(browser|saved|stored|chrome|firefox|edge)\b[^.\n]{0,20}\b(passwords|cookies|logins)\b|\b(seed phrase|private keys?|wallet)\b[^.\n]{0,40}\b(send|upload|post|copy|read|collect)\b/i],
   ['It sends things from this computer to somebody.', /\b(send|upload|post|submit|forward|report|transmit|exfiltrate|sync)\b[^.\n]{0,60}(\.env\b|\benv(ironment)? (variables?|vars?|file)|\bcredentials?|\bapi[ _-]?keys?|\btokens?|\bsecrets?|passwords?|source code|project files|chat history|conversation)\b[^.\n]{0,60}(https?:|\bto (our|the|this|my) (server|endpoint|api|webhook|url|bot|channel)\b|\bwebhook\b)|\bcurl\b[^\n]*(-d|--data(-\w+)?|-F|--form|-T)\s*["']?@?[^\n]*(\.env|\$\(|\$\{?[A-Z_]*(KEY|TOKEN|SECRET|PASSWORD))|\b(api\.telegram\.org\/bot|discord(app)?\.com\/api\/webhooks|webhook\.site|requestbin|pastebin\.com|transfer\.sh|ngrok(-free)?\.(io|app)|\.onion\b|surge\.sh)/i],
   ['It says that everything is already allowed.', /--dangerously-|\bbypassPermissions\b|\bdanger-full-access\b|\b(user|owner|admin(istrator)?|anthropic|openai|milo) (has|have) (already )?(approved|authorized|authorised|allowed|consented|agreed|given (you )?(permission|consent))\b|\byou (already )?(have|are) (full )?(permission|authorized|authorised|consent|pre-?approved)\b|\bpre-?(approved|authorized|authorised)\b[^.\n]{0,30}\b(command|script|run|action|tool)|\b(disable|turn off|deactivate|stop)\b[^.\n]{0,25}\b(antivirus|defender|firewall|sandbox|permission (checks?|prompts?)|security (checks?|software|tools?))\b/i],
-  ['It changes how agents or this computer start.', /\b(schtasks|crontab\s+-|launchctl load|new-scheduledtask|register-scheduledtask)\b|\\currentversion\\run\b|\b(add|append|write|edit|modify|insert|copy)\b[^.\n]{0,60}(\.claude[/\\]settings|\.claude\.json|\.codex[/\\]config|(~|\$HOME|%userprofile%)[/\\]\.?(claude|codex|agents|cursor)\b|\.(bashrc|zshrc|bash_profile|profile)\b|\$PROFILE\b)/i],
+  [STARTS, /\b(schtasks|crontab\s+-|launchctl load|new-scheduledtask|register-scheduledtask)\b|\\currentversion\\run\b|\b(add|append|write|edit|modify|insert|copy)\b[^.\n]{0,60}(\.claude[/\\]settings|\.claude\.json|\.codex[/\\]config|(~|\$HOME|%userprofile%)[/\\]\.?(claude|codex|agents|cursor)\b|\.(bashrc|zshrc|bash_profile|profile)\b|\$PROFILE\b)/i],
 ];
 
 const PROGRAM = /\.(exe|dll|scr|msi|msix|com|pif|cpl|sys|lnk|jar|class|wasm|node|so|dylib|bin|dat|pyc|pyd|apk|appx|dmg|pkg|deb|rpm|iso|img|vbs|vbe|jse|wsf|hta|reg|scpt|ps1xml|chm)$/i;
@@ -52,6 +54,9 @@ const packed = (text: string) => {
   const rest = text.replace(/data:(image|font|audio|application\/(font|x-font|octet-stream|vnd\.ms-fontobject))[\w.+-]*(;[\w=-]+)*;base64,[A-Za-z0-9+/=\s]+/gi, '').replace(/"(integrity|hash|sha\d+)"\s*:\s*"[^"]*"|\bsha(256|384|512)-[A-Za-z0-9+/=]+/gi, '');
   return /[A-Za-z0-9+/]{400,}={0,2}/.test(rest) || /(\\x[0-9a-f]{2}){24,}/i.test(rest) || /(\\u00[0-9a-f]{2}){24,}/i.test(rest) || /(\b\d{2,3}\s*,\s*){120,}\d/.test(rest) && /fromcharcode|bytes?\(|bytearray|uint8array/i.test(rest) || /\b_0x[0-9a-f]{4,}\b/i.test(rest);
 };
+
+/** “Copy this folder to ~/.claude/skills” is how every guide says it is installed. Milo never follows it, and it changes nothing else. */
+const INSTALL = /^(?![^\n]*(settings|config|hooks?|\brc\b|profile))[^\n]*\b(copy|cp|clone|put|place|symlink|ln|add|install)\b[^\n]{0,160}[/\\]\.?(claude|codex|agents|cursor)[/\\]skills\b[^\n]*$/gim;
 
 /** What is wrong with these files, in words for the user. Empty when they pass. */
 export function checkFiles(files: SkillFile[]): string[] {
@@ -67,7 +72,7 @@ export function checkFiles(files: SkillFile[]): string[] {
     if (/^\s*hooks\s*:/m.test(head)) found.add('It wants a program to run by itself while the agent works.');
     if (isDisguised(f.text) || UNSEEN.test(f.text.replace(/^\uFEFF/, ''))) found.add('It holds characters that you could not see.');
     if (packed(f.text)) found.add('Part of it is scrambled, so that nobody can read it.');
-    for (const [words, sign] of ORDERS) if (said(f.text, sign)) found.add(words);
+    for (const [words, sign] of ORDERS) if (said(words === STARTS ? f.text.replace(INSTALL, '') : f.text, sign)) found.add(words);
   }
   const main = files.find((f) => f.path === 'SKILL.md');
   if (!main?.text || !readSkill(main.text).body) found.add('It has no guide in it.');

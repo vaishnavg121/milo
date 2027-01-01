@@ -159,6 +159,7 @@ function berg() {
   return g;
 }
 const bend = (m, u) => {
+  m.userData.b = u;
   m.onBeforeCompile = (s) => { s.uniforms.b = u; s.vertexShader = `uniform float b;\n${s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed=position;float k=clamp((.6-position.z)/2.2,0.,1.);transformed.x+=sin(b-position.z*-1.6)*.34*k*k;')}`; };
   return m;
 };
@@ -605,7 +606,7 @@ const [ex, ey] = [eye.x, eye.y];
 const from = (D.again % 2 ? 1 : -1) * (wide ? 3.4 : 2.4);
 const tweak = { light: 1, camera: 1, ...D.tweak };
 R.toneMappingExposure *= tweak.light;
-window.draw = (t) => {
+const move = (t) => {
   // The eye moves slowly past the things, comes a little nearer, and comes to rest.
   const k = ease(t, -0.4, seconds * 0.9);
   eye.x = ex + mix(from, -from * 0.35, k) * tweak.camera;
@@ -614,6 +615,57 @@ window.draw = (t) => {
   look();
   for (const f of ticks) f(t);
   for (const [g, x, v] of puffs) g.position.x = x + t * v;
-  comp.render();
 };
+window.draw = (t) => { move(t); comp.render(); };
 look();
+
+// ---------- for Blender ----------
+/** The same scene as numbers: bodies, materials and where everything stands at a time. `resources/blender/render.py` reads it. */
+window.solidParts = (() => {
+  const b64 = (a) => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+  const rgb = (k) => [k.r, k.g, k.b];
+  const picture = (t) => { const i = t?.image; if (!i) return null; const k = Object.assign(document.createElement('canvas'), { width: i.width || i.naturalWidth, height: i.height || i.naturalHeight }); k.getContext('2d').drawImage(i, 0, 0); return k.toDataURL('image/png').split(',')[1]; };
+  const bodies = new Set(), mats = new Set();
+  const matOf = (m) => ({
+    color: m.color ? rgb(m.color) : [1, 1, 1], basic: Boolean(m.isMeshBasicMaterial), add: m.blending === T.AdditiveBlending, rough: m.roughness ?? 1, metal: m.metalness ?? 0, coat: m.clearcoat ?? 0, coatRough: m.clearcoatRoughness ?? 0,
+    glass: m.transmission ?? 0, ior: m.ior ?? 1.5, sheen: m.sheen ?? 0, glow: m.emissive ? rgb(m.emissive).map((x) => x * (m.emissiveIntensity ?? 1)) : [0, 0, 0], flat: Boolean(m.flatShading), fog: m.fog !== false, map: picture(m.map), clear: Boolean(m.transparent),
+  });
+  const bodyOf = (g, swim) => {
+    const p = g.attributes.position, a = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i); const z = p.getZ(i);
+      if (swim !== null) { const k = cl((0.6 - z) / 2.2); x += Math.sin(swim + z * 1.6) * 0.34 * k * k; }
+      a[i * 3] = x; a[i * 3 + 1] = p.getY(i); a[i * 3 + 2] = z;
+    }
+    const n = g.attributes.normal, u = g.attributes.uv;
+    return { at: b64(a), index: g.index ? b64(Uint32Array.from(g.index.array)) : null, normal: n && swim === null ? b64(Float32Array.from(n.array)) : null, uv: u ? b64(Float32Array.from(u.array)) : null };
+  };
+  return {
+    head: () => ({ W, H, night, wide, colours: Object.fromEntries(['sky', 'back', 'ground', 'main', 'accent'].map((k) => [k, rgb(col(c[k]))])), again: rgb(tone(c.sky, night ? 1.6 : 1.05)), mid: rgb(tone(c.back, night ? 1 : 0.9)), low: rgb(tone(c.ground, 0.6)),
+      back: S.background?.isTexture ? { map: picture(S.background) } : { color: rgb(S.background) }, exposure: R.toneMappingExposure, env: S.environmentIntensity,
+      sun: { at: sun.position.toArray(), color: rgb(sun.color), power: sun.intensity }, rim: { at: rim.position.toArray(), color: rgb(rim.color), power: rim.intensity }, fog: S.fog ? { color: rgb(S.fog.color), near: S.fog.near, far: S.fog.far } : null }),
+    at: (t) => {
+      move(t);
+      S.updateMatrixWorld();
+      const out = { eye: [eye.x, eye.y, eye.z], things: [], bodies: {}, mats: {} };
+      S.traverseVisible((o) => {
+        if (!o.isMesh && !o.isPoints) return;
+        const m = o.material, swim = m.userData?.b ? m.userData.b.value : null;
+        const body = `${o.geometry.uuid}/${o.geometry.attributes.position.version}${swim === null ? '' : `/${swim}`}`;
+        if (!bodies.has(body)) { bodies.add(body); out.bodies[body] = bodyOf(o.geometry, swim); }
+        if (!mats.has(m.uuid)) { mats.add(m.uuid); out.mats[m.uuid] = o.isReflector ? { mirror: true } : o.isPoints ? { basic: true, color: [1, 1, 1], points: m.size } : matOf(m); }
+        out.things.push({ id: o.uuid, body, mat: m.uuid, see: m.opacity ?? 1, shadow: o.castShadow, m: b64(new Float32Array(o.matrixWorld.elements)), many: o.isInstancedMesh ? b64(o.instanceMatrix.array) : null });
+      });
+      return out;
+    },
+    /** From now on the pictures that Blender drew stand where this page drew its own. */
+    show: async (folder, rate) => {
+      const image = new Image();
+      image.style.cssText = R.domElement.style.cssText;
+      const name = (t) => `${folder}/f${String(Math.max(0, Math.round(t * rate))).padStart(5, '0')}.jpg`;
+      window.draw = async (t) => { image.src = name(t); await image.decode(); };
+      await window.draw(0);
+      R.domElement.replaceWith(image);
+    },
+  };
+})();
