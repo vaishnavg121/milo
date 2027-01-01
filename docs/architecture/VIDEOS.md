@@ -70,6 +70,8 @@ real bodies. The plane where things stand lies exactly on the pixels of the pict
 - Five people in `resources/people/*.vrm`, by VRoid, free to use, change and pass on (see `LICENSE.txt` there). `scripts/make-people.mjs` makes them from the originals of 14 to 19 MB: about 4 MB each, 1.2 MB in the installer.
 - `src/scene3d/people.js` (with @pixiv/three-vrm, MIT) moves them by the second alone: breathing, blinking, the head, the arms (`ARM`), the face (`FACE`), the mouth. Only hair and cloth need the pictures before; seen out of order they settle first. They reckon in metres, so the person is moved before it gets its size.
 - The arrangement `people` of `layouts.ts` has one or two of them and a thing. Only the first one speaks, because there is one voice. The mouth moves with the moments of the words, not with the sounds themselves.
+- Scenes do not look alike: each time a person comes back they stand on the other side and nearer or farther, and with every sentence the hands do something else (`speaking`). Beside a thing the hand at the edge stays near the body, or it would leave the picture.
+- Free models forget the person easily, so Milo asks again, twice at most (`needsPeople`, `wrongPeople`).
 - A page on the disk may load scripts but no other files, so each person lies beside it as `people-<name>.js`.
 - Another style later: a scene with people is marked to be drawn again, the others are kept.
 
