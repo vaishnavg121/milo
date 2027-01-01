@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-stage-a.67
+
+- **146 calm colour palettes** with names, in groups and with a search: from winter and stationery colours to one tone in many shades.
+- **A moving background.** Soft dots drift behind your chats, in 69 ways to choose from, in the colours of your palette. You can slow it down or turn it off, and it rests when Milo is not seen.
+- **A sun and moon pill** changes between light and dark, and the change spreads over the window in one of seven ways.
+- **The chat you are in is clearly marked** in the sidebar, in every palette, on the computer and the phone.
+- **Anime videos vary more:** the person changes sides, comes nearer, and makes another gesture with each sentence.
+- **Two new kinds of scenes in videos:** two things side by side, and things that go round in a circle. Upright videos use the whole height.
+
 ## 0.11.0-stage-a.66
 
 - **Videos in the style of anime.** Choose “Anime” under Pictures. Five people speak the words with moving lips, wave, point, think and cheer, in Milo's 3D scenes.
