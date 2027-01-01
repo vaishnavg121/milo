@@ -117,7 +117,7 @@ Last updated: 2027-01-01, version in `package.json`: **0.11.0-stage-a.66** (not 
 and dark whose change spreads over the window, and a clear mark on the open chat in the sidebar (FEATURES.md 21, DECISIONS.md "Look"). All unit tests pass; the full window tests
 were started. Pictures went to the owner, who has to say yes before it is released. Not tried on a real phone.
 
-**Found by the full window run:** the pill squeezed the name of a chat beside wide tools and pushed Chat, Work and Milo out of the middle (it is hidden there now, in a conversation narrower than 830 px), and the frame around a palette was cut off at the edge of its list (more room). Both are mended, and the tests of them have to run once more on the new build.
+**Found by the full window run:** the pill squeezed the name of a chat beside wide tools and pushed Chat, Work and Milo out of the middle (it is hidden there now, in a conversation narrower than 830 px), and the frame around a palette was cut off at the edge of its list (more room). On a small phone the pill goes when the title needs the room. All are mended, and the tests of them have to run once more on the new build.
 
 **Branch `claude/drawn-anime`, on top of `claude/moving-look`, for the same version or the one after it (1 January 2027):** “Drawn anime” under Pictures (docs/architecture/VIDEOS.md, "Drawn anime").
 Free models choose one to four shots for a scene, and Milo paints them with ink lines, hard shadows and twelve pictures a second; a new tune with large drums and a flute. `tests/unit/ink.test.ts` passes.
