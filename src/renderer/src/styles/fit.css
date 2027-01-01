@@ -72,7 +72,7 @@
   }
 
   /* With less room the name of the chat and the middle of Chat, Work and Milo come first. Settings has the same pill. */
-  @container (max-width: 830px) {
+  @container (max-width: 980px) {
     .chat-header .day-night {
       display: none;
     }

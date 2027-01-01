@@ -112,7 +112,7 @@ export function Home({ menu, open, go, connect }: { menu: () => void; open: (id:
         <MenuButton open={menu} />
         <h1>Home</h1>
         <Host go={go} />
-        <span className="pill-room"><DayNight /></span>
+        <DayNight />
       </header>
       <main className="phone-scroll phone-list">
         <UpdateButton go={go} />
@@ -135,7 +135,7 @@ export function Start({ menu, go, error, connect }: { menu: () => void; go: (pag
         <MenuButton open={menu} />
         <h1>Milo</h1>
         <Host go={go} />
-        <span className="pill-room"><DayNight /></span>
+        <DayNight />
       </header>
       <main className="phone-scroll phone-hello">
         <Milo size={7} />

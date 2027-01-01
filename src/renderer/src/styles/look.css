@@ -11,10 +11,6 @@
 .day-night:not(.is-light) svg:last-child, .day-night.is-light svg:nth-child(2) { color: var(--on-primary-container); }
 /* A finger needs more room than the pill. */
 .on-phone .day-night::after { content: ''; position: absolute; inset: -6px -2px; }
-/* On a small phone or with large text the title comes first: then the pill does not fit beside the empty part before it, and goes below the edge. */
-.pill-room { display: flex; flex: 0 1000 64px; flex-wrap: wrap; align-items: center; min-width: 0; height: 48px; overflow: clip; }
-.pill-room::before { content: ''; width: 0; height: 48px; }
-.phone-top:has(> .pill-room) > :is(h1, div:not(.work-tool-menu)) { flex: 1 1 auto; }
 
 .way-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
 .way-head button { white-space: nowrap; }
