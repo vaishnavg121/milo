@@ -1,0 +1,40 @@
+/* The moving background, the button for light and dark, and their settings. */
+.moving-dots { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100vh; pointer-events: none; animation: fade-in 600ms var(--ease); }
+/* On the phone the page itself is the ground, and the dots lie on it. */
+.on-phone:has(> .moving-dots), .on-phone:has(> .moving-dots) .phone-shell { background: none; }
+.moving-dots[hidden] { display: none; }
+
+.day-night { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: space-between; width: 64px; height: 36px; padding: 0 9px; border: 0; border-radius: 18px; background: var(--hollow); color: var(--muted); box-shadow: var(--hollow-part); cursor: pointer; }
+.day-night svg { position: relative; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: color 260ms var(--ease); }
+.day-night i { position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: var(--primary-container); box-shadow: var(--raised-part); transform: translateX(28px); transition: transform 420ms cubic-bezier(0.3, 1.25, 0.4, 1); }
+.day-night.is-light i { transform: none; }
+.day-night:not(.is-light) svg:last-child, .day-night.is-light svg:nth-child(2) { color: var(--on-primary-container); }
+/* A finger needs more room than the pill. */
+.on-phone .day-night::after { content: ''; position: absolute; inset: -6px -2px; }
+
+.way-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
+.way-head button { white-space: nowrap; }
+.way-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-2); max-height: 384px; margin: var(--space-3) 0; padding: 4px var(--space-4); overflow-y: auto; }
+#root .way-tile { display: grid; gap: 6px; min-width: 0; padding: 6px 6px 8px; border: 0; border-radius: 16px; background: var(--raised); color: var(--secondary); font-size: 13px; text-align: center; box-shadow: var(--raised-part); cursor: pointer; }
+#root .way-tile[hidden] { display: none; }
+.way-tile canvas { display: block; width: 100%; aspect-ratio: 168 / 92; border-radius: 11px; background: var(--bg); }
+#root :is(.way-tile, .palette-tiles button, .spread-list button)[aria-pressed='true'] { background: var(--secondary-container); color: var(--on-secondary-container); box-shadow: 0 0 0 2px var(--accent-text); }
+
+.palette-search { margin-top: var(--space-4); display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--hollow); color: var(--muted); box-shadow: var(--hollow-part); }
+#root .palette-search input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; color: var(--text); outline: none; }
+.palette-search:focus-within { box-shadow: var(--focus); }
+.palette-groups { max-height: 440px; margin-top: var(--space-3); padding: 2px 4px var(--space-3); overflow-y: auto; }
+.palette-groups h3 { margin: var(--space-3) 0 0; font-size: 14px; }
+.palette-groups p { margin: 2px 0 var(--space-2); color: var(--muted); font-size: 13px; }
+.palette-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: var(--space-2); }
+#root .palette-tiles button { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 42px; padding: 6px 12px 6px 8px; border: 0; border-radius: 21px; background: var(--raised); color: var(--text); font-size: 13px; line-height: 1.2; text-align: left; box-shadow: var(--raised-part); cursor: pointer; }
+.palette-tiles button > span { display: flex; flex: none; overflow: hidden; width: 30px; height: 30px; border-radius: 50%; }
+.palette-tiles i { flex: 1; }
+
+.spread-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+#root .spread-list button { display: grid; align-content: start; gap: 4px; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--raised); color: var(--text); text-align: left; box-shadow: var(--raised-part); cursor: pointer; }
+.spread-list small { color: inherit; opacity: 0.86; font-size: 12.5px; line-height: 1.4; }
+
+/* The chat that is open: clear in every palette, also in the quiet ones. */
+#root .sidebar .recent-item.selected { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 600; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-text) 62%, transparent), var(--hollow-part); }
+#root .sidebar .recent-item.selected > svg:first-child { color: inherit; }

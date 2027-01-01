@@ -436,6 +436,17 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     });
     const menu = phone.getByRole('complementary', { name: 'Menu' });
     const away = phone.getByRole('dialog');
+    // The start page moves, and the sun and moon change the theme of the computer too.
+    await expect(phone.locator('.moving-dots')).toBeVisible();
+    await phone.waitForTimeout(800);
+    await shot('phone-moving');
+    const sun = phone.getByRole('switch', { name: 'Light theme' });
+    await sun.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light', { timeout: 6000 });
+    await expect(phone.locator('html')).not.toHaveAttribute('data-spread', /./, { timeout: 8000 });
+    await shot('phone-moving-light');
+    await sun.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark', { timeout: 6000 });
     await phone.getByRole('button', { name: 'Open menu' }).click();
     const folder = menu.locator('.folder-item', { hasText: 'University' });
     await expect(folder).toHaveAttribute('aria-expanded', 'false');
@@ -453,6 +464,18 @@ test('Folders and pins on the phone, in step with the computer, above the row wi
     await home.getByRole('button', { name: 'New chat', exact: true }).click();
     await expect(home).toHaveCount(0);
     await phone.getByRole('button', { name: 'Open menu' }).click();
+
+    // The open conversation is marked, also through the folder it is in once that is shut.
+    await menu.getByRole('button', { name: 'Essay outline, Chat' }).click();
+    await expect(phone.getByRole('heading', { name: 'Essay outline' })).toBeVisible();
+    await expect(phone.locator('.moving-dots')).toHaveCount(0);
+    await phone.getByRole('button', { name: 'Open menu' }).click();
+    await expect(menu.locator('.recent-item.selected')).toContainText('Essay outline');
+    await shot('phone-open-chat');
+    await folder.click();
+    await expect(menu.locator('.folder-item.selected')).toContainText('University');
+    await shot('phone-open-folder');
+    await folder.click();
 
     // Held for a moment, a conversation shows what can be done with it.
     await menu.getByRole('button', { name: 'Lab report on lenses, Chat' }).dispatchEvent('contextmenu');

@@ -3,6 +3,8 @@ import { Asks } from '../../src/renderer/src/components/Asks';
 import { useEffect, useRef, useState } from 'react';
 import type { PhoneFile } from '../../src/shared/phone';
 import { AskMilo } from '../../src/renderer/src/components/AskMilo';
+import { MovingBackground } from '../../src/renderer/src/components/MovingBackground';
+import { usePhoneMoving } from '../../src/renderer/src/components/phoneMoving';
 import { watchGroups } from '../../src/renderer/src/highlightGlide';
 import { request, useMilo } from '../../src/renderer/src/state';
 import { Away } from './Away';
@@ -27,7 +29,8 @@ import { forgetWidgets, useHomeScreen } from './homeScreenApp';
 
 export function App() {
   const { host, adding, link } = usePlace();
-  const { attempt } = useMilo();
+  const { attempt, studio } = useMilo();
+  const moves = usePhoneMoving();
   const { page, go, back, first } = usePages();
   const [scanning, setScanning] = useState(false);
   const [wrong, setWrong] = useState('');
@@ -138,6 +141,7 @@ export function App() {
       <div className="phone-shell">
         {/* Milo's landscape is drawn here, behind everything. */}
         <div className="milo-scene" aria-hidden="true" />
+        {at === 'start' && moves && <MovingBackground moving={studio.moving} />}
         <Away scan={() => (setWrong(''), setScanning(true))} />
         {chat ? (
           <Conversation key={chat} id={chat} start={at === 'start'} open={openChat} menu={openMenu} go={go} begun={begun} files={() => filesOf(chat)} />

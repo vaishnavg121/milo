@@ -3,13 +3,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 import type { AppInfo, Operation, Operations, Snapshot } from '../../shared/contracts';
 import { studioForLegacy, type ThemeStudio } from '../../shared/appearance';
-import { useAppearance } from './theme';
+import { useAppearance, type Look } from './theme';
 import { cssFamily, DEFAULT_STACK, normalizeTypography } from '../../shared/typography';
 import { loadFontFaces } from './fontFaces';
 
@@ -44,6 +45,8 @@ type Store = {
   attempt: (work: () => Promise<void>) => Promise<void>;
   studio: ThemeStudio;
   updateStudio: (patch: Partial<ThemeStudio>) => void;
+  /** The colours that are shown now. */
+  look: Look;
   themeSaving: boolean;
   themeError: string;
 };
@@ -56,7 +59,9 @@ export function MiloProvider({ children }: { children: ReactNode }) {
   const [preview, setPreview] = useState<ThemeStudio | null>(null);
   const [themeSaving, setThemeSaving] = useState(false),
     [themeError, setThemeError] = useState('');
-  const studio = preview || studioForLegacy(data.preferences.theme, data.preferences.themeStudio);
+  const { theme, themeStudio } = data.preferences;
+  const saved = useMemo(() => studioForLegacy(theme, themeStudio), [theme, themeStudio]);
+  const studio = preview || saved;
   const studioRef = useRef(studio);
   studioRef.current = studio;
   const themeQueue = useRef(Promise.resolve());
@@ -90,7 +95,7 @@ export function MiloProvider({ children }: { children: ReactNode }) {
         }
       });
   }, []);
-  useAppearance(studio, data.preferences.motion === 'reduced');
+  const look = useAppearance(studio, data.preferences.motion === 'reduced');
   // Fonts Milo serves itself (bundled, downloaded, imported) are registered once at start.
   useEffect(() => void loadFontFaces(), []);
   // Typography: the preset that General once had or a chosen installed family (Appearance → Typography),
@@ -183,6 +188,7 @@ export function MiloProvider({ children }: { children: ReactNode }) {
         attempt,
         studio,
         updateStudio,
+        look,
         themeSaving,
         themeError,
       }}

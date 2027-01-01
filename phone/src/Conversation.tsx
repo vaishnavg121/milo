@@ -29,6 +29,7 @@ import { IncognitoIcon, IncognitoNote } from '../../src/renderer/src/components/
 import { SharedAnswerNote } from '../../src/renderer/src/components/Sharing';
 import { SharePageDialog } from '../../src/renderer/src/components/SharePage';
 import { MoveToFolder } from '../../src/renderer/src/components/ChatFolders';
+import { DayNight } from '../../src/renderer/src/components/DayNight';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { Milo } from '../../src/renderer/src/mascot/Milo';
 import { Sitter } from '../../src/renderer/src/mascot/Sitter';
@@ -126,6 +127,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
             </div>
           </div>
           {start && <Host go={go} />}
+          {start && <DayNight />}
           {milo && <IconButton label="Milo projects" onClick={() => go({ page: 'milo' })}><Milo face size={2} /></IconButton>}
           {!start && !secret && <IconButton label="New chat" onClick={() => go(NEW_CHAT)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
           {secret && !away && <IconButton label="Close and delete" onClick={() => void attempt(async () => { await request('incognito.close', { id }); await refresh(); })}><X size={20} aria-hidden="true" /></IconButton>}

@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { resolveTheme, type ThemeStudio } from '../../shared/appearance';
 const REST_AFTER_MS = 20_000;
-export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
+/** What is shown now. */
+export type Look = ReturnType<typeof resolveTheme>;
+/** Gives the window the colours of the theme, and returns them. */
+export function useAppearance(studio: ThemeStudio, legacyReduced: boolean): Look {
   const [systemLight, setSystemLight] = useState(
     () => matchMedia('(prefers-color-scheme: light)').matches,
   );
@@ -38,9 +41,10 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
       window.removeEventListener('focus', visibility);
     };
   }, []);
+  const { base, palette, accentMode, colors } = studio;
+  const resolved = useMemo(() => resolveTheme(studio, systemLight), [base, palette, accentMode, colors.join(), systemLight]);
   useLayoutEffect(() => {
-    const root = document.documentElement,
-      resolved = resolveTheme(studio, systemLight);
+    const root = document.documentElement;
     const reduced = legacyReduced || systemReduced;
     for (const [key, value] of Object.entries({
       theme: resolved.base,
@@ -86,5 +90,6 @@ export function useAppearance(studio: ThemeStudio, legacyReduced: boolean) {
     })) {
       if (root.style.getPropertyValue(key) !== value) root.style.setProperty(key, value);
     }
-  }, [studio, systemLight, systemReduced, legacyReduced]);
+  }, [resolved, studio.palette, studio.glass, systemReduced, legacyReduced]);
+  return resolved;
 }

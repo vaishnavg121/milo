@@ -6,6 +6,7 @@ import { LoaderCircle, Maximize2, Minimize2, X } from 'lucide-react';
 import { useIncognito } from './components/Incognito';
 import { MiloProvider, request, useMilo, type Route } from './state';
 import { ErrorBoundary, Brand, Button } from './components/ui';
+import { MovingBackground } from './components/MovingBackground';
 import { Shell, TitleBar } from './components/Shell';
 import { ProjectDialog, type ProjectDraft } from './components/ProjectDialog';
 import { AutoPopups } from './components/AutoPopups';
@@ -32,7 +33,7 @@ import { AskMilo } from './components/AskMilo';
 import { Asks } from './components/Asks';
 import { UpdateLeaving } from './components/MiloUpdate';
 function Desktop() {
-  const { data, loading, error, refresh, attempt } = useMilo();
+  const { data, loading, error, refresh, attempt, studio } = useMilo();
   const [route, setRoute] = useState<Route>({ page: 'home' });
   // Other screens (composer, Workspace Hub, Settings) open the Plugins page at a tab or plugin.
   const [fresh, setFresh] = useState(0);
@@ -342,6 +343,7 @@ function Desktop() {
       <AskMilo to={{ chat: (id) => setRoute({ page: 'chat', id }), page: (page) => setRoute({ page }), settings: (section, target) => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section, target } })), incognito: () => incognito?.open() }} />
       {/* Milo's landscape is drawn here, behind everything. */}
       <div className="milo-scene" aria-hidden="true" />
+      {studio.moving.on && route.page === 'chat' && <MovingBackground moving={studio.moving} />}
       <Shell
         openSidebarSettings={()=>{setPickerSettings(null);setSettingsSection('general');setRoute({page:'settings'});}}
         route={route}

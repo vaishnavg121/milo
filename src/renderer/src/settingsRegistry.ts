@@ -74,6 +74,8 @@ export const settingsRegistry = [
     keywords: 'dark light black system',
     selector: '.base-options button',
   },
+  {section:'appearance',label:'Moving background',keywords:'moving background dots pixels animation stardust off switch strength speed',selector:'#moving-background'},
+  {section:'appearance',label:'Light and dark',keywords:'light dark sun moon button change spread ink wave duration',selector:'#light-dark'},
   {
     section: 'appearance',
     label: 'Theme presets',

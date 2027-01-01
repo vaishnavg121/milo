@@ -112,13 +112,13 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - Milo mode: `auto.ts` types, limits and schemas, `autoProgress.ts` steps, times and reasons, `autoFacts.ts` where a project stands, `autoRecap.ts` summary, `miloPlugins.ts` which plugin may do what,
   `autoMode.ts`, `autoLab.ts`, `autoLabScenarios.ts` (old preview and simulator)
 - Other logic: `freeSources.ts` what is free, `freeNotices.ts` words and stages of the reminders, `workLimits.ts` the choices at a limit, `workModels.ts` kinds of work, the list of free models for each, and who may learn from what they see, `modelNames.ts` a model's id as a readable name, `pluginCatalog.ts`, `contextView.ts`, `conversationProject.ts`, `conversationTitle.ts`, `dock.ts` tool layout, `freeKeys.ts` sorts pasted keys by service.
-  `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `logo.ts` Milo's logo, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
+  `markdownText.ts` dollar signs, `appearance.ts` and `tones.ts` colours, `looks.ts` the 146 calm palettes, `ways.ts` the 69 ways the background moves, `logo.ts` Milo's logo, `typography.ts`, `fontLibrary.ts`, `zoom.ts`
 - Phone: `phone.ts`, `phoneChannel.ts` encryption, `phoneClient.ts` the phone's direct and relay connections, `phoneFind.ts` finding the computer, `phonePatch.ts` only what changed
 
 ## src/renderer/src
 
 **Frame**
-- `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `modelChoice.ts` saving the choice of a model for any agent, `workspaceState.ts` open files, `atWork.ts` which conversations have an agent at work (the sidebar's dot), `theme.ts`, `fontFaces.ts`,
+- `main.tsx`, `App.tsx`, `state.tsx` data and requests, `agentState.tsx` OpenCode's state, `modelChoice.ts` saving the choice of a model for any agent, `workspaceState.ts` open files, `atWork.ts` which conversations have an agent at work (the sidebar's dot), `theme.ts`, `look/dots.ts` draws the dots on the graphics card, `look/spread.ts` the change between light and dark, `fontFaces.ts`,
   `settingsRegistry.ts`, `device.ts` (`onPhone`), `work.ts` who works now, `chatScope.ts`, `openFile.ts`, `openRepo.ts`, `openCodeDraft.ts`,
   `composerGlide.ts`, `glide.ts` a part that goes smoothly to its new size, `highlightGlide.ts` the highlight on its way, `desk.ts` places of agent cards, `voiceCapture.ts`
 - `views/`: `Chat.tsx`, `Home.tsx`, `Library.tsx` (conversations and projects), `Project.tsx`, `Plugins.tsx`, `PluginPackages.tsx` (its tab for packages), `Settings.tsx`, `WorkingMode.tsx` (the tools)
@@ -142,12 +142,12 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - The user's vault: `VaultSettings.tsx`, `VaultCard.tsx` (the question and the notes used, in the conversation)
 - Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window, `KeyEnds.tsx` when a key runs out, `FreeNotices.tsx` the reminders in the sidebar.
   `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,
-  `ProjectIntelSettings.tsx`, `PhoneSettings.tsx`, `VoiceSettings.tsx`, `MediaSettings.tsx` pictures, voices and FFmpeg, `DataSettings.tsx`, `MiloUpdate.tsx`, `ThemeStudio.tsx`, `TypographySettings.tsx`,
+  `ProjectIntelSettings.tsx`, `PhoneSettings.tsx`, `VoiceSettings.tsx`, `MediaSettings.tsx` pictures, voices and FFmpeg, `DataSettings.tsx`, `MiloUpdate.tsx`, `ThemeStudio.tsx`, `PaletteList.tsx`, `MovingSettings.tsx`, `MovingBackground.tsx` when and where the dots move, `phoneMoving.ts` the phone's own switch, `DayNight.tsx` sun and moon, `TypographySettings.tsx`,
   `ConnectionManager.tsx`, `ConnectionRecovery.tsx`, `AntigravityAccountCard.tsx`, `AntigravityConnect.tsx`, `AntigravityPanel.tsx`, `AntigravitySettings.tsx`
 
 **styles/** (imported in order; later files settle what earlier ones say)
 - Present look: `material.css`, `moonlight.css` one light, `fit.css` last, for short room, `tokens.css` sizes and colours, `fonts.css`
-- One feature each: `mentions.css`, `github.css`, `widgets.css`, `folders.css`, `incognito.css`, `usage.css`, `skills.css`, `routines.css`, `voice.css`, `phone.css`, `plugins.css`, `projects.css`, `panels.css`, `auto.css`,
+- One feature each: `mentions.css`, `github.css`, `widgets.css`, `folders.css`, `look.css` palettes, dots and the sun and moon, `incognito.css`, `usage.css`, `skills.css`, `routines.css`, `voice.css`, `phone.css`, `plugins.css`, `projects.css`, `panels.css`, `auto.css`,
   `accounts.css`, `agent.css`, `studio.css`, `typography.css`
 - Grown over the versions: `app.css`, `shell.css`, `home.css`, `chat.css`, `conversation.css`, `components.css`, `workspace.css`, `development.css`, `library.css`,
   `preferences.css`, `settings.css`, `settings-system.css`, `interaction.css`, `stability.css`, `daily.css`, `simplified.css`, `refinement.css`, `polish.css`
