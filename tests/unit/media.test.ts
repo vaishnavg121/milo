@@ -298,7 +298,7 @@ test('it is a plugin like others: there from the start, off in Work until allowe
     for (const t of MEDIA_TOOLS) assert.equal(ordersIn(JSON.stringify(t)), null, t.name);
     await plugins.addOwn();
     const [p] = (await plugins.list()).plugins;
-    assert.deepEqual([p.id, p.health.state, p.discovery?.tools.length, Object.values(p.runtimes).some(Boolean)], [MEDIA, 'ready', 12, false]);
+    assert.deepEqual([p.id, p.health.state, p.discovery?.tools.length, Object.values(p.runtimes).some(Boolean)], [MEDIA, 'ready', 13, false]);
     await assert.rejects(plugins.install({ name: 'Fake', transport: 'milo' }), /not a tool of Milo/);
     const chat = s.repo.createChat('Work').id;
     assert.deepEqual((await plugins.forRuntime(chat, 'codex', 'work', s.root)).included, []);

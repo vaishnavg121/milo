@@ -120,7 +120,10 @@ import { Depth } from './video/depth';
 import { ANIME, DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, REEL_READER, VIDEO_MODEL } from './media/models';
 import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
-import { Reels, reelCode } from './media/reels';
+import { doors } from './media/postDoors';
+import { withPosts } from './media/postGiver';
+import { Posts, wayOf } from './media/posts';
+import { Manners, Reels } from './media/reels';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
 import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
@@ -163,6 +166,7 @@ import { lookAtPage } from './pageLook';
 import { SideChatService } from './sideChatService';
 import { RoutineService } from './routines/service';
 import { Moods } from './media/moods';
+import { getPublic } from './video/getPublic';
 import { publicSite } from './video/publicSite';
 import { bordered } from './video/painted';
 import { VideoService } from './video/service';
@@ -2921,7 +2925,7 @@ if (ownInstance)
         return opened && (learns || step) ? 'own' : learns ? 'none' : 'all';
       };
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
-      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => withRich(repository, chatId, runtime, Boolean(queued), reminded(chatId, workspaceId, runtime, queued, asked, learns));
+      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => withRich(repository, chatId, runtime, Boolean(queued), withPosts((link, signal) => media.readPost(link, signal), asked, !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)), reminded(chatId, workspaceId, runtime, queued, asked, learns)));
       const reminded = async (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => {
         const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
         // It could open what another agent of this conversation was given.
@@ -3151,6 +3155,8 @@ if (ownInstance)
         folder: join(app.getPath('userData'), 'material'),
       });
       depth = new Depth(mediaModel('depth-anything-v2-small', 'depth', DEPTH_MODEL), mediaProcess('depth.js', 'Milo depth'));
+      const reels = new Reels(mediaModel('yt-dlp', 'reels', REEL_READER), mediaTest?.reader, mediaTest ? 0 : undefined);
+      const reader = () => readFile(join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'reader', 'defuddle.js'), 'utf8');
       media = new MediaService({
         depth,
         material,
@@ -3168,7 +3174,10 @@ if (ownInstance)
         music: new Music(tuneModel, mediaProcess('music.js', 'Milo music')),
         effects: new Music(effectModel, mediaProcess('music.js', 'Milo sound effects'), undefined, EFFECTS),
         painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaModel('anima-turbo-1.1', 'anime', ANIME), mediaTest?.painter && [process.execPath, mediaTest.painter]),
-        reels: new Reels(mediaModel('yt-dlp', 'reels', REEL_READER), mediaTest?.reader, mediaTest ? 0 : undefined),
+        reels,
+        // Sites that do not like to be read by programs are asked slowly, and Instagram has one count for both ways.
+        posts: new Posts(doors(reader, (id, signal) => reels.film(id, signal)), (site) => (site === 'Instagram' ? reels.manners : new Manners(site === 'web' ? 'This site' : site, ['X', 'LinkedIn', 'Threads', 'Facebook'].includes(site) ? undefined : 2000))),
+        get: getPublic,
         changed: () => mediaMoved(),
         card: async () => (mediaTest && 'card' in mediaTest ? mediaTest.card : findCard()),
         free: async () => {
@@ -3390,7 +3399,7 @@ if (ownInstance)
         },
         editor: () => findFfmpeg(),
         web: sitePicture,
-        reel: { is: (link) => Boolean(reelCode(link)), take: (link, take, signal) => media.withReel(link, take, signal) },
+        post: { is: (link) => Boolean(wayOf(link)), take: (link, take, signal) => media.withPost(link, take, signal) },
         fetch: (url, init) => net.fetch(url, init),
         skills,
         speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal), acts: () => media.acts(), act: (text, who, how, signal, seed) => media.actor(text, who, how, signal, seed), paid: () => media.eleven(), pay: (text, v, around, signal) => media.sayPaid(text, v, around, signal) },
