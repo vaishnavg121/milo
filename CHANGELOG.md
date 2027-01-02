@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0-stage-a.70
+
+- **Connect Obsidian in a few steps.** “Connect Obsidian” in the second brain leads you through it: choose your vault, choose the folders for the picture, and, apart from those, the folders that agents may read.
+- **Milo's own small plugin for Obsidian,** only if you want it. Right-click a note to show it in the second brain, to ask Milo about it, or to hide it from agents. The two apps show the same code once and then know each other. Nothing leaves your computer for it.
+
 ## 0.11.0-stage-a.69
 
 - **Your second brain.** A new page shows your Obsidian notes as a picture that you can turn, in 18 designs and in the colours of your theme, on the computer and the phone. Click a subject to go in, then a topic, then a note. “Is it in my notes?” says yes or no, and where.

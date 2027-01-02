@@ -31,7 +31,9 @@ gets anything from it. Later steps, in which agents may ask it for facts, are pl
 - **“Ask Milo about this note”** marks the new chat before the note goes in, so it never goes to a service that may learn from it. For a note that says `private: true`, Milo asks first.
 - The owner's own plugin “Chats to Vault” (private repository `obsidian-maxxing`) imports exports. It is another job, and its code isn't public, so nothing of it is in here. The build list wanted one plugin; whether the import moves into this one is open.
 
-`tests/unit/obsidianLink.test.ts` runs the real plugin in an invented Obsidian: pairing, a wrong, used and missing code, another vault, strangers on the pipe, paths outside of the vault. `tests/desktop/obsidian.spec.ts` goes through the steps in the window and plays the plugin's end of the pipe. **Not tried yet:** the real Obsidian.
+`tests/unit/obsidianLink.test.ts` runs the real plugin in an invented Obsidian: pairing, a wrong, used and missing code, another vault, strangers on the pipe, paths outside of the vault. `tests/desktop/obsidian.spec.ts` goes through the steps in the window and plays the plugin's end of the pipe.
+
+**Tried in a real Obsidian** (1.16.2, 2 January 2027, own profile, made-up vault): pairing with the same code, the note's menu, “Show in second brain”, “Ask Milo”, “Hide from agents”, a new note in the picture, and connecting again without a code. Obsidian asks once whether the author of the vault is trusted, because the vault now has a plugin. An outside script must not return Obsidian's file objects: the tool that copies them crashes the window.
 
 ## The picture (`src/renderer/src/brain`)
 

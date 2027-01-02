@@ -24,7 +24,7 @@ class Pair extends Modal {
   onOpen() {
     this.setTitle('Connect this vault to Milo?');
     this.contentEl.createEl('p', { text: `Milo on this computer wants to show “${this.vault}”. This code must be the same in both apps:` });
-    this.contentEl.createEl('p', { text: `${this.code.slice(0, 2)} ${this.code.slice(2)}`, cls: 'milo-code' });
+    this.contentEl.createEl('p', { text: `${this.code.slice(0, 2)} ${this.code.slice(2)}`, cls: 'milo-code', attr: { style: 'font-size: 2em; font-weight: 600; letter-spacing: 0.08em; margin: 0.4em 0; font-variant-numeric: tabular-nums' } });
     new Setting(this.contentEl)
       .addButton((b) => b.setButtonText('Not now').onClick(() => this.close()))
       .addButton((b) => b.setButtonText('Connect').setCta().onClick(() => ((this.said = true), this.close())));

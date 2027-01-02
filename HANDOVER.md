@@ -61,31 +61,31 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.69** (not published yet; a.68 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.70** (not published yet; a.69 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
-| `main` and the public download | 0.11.0-stage-a.68 (PR 82, merge `26a0bbb`), Windows `v0.11.0-stage-a.68`, 234,567,642 bytes, SHA-256 `6AF86C5A…4C082F`, downloaded again and identical. `README.md` links to it. |
-| Phone app | `phone-v0.1.299`, built from `26a0bbb`; package, version and signing key checked. |
-| Next to publish | One version, a.69, from the newest branch. The owner said yes to the pictures of the second brain on 2 January; it goes out when all tests pass. |
-| Newest work | Branch `claude/connect-obsidian`, on top of `claude/second-brain` (a.69). |
+| `main` and the public download | 0.11.0-stage-a.69 (PR 83, merge `e6c7781`), Windows `v0.11.0-stage-a.69`, 235,889,204 bytes, SHA-256 `1AEA07B0…8BC727`, downloaded again and identical. `README.md` links to it. |
+| Phone app | `phone-v0.1.311`, built from `e6c7781`; package, version and signing key checked. |
+| Next to publish | a.70: `claude/connect-obsidian` (Connect Obsidian and Milo's own plugin). The owner said “Go ahead” to its look on 2 January; it was tried in a real Obsidian. It goes out when all tests pass. |
+| Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/connect-obsidian`. Their own `HANDOVER.md` is newer than this one. |
 
 ### The chain of branches
 
-Each one stands on the one before. What comes after a.68 is one later version, made from the newest branch.
+Each one stands on the one before. All but the last are published: four of them went out together as a.69.
 
 | Branch | What it holds | Open |
 | --- | --- | --- |
 | `claude/settings-pages` | a.68, published on 2 January | A real phone. |
 | `claude/skill-kinds` | One leading guide for each of 38 kinds of work, and what decides when guides clash (FEATURES.md 10) | A real project. May Anthropic's guides for PowerPoint, Word and PDF be used although scanners warn? That is the owner's choice. |
-| `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished; its booking form works, its lamps stay dark). |
+| `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished, lamps stay dark, its booking form was tried later). |
 | `claude/reel-reader` | A reader for public reels without an account, as an optional download | An agent that uses it in a real project. |
 | `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | A real vault and a real phone. The next steps below. |
-| `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). For the version after a.69 | The owner's look at the pictures, the plugin in a real Obsidian. |
+| `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). a.70 | Tests, then the release. The owner said “Go ahead” to the look on 2 January. |
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
 
-**Checks:** all unit tests pass on the newest branch. The last full run of the window tests was before the second brain (224 passed, 6 skipped); its own window tests pass. A first full run for a.69 was stopped on 2 January after 112 tests: two about dragging chats into folders failed, and the cause was real (if the list scrolls between press and move, the browser drags the row beside it). Repaired in `Shell.tsx`; the full run starts again on the repaired version.
+**Checks of a.69:** 1,148 unit tests and all 237 window tests (231 passed, 6 skipped), 51 tests of the packaged program (5 skipped). They ran in two parts, because drive C: became full at test 65: test runs leave folders `milo-*` in the temp folder, clean your own from time to time. On the way a real fault was found and repaired: if the list of chats scrolled between the press and the first move of a drag, the browser dragged the chat beside it (`Shell.tsx`).
 
 ### What is next
 

@@ -29,7 +29,7 @@ export async function simplifiedJourney(
     let page = await app.firstWindow();
     await mkdir(evidence, { recursive: true });
     await page.screenshot({ path: `${evidence}/home.png` });
-    await expect(page.locator('.primary-nav button')).toHaveCount(8); // New chat, Incognito, Projects, Plugins, Routines, Videos, Skills, Search
+    await expect(page.locator('.primary-nav button')).toHaveCount(9); // New chat, Incognito, Projects, Plugins, Routines, Videos, Skills, Second brain, Search
     await page.getByRole('button', { name: 'New chat', exact: true }).click();
     await chatAction(page, 'Local notes');
     const draft = page.getByLabel('Write a local note');
