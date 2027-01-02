@@ -1,22 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flashing, MOST_FLASHES, paintedBody, type Painted } from '../../src/main/video/paint';
-import { castRequest, castSchema, lookedSchema, movedBy, paintedLayout, promptOf, soundsOf, times } from '../../src/main/video/painted';
+import { bordered, castRequest, castSchema, lookedSchema, movedBy, paintedLayout, promptOf, soundsOf, times, wrongShots } from '../../src/main/video/painted';
 import { layoutSchema, pageOf } from '../../src/main/video/layouts';
 import type { Video } from '../../src/shared/videos';
 
-const shot = (more: object = {}) => ({ picture: 'Close-up of a face in the snow at night', ...more });
+const shot = (more: object = {}) => ({ view: 'face', picture: 'Close-up of a face in the snow at night', ...more });
 const shots = (...some: object[]) => paintedLayout.parse({ layout: 'painted', shots: some.map(shot) }).shots;
 const painted = (from: number, hit: Painted['hit'] = 'none'): Painted => ({ image: 'data:image/png;base64,AA', near: null, width: 768, height: 1344, from, camera: 'in', hit });
 
 test('a person is described with the same words in each picture, and only once in it', () => {
-  const cast = { manner: 'battle', place: 'a cedar forest in the snow', people: [{ name: 'Aki', looks: 'a young swordswoman with long black hair and a white scarf' }] };
-  const said = promptOf(cast, { picture: 'Aki runs. Snow lies on Aki’s sleeve, and the shakinghands of AKI hold a blade.' });
+  const cast = { manner: 'battle', place: 'a cedar forest in the snow', people: [{ name: 'Aki', who: 'a young swordswoman', head: 'long black hair and a white scarf', clothes: 'an indigo coat and grey trousers' }] };
+  const said = promptOf(cast, { view: 'half', picture: 'Aki runs. Snow lies on Aki’s sleeve, and the shakinghands of AKI hold a blade.' });
   assert.equal(said.match(/long black hair and a white scarf/g)?.length, 1);
   assert.match(said, /shakinghands/, 'a name inside of a word stays');
   assert.doesNotMatch(said, /\bAki\b/i);
   assert.match(said, /cedar forest/);
   assert.match(said, /No text/);
+  assert.match(said, /^solo, upper body/);
+  // Who describes trousers gets a whole person, also in a close picture.
+  assert.doesNotMatch(promptOf(cast, { view: 'face', picture: 'Aki looks up.' }), /trousers/);
+  const thing = promptOf(cast, { view: 'thing', picture: 'The hand of Aki closes around the handle of a sword.' });
+  assert.match(thing, /\(a young swordswoman\)/);
+  assert.doesNotMatch(thing, /black hair|solo|no humans/);
+  assert.match(promptOf(cast, { view: 'far', picture: 'Snow falls over the roofs of a village.' }), /^no humans/);
 });
 
 test('shots begin at their words, share the rest, and none is too short to be seen', () => {
@@ -29,6 +36,19 @@ test('shots begin at their words, share the rest, and none is too short to be se
   assert.equal(times(shots({}, {}, {}, {}), 3, []).length, 2, 'what has no room is left out');
   // A word at the very end leaves the shot its time all the same.
   assert.ok(times(shots({}, { on: 'snow' }), 4.3, said)[1] <= 3.1);
+});
+
+test('a scene of slides is sent back', () => {
+  assert.match(wrongShots(shots({}), 6), /at least 2/);
+  assert.match(wrongShots(shots({}, {}), 6), /both have the view/);
+  assert.equal(wrongShots(shots({ view: 'far' }, {}), 6), '');
+  assert.equal(wrongShots(shots({ view: 'nonsense' }), 3), '');
+});
+
+test('a picture with an empty edge is not a shot', () => {
+  const page = (edge: number, inner: number) => Uint8Array.from({ length: 100 * 200 * 4 }, (_, i) => { const x = (i >> 2) % 100, y = Math.floor((i >> 2) / 100); return x < 6 || x > 93 || y > 120 ? edge : inner; });
+  assert.ok(bordered(page(255, 90), 100, 200));
+  assert.ok(!bordered(page(120, 90), 100, 200));
 });
 
 test('no second of a fight flashes more often than people can bear', () => {

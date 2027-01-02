@@ -30,7 +30,7 @@ import { FPS, SIZE } from './shape';
 import { baseCss, changeRequest, changeSchema, drawnBlocks, drawnSchema, drawRequest, factsRequest, factsSchema, layoutRequest, PACE, scriptRequest, scriptSchema, seenSchema, seeRequest, skillsRequest, skillsSchema, VIDEO_FONTS, type Seen, wordsIn, wrongScript } from './maker';
 import { measure } from './measure';
 import type { Painted } from './paint';
-import { castRequest, castSchema, lookedRequest, lookedSchema, MANNERS, movedBy, paintedAnswer, paintedRequest, promptOf, times, type Looked, type PaintedLayout } from './painted';
+import { castRequest, castSchema, lookedRequest, lookedSchema, MANNERS, movedBy, paintedAnswer, paintedRequest, promptOf, times, wrongShots, type Looked, type PaintedLayout } from './painted';
 import { Stage, type Change as PageChange } from './stage';
 import { applied, asChanges, meantHere, plainly, tweakOf, tweakRequest, tweakSchema, wrongTweak, type Change } from './tweak';
 import { sounds as mixed, tune, wav, type Cue } from './tune';
@@ -60,7 +60,7 @@ type Deps = {
   /** AI models that film a few seconds. */
   clips?: Clips;
   /** Models that paint the shots of a painted film. `share`: also those that may learn from the words. */
-  paint?: { by: () => string[]; make: (prompt: string, width: number, height: number, out: string, share: boolean, signal: AbortSignal) => Promise<void> };
+  paint?: { by: () => string[]; make: (prompt: string, width: number, height: number, out: string, share: boolean, signal: AbortSignal) => Promise<void>; /** It is a card with an empty edge instead of a full picture. */ bordered: (file: string) => boolean };
   /** A picture as data, no larger than so many pixels: a page may not hand a file to the graphics card. */
   data: (file: string, most: number) => string | null;
   editor: () => string | null;
@@ -1041,7 +1041,7 @@ export class VideoService {
     const i = v.scenes.indexOf(s), now = plans[i] ?? null;
     const used = plans.flatMap((p, n) => (p && n !== i ? p.shots.map((x) => x.picture) : [])).slice(-10);
     doing('Plans the shots of');
-    const { scene } = await this.ask(v, chatId, `Plans “${s.title}”`, paintedRequest(v, s, v.painted, this.words(v, s), { used, before: plans[i - 1], now }), paintedAnswer, () => '', signal);
+    const { scene } = await this.ask(v, chatId, `Plans “${s.title}”`, paintedRequest(v, s, v.painted, this.words(v, s), { used, before: plans[i - 1], now }), paintedAnswer, (a) => wrongShots(a.scene.shots, s.seconds!), signal);
     // Who asks for a scene again wants other pictures, also when the words for them stay the same.
     if (now && s.wish && JSON.stringify(now.shots.map((x) => x.picture)) === JSON.stringify(scene.shots.map((x) => x.picture))) v.kept[s.id].take = (v.kept[s.id].take ?? 0) + 1;
     doing('Paints');
@@ -1069,6 +1069,11 @@ export class VideoService {
       for (let tries = 0; !(await noted()); tries++) {
         signal.throwIfAborted();
         if (!existsSync(file)) await paint.make(prompt, width, height, file, v.models.share !== false, signal);
+        if (tries < RETAKES && paint.bordered(file)) {
+          console.warn('Milo: a picture with a border is painted again.');
+          await rm(file, { force: true });
+          continue;
+        }
         const looked = this.unseen.has(v.id) ? null : await this.ask(v, v.chatId, `Looks at a picture of “${s.title}”`, lookedRequest(shot, v.painted), lookedSchema, () => '', signal, [file], PATIENCE_LOOK).catch((e) => {
           signal.throwIfAborted();
           console.warn('Milo: nobody looked at a painted picture:', first(e));

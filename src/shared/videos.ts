@@ -22,7 +22,7 @@ export type VideoStyle = keyof typeof VIDEO_STYLES;
 /** It needs the graphics of the computer, and Milo makes it after the plan of a model. `anime` is 3D too, with people who speak the words. */
 export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime' || s === 'painted';
 /** How everything looks in a painted film: the same words go into each picture. */
-export type VideoPainted = { manner: string; place: string; people: { name: string; looks: string }[] };
+export type VideoPainted = { manner: string; place: string; people: { name: string; who: string; head: string; clothes: string }[] };
 /** Who films up to two scenes as short clips by AI. Without one, nobody does. */
 export const VIDEO_CLIPS = { here: 'By this computer (takes long)', agnes: 'By Agnes (free, may learn from the description)' } as const;
 export type VideoClips = keyof typeof VIDEO_CLIPS;

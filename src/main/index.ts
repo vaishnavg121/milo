@@ -154,6 +154,7 @@ import { SideChatService } from './sideChatService';
 import { RoutineService } from './routines/service';
 import { Moods } from './media/moods';
 import { publicSite } from './video/publicSite';
+import { bordered } from './video/painted';
 import { VideoService } from './video/service';
 import { sitePicture } from './video/site';
 import { PostService } from './posts/service';
@@ -3274,7 +3275,7 @@ if (ownInstance)
         drawings: () => (app.isPackaged ? join(process.resourcesPath, 'drawings.json') : join(app.getAppPath(), 'resources', 'drawings.json')),
         band: () => (app.isPackaged ? join(process.resourcesPath, 'band.ogg') : join(app.getAppPath(), 'resources', 'band.ogg')),
         photo: (file, stop) => depth.photo(file, stop),
-        paint: { by: () => media?.painters() ?? [], make: (...a) => media.paint(...a) },
+        paint: { by: () => media?.painters() ?? [], make: (...a) => media.paint(...a), bordered: (file) => { const image = nativeImage.createFromPath(file).resize({ width: 400 }), { width, height } = image.getSize(); return !image.isEmpty() && bordered(image.toBitmap(), width, height); } },
         clips: { by: () => media?.filmers() ?? [], make: (...a) => media.clip(...a) },
         people: () => (app.isPackaged ? join(process.resourcesPath, 'people') : join(app.getAppPath(), 'resources', 'people')),
         solid: () => (app.isPackaged ? join(process.resourcesPath, 'solid.js') : join(app.getAppPath(), 'resources', 'solid.js')),
