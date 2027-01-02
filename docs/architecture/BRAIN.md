@@ -48,6 +48,14 @@ gets anything from it. Later steps, in which agents may ask it for facts, are pl
   device is late for a second or so, it gets fewer specks, and a less sharp picture only after that (up to 3.5 times sharp and 7 million pixels, never below 1.5 times). “Less motion” changes designs at once and turns nothing.
 - What the user chose stays on the device (`milo.brain` in the local storage).
 
+## Facts for agents (begun, nothing uses it)
+
+Agents never get notes. They may get facts: short sentences about how the user works. `factFilter.ts` decides which of them may go without a question.
+It lets only a fixed list of words about work, design and software through, and holds back every sentence with another word. A list of private words was tried first: 35 of 60
+private sentences that it had never met got through. With the present way it was 0 of those 60, and 7 of 50 in a second new set that hid its meaning in ordinary words; those seven are
+closed now and all 110 are part of the exam (`tests/support/plantedFacts.ts`, `factFilter.test.ts`). **A meaning made only of ordinary words can still get through.** So the
+filter alone is not enough: the first 50 facts also wait for the user's yes, and every fact can be removed.
+
 ## Checked, and not
 
 `brain.spec.ts` goes through all designs, a note, the search, layers, time, rest, light and three themes; `phone.spec.ts` does the same on the phone's page. By hand: 1, 9 and 19
