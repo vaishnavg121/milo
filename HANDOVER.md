@@ -61,18 +61,18 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.70** (not published yet; a.69 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.70**, published. What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
-| `main` and the public download | 0.11.0-stage-a.69 (PR 83, merge `e6c7781`), Windows `v0.11.0-stage-a.69`, 235,889,204 bytes, SHA-256 `1AEA07B0…8BC727`, downloaded again and identical. `README.md` links to it. |
-| Phone app | `phone-v0.1.311`, built from `e6c7781`; package, version and signing key checked. |
-| Next to publish | a.70: `claude/connect-obsidian` (Connect Obsidian and Milo's own plugin). The owner said “Go ahead” to its look on 2 January; it was tried in a real Obsidian. It goes out when all tests pass. |
-| Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/connect-obsidian`. Their own `HANDOVER.md` is newer than this one. |
+| `main` and the public download | 0.11.0-stage-a.70 (PR 84, merge `10d8ccd`), Windows `v0.11.0-stage-a.70`, 235,898,421 bytes, SHA-256 `36445106…BC5E41`, downloaded again and identical. `README.md` links to it. |
+| Phone app | `phone-v0.1.315`, built from `10d8ccd`; package, version and signing key checked. |
+| Next to publish | a.71: `claude/read-posts` (public posts without an account), and `claude/brain-facts` with it if the owner says yes to the pictures of the facts. |
+| Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/read-posts`. Their own `HANDOVER.md` is newer than this one. |
 
 ### The chain of branches
 
-Each one stands on the one before. All but the last are published: four of them went out together as a.69.
+Each one stands on the one before. All but the last two are published: four of them went out together as a.69.
 
 | Branch | What it holds | Open |
 | --- | --- | --- |
@@ -81,9 +81,13 @@ Each one stands on the one before. All but the last are published: four of them 
 | `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished, lamps stay dark, its booking form was tried later). |
 | `claude/reel-reader` | A reader for public reels without an account, as an optional download | An agent that uses it in a real project. |
 | `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | A real vault and a real phone. The next steps below. |
-| `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). a.70 | Tests, then the release. The owner said “Go ahead” to the look on 2 January. |
+| `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). a.70, published on 2 January | A real vault with many notes. |
+| `claude/read-posts` | Reads public posts without an account: a pasted link goes along in words, agents have `read_post` | The full window tests. A model that describes the pictures of a post. |
+| `claude/brain-facts` | Short facts about how the owner works, for agents, behind a strict filter | The owner's yes to the pictures. |
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
+
+**Checks of a.70:** 1,154 unit tests, 232 window tests (6 skipped), 51 tests of the packaged program (5 skipped), and its plugin in a real Obsidian 1.16.2 with a made-up vault.
 
 **Checks of a.69:** 1,148 unit tests and all 237 window tests (231 passed, 6 skipped), 51 tests of the packaged program (5 skipped). They ran in two parts, because drive C: became full at test 65: test runs leave folders `milo-*` in the temp folder, clean your own from time to time. On the way a real fault was found and repaired: if the list of chats scrolled between the press and the first move of a drag, the browser dragged the chat beside it (`Shell.tsx`).
 
