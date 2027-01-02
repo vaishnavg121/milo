@@ -4,7 +4,7 @@ import { isDocument } from './autoSources';
 import { SKILL_LIMITS } from '../shared/skills';
 import type { CodingRuntime } from '../shared/antigravity';
 import { hasScreen, jobOf, kindsPart, librariesPart, PAGE_RULES } from './catalogue';
-import { isWebsite, kitGuide, kitOffer, SITE_RULES } from './siteKit';
+import { isWebsite, kitGuide, kitNote, kitOffer, SITE_RULES } from './siteKit';
 import { withoutFiles, wordsFor } from './skillForm';
 import type { GivenSkill, SkillOffer } from './skillService';
 import type { PluginOffer } from './autoPlugins';
@@ -299,6 +299,7 @@ export function polishRequest(run: AutoRun, seen: string | null) {
     section('The page in a browser (facts from Milo)', seen || ''),
     section('The agreed design', run.design || ''),
     section('What must be true of the finished product', list(run.acceptance || [])),
+    kitNote(run.kit),
     look ? `The design follows the guide ${look.name}. Hold the whole against what it teaches too, and say where the product still looks like any other of its kind: ${cut((look.teaches || look.about).replace(/\s+/g, ' '), 500)}` : '',
     'Settle every measured overlap and sideways scroll above first: they are real until you have looked. Then go through the sections one by one, the last as carefully as the first, on both widths. An elegant but timid result is not enough either: where the design promises character, it shows in every section, forms too.',
     'Compare it with the design, the acceptance list and the quality bar: hierarchy, spacing, alignment, type, colour, states, motion, phone width, texts, and whether it feels like one product. Look also for what a first-time user would stumble over.',
@@ -324,6 +325,7 @@ export function reviewRequest(run: AutoRun, step: AutoStep, attempt: AutoAttempt
     `# Now: judge the step “${step.title}”`,
     section('Goal', step.goal),
     `Done by ${attempt.byUser ? 'the user themselves' : attempt.pick.modelName}.`,
+    kitNote(run.kit),
     step.place ? 'It was done in a copy of the project of its own, which you cannot open. Everything it changed is below, and its pictures are where the facts of the page say.' : '',
     step.skills?.length ? `Its agent had these skills: ${step.skills.join(', ')}. Judge the result, not whether each of their rules was followed. Say in "skills" for each one whether the result shows the main points of what it teaches, so that Milo knows whether it helps:\n${(run.skills || []).filter((s) => s.on && step.skills!.includes(s.id)).map((s) => `- ${s.id}: ${cut((s.teaches || s.about).replace(/\s+/g, ' '), 260)}`).join('\n')}` : '',
     toolsOf(step).length ? `Its agent could use these plugins: ${toolsOf(step).join(', ')}. Say in "plugins" for each one whether its report or the result shows that it was used and of use.` : '',
@@ -440,6 +442,7 @@ export function testRequest(run: AutoRun, page: string | null = null, measured: 
     section('What was built', run.summary),
     section('What must be true of the finished product: check each one', list(run.acceptance || [])),
     section('The agreed design', run.design || ''),
+    kitNote(run.kit),
     section('Files from the user', references(run)),
     section('How much of the user’s documents is in the product (measured by Milo, row by row)', list(measured)),
     section('How to run it', run.howToRun),

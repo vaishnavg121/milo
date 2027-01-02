@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { isWebsite, kitGuide, kitOffer, putKit, readKit, SITE_FONTS } from '../../src/main/siteKit';
+import { isWebsite, kitGuide, kitOffer, putKit, readKit, SITE_FONTS, kitNote, twoScenes } from '../../src/main/siteKit';
 
 const SOURCE = path.resolve('resources/sitekit');
 
@@ -53,4 +53,18 @@ test('a builder hears only about what is there', () => {
   assert.match(both, /kit\/fonts\.css.*Archivo/);
   assert.doesNotMatch(both, /KIT\b|Newsreader/);
   assert.doesNotMatch(kitGuide({ scene: false, fonts: ['gloock'], at: 'kit' }), /site3d/);
+});
+
+test('nobody builds a second scene beside Milo’s, and whoever judges knows whose it is', () => {
+  const step = (prompt: string, files = ['index.html']) => ({ title: 'The page', goal: 'It stands', prompt, files });
+  const kit = { scene: true };
+  assert.match(twoScenes({ kit, steps: [step('Load kit/three/three.min.js and animate it.')] }), /Choose one/);
+  assert.match(twoScenes({ kit, steps: [step('Build it', ['index.html', 'kit/three/ScrollTrigger.min.js'])] }), /Choose one/);
+  assert.match(twoScenes({ kit, steps: [], prompt: 'Use GSAP for the camera.' }), /Choose one/);
+  assert.equal(twoScenes({ kit, steps: [step('Write no three.js of your own. Build the page with site3d.')] }), '');
+  assert.equal(twoScenes({ kit: { scene: false }, steps: [step('Use three.js')] }), '');
+  assert.equal(twoScenes({ steps: [step('Use three.js')] }), '');
+  assert.match(kitNote({ scene: true, fonts: ['fraunces'], at: 'kit' }), /Milo itself put the folder "kit"/);
+  assert.doesNotMatch(kitNote({ scene: false, fonts: ['fraunces'], at: 'kit' }), /site3d/);
+  assert.equal(kitNote(undefined), '');
 });

@@ -79,6 +79,19 @@ export type SiteKit = { scene: boolean; fonts: string[]; at: string };
 /** For whoever builds a page with it. */
 export const kitGuide = (kit: SiteKit) => [kit.scene ? GUIDE.replaceAll('KIT', path.posix.basename(kit.at)) : '', fontsPart(kit.fonts, path.posix.basename(kit.at))].filter(Boolean).join('\n\n');
 
+/** For whoever judges the work: the parts are Milo's, and the worker was told to use them. */
+export const kitNote = (kit: SiteKit | undefined) => (kit ? `Milo itself put the folder "${kit.at}" into the project, because the plan asked for it, and told the agents exactly how to use it. ${[
+  kit.scene ? '"site3d.js" and "site3d.css" make the 3D scene: <section data-scene> with the words in .say, and the numbers in scene.js, are the agreed way, and not an idea of the agent. Nobody writes three.js, GSAP or scroll listeners beside it, and no step may ask for that. When the scene is wrong, change the rows and parts in scene.js, the order of the sections or the words' : '',
+  kit.fonts.length ? '"fonts.css" loads its fonts' : ''].filter(Boolean).join('; ')}. The files in "${kit.at}" stay as they are.` : '');
+const OWN_3D = /\bthree(?:\.min|\.module)?\.js\b|\bgsap\b|scrolltrigger|webglrenderer|@react-three|orbitcontrols/i;
+/** A plan that takes Milo's scene and still lets somebody write one: the agents then work against each other. */
+export function twoScenes(plan: { kit?: { scene?: boolean | null } | null; steps?: object[] | null; prompt?: string | null }): string {
+  if (!plan.kit?.scene) return '';
+  // "No three.js of your own" is no such wish.
+  const said = JSON.stringify([plan.steps || [], plan.prompt || '']).split(/(?<=[.!?;])\s|\\n/).filter((s) => OWN_3D.test(s) && !/\b(?:no|not|never|without|instead of|don.t)\b/i.test(s));
+  return said.length ? `"kit" takes Milo's ready 3D scene, but the steps also let an agent write or load a scene of its own (${OWN_3D.exec(said[0])![0]}). Choose one. With "kit": {"scene": true}, one step makes index.html, style.css and scene.js with Milo's scene, and no step names three.js, GSAP or files for them.` : '';
+}
+
 /** The plan's wish, put right: only fonts that there are, and a folder inside the project. */
 export function readKit(wish: { scene?: boolean | null; fonts?: string[] | null; at?: string | null } | null | undefined): SiteKit | null {
   if (!wish) return null;

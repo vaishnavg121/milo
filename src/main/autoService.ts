@@ -14,7 +14,7 @@ import { AutoRouter, costOf, describeModel, newest, pointsOf, serviceUsage, type
 import { AutoScores, HARD_TRYOUT, hardFolder, judge, judgeHard, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
 import { projectMap } from './autoMap';
-import { putKit, readKit, SITE_FONTS } from './siteKit';
+import { putKit, readKit, twoScenes, SITE_FONTS } from './siteKit';
 import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
@@ -1676,7 +1676,7 @@ export class AutoService {
     if (run.options.routine && !run.steps.length) return this.planned(run, signal, run.options.routine);
     await this.readDocuments(run);
     const first = !run.steps.some((s) => s.attempts.length);
-    let asked = false;
+    let asked = false, askedScene = false;
     const most = run.options.agents ?? AUTO_AGENTS;
     let { offers, problem } = await this.skills.offers(run, signal);
     /** The conversation in which the lead asked Milo to look for skills. */
@@ -1686,6 +1686,8 @@ export class AutoService {
     const answer = () => this.lead(run, signal, request, autoPlanSchema, (p) => {
       if (looks(p)) return '';
       if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
+      const scenes = this.deps.siteKit && !askedScene ? twoScenes(p) : '';
+      if (scenes) return (askedScene = true), `${scenes} Give the whole plan again.`;
       // Asked about once: the user may have named a file for another reason.
       const lost = first && !asked && p.steps?.length ? namedFiles(run.statement).filter((f) => !JSON.stringify([p.steps, p.prompt]).includes(f)) : [];
       // Free models need many minutes for a plan, more than the waits would cost.
