@@ -2,6 +2,7 @@
 
 ## 0.11.0-stage-a.74
 
+- **A copy of everything in Milo, and the way back.** Settings, Data & Privacy, Copy and restore: your conversations, settings, facts, attached files and skills in one file, with a password if you want one. Bring it back here or on another computer. Milo checks the whole file first, and what was here before is put aside, so you can return to it.
 - **Text in the editor survives a crash.** If Milo or the computer stops in the middle, the files you had not saved come back with what you wrote. Nothing is saved over your file until you save it. Files that usually hold keys are left out.
 - **A pasted post now comes with its pictures in words.** Milo reads the words in them on your computer, and for free models a free model that can see says what they show.
 

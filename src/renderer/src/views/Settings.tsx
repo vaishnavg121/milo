@@ -39,6 +39,7 @@ import { defaultLayout } from '../../../shared/appearance';
 import { resetDockLayout } from '../../../shared/dock';
 import { NumberSetting } from '../components/NumberSetting';
 import { UpdateSettings } from '../components/MiloUpdate';
+import { BackupSettings } from '../components/BackupSettings';
 import { AdvancedSettings, DataPrivacySettings } from '../components/DataSettings';
 import { AgentLogo } from '../components/AgentLogo';
 import { settingsSections as allSections, findSettings, type SettingsSection } from '../settingsRegistry';
@@ -733,6 +734,7 @@ export function SettingsView({
           </div>
           <div hidden={section !== 'privacy'}>
             <DataPrivacySettings />
+            {!onPhone && <BackupSettings />}
             <SettingsGroup
               title="Connection privacy"
               description="Conversations and settings are stored locally. When you send a prompt, the selected runtime and provider receive its content and any selected context."

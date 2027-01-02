@@ -66,6 +66,8 @@ import { ApprovalMcpServer } from './approvalMcp';
 import { runtimeEnvironment, type RouteCredential } from './cliRuntimeEnv';
 import { validCodexLoginUrl } from './codexAppServer';
 import { storageView } from './storage';
+import { aboutBackup, approveRestore, beforeRestore, dropRestore, finishRestore, makeBackup, prepareRestore, undoRestore } from './backup';
+import { BACKUP_ENDING, type BackupState } from '../shared/backup';
 import { claudeSignInLink, cursorSignInLink, waitForLink } from './signInLink';
 import { isPlanRoute, runtimeLabel, type CliRoute, type CliRuntimeId } from '../shared/runtimes';
 import type { TerminalInfo } from '../shared/workspace';
@@ -592,6 +594,83 @@ async function quitMilo(update = false) {
   else if (windowHidden) openMilo();
   if (approvedClose) await goodbye();
   app.quit();
+}
+/** The copy that the user chose, until they bring it back or choose another. */
+let chosenCopy = '';
+let copying = false;
+/** One copy or restore at a time. */
+async function onlyOne<T>(work: () => Promise<T>) {
+  if (copying) throw Error('Milo is still busy with a copy.');
+  copying = true;
+  try { return await work(); } finally { copying = false; }
+}
+const copyFilter = () => [{ name: 'Copy of Milo', extensions: [BACKUP_ENDING] }];
+function makeCopy(password: string) {
+  return onlyOne(async () => {
+    if (repository.incognitoId()) throw Error('Close the incognito chat first. It must not get into a copy.');
+    const name = `Milo ${new Date().toLocaleDateString('sv')}.${BACKUP_ENDING}`;
+    const target = await dialog.showSaveDialog(mainWindow!, { title: 'Save a copy of everything in Milo', defaultPath: join(app.getPath('documents'), name), filters: copyFilter(), properties: ['showOverwriteConfirmation', 'dontAddToRecent'] });
+    if (target.canceled || !target.filePath) return null;
+    const about = await makeBackup(app.getPath('userData'), target.filePath, app.getVersion(), password);
+    repository.saveSetting('backup.last', { at: about.at, file: target.filePath });
+    return about;
+  });
+}
+/** Agents and unsaved files would lose their work, so a restore waits for them. */
+function readyToRestart() {
+  if (atWork().length) throw Error('Agents are still working. Wait for them or stop them first.');
+  if (dirtyFiles || terminals.count) throw Error('Save your files and close the terminals first.');
+}
+async function startAgain() {
+  approvedClose = true;
+  // In a test the program that started Milo starts it again.
+  if (!process.env.MILO_TEST_DATA) app.relaunch();
+  setTimeout(() => app.quit(), 300);
+}
+function restoreCopy(password: string) {
+  return onlyOne(async () => {
+    if (!chosenCopy) throw Error('Choose the copy first.');
+    readyToRestart();
+    const data = app.getPath('userData');
+    const about = await prepareRestore(data, chosenCopy, password);
+    const answer = await dialog.showMessageBox(mainWindow!, {
+      type: 'warning',
+      title: 'Bring this copy back?',
+      message: `Go back to ${new Date(about.at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}?`,
+      detail: `The copy is whole. It has ${about.conversations} ${about.conversations === 1 ? 'conversation' : 'conversations'}. It takes the place of everything in Milo now. Milo starts again. What is here now is put aside, and you can return to it in the same place.`,
+      buttons: ['Keep what is here', 'Bring it back'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (answer.response !== 1) { dropRestore(data); return false; }
+    try { readyToRestart(); } catch (e) { dropRestore(data); throw e; }
+    approveRestore(data, about.at);
+    await startAgain();
+    return true;
+  });
+}
+function restoreBefore() {
+  return onlyOne(async () => {
+    readyToRestart();
+    const at = beforeRestore(app.getPath('userData'));
+    if (!at) throw Error('Nothing from before a restore is there any more.');
+    const answer = await dialog.showMessageBox(mainWindow!, {
+      type: 'warning',
+      title: 'Return to what was here before?',
+      message: `Return to what was here until ${new Date(at).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}?`,
+      detail: 'Milo starts again. What is here now is put aside instead, so you can change your mind once more.',
+      buttons: ['Keep what is here', 'Return to it'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (answer.response !== 1) return false;
+    readyToRestart();
+    undoRestore(app.getPath('userData'));
+    await startAgain();
+    return true;
+  });
 }
 /** Before an update closes the window, it says so: otherwise Milo seems to have vanished. */
 async function goodbye() {
@@ -1903,6 +1982,22 @@ async function dispatch(operation: Operation, input: any) {
       };
     case 'app.storage':
       return storageView(app.getPath('userData'), join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode'));
+    case 'app.backup.state':
+      return { last: repository.setting<BackupState['last']>('backup.last', null), before: beforeRestore(app.getPath('userData')) };
+    case 'app.backup.make':
+      return makeCopy(input.password);
+    case 'app.backup.choose': {
+      const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose a copy of Milo', defaultPath: app.getPath('documents'), filters: copyFilter(), properties: ['openFile', 'dontAddToRecent'] });
+      if (chosen.canceled || !chosen.filePaths[0]) return null;
+      chosenCopy = '';
+      const about = await aboutBackup(chosen.filePaths[0]);
+      chosenCopy = chosen.filePaths[0];
+      return about;
+    }
+    case 'app.backup.restore':
+      return restoreCopy(input.password);
+    case 'app.backup.undo':
+      return restoreBefore();
     case 'app.openFolder': {
       const target = input.target === 'data' ? app.getPath('userData') : applicationLogs.directory;
       const error = await shell.openPath(target);
@@ -2753,6 +2848,15 @@ if (ownInstance)
     .then(async () => {
       mkdirSync(app.getPath('userData'), { recursive: true });
       applicationLogs = new ApplicationLogs(app.getPath('userData'), new Set(Object.keys(schemas)));
+      // A copy that the user brought back takes its place before anything is opened. Nothing else may start when that stops halfway.
+      try {
+        finishRestore(app.getPath('userData'));
+      } catch (e) {
+        dialog.showErrorBox('Milo could not finish bringing back your copy', `Another program may hold a file of Milo. Close it or restart the computer, and then open Milo again: it goes on where it was. Nothing is lost.\n\n${(e as Error).message}`);
+        approvedClose = true;
+        app.exit(1);
+        return;
+      }
       repository = new Repository(join(app.getPath('userData'), 'milo.sqlite3'));
       workspace = new WorkspaceService(repository);
       const own = ['auto-work', 'team-work'].map((n) => join(app.getPath('userData'), n).toLowerCase() + sep);

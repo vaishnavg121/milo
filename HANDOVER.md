@@ -68,7 +68,7 @@ Last updated: 2027-01-03, version in `package.json`: **0.11.0-stage-a.72** (not 
 | `main` and the public download | 0.11.0-stage-a.71 (PR 85, merge `bb52f15`), Windows `v0.11.0-stage-a.71`, 236,001,689 bytes, SHA-256 `B2F61920…3FA01F`, downloaded again and identical. `README.md` links to it. |
 | Phone app | `phone-v0.1.322`, built from `bb52f15`; package, version and signing key checked. |
 | Next to publish | a.72 from `claude/theme-preview`: the small window in Appearance plays every change, the palettes stand in two menus (kind, then palette), the GitHub widget of the phone can have its own colours, and `NearDoor.open` looks for a free port at random (Windows can reserve hundreds in a row). Built; `moving`, `flow` and the two phone tests of it pass. Open: the owner's yes to the pictures, then the full window tests, the installer and the release. Not tested: the widget on a real phone. A walkthrough for new users and an intro for GitHub are being designed apart from this folder. Never run two Milos beside DaVinci Resolve, and watch the space on drive C:. |
-| Newest work | Branch `claude/walkthrough`, on top of `claude/theme-preview`, becomes a.73: the walkthrough for new users (FEATURES.md 28). Code and words are in; open: its window tests on computer and phone (the phone test is added when the run of a.72 is over), the version number. The owner allowed on 3 January to publish a.72 and the walkthrough once all tests pass. Branch `claude/open-points` on top of it, becomes a.74: unsaved editor text survives a crash, pictures of a pasted post in words; open: a real try of the second, and the window test for the crash (it waits until the run of a.72 is over). Not built yet: a look-up of facts that agents can call themselves, and facts as pages in the vault. |
+| Newest work | Branch `claude/walkthrough`, on top of `claude/theme-preview`, becomes a.73: the walkthrough for new users (FEATURES.md 28). Code and words are in; open: its window tests on computer and phone (the phone test is added when the run of a.72 is over), the version number. The owner allowed on 3 January to publish a.72 and the walkthrough once all tests pass. Branch `claude/open-points` on top of it, becomes a.74: copy and restore (`backup.ts`, FEATURES.md 29), unsaved editor text survives a crash, pictures of a pasted post in words; open: a real try of the second, and the window test for the crash (it waits until the run of a.72 is over). Not built yet: a look-up of facts that agents can call themselves, and facts as pages in the vault. |
 
 ### The chain of branches
 
@@ -126,7 +126,7 @@ For every finished version: raise it, run the tests, merge with a normal merge c
 
 - Codex 0.172.0 wraps a command in `powershell.exe -Command "… \"path\" …"`. `readsOnly` in `approvalPolicy.ts` cannot read the escaped quotes, so Milo asks before Codex reads the
   conversation's own record, which should need no question. Harmless but annoying. The Codex test of `tests/live/contextWire.test.ts` shows it; it failed in a.32 already.
-- Before Milo is sold: signed installers, a license, backup and restore, recovery of unsaved editor text after a crash,
+- Before Milo is sold: signed installers, a license,
   and one place to review and undo what a task changed.
 - Cursor in Work mode (its edit tool can write outside the open folder without asking) and Antigravity as a running agent.
 - OpenCode 1.x. Only version 2 and newer works.
@@ -137,7 +137,7 @@ For every finished version: raise it, run the tests, merge with a normal merge c
 - **The Obsidian vault in Milo mode.** Turning old exported chats into a vault is another project with a repository of its own: don't start it here, don't change it.
   The owner's real vault is filled there. Milo's tests use made-up vaults only.
 - Suggested on 2026-12-29 for later, not decided: four or five small test projects in every setup of Milo mode, with measurements; notifications when the phone app is closed;
-  a guide for setting up; a test on a clean computer; reports of problems; and from the list above backup, recovery and undo.
+  a guide for setting up; a test on a clean computer; reports of problems; and from the list above undo.
 - Ideas that were only suggested: going back to an earlier message with its files, a numbered stream of changes instead of
   polling, a general connection for any ACP agent.
 

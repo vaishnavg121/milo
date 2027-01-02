@@ -223,6 +223,13 @@ export interface Operations
   'preferences.update': { input: Partial<Preferences>; output: Preferences };
   'app.info': { input: undefined; output: AppInfo };
   'app.storage': { input: undefined; output: import('./storage').StorageView };
+  'app.backup.state': { input: undefined; output: import('./backup').BackupState };
+  /** Asks where, and writes a copy of everything in Milo. Null: nothing was chosen. */
+  'app.backup.make': { input: { password: string }; output: import('./backup').BackupAbout | null };
+  'app.backup.choose': { input: undefined; output: import('./backup').BackupAbout | null };
+  /** Looks at the chosen copy in full, asks, and starts Milo again with it. False: the user said no. */
+  'app.backup.restore': { input: { password: string }; output: boolean };
+  'app.backup.undo': { input: undefined; output: boolean };
   'app.openFolder': { input: { target: 'data' | 'logs' }; output: boolean };
   'app.diagnostics': {
     input: undefined;

@@ -22,6 +22,8 @@ export const defaults: Preferences = {
   sidebarCollapsed: false,
   sendWithEnter: true,
 };
+/** The newest form of the database that this Milo knows. */
+export const NEWEST = 9;
 export const migration1 = `
   CREATE TABLE projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', directory TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
   CREATE TABLE chats(id TEXT PRIMARY KEY, title TEXT NOT NULL, projectId TEXT REFERENCES projects(id) ON DELETE SET NULL, pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0,1)), createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
@@ -368,7 +370,7 @@ export class Repository {
     this.db = new DatabaseSync(filename);
     this.db.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;');
     const version = Number(this.get<{ user_version: number }>('PRAGMA user_version')?.user_version);
-    if (version > 9) {
+    if (version > NEWEST) {
       this.db.close();
       throw new Error('This Milo database requires a newer application version.');
     }

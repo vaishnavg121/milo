@@ -567,3 +567,15 @@ project, in the setup, in a running project and on the phone. Settings (`jev.pic
 chooses Milo, and the key stays saved. Its key lies in DPAPI storage. Settings has a playground
 and a journal. Files: `jevService.ts`, `src/shared/jev.ts`, `JevSettings.tsx`. The old simulator (`autoLab.ts`, `AutoModeLab.tsx`) and preview (`autoMode.ts`) still
 exist and never start an agent.
+
+## 29. Copy and restore
+
+Settings, Data & Privacy, “Copy and restore” (`src/main/backup.ts`, `BackupSettings.tsx`, `src/shared/backup.ts`), on the computer only. One file `*.milo-backup` with the
+databases `milo.sqlite3` and `facts.sqlite3` (written by SQLite's `VACUUM INTO` while Milo works on) and the folders `attachments`, `material`, `skills`, `fonts`, `icon`. Not in it: everything in
+`credentials`, downloaded models, work copies, indexes that Milo can build again, and the folders of projects. An open incognito chat has to be closed first.
+
+- The file: a name, one line about it, the packed parts, a proof at the end (SHA-256, or the tag of AES-256-GCM when there is a password; scrypt makes the key). The line is covered by the proof.
+- Bringing it back unpacks it into `restore-ready` beside Milo's data, checks the proof, the names, the sizes, the database and its version, and only then asks. The change itself happens at the
+  next start before the database is opened (`finishRestore`), by renaming only. Ended in the middle, the next start goes on. What was here goes to `before-restore` and can be exchanged back; the next
+  restore replaces it.
+- It refuses while agents work, files are unsaved or terminals are open.

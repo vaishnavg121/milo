@@ -163,6 +163,12 @@ export const settingsRegistry = [
   },
   {
     section: 'privacy',
+    label: 'Copy and restore',
+    keywords: 'backup back up restore copy save everything move new computer password undo',
+    selector: '#backup',
+  },
+  {
+    section: 'privacy',
     label: 'Application data location',
     keywords: 'local sqlite folder copy path export privacy',
     selector: '#data-location',

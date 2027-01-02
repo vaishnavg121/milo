@@ -132,6 +132,7 @@ const operations: Operation[] = [
   'phone.view', 'phone.configure', 'phone.deploy', 'phone.invite', 'phone.confirm', 'phone.remove', 'phone.windows',
   'app.info',
   'app.storage',
+  'app.backup.state', 'app.backup.make', 'app.backup.choose', 'app.backup.restore', 'app.backup.undo',
   'app.openFolder',
   'app.diagnostics',
   'app.zoom',
