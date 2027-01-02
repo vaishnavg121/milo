@@ -66,7 +66,7 @@ test('an agent hears neither the subject nor the note, and a greeting brings not
 });
 test('an agent gets a fitting fact once in a conversation, and nothing where it may not', async () => {
   const f = settled();
-  f.offer(['Prefers dark pages with few colours', 'Uses Python and TypeScript', 'Keeps a dark secret about Rahul'].map(from));
+  f.offer(['Prefers dark pages with few colours', 'Keeps a dark secret about Rahul'].map(from));
   const store = new Map<string, unknown>();
   const repo = { setting: <T>(k: string, or: T) => (store.has(k) ? (store.get(k) as T) : or), saveSetting: (k: string, v: unknown) => void store.set(k, v) };
   let changed = 0;
@@ -89,4 +89,13 @@ test('a fact that may be private waits for its yes, also long after the first fi
   f.offer([from('Works from a hostel room'), from('Likes dense tables with sorting')]);
   assert.deepEqual(f.view().waits.map((x) => x.text), ['Works from a hostel room']);
   assert.ok(f.view().open.some((x) => x.text === 'Likes dense tables with sorting'));
+});
+test('a request gets the facts of its kind of work, also without a word in common', () => {
+  const f = settled();
+  f.offer(['Uses pnpm instead of npm', 'Needs clean code without comments', 'Codes in small functions', 'Tests every function', 'Keeps files short', 'Dislikes gradients', 'Prefers short answers', 'Wants a draft before the final version'].map(from));
+  const got = (asked: string) => f.find(asked).map((x) => x.text);
+  assert.ok(got('Make me a landing page for my bakery').includes('Dislikes gradients'), 'five facts about code do not push it out');
+  assert.ok(got('Fix the login bug').includes('Needs clean code without comments') && !got('Fix the login bug').includes('Dislikes gradients'));
+  assert.deepEqual(got('What is the capital of Peru?'), ['Prefers short answers']);
+  assert.ok(got('Write a cover letter').includes('Wants a draft before the final version') && !got('Write a cover letter').includes('Uses pnpm instead of npm'));
 });

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { areaFit, wantedIn, type Area } from './factAreas';
 import { match, sameMeaning } from '../memoryMatch';
 import { held, type Held } from './factFilter';
 
@@ -84,9 +85,15 @@ export class Facts {
   /** The facts that fit some words. Empty when nothing fits; an agent is never told that something was held back. */
   find(words: string, most = WITH_MESSAGE, without: string[] = []): OpenFact[] {
     const there = this.free().filter((f) => !without.includes(f.text));
-    const rated = match(there.map((f) => f.text), words);
+    const rated = match(there.map((f) => f.text), words), wanted = wantedIn(words);
+    // Each next one of the same kind counts less, so that five facts about code do not push out the one about colours.
+    const seen = new Map<Area, number>();
     return there
-      .map((f, i) => ({ f, score: rated[i].score }))
+      .map((f, i) => {
+        const fit = areaFit(f.text, wanted), nth = fit ? seen.get(fit.area) || 0 : 0;
+        if (fit) seen.set(fit.area, nth + 1);
+        return { f, score: rated[i].score + (fit ? fit.weight / (1 + nth) : 0) };
+      })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, most)

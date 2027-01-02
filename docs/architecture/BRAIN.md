@@ -64,9 +64,9 @@ and it can be taken back. A key, a password or an ID number is never written dow
 They are not told that something was held back. `factMaker.ts` asks for facts after the diary of a day, by the same
 models that may read the diary's chats. It reads only messages that the user wrote: what an assistant, a website or a file said can't become a lasting fact.
 
-`factGiver.ts` adds up to five open facts that share words with the message, each once in a conversation. They go to the user's own conversations only: not to helpers, side chats, Milo mode or incognito chats, not to a
+`factGiver.ts` adds up to five open facts to a message, each once in a conversation: those that share words with it, and those of its kind of work (`factAreas.ts`). By shared words alone, nine of nine ordinary requests such as “Make me a landing page” got none. They go to the user's own conversations only: not to helpers, side chats, Milo mode or incognito chats, not to a
 service that may learn from chats, and not to an account that the user refused for notes. The chat shows “1 fact about how you work”. One switch, off at first, turns the finding and the giving on.
-**Not built:** a look-up that agents call themselves, facts as pages in the vault, and drawing in the picture who read what. **Not tried:** a real model that looks for facts. The filter looks again at every reading, so a stricter one also counts for what is open already.
+**Not built:** a look-up that agents call themselves, facts as pages in the vault, and drawing in the picture who read what. The look-up was put back on 2 January: fitting facts arrive on their own, and a tool costs tokens in every conversation. The filter looks again at every reading, so a stricter one also counts for what is open already.
 
 ## Checked, and not
 
