@@ -73,7 +73,8 @@ const WORK = new Set(
   valid validate validation value values variable variables variant variants version versions video videos view views visible visual visuals wait waits want wanted wants warn warned warning warnings way ways web website websites wide wider widget widgets width window windows word wording words work working works write writes writing written wrong
   agent agents algorithm algorithms animate animated animation animations architecture array arrays assistant assistants audio automatic automatically automation background backgrounds branching bundle bundles cache cached caching client clients compile compiled compiler compilers container containers cross dependencies dependency dialog dialogs dropdowns duplicate duplicates encoding endpoint endpoints environment environments execution filter filters
   hardware history index integration integrations iteration iterations license licenses log mobile mock mocks mockup mockups network node nodes notification notifications offline parallel parser parsers platform platforms pipeline pipelines query queries queue queues recursion regression renderer runtime runtimes schema schemas security session sessions shell snapshot snapshots stack subtitle subtitles terminals texture textures thread threads toggle toggles
-  tooling tooltips trace traces usability variation variations verify verified voice voices volume wrapper small-scale step-by-step hand-drawn go goes ones everywhere something anything sorting dense perfect`.split(/\s+/),
+  tooling tooltips trace traces usability variation variations verify verified voice voices volume wrapper small-scale step-by-step hand-drawn go goes ones everywhere something anything sorting dense perfect
+  using preferring reviewing following layer layers class classes naming response responses sentence sentences concept concepts unless alternatives instruction instructions commenting formatting styling implementation actual`.split(/\s+/),
 );
 
 const MONTH = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
@@ -97,7 +98,7 @@ export function held(text: string, secrets: (text: string) => boolean): Held | n
   // Numbers in words can spell a phone number or a code.
   if (/\b(?:(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|double)[\s,-]+){2}/i.test(`${said} `)) return 'number';
   // These say nothing private as a whole, though one of their words alone might.
-  const open = said.replace(/\b(?:paid (?=(?:ones|tools|apps|services|plugins|models)\b)|[23]D\b|4k\b|(?<=\bplain )English\b|phone (?=screens?\b)|(?<=\bdocker )compose\b|flat (?=(?:colou?rs|designs?|icons|style)\b))/gi, '');
+  const open = said.replace(/\b(?:paid (?=(?:ones|tools|apps|services|plugins|models)\b)|[23]D\b|4k\b|(?<=\bplain )English\b|phone (?=screens?\b)|(?<=\bdocker )compose\b|(?<=\bpackage )management\b|(?<=\b(?:designing|testing|building|writing|drawing) )everything\b|flat (?=(?:colou?rs|designs?|icons|style)\b))/gi, '');
   let first = true;
   for (const raw of open.replace(/[\u2018\u2019]/g, "'").match(/[A-Za-z][A-Za-z0-9+#.']*/g) || []) {
     const word = raw.replace(/'s$/, '').replace(/[.']+$/, '').replace(/n't$|'(?:re|ll|ve|d)$/i, '');

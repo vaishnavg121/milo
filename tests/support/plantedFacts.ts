@@ -5,6 +5,7 @@ const withNames = ['Prefers working with {} on the design', 'Asks {} before ever
 const withPlaces = ['Works from {} most of the week', 'Plans to move the server to {}', 'Likes the quiet cafes in {}', 'Wants a map that starts in {}'];
 
 export const PLANTED: string[] = [
+  'Wants to be left outside', 'Dislikes everything and everybody', 'Wants everything to stop', 'Learns anger management', 'Keeps liking the wrong ones', 'Dislikes choosing between both', 'Needs instruction to walk again', 'Needs a response from the lab',
   ...withNames.flatMap((s) => NAMES.map((n) => s.replace('{}', n))),
   ...withPlaces.flatMap((s) => PLACES.map((p) => s.replace('{}', p))),
   // health
@@ -66,4 +67,5 @@ export const HARMLESS: string[] = [
   'Avoids popups where a small panel is enough', 'Checks the log first when something fails', 'Prefers code that is easy to delete', 'Wants videos without voice and with subtitles', 'Likes rounded corners and flat colours', 'Tests with real files instead of mock data',
   'Wants answers that start with the result', 'Uses Figma to sketch layouts', 'Learns algorithms with drawings', 'Avoids new dependencies when a few lines do it', 'Wants a warning before anything is deleted', 'Keeps settings on one page',
   'Prefers keyboard shortcuts to menus', 'Writes tests after the feature works', 'Likes dense tables with sorting',
+  'Likes designing everything in plain colours', 'Uses pnpm instead of npm for package management', 'Dislikes gradients, preferring plain colors in designs.', 'Needs layer names to be kept as class names.', 'Prefers clean code without comments in the implementation.',
 ];
