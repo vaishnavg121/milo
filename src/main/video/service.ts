@@ -1039,7 +1039,7 @@ export class VideoService {
     if (faults.some((f) => /stopped answering|did not load|empty at the end/.test(f))) throw Error(`“${s.title}” could not be drawn: ${faults[0]} Say what it should show in other words, or go on with another model.`);
     return best!;
   }
-  /** Videos for which nobody who sees pictures is there now. */
+  /** Videos for which nobody who sees pictures had time. Each further picture is shown around, but nobody is waited for. */
   private unseen = new Set<string>();
   /** A scene of a painted film: a model is the director, another one paints, and Milo moves the pictures. */
   private async directed(v: Own, s: VideoScene, chatId: string, parts: string, lookFile: string, look: string | null, signal: AbortSignal, doing: (what: string) => void): Promise<Drawn> {
@@ -1087,7 +1087,7 @@ export class VideoService {
           await rm(file, { force: true });
           continue;
         }
-        const looked = this.unseen.has(v.id) ? null : await this.ask(v, v.chatId, `Looks at a picture of “${s.title}”`, lookedRequest(shot, v.painted), lookedSchema, () => '', signal, [file], PATIENCE_LOOK).catch((e) => {
+        const looked = await this.ask(v, v.chatId, `Looks at a picture of “${s.title}”`, lookedRequest(shot, v.painted), lookedSchema, () => '', signal, [file], this.unseen.has(v.id) ? 0 : PATIENCE_LOOK).catch((e) => {
           signal.throwIfAborted();
           console.warn('Milo: nobody looked at a painted picture:', first(e));
           this.unseen.add(v.id);

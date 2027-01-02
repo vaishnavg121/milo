@@ -128,10 +128,10 @@ export function wrongShots(shots: Shot[], seconds: number): string {
   const twice = shots.findIndex((s, i) => i > 0 && s.view === shots[i - 1].view);
   return twice > 0 ? `Shots ${twice} and ${twice + 1} both have the view “${shots[twice].view}”. Two shots after one another need different ones.` : '';
 }
-export const PAINTED_LAYOUT = (people: string[], least = 1) => `The arrangement:
+export const PAINTED_LAYOUT = (people: string[], least = 1, tall = true) => `The arrangement:
 { "layout": "painted", "title": "", "shots": [{ "view": "face", "picture": "…", "camera": "in", "weather": "none", "hit": "none", "way": 0, "on": "…" }] }
 - "shots": ${least} to ${MOST_SHOTS} painted pictures after one another with straight cuts. In a quiet scene each stays for two to three and a half seconds. A fight has four to six: the eyes or the stance, somebody rushes, the blow, the moment it lands, and how it is quiet afterwards.
-- "view": ${Object.entries(VIEWS).map(([k, x]) => `${k} (${x.about})`).join(', ')}. Never the same twice in a row. A good scene goes from far to near or from near to far: a hand or a thing, then the face that reacts, then where it is.
+- "view": ${Object.entries(VIEWS).filter(([k]) => !tall || k !== 'eyes').map(([k, x]) => `${k} (${x.about})`).join(', ')}. Never the same twice in a row. A good scene goes from far to near or from near to far: a hand or a thing, then the face that reacts, then where it is.
 - "picture": 20 to 60 words in English for the painter, who sees nothing but this. Begin with the angle (from below, from above, from the side), then who does what and with which face, what is in front and what is behind, and the light. One moment, one action, nobody twice, and only what fits into the view: no boots in a face. ${people.length ? `Call people only by their names (${people.join(', ')}): Milo puts in how they look, so never describe their hair or clothes. In the view thing a name becomes only “a girl” or the like.` : 'Nobody is in this film.'} Hands and feet are hard to paint: show them only where they matter. No writing, no screens with words, no film titles, no names of artists, studios or works.
 - "camera": in or out (slowly nearer or back), left, right, up or down (travels), push (fast, then holds; for a sudden moment), still.
 - "weather": ${WEATHERS.join(', ')}: it falls in front of the picture, so it must suit the place and stay the same while the place does.
@@ -149,7 +149,7 @@ This is scene ${v.scenes.indexOf(scene) + 1} of ${v.scenes.length}, “${scene.t
 What should be seen: ${scene.show}
 ${said.length ? `The voice says: “${scene.say}”` : 'Nobody speaks in this scene.'}
 ${scene.wish ? `The person asked for this change: ${scene.wish}\n` : ''}${used.length ? `Shots of the other scenes: ${used.map((u) => `“${u.slice(0, 110)}”`).join('; ')}. Take other sizes and angles.\n` : ''}${before ? `The scene before ends with: “${before.shots.at(-1)!.picture.slice(0, 300)}”. Cut to something of another size.\n` : ''}
-${PAINTED_LAYOUT(c.people.map((p) => p.name), fewest(scene.seconds!))}
+${PAINTED_LAYOUT(c.people.map((p) => p.name), fewest(scene.seconds!), v.shape === 'tall')}
 ${now ? `\nThis scene as it is now:\n${JSON.stringify(now)}\n` : ''}${problems.length ? `\nThis has to be better:\n${problems.map((p) => `- ${p}`).join('\n')}\n` : ''}
 Answer with one JSON object and nothing else:
 { "scene": { "layout": "painted", … } }`;
