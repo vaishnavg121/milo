@@ -28,7 +28,7 @@ export function BrainFacts({ close }: { close: () => void }) {
   );
   return (
     <Dialog title="What agents may know" close={close} className="known-facts">
-      <p>Agents never get your notes. They can get short facts about how you work, such as “Wants small changes, each one tested”. The agents you use and the companies behind them can read a fact that you allow.</p>
+      <p>Agents never get your notes. They can get short facts about how you work, such as “Wants small changes, each one tested”. The agents you use and the companies behind them can read the facts they get.</p>
       {view && (
         <label className="brain-switch">
           <span>Find such facts and give them to agents</span>
