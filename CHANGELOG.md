@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.72
+
+- **The small window in Appearance plays every change.** Light or dark, other colours, another palette, another background, and Undo: each comes over it in the way you chose for light and dark. The small Milo in it takes the new colours too.
+- **Colours in two menus.** First the kind, such as one tone, two tones or three tones, then the palettes of that kind. The search still goes through all of them.
+- **The GitHub widget on your phone can have its own colours,** whatever Milo's theme is: Home, Arrange widgets. Without a choice it stays the same as the app.
+- **A phone finds its computer more reliably** when another program uses Milo's usual port.
+
 ## 0.11.0-stage-a.71
 
 - **Paste the link of a public post into any chat.** Milo reads it without an account and gives it to the agent: LinkedIn, X, Instagram, Threads, Facebook, YouTube, Bluesky and more. In Work and Milo mode agents also see its pictures and hear its film. When a site says no, Milo says so.

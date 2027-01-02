@@ -21,6 +21,7 @@ export async function openPage(page: Page, ...titles: string[]) {
 /** Picks a palette in Settings > Appearance, and uses it. */
 export async function pickTheme(page: Page, name: string) {
   await page.getByRole('button', { name: /^Palette: / }).click();
+  await page.getByLabel('Search all palettes').fill(name);
   await page.getByRole('option', { name, exact: true }).click();
   await useLook(page);
 }

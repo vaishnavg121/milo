@@ -100,6 +100,32 @@ test('dots move behind the start page and the chats, hold still for words, and c
     await expect(page.locator('.look-layer')).toHaveCount(2);
     await shot(page, 'moving-try');
     await expect(page.locator('.look-layer')).toHaveCount(1, { timeout: 8000 });
+    // So does every other choice: light or dark, the kind of colours and the palette.
+    const plays = async (name: string) => {
+      await expect(page.locator('.look-layer')).toHaveCount(2);
+      await page.waitForTimeout(900);
+      await shot(page, `plays-${name}`);
+      await expect(page.locator('.look-layer')).toHaveCount(1, { timeout: 8000 });
+    };
+    await page.getByRole('group', { name: 'Appearance mode' }).getByRole('button', { name: 'Light', exact: true }).click();
+    await plays('light');
+    await page.getByRole('button', { name: 'Try the change of light and dark' }).first().click();
+    await plays('button');
+    await page.getByRole('button', { name: /^Colours: / }).click();
+    await page.waitForTimeout(400);
+    await shot(page, 'kinds');
+    await page.getByRole('option', { name: 'Two tones', exact: true }).click();
+    await plays('kind');
+    await expect(page.getByRole('button', { name: 'Palette: Smoky Lavender' })).toBeVisible();
+    await page.getByRole('button', { name: /^Palette: / }).click();
+    await expect(page.getByRole('listbox', { name: 'Palette' }).getByRole('group')).toHaveCount(1);
+    await page.waitForTimeout(400);
+    await shot(page, 'palettes-of-kind');
+    await page.getByRole('option', { name: 'Sage & Clay', exact: true }).click();
+    await plays('palette');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await plays('undo');
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme!);
     await shot(page, 'moving-light-dark');
   } finally {
@@ -128,7 +154,7 @@ test('a palette is found by its name, and the sun and moon change the theme from
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: /^Palette: / }).click();
-    await page.getByLabel('Search palettes').fill('pine');
+    await page.getByLabel('Search all palettes').fill('pine');
     await expect(page.getByRole('listbox', { name: 'Palette' }).getByRole('option')).toHaveText(['Pine Forest', 'Coral & Pine']);
     await page.getByRole('option', { name: 'Pine Forest' }).click();
     await expect(root).not.toHaveAttribute('data-palette', 'pine-forest');

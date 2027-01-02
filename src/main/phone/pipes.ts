@@ -86,7 +86,8 @@ export class NearDoor {
       finder = await listenForSearch((server.address() as AddressInfo).port);
       // Windows keeps some ports for itself, for UDP only. Any other port does as well, unless phones know this one.
       for (let i = 0; i < 10 && !finder && (server.address() as AddressInfo).port !== port; i++) {
-        const next = await listen(0);
+        // Not simply the next free one: Windows hands them out in a row, and it keeps hundreds in a row too.
+        const next = await listen(20_000 + Math.floor(Math.random() * 28_000)).catch(() => listen(0));
         server.close();
         server = next;
         finder = await listenForSearch((server.address() as AddressInfo).port);

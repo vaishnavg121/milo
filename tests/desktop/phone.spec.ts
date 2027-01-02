@@ -877,6 +877,19 @@ test('The sidebar, the files of a project and the settings', async () => {
     const home = sections.getByRole('button', { name: 'Home' });
     await home.click();
     await phone.getByRole('button', { name: 'Add widgets' }).click();
+    const colours = phone.getByRole('region', { name: 'Colours of the GitHub widget' });
+    const ground = () => colours.getByRole('img').evaluate((el) => getComputedStyle(el).backgroundColor);
+    const same = await ground();
+    await colours.getByRole('button', { name: 'Widget colours: Same as the app' }).click();
+    await phone.getByRole('dialog', { name: 'Widget colours' }).getByRole('option', { name: 'Sunset', exact: true }).click();
+    await phone.getByRole('dialog', { name: 'Widget colours' }).getByRole('button', { name: 'Close' }).click();
+    await colours.getByRole('button', { name: 'Light', exact: true }).click();
+    await expect.poll(ground).not.toBe(same);
+    if (shots) (await colours.scrollIntoViewIfNeeded(), await phone.waitForTimeout(500), await phone.screenshot({ path: path.join(shots, 'widget-colours.png') }));
+    await colours.getByRole('button', { name: 'Widget colours: Sunset' }).click();
+    await phone.getByRole('dialog', { name: 'Widget colours' }).getByRole('option', { name: 'Same as the app' }).click();
+    await phone.getByRole('dialog', { name: 'Widget colours' }).getByRole('button', { name: 'Close' }).click();
+    await expect.poll(ground).toBe(same);
     const cards = phone.getByRole('dialog', { name: 'Home widgets' });
     for (const name of ['Projects', 'Agents at work', 'Plan usage', 'GitHub']) {
       await cards.getByRole('button', { name: `Add ${name}` }).click();
@@ -1968,6 +1981,8 @@ test('A look is tried in the small window on the phone first, and both change on
     const view = (await phone.getByRole('group', { name: 'Preview' }).boundingBox())!, over = (await sheet.boundingBox())!;
     expect(view.y + view.height).toBeLessThanOrEqual(over.y + 1);
     expect(view.y).toBeGreaterThanOrEqual(0);
+    await expect(phone.locator('.look-layer')).toHaveCount(2);
+    await phone.waitForTimeout(600);
     await shot('palette');
     expect(await html(phone).getAttribute('data-palette')).toBe(was);
     await sheet.getByRole('button', { name: 'Close' }).click();

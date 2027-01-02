@@ -160,7 +160,7 @@ test('presets have one, two or three tones, and Milo’s icon takes their colour
     await pickTheme(page, 'Milo');
     await expect.poll(icons).toEqual([]);
     // One's own colours start with the ones in use.
-    await page.getByRole('button', { name: /^Palette: / }).click();
+    await page.getByRole('button', { name: /^Colours: / }).click();
     await page.getByRole('option', { name: 'My own colours' }).click();
     await expect.poll(async () => (await studio()).palette).toBe('custom');
     await expect(page.getByLabel('Primary accent color')).toBeVisible();

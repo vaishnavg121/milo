@@ -485,6 +485,7 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
   in front, with a low battery and with reduced motion. WebGL in two passes: one pixel for each dot first, then the page only looks its dots up. Measured on the owner's
   laptop at full size, Intel graphics: 38% of the graphics chip with everything in one pass at 30 pictures a second, 4% now at 8 (5 on battery). What is left is the browser
   putting the window together again with every picture, so fewer pictures are the only thing that saves more.
+- **Every change plays (a.72):** `show` in `LookChooser.tsx` lays the look before and the look after over each other in the small window and plays the chosen spread, for every choice and for Undo. `PaletteMenus` has one menu for the kind of colours and one for its palettes; the search goes through all. On the phone `graphTheme.ts` keeps colours for the GitHub widget alone (`look.github` in `HomeWidget.java`).
 - **Trying a look (a.68):** Settings > Appearance begins with a small Milo window (`LookChooser.tsx`), three menus and “Use this look”. A palette, a moving background and a change of light and dark
   are shown there under the pointer, or after a tap on the phone; the real theme changes only with the button. An open menu never covers the small window. The phone saves to an older Milo on the computer too
   (`studioForOlder` in `appearance.ts`): that one gets the colours, and the phone keeps the rest.

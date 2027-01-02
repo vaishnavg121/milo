@@ -119,6 +119,12 @@ public abstract class HomeWidget extends AppWidgetProvider {
         return view;
     }
 
+    /** The colours of the theme, or those that the user chose for this widget alone. */
+    private static JSONObject look(WidgetStore store, String kind) {
+        JSONObject all = store.look(), own = all.optJSONObject(kind);
+        return own == null ? all : own;
+    }
+
     private static boolean days(WidgetStore store, String kind) {
         JSONObject data = store.widget(kind);
         return data != null && data.has("days");
@@ -126,7 +132,7 @@ public abstract class HomeWidget extends AppWidgetProvider {
 
     /** The days fill the widget. Everything else is one quiet line below them. */
     private static RemoteViews gitHub(Context context, WidgetStore store, int wide, int high, boolean looking) {
-        JSONObject data = store.widget("github"), look = store.look();
+        JSONObject data = store.widget("github"), look = look(store, "github");
         int quiet = colour(look, "quiet", "#98a49b");
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget_graph);
         view.setInt(R.id.ground, "setColorFilter", colour(look, "ground", "#1b211d"));
@@ -152,7 +158,7 @@ public abstract class HomeWidget extends AppWidgetProvider {
     }
 
     private static RemoteViews list(Context context, WidgetStore store, int kind, int wide, int high, boolean looking) throws Exception {
-        JSONObject data = store.widget(KINDS[kind]), look = store.look();
+        JSONObject data = store.widget(KINDS[kind]), look = look(store, KINDS[kind]);
         int text = colour(look, "text", "#e9efe9"), quiet = colour(look, "quiet", "#98a49b"), low = colour(look, "low", "#e0635c");
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.widget);
         view.setInt(R.id.ground, "setColorFilter", colour(look, "ground", "#1b211d"));

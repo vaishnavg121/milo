@@ -4,11 +4,12 @@ import { INK } from '../../src/renderer/src/mascot/Milo';
 import { HEIGHT, pose, STILL, WIDTH } from '../../src/renderer/src/mascot/sprite';
 import { base64url } from '../../src/shared/phone';
 import { pairing, usePlace } from './bridge';
+import { graphColours, useGraphTheme } from './graphTheme';
 import { gather, type HomeScreenData, type HomeScreenKind } from './homeScreen';
 import { isApp } from './native';
 
 /** Milo's colours as `#rrggbb`, and Milo himself in them, as a PNG. */
-export type WidgetLook = Record<'ground' | 'text' | 'quiet' | 'accent' | 'line' | 'low' | 'none', string> & { milo: string; miloAsks: string };
+export type WidgetLook = Record<'ground' | 'text' | 'quiet' | 'accent' | 'line' | 'low' | 'none', string> & { milo: string; miloAsks: string; /** GitHub's own colours, where the user chose some. */ github?: Record<'ground' | 'text' | 'quiet' | 'accent' | 'low' | 'none', string> };
 /** MiloWidgets.java */
 export interface WidgetsPlugin {
   /** The kinds that stand on the home screen, and whether Android lets an app offer one. */
@@ -19,6 +20,7 @@ export interface WidgetsPlugin {
   clear(): Promise<void>;
 }
 const native = registerPlugin<WidgetsPlugin>('MiloWidgets');
+const NONE = 'color-mix(in srgb, var(--text) 9%, var(--raised))';
 const EVERY_MS = 60_000, LOOK_MS = 1500;
 
 /** Any colour that CSS knows, as six digits. */
@@ -46,10 +48,15 @@ function look(): WidgetLook {
     }
     return canvas.toDataURL('image/png').split(',')[1];
   };
-  const all = {
+  const all: WidgetLook = {
     ground: colour('var(--raised)'), text: colour('var(--text)'), quiet: colour('var(--muted)'), accent: colour('var(--accent)'), low: colour('var(--danger)'),
-    line: colour('var(--border)'), none: colour('color-mix(in srgb, var(--text) 9%, var(--raised))'), milo: milo('idle'), miloAsks: milo('ask'),
+    line: colour('var(--border)'), none: colour(NONE), milo: milo('idle'), miloAsks: milo('ask'),
   };
+  const graph = graphColours();
+  if (graph) {
+    for (const [name, value] of Object.entries(graph)) probe.style.setProperty(name, value);
+    Object.assign(all, { github: { ground: colour('var(--raised)'), text: colour('var(--text)'), low: colour('var(--danger)'), quiet: colour('var(--muted)'), accent: colour('var(--accent)'), none: colour(NONE) } });
+  }
   probe.remove();
   return all;
 }
@@ -98,6 +105,7 @@ export function usePlaced() {
 export function useHomeScreen() {
   const ready = usePlace().link.at === 'ready';
   const placed = usePlaced()?.kinds.join() || '';
+  const theme = JSON.stringify(useGraphTheme());
   useEffect(() => {
     if (!ready || !placed) return;
     const send = async () => {
@@ -107,5 +115,5 @@ export function useHomeScreen() {
     read();
     const t = setInterval(read, EVERY_MS);
     return () => clearInterval(t);
-  }, [ready, placed]);
+  }, [ready, placed, theme]);
 }

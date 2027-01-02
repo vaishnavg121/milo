@@ -13,6 +13,8 @@ type Menu = {
   choose: (id: string) => void;
   /** What an empty search field says. Without it there is none. */
   search?: string;
+  /** More choices, which only the search brings up. */
+  others?: PickGroup[];
   /** Large pictures side by side instead of rows. */
   tiles?: boolean;
   /** The choice under the pointer, to show it before it is chosen. */
@@ -23,7 +25,7 @@ type Menu = {
 const bare = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** The choices themselves, for a menu on the computer and a sheet on the phone. */
-function PickList({ label, value, groups, choose, search, tiles, tryOut }: Menu) {
+function PickList({ label, value, groups, choose, search, others, tiles, tryOut }: Menu) {
   const [query, setQuery] = useState('');
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -33,7 +35,7 @@ function PickList({ label, value, groups, choose, search, tiles, tryOut }: Menu)
     if (!search && !onPhone) (at || list.current?.querySelector<HTMLElement>('[role=option]'))?.focus({ preventScroll: true });
   }, []);
   const wanted = bare(query);
-  const shown = groups
+  const shown = (wanted && others ? [...groups, ...others] : groups)
     .map((g) => ({ ...g, items: wanted && !bare(g.name || '').includes(wanted) ? g.items.filter((i) => bare(i.label).includes(wanted)) : g.items }))
     .filter((g) => g.items.length);
   const keys = (e: KeyboardEvent) => {

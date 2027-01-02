@@ -61,14 +61,14 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.71**, published. What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-03, version in `package.json`: **0.11.0-stage-a.72** (not published yet; a.71 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
 | `main` and the public download | 0.11.0-stage-a.71 (PR 85, merge `bb52f15`), Windows `v0.11.0-stage-a.71`, 236,001,689 bytes, SHA-256 `B2F61920…3FA01F`, downloaded again and identical. `README.md` links to it. |
 | Phone app | `phone-v0.1.322`, built from `bb52f15`; package, version and signing key checked. |
-| Next to publish | a.72, not started. The theme page: the preview plays every change as it is made, also the chosen spread when its light/dark button is pressed, and the colour themes go into drop-downs (the kind of palette, then the theme), on computer and phone; the GitHub widget of the phone gets its own theme (default: same as the app); pictures go to the owner before the release. With it: `NearDoor.open` (`phone/pipes.ts`) tries ten neighbouring ports when its own is taken, but Windows can reserve 300 in a row for UDP (two tests of `phoneService.test.ts` then fail by chance). A walkthrough for new users and an intro for GitHub are being designed apart from this folder. Never run two Milos beside DaVinci Resolve, and watch the space on drive C:. |
-| Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/read-posts`. Not built yet: a look-up of facts that agents can call themselves, and facts as pages in the vault. |
+| Next to publish | a.72 from `claude/theme-preview`: the small window in Appearance plays every change, the palettes stand in two menus (kind, then palette), the GitHub widget of the phone can have its own colours, and `NearDoor.open` looks for a free port at random (Windows can reserve hundreds in a row). Built; `moving`, `flow` and the two phone tests of it pass. Open: the owner's yes to the pictures, then the full window tests, the installer and the release. Not tested: the widget on a real phone. A walkthrough for new users and an intro for GitHub are being designed apart from this folder. Never run two Milos beside DaVinci Resolve, and watch the space on drive C:. |
+| Newest work | Branch `claude/theme-preview`, on top of `main`. Not built yet: a look-up of facts that agents can call themselves, and facts as pages in the vault. |
 
 ### The chain of branches
 

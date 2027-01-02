@@ -64,7 +64,8 @@ export function Milo({ move = 'idle', look, size = 4, face = false, className = 
         }
     };
     const recolour = () => {
-      const root = getComputedStyle(document.documentElement);
+      // Where he stands: a small picture of Milo has other colours than the window.
+      const root = getComputedStyle(canvas.current!);
       const outline = root.getPropertyValue('--faint').trim();
       colours = { ...INK, ...Object.fromEntries(Object.entries(TINTED).map(([k, name]) => [k, root.getPropertyValue(name).trim()])) };
       // Thought bubbles and Zs are drawn on the page itself, where white would not show in a light theme.

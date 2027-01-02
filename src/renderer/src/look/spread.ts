@@ -8,6 +8,7 @@ import type { SpreadName } from '../../../shared/appearance';
  */
 const CSS = `@property --r{syntax:'<length>';inherits:true;initial-value:0px}
 @keyframes milo-spread{from{--r:0px}to{--r:var(--end)}}
+@keyframes milo-spread-again{from{--r:0px}to{--r:var(--end)}}
 html[data-spread]::view-transition-group(root){animation:none}
 html[data-spread]::view-transition-old(root),html[data-spread]::view-transition-new(root){mix-blend-mode:normal;opacity:1;animation:milo-spread var(--time) cubic-bezier(.45,.05,.45,.95) both}
 html[data-spread]::view-transition{pointer-events:none;animation:milo-spread var(--time) cubic-bezier(.45,.05,.45,.95) both}`;
@@ -113,13 +114,13 @@ function rules() {
   sheet = document.head.appendChild(document.createElement('style'));
 }
 /** The same change inside a small picture of Milo: how its box, its old layer and its new layer look on the way. */
-export function smallSpread({ name, x, y, width, height, ms, colours }: { name: SpreadName; x: number; y: number; width: number; height: number; ms: number; colours: string[] }) {
+export function smallSpread({ name, x, y, width, height, ms, colours, turn }: { name: SpreadName; x: number; y: number; width: number; height: number; ms: number; colours: string[]; /** Counts up: an animation starts anew only under another name. */ turn: number }) {
   rules();
   const [mask, mix, old, between, edge] = parts(name, colours);
   const far = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
   const soft = far * edge;
   return {
-    box: { '--x': `${x}px`, '--y': `${y}px`, '--w': `${soft}px`, '--end': `${far + soft * (name.startsWith('Colour') ? 1.3 : 1.02)}px`, background: between, animation: `milo-spread ${ms}ms cubic-bezier(.45,.05,.45,.95) both` },
+    box: { '--x': `${x}px`, '--y': `${y}px`, '--w': `${soft}px`, '--end': `${far + soft * (name.startsWith('Colour') ? 1.3 : 1.02)}px`, background: between, animation: `milo-spread${turn % 2 ? '' : '-again'} ${ms}ms cubic-bezier(.45,.05,.45,.95) both` },
     old: { mask: old },
     now: { mask, maskComposite: mix },
   };
