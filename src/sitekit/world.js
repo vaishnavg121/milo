@@ -3,7 +3,7 @@ import { build, material } from './shapes.js';
 import { hills, NOISE, noise2, randomly } from './noise.js';
 import { pointsOf } from './points.js';
 
-const WALL = -2.6, FRONT = 2.6, FOV = 27, TALL = 3, GAP = 10, rad = Math.PI / 180;
+const WALL = -2.6, FRONT = 2.6, FOV = 27, TALL = 3, GAP = 16, rad = Math.PI / 180;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
 /** What the sun falls through: 0 nothing, 1 a window and a tree, 2 blinds, 3 one round lamp from above. */
@@ -171,7 +171,7 @@ export function world(canvas, plan, rows) {
       u.uAlong.value = along; for (const r of room) r.position.x = along;
       things.forEach((t, i) => {
         /* Whoever is far away costs nothing. */
-        t.all.visible = Math.abs(i - which) < 1.3;
+        t.all.visible = Math.abs(i - which) < 0.98;
         if (!t.all.visible) return;
         if (t.was !== open) { t.opened(open); t.was = open; }
         t.glow(s.glow); t.all.rotation.y = s.turn * rad + hand; t.all.position.y = place === 'air' ? 0 : Math.max(0, -mix(t.sizes[0].low, t.sizes[1].low, open));
@@ -206,7 +206,8 @@ export function world(canvas, plan, rows) {
       const one = fit(things[first]), two = things[first + 1] ? fit(things[first + 1]) : one, size = { h: mix(one.h, two.h, part), r: mix(one.r, two.r, part), mid: mix(one.mid, two.mid, part) };
       const half = Math.tan(FOV * rad / 2), share = narrow ? { w: 0.86, h: 0.4 } : { w: Math.abs(s.side) > 0.2 ? 0.44 : 0.8, h: 0.6 };
       const away = Math.max(size.h / (2 * half * share.h), (2 * size.r) / (2 * half * camera.aspect * share.w)) / Math.max(0.2, narrow ? Math.min(1.08, s.near) : s.near);
-      const yaw = s.around * rad + lean * 0.06, up = clamp(s.high * (land ? 0.5 : 1), place === 'air' ? -80 : 1, 85) * rad;
+      /* A room has one wall, so nobody walks behind it. */
+      const yaw = (place === 'table' ? clamp(s.around, -34, 34) : s.around) * rad + lean * 0.06, up = clamp(s.high * (land ? 0.5 : 1), place === 'air' ? -80 : 1, 85) * rad;
       const z = -s.along * (place === 'table' ? 0 : 60), at = new T.Vector3(along, size.mid * (s.look || 1), z);
       camera.position.set(at.x + Math.sin(yaw) * Math.cos(up) * away, Math.max(place === 'air' ? -99 : 0.25, at.y + Math.sin(up) * away), at.z + Math.cos(yaw) * Math.cos(up) * away);
       camera.lookAt(at);

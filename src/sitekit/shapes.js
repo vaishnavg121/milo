@@ -8,17 +8,20 @@ const deg = Math.PI / 180;
 const num = (x, or) => (Number.isFinite(x) ? x : or);
 const three = (x, or = [0, 0, 0]) => (Array.isArray(x) ? [0, 1, 2].map((i) => num(x[i], or[i])) : Number.isFinite(x) ? [x, x, x] : or);
 
+/** One width, even where somebody wrote several numbers. */
+const wide = (x, or) => (Array.isArray(x) ? Math.max(...x.filter(Number.isFinite), 0) || or : num(x, or));
+
 /** What a part can be. Sizes are free: the whole object is fitted to the room afterwards. */
 const GEOMETRY = {
   box: ({ size, round }) => { const [w, h, d] = three(size, [1, 1, 1]); return new RoundedBoxGeometry(w, h, d, 5, Math.min(num(round, 0.06), w / 2.01, h / 2.01, d / 2.01)); },
-  ball: ({ size, squash }) => { const g = new T.SphereGeometry(num(size, 1) / 2, 64, 44); return squash ? g.scale(1, squash, 1) : g; },
+  ball: ({ size, squash }) => { const g = new T.SphereGeometry(wide(size, 1) / 2, 64, 44); return squash ? g.scale(1, squash, 1) : g; },
   cylinder: ({ size, top, hollow }) => {
     const [w, h] = three(size, [1, 1, 1]), r = w / 2, t = num(top, w) / 2, e = Math.min(0.04 * w, h / 4);
     if (hollow) { const i = Math.max(0.01, 1 - num(hollow, 0.08)); return lathe([[0, 0], [r - e, 0], [r, e], [t, h], [t * i, h], [r * i, h * 0.06], [0, h * 0.06]]).translate(0, -h / 2, 0); }
     return lathe([[0, 0], [r - e, 0], [r, e], [t, h - e], [t - e, h], [0, h]]).translate(0, -h / 2, 0);
   },
   cone: ({ size }) => { const [w, h] = three(size, [1, 1, 1]); return new T.ConeGeometry(w / 2, h, 64); },
-  ring: ({ size, thick }) => new T.TorusGeometry(num(size, 1) / 2, num(thick, 0.08), 28, 110),
+  ring: ({ size, thick }) => new T.TorusGeometry(wide(size, 1) / 2, num(thick, 0.08), 28, 110),
   /** Turned like on a potter's wheel: [distance from the middle, height] from the bottom up. */
   turned: ({ profile, smooth }) => {
     const all = (Array.isArray(profile) ? profile : [[0.5, 0], [0.5, 1]]).map(([x, y]) => [Math.max(0, x), y]);
@@ -31,7 +34,7 @@ const GEOMETRY = {
     const { paths } = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${String(outline || 'M0 0H10V10H0Z').replace(/["<>&]/g, '')}"/></svg>`);
     const shapes = paths.flatMap((p) => p.toShapes());
     const flat = new T.Box2().setFromPoints(shapes.flatMap((s) => s.getPoints(8)));
-    const k = num(size, 1) / Math.max(flat.max.x - flat.min.x, flat.max.y - flat.min.y, 1e-6), d = num(thick, 0.1), edge = Math.min(d * 0.25, 0.02);
+    const k = wide(size, 1) / Math.max(flat.max.x - flat.min.x, flat.max.y - flat.min.y, 1e-6), d = num(thick, 0.1), edge = Math.min(d * 0.25, 0.02);
     const g = new T.ExtrudeGeometry(shapes, { depth: (d - 2 * edge) / k, bevelEnabled: true, bevelThickness: edge / k, bevelSize: edge / k, bevelSegments: 4, curveSegments: 20 });
     return toCreasedNormals(g.center().scale(k, -k, -k), 0.6);
   },
@@ -73,12 +76,20 @@ export function material(part, accent) {
   return m;
 }
 
+/** A seat lies flat, also when its maker thought of it as drawn on paper. */
+function lying(part, g) {
+  if (!/(^|[\W_])(seat|cushion|platform|table-?top)$/i.test(part.name || '') || Math.abs(three(part.tilt)[0]) > 40) return g;
+  g.computeBoundingBox();
+  const s = g.boundingBox.getSize(new T.Vector3());
+  return ['box', 'plate'].includes(part.shape) && s.y > 2.5 * s.z && s.x > 2.5 * s.z ? g.rotateX(-Math.PI / 2) : g;
+}
+
 /** An object out of parts. `opened(k)` takes it apart, `glow(k)` lights what glows. It stands on y = 0 and is `tall` high at most. */
 export function build(parts, accent, tall = 3) {
   const all = new T.Group(), inner = new T.Group(), list = [], named = new Map();
   all.add(inner);
   for (const part of (parts || []).slice(0, 80)) {
-    const geometry = (GEOMETRY[part.shape] || GEOMETRY.box)(part), m = material(part, accent);
+    const geometry = lying(part, (GEOMETRY[part.shape] || GEOMETRY.box)(part)), m = material(part, accent);
     const n = Math.min(60, Math.max(1, Math.round(part.repeat?.count || 1)));
     for (let i = 0; i < n; i++) for (const side of part.both ? [1, -1] : [1]) {
       const mesh = new T.Mesh(geometry, m), hold = new T.Group();
