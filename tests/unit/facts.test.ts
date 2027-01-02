@@ -39,7 +39,7 @@ test('a yes counts for one sentence, can be taken back, and a refused fact is no
   const f = settled();
   f.offer([from('Uses insulin twice a day'), from('Likes the quiet cafes in Lyon')]);
   const [a, b] = ['insulin', 'cafes'].map((w) => f.view().waits.find((x) => x.text.includes(w))!);
-  assert.equal(a.held, 'word');
+  assert.equal(a.held, 'subject');
   f.answer(a.id, true);
   assert.equal(f.find('insulin').length, 1);
   assert.deepEqual(f.find('quiet cafes'), []);
