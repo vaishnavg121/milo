@@ -31,6 +31,19 @@ body { margin: 0; overflow-x: clip; touch-action: pan-y; }
   .middle.shade > .say { padding-inline: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: radial-gradient(closest-side, var(--soft) 30%, transparent) !important; }
   .below.shade > .say { padding-right: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: linear-gradient(0deg, var(--soft) 40%, transparent 68%) !important; }
   [hidden] { display: none !important; }
+  /* The menu on a phone: one line, and a button opens the rest. */
+  .kit-menu { display: none !important; }
+  @media (max-width: 699px) {
+    .kit-bar { position: fixed !important; inset: 0 0 auto !important; z-index: 20 !important; width: auto !important; height: auto !important; min-height: 0 !important; box-sizing: border-box !important; padding: 6px clamp(20px, 5.2vw, 84px) !important; }
+    .kit-bar, .kit-line { display: flex !important; flex-flow: row nowrap !important; align-items: center !important; justify-content: space-between !important; }
+    .kit-line { position: static !important; width: 100% !important; max-width: none !important; height: auto !important; margin: 0 !important; padding: 0 !important; }
+    .kit-bar > *, .kit-line > * { border: 0 !important; }
+    .kit-menu { display: grid !important; place-items: center !important; width: 48px !important; height: 48px !important; margin: 0 -12px 0 auto !important; padding: 0 !important; background: none !important; cursor: pointer; }
+    .kit-links { display: none !important; }
+    .kit-open .kit-links { display: flex !important; flex-flow: column nowrap !important; align-items: stretch !important; gap: 0 !important; position: absolute !important; inset: 100% 0 auto !important; width: auto !important; max-height: calc(100svh - 60px) !important; overflow: auto !important; margin: 0 !important; padding: 4px clamp(20px, 5.2vw, 84px) 20px !important; background: var(--bar, var(--ground, #222)) !important; transform: none !important; opacity: 1 !important; visibility: visible !important; list-style: none !important; }
+    .kit-links li { margin: 0 !important; padding: 0 !important; }
+    .kit-links a { display: flex !important; align-items: center !important; min-height: 48px !important; margin: 0 !important; padding: 0 !important; font-size: 1.125rem !important; }
+  }
   .turning, .turning * { cursor: grabbing !important; user-select: none; }
   @media (max-width: 699px) {
     [data-scene] > .say { max-width: none !important; margin: 0 !important; align-items: flex-start !important; text-align: left !important; justify-content: flex-start !important; padding-top: 57svh !important; padding-bottom: 16px !important; }

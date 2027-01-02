@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { autoPlanSchema, autoTestSchema, readAnswer, type AutoCandidate } from '../../src/shared/auto';
 import { z } from 'zod';
-import { announced, cssFaults } from '../../src/main/pageCss';
+import { announced, cssFaults, pretendedForm } from '../../src/main/pageCss';
 import { AutoRouter, effortFor, serviceUsage, type AutoTask } from '../../src/main/autoRouter';
 import { freeModels } from '../../src/main/autoOpenCode';
 import { namedFiles } from '../../src/main/autoPrompts';
@@ -183,6 +183,22 @@ test('styles that a browser would ignore are found, valid ones are not', () => {
   assert.equal(bad.length, 2);
   assert.match(bad[0], /line 2: “--bg #FAF6EF”/);
   assert.match(bad[1], /never set: --bg\./);
+});
+
+test('a form that says “sent” and sends nothing is named, an honest one is not', () => {
+  const form = '<form id="f"><input name="email"></form><a href="mailto:me@example.com">Mail</a>';
+  const fake = "// In production: await fetch(form.action)\nawait new Promise((r) => setTimeout(r, 1200));\ntoast('Inquiry sent — I\\'ll be in touch within two business days.');";
+  assert.match(pretendedForm(form, [fake])[0], /“Inquiry sent — I’ll be in touch within two business days\.”, but nothing in it sends/);
+  assert.equal(pretendedForm('<form></form><p hidden>Your message was sent.</p>', ['f.onsubmit = show']).length, 1);
+  assert.deepEqual(pretendedForm(form, [fake + "\nawait fetch('/api/mail', { method: 'POST' });"]), []);
+  assert.deepEqual(pretendedForm(form, ["location.href = 'mailto:me@example.com?body=' + words; toast('Your message was sent to your mail program.')"]), []);
+  assert.deepEqual(pretendedForm('<form action="https://forms.low-tide.pt/post"></form><p>Message sent.</p>', []), []);
+  assert.deepEqual(pretendedForm(form, ["toast('Your message was not sent: this page has no server.')"]), []);
+  assert.deepEqual(pretendedForm(form, ["localStorage.setItem('visits', list); toast('Visit saved.')"]), []);
+  // An address that was never filled in, and one that the script never uses.
+  assert.equal(pretendedForm('<form action="https://formspree.io/f/your-form-id"></form>', ["toast('Message sent.')"]).length, 1);
+  assert.equal(pretendedForm('<form action="/send"></form>', ["f.onsubmit = (e) => { e.preventDefault(); toast('Message sent.') }"]).length, 1);
+  assert.deepEqual(pretendedForm('<p>Message sent.</p>', []), []);
 });
 
 test('files that the user named are known; names of tools are not files', () => {

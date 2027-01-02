@@ -63,8 +63,9 @@ window.site3d = (plan) => {
     for (const bar of document.querySelectorAll('body > header, body > nav')) {
       if (!['fixed', 'sticky'].includes(getComputedStyle(bar).position)) continue;
       const [r, g, b, solid] = rgb(getComputedStyle(bar).backgroundColor), on = [0.67, 1.35].map((k) => bright([r, g, b].map((x, n) => x * solid + Math.min(255, room[n] * k) * (1 - solid))));
+      bar.style.setProperty('--bar', `rgb(${[r, g, b].map((x, n) => Math.round(x * solid + room[n] * (1 - solid)))})`);
       const holds = (c) => Math.min(...on.map((o) => against(c, o))), ink = holds(bright(PALE)) >= holds(bright(DARK)) ? PALE : DARK;
-      for (const e of bar.querySelectorAll('a, span, strong, p, h1, h2')) { e.style.removeProperty('color'); if (rgb(getComputedStyle(e).backgroundColor)[3] < 0.1 && holds(bright(rgb(getComputedStyle(e).color))) < 4.8) e.style.setProperty('color', `rgb(${ink})`, 'important'); }
+      for (const e of bar.querySelectorAll('a, span, strong, p, h1, h2, .kit-menu')) { e.style.removeProperty('color'); if (rgb(getComputedStyle(e).backgroundColor)[3] < 0.1 && holds(bright(rgb(getComputedStyle(e).color))) < 4.8) e.style.setProperty('color', `rgb(${ink})`, 'important'); }
     }
     sections.forEach((s, i) => {
       const say = s.querySelector('.say'); if (!say) return;
@@ -79,6 +80,23 @@ window.site3d = (plan) => {
       for (const e of words) { const own = bright(rgb(getComputedStyle(e).color)); if ((s.classList.contains('shade') ? against(own, bright(tone.map((x, n) => x * 0.84 + Math.min(255, room[n] * 1.5) * 0.16))) : holds(own)) < 4.8) e.style.setProperty('color', `rgb(${ink})`, 'important'); }
     });
   };
+  /* On a phone a menu of three links or more becomes one line with a button, unless the page has its own. */
+  const bar = document.querySelector('body > header, body > nav'), ways = bar ? [...bar.querySelectorAll('a[href^="#"]')].filter((a) => a.hash.length > 1 && !a.matches('[class*=logo], [class*=brand]')) : [];
+  let list = ways[0]?.parentElement;
+  while (list && !ways.every((a) => list.contains(a))) list = list.parentElement;
+  const only = list && list !== bar && list.textContent.replace(/\s/g, '') === ways.map((a) => a.textContent).join('').replace(/\s/g, '');
+  if (only && ways.length > 2 && !bar.querySelector('button, summary, [aria-expanded]')) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'kit-menu'; button.setAttribute('aria-label', 'Menu'); button.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16"/></svg>';
+    const turn = (open) => { bar.classList.toggle('kit-open', open); button.setAttribute('aria-expanded', String(open)); };
+    bar.classList.add('kit-bar'); list.classList.add('kit-links'); list.id ||= 'kit-links'; button.setAttribute('aria-controls', list.id);
+    for (let e = list.parentElement; e !== bar; e = e.parentElement) e.classList.add('kit-line');
+    list.before(button); turn(false);
+    button.addEventListener('click', () => turn(!bar.classList.contains('kit-open')));
+    list.addEventListener('click', (e) => { if (e.target.closest('a')) turn(false); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.classList.contains('kit-open')) { turn(false); button.focus(); } });
+    addEventListener('pointerdown', (e) => { if (!bar.contains(e.target)) turn(false); });
+  }
   lay(); read();
   const show = stage({
     canvas, sections, rows,

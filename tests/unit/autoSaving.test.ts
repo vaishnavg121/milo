@@ -288,6 +288,35 @@ test('good free models from an earlier project lead at once, before any small te
   }
 });
 
+test('free models that plan a website without a word about Milo’s parts are asked once, and their answer counts', async () => {
+  for (const second of [{ scene: false, fonts: ['fraunces'], at: 'kit' }, null]) {
+    const tryouts = await mkdtemp(path.join(os.tmpdir(), 'milo-tryouts-'));
+    const plan = (kit?: object | null) => json({ summary: 'S', steps: [step('one')], prompt: 'PROMPT', ...(kit ? { kit } : {}) });
+    let asked = 0;
+    const f = await autoFixture((t) => {
+      if (t.role === 'tester') return works;
+      if (t.role !== 'lead') return pass(t);
+      if (/"kit" is missing/.test(t.text)) return asked++, plan(second);
+      return /# Now: plan/.test(t.text) ? plan() : json({ verdict: 'accept', reason: 'ok' });
+    }, null, { tryouts, siteKit: path.resolve('resources/sitekit') });
+    try {
+      f.state.accounts.opencode = ['subscription'];
+      f.state.signedIn = { codex: false, 'claude-code': false, opencode: true };
+      f.state.models = (r) => (r === 'opencode' ? ['x/one', 'x/two'].map((id) => ({ id, name: id, efforts: [] })) : []);
+      const test = { at: Date.now(), points: 90, logic: 90, page: 90, tools: 90, answer: 90, seconds: 5, note: '' };
+      f.repo.saveSetting('auto.scores', { 'opencode/x/one': { test }, 'opencode/x/two': { test } });
+      f.auto.start(f.chatId, 'A website for a festival by the sea', { installs: false, free: true, openCode: true, share: true });
+      const run = await f.until('finished', 'needs-you', 'paused');
+      assert.equal(asked, 1, run.log.map((l) => l.text).join('\n'));
+      assert.deepEqual(run.kit, second || undefined);
+      assert.equal(existsSync(path.join(f.folder, 'kit/fonts.css')), Boolean(second));
+    } finally {
+      await f.close();
+      await rm(tryouts, { recursive: true, force: true, maxRetries: 10 });
+    }
+  }
+});
+
 test('a builder that goes on changing finished files is ended, and the checks decide', async () => {
   const f = await autoFixture(async (t) => {
     if (t.role === 'lead') return lead(t, 'one');
