@@ -93,6 +93,16 @@ export function withoutPlace(parts, place) {
   return own.length ? parts.filter((p) => own.includes(p) || reach(p) < most * 0.9) : parts;
 }
 
+/** Names of parts that touch nothing: a lamp a hand above its post looks broken. */
+export function floating(list, size) {
+  const gap = Math.max(size.x, size.y, size.z) * 0.06, boxes = list.map((i) => new T.Box3().setFromObject(i.mesh).expandByScalar(gap / 2)), group = boxes.map((_, i) => i);
+  const top = (i) => (group[i] === i ? i : (group[i] = top(group[i])));
+  for (let i = 0; i < boxes.length; i++) for (let j = 0; j < i; j++) if (top(i) !== top(j) && boxes[i].intersectsBox(boxes[j])) group[top(i)] = top(j);
+  const count = new Map(); for (let i = 0; i < boxes.length; i++) count.set(top(i), (count.get(top(i)) || 0) + 1);
+  const main = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return [...new Set(list.filter((i, n) => top(n) !== main && i.part.name && !i.part.float).map((i) => i.part.name))];
+}
+
 /** An object out of parts. `opened(k)` takes it apart, `glow(k)` lights what glows. It stands on y = 0 and is `tall` high at most. */
 export function build(parts, accent, tall = 3) {
   const all = new T.Group(), inner = new T.Group(), list = [], named = new Map();
@@ -108,7 +118,7 @@ export function build(parts, accent, tall = 3) {
       else if (part.repeat) mesh.position.add(new T.Vector3(...three(part.repeat.step, [1, 0, 0])).multiplyScalar(i));
       const whole = new T.Group(); whole.scale.x = side;
       hold.add(mesh); whole.add(hold); inner.add(whole);
-      const item = { mesh, home: mesh.position.clone(), away: new T.Vector3(...three(part.apart)).multiplyScalar(part.repeat?.around === undefined && part.repeat ? (i + 1) / n : 1), spin: num(part.spin, 0) };
+      const item = { mesh, part, home: mesh.position.clone(), away: new T.Vector3(...three(part.apart)).multiplyScalar(part.repeat?.around === undefined && part.repeat ? (i + 1) / n : 1), spin: num(part.spin, 0) };
       list.push(item);
       if (part.name) named.set(part.name, [...(named.get(part.name) || []), item]);
     }
@@ -118,6 +128,8 @@ export function build(parts, accent, tall = 3) {
   if (lamp) for (const { mesh: { material: m } } of list) if (m.userData.shade && !m.userData.glow) { m.emissive.copy(lamp.mesh.material.emissive).multiply(m.color); m.userData.glow = 0.75; }
   const box = new T.Box3().setFromObject(inner), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
   const k = Math.min(tall / (size.y || 1), (tall * 1.5) / (Math.max(size.x, size.z) || 1));
+  const loose = list.length > 3 && list.length < 400 ? floating(list, size) : [];
+  if (loose.length) console.error(`site3d: ${loose.slice(0, 6).map((n) => `"${n}"`).join(', ')} ${loose.length > 1 ? 'float' : 'floats'} beside the rest of the object and ${loose.length > 1 ? 'touch' : 'touches'} nothing. "at" is the middle of a part, so a post of height 2 that stands on the floor is at y 1 and ends at y 2, where the next part begins. Only what really floats gets float: true.`);
   inner.position.set(-mid.x * k, -box.min.y * k, -mid.z * k); inner.scale.setScalar(k);
   const height = size.y * k, reach = Math.hypot(size.x, size.z) * k * 0.5;
   return {

@@ -36,7 +36,28 @@ const PAGES: [string, string][] = [
 // What free models did to this page: panels over the scene, grey words, and values for phones beside the sections.
 PAGES.push(['careless', PAGES.find(([n]) => n === 'row')![1].replace('</style>', '.say{background:rgba(255,255,255,.9);backdrop-filter:blur(8px);padding:8px;border-radius:12px}.say p{color:#7d7a70}[data-scene]:not(.shade)>.say{background:linear-gradient(rgba(44,44,44,.95),rgba(44,44,44,.85))!important}</style>').replace('"color":"#d2bd9c"', '"color":"#5d6f6b"').replace('"sections":{', '"sections":{"phone":{"lamp":{"near":0.9}},')]);
 // What they did to the sea: sections without their mark, and sky, sea and mist built once more around a small pier.
-PAGES.push(['festival', PAGES[1][1].replaceAll(' data-scene', '').replace('"object":[', '"object":[{"name":"sea","shape":"box","size":[100,2,100],"finish":"glass","color":"#081420","at":[0,-1,0]},{"name":"sky","shape":"box","size":[200,100,200],"color":"#0a1628","at":[0,30,-50]},{"name":"mist","shape":"box","size":[40,3,40],"finish":"fabric","color":"#4a5a6a"},')]);
+PAGES.push(['festival', PAGES[1][1].replaceAll(' data-scene', '').replace('<body>', '<body><header><b>Low Tide</b><nav><a href="#top">Nights</a><a href="#come">Come</a></nav></header>').replace('"object":[', '"object":[{"name":"sea","shape":"box","size":[100,2,100],"finish":"glass","color":"#081420","at":[0,-1,0]},{"name":"sky","shape":"box","size":[200,100,200],"color":"#0a1628","at":[0,30,-50]},{"name":"mist","shape":"box","size":[40,3,40],"finish":"fabric","color":"#4a5a6a"},')]);
+test('parts that float beside the object, and a first section without a title, are named; what may float is not', async () => {
+  test.setTimeout(240_000);
+  const root = mkdtempSync(path.join(os.tmpdir(), 'milo-site-'));
+  const pier = (lamp: object) => page('#20313d', '#fff6e4', [['top', 'left', 'Low Tide', 'Music begins at dusk and ends when the tide turns.'], ['come', 'right', 'Come by boat', 'The last one leaves at two.']], {
+    place: 'sea', color: '#35545f', object: [{ name: 'deck', shape: 'box', size: [4, 0.1, 1.5], at: [0, 0.05, 0] }, { name: 'post', shape: 'cylinder', size: [0.1, 1], at: [0, 0.6, 0] }, { name: 'pile', shape: 'cylinder', size: [0.2, 2], at: [-1.5, -1, 0], repeat: { count: 3, step: [1.5, 0, 0] } }, { name: 'lamp', shape: 'ball', size: 0.3, finish: 'glow', at: [0, 2.2, 0], ...lamp }],
+    sections: { top: { side: 1, along: 0 }, come: { side: -1, along: 0.9 } },
+  });
+  try {
+    await putKit(root, path.resolve('resources/sitekit'), { scene: true, fonts: ['fraunces', 'hanken-grotesk'], at: 'kit' });
+    writeFileSync(path.join(root, 'index.html'), pier({}).replace('<h1>Low Tide</h1>', ''));
+    const { faults } = (await lookOutside()(root))!;
+    expect(faults.join('\n')).toMatch(/"lamp" floats beside the rest of the object/);
+    expect(faults.join('\n')).toMatch(/the section “top” has no title/);
+    writeFileSync(path.join(root, 'index.html'), pier({ float: true }));
+    expect((await lookOutside()(root))!.faults).toEqual([]);
+    // A glide over the sea takes the pier along, and a menu that the page forgot to fix stands over the scene.
+    if (shots) for (const s of ['desktop', 'phone']) copyFileSync(path.join(root, '.milo', `scroll-${s}.jpg`), path.join(shots, `site-pier-${s}.jpg`));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 test('a page that never starts its scene is named', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'milo-site-'));
   try {

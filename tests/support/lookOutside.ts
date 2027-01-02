@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
@@ -9,6 +9,8 @@ import type { PageLook } from '../../src/main/pageLook';
 /** Milo's own look at a page (src/main/pageLook.ts), for a test that runs outside the app: in an Electron of its own. */
 export function lookOutside() {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'milo-look-'));
+  // Each one holds a browser profile of 5 MB; hundreds of them once filled the disk.
+  process.once('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} });
   for (const part of ['pageLook', 'pageCss', 'pageTry', 'pageWalk', 'siteKit'])
     writeFileSync(path.join(dir, `${part}.js`), ts.transpileModule(readFileSync(path.resolve(`src/main/${part}.ts`), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText);
   const main = path.join(dir, 'main.cjs');

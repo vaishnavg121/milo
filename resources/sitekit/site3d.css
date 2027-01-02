@@ -9,6 +9,13 @@ html { background: var(--ground, #222); }
 body { margin: 0; overflow-x: clip; touch-action: pan-y; }
 /* In a layer, because an !important in here wins over every !important of the page: the place, the ground and the
    height of the words over the scene are the kit's alone. */
+/* A menu that the page left without a place of its own: one line over the scene. Every rule of the page wins over this. */
+@layer site3d-base {
+  .kit-top, .kit-top > :only-child { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 32px; }
+  .kit-top { box-sizing: border-box; padding: 18px clamp(20px, 5.2vw, 84px); }
+  .kit-top > :only-child { width: 100%; }
+  .kit-top :is(nav, ul) { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; padding: 0; list-style: none; }
+}
 @layer site3d {
   [data-scene] { position: relative !important; z-index: 1 !important; pointer-events: none !important; min-height: 165svh !important; scroll-margin-top: -32svh !important; }
   [data-scene]:first-of-type { min-height: 125svh !important; scroll-margin-top: 0 !important; }
@@ -31,6 +38,8 @@ body { margin: 0; overflow-x: clip; touch-action: pan-y; }
   .middle.shade > .say { padding-inline: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: radial-gradient(closest-side, var(--soft) 30%, transparent) !important; }
   .below.shade > .say { padding-right: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: linear-gradient(0deg, var(--soft) 40%, transparent 68%) !important; }
   [hidden] { display: none !important; }
+  /* Without 3D the scene is a picture that scrolls away, so a menu that stays needs a ground of its own. */
+  .no-3d body > :is(header, nav) { background-color: var(--bar) !important; }
   /* The menu on a phone: one line, and a button opens the rest. */
   .kit-menu { display: none !important; }
   @media (max-width: 699px) {

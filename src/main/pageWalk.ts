@@ -181,11 +181,17 @@ export async function walk({ window, run, until }: Tools, size: Size): Promise<{
     const panels = await run<Panel[]>(`${PANELS}(${JSON.stringify(lines)})`);
     const css = await web.insertCSS(BARE, { cssOrigin: 'user' });
     await pause(120);
-    const bare = await pixels(await web.capturePage());
+    let bare = await pixels(await web.capturePage());
+    const readable = lines.filter((l) => l.fixed || l.y >= under);
+    // A contrast near 1 mostly means that a busy computer gave the frame before, with the words still in it.
+    for (let n = 0; n < 4 && hardToRead(readable, bare, size.width).some((w) => w.has < 1.5); n++) {
+      await pause(400);
+      bare = await pixels(await web.capturePage());
+    }
     await web.removeInsertedCSS(css);
     // Words of one bar and one colour are one fault, and it says where they stand.
     // What an open menu covers is the menu's fault, not the colour's.
-    const hard = hardToRead(lines.filter((l) => l.fixed || l.y >= under), bare, size.width);
+    const hard = hardToRead(readable, bare, size.width);
     for (const w of hard) {
       const same = w.fixed ? hard.filter((o) => o.fixed && o.color === w.color) : [w];
       if (same[0] === w) faults.add(`On a ${size.name}, ${down}% down the page, ${same.map((o) => `“${o.words}”`).join(', ')} ${same.length > 1 ? 'are' : 'is'} hard to read on what lies behind ${same.length > 1 ? 'them' : 'it'}${w.fixed ? ', in the bar that stays while the page scrolls' : ''} (colour ${w.color}, contrast ${Math.min(...same.map((o) => o.has)).toFixed(1)}, it needs ${w.needs}).`);

@@ -14,6 +14,7 @@ window.site3d = (plan) => {
   const root = document.documentElement, sections = [...document.querySelectorAll('[data-scene]')];
   /* Words without their frame get one. */
   for (const s of sections) if (!s.querySelector('.say') && s.textContent.trim()) { const say = document.createElement('div'); say.className = 'say'; say.append(...s.childNodes); s.append(say); }
+  if (sections[0] && !sections[0].querySelector('h1, h2')) console.error(`site3d: the section “${sections[0].id}” has no title. The first section has an <h1>, the others an <h2>, and then one or two sentences.`);
   const canvas = document.createElement('canvas');
   canvas.id = 'scene'; canvas.setAttribute('aria-hidden', 'true'); document.body.prepend(canvas);
   /* The colour of the room lies behind the scene, so words hold before it is drawn and where it never is. */
@@ -73,17 +74,22 @@ window.site3d = (plan) => {
       const say = s.querySelector('.say'); if (!say) return;
       const words = [...say.querySelectorAll('*')].filter((e) => !e.closest('a, button, input, select, textarea, svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
       for (const e of [s, ...words]) { e.style.removeProperty('color'); }
-      const hour = Math.min(1, Math.max(0, rows[i].hour)), lit = bright(room) * (1 - 0.3 * Math.min(1, hour * 2)) * (1 - 0.8 * Math.max(0, hour * 2 - 1)), from = lit * 0.45, to = Math.min(1, lit * (s.classList.contains('below') ? 4.4 : 1.9)); /* the sunny floor is the brightest place */
+      const hour = Math.min(1, Math.max(0, rows[i].hour)), lit = bright(room) * (1 - 0.3 * Math.min(1, hour * 2)) * (1 - 0.8 * Math.max(0, hour * 2 - 1)), from = lit * 0.45, sea = plan.place === 'sea', to = Math.min(1, lit * (s.classList.contains('below') ? 4.4 : sea ? 3 : 1.9)); /* the sunny floor is the brightest place */
       const holds = (c) => Math.min(against(c, from), against(c, to));
       const light = holds(bright(PALE)) >= holds(bright(DARK)), ink = light ? PALE : DARK;
       const tone = room.map((x) => Math.round(light ? x * 0.4 : x + (255 - x) * 0.55)), hard = holds(bright(ink)) < 4.5;
-      if (hard) s.classList.add('shade');
+      /* On a phone the words stand on the water, where sun and lamps glitter. */
+      if (hard || (sea && small.matches)) s.classList.add('shade');
       if (s.classList.contains('shade')) s.style.setProperty('--tone', `rgb(${tone})`);
       for (const e of words) { const own = bright(rgb(getComputedStyle(e).color)); if ((s.classList.contains('shade') ? against(own, bright(tone.map((x, n) => x * 0.84 + Math.min(255, room[n] * 1.5) * 0.16))) : holds(own)) < 4.8) e.style.setProperty('color', `rgb(${ink})`, 'important'); }
     });
   };
   /* On a phone a menu of three links or more becomes one line with a button, unless the page has its own. */
   const bar = document.querySelector('body > header, body > nav'), ways = bar ? [...bar.querySelectorAll('a[href^="#"]')].filter((a) => a.hash.length > 1 && !a.matches('[class*=logo], [class*=brand]')) : [];
+  /* The menu stands over the scene, also when the page forgot to fix it, and the kit's own classes are not the page's. */
+  if (bar && getComputedStyle(bar).position === 'static') { Object.assign(bar.style, { position: 'fixed', inset: '0 0 auto', zIndex: 20 }); bar.classList.add('kit-top'); }
+  bar?.querySelectorAll('button.kit-menu').forEach((e) => e.remove());
+  for (const e of bar ? [bar, ...bar.querySelectorAll('.kit-line, .kit-links')] : []) e.classList.remove('kit-bar', 'kit-line', 'kit-links');
   let list = ways[0]?.parentElement;
   while (list && !ways.every((a) => list.contains(a))) list = list.parentElement;
   const only = list && list !== bar && list.textContent.replace(/\s/g, '') === ways.map((a) => a.textContent).join('').replace(/\s/g, '');

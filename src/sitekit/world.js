@@ -27,6 +27,7 @@ const SUN = `
     return pane * mix(.14, 1., smoothstep(.34, .6, leaf));
   }`;
 
+const UP = new T.Vector3(0, 1, 0);
 export function world(canvas, plan, rows) {
   const { place = 'table', light = place === 'table' || place === 'open' ? 'window' : 'plain', color = '#5f484f', accent = '#e8b06a' } = plan;
   const phone = innerWidth < 700, land = place === 'hills' || place === 'dunes';
@@ -178,6 +179,8 @@ export function world(canvas, plan, rows) {
         t.all.visible = Math.abs(i - which) < 0.98;
         if (!t.all.visible) return;
         if (t.was !== open) { t.opened(open); t.was = open; }
+        /* On open water or ground a walk takes the object along, or it would be left behind the camera. */
+        t.all.position.z = place === 'sea' || place === 'open' ? -s.along * 60 : 0;
         t.glow(s.glow); t.all.rotation.y = s.turn * rad + hand; t.all.position.y = place === 'air' ? 0 : Math.max(0, -mix(t.sizes[0].low, t.sizes[1].low, open));
         if (place === 'sea' && !calm) { t.all.position.y += Math.sin(time * 0.9 + i) * 0.05; t.all.rotation.z = Math.sin(time * 0.7 + i) * 0.02; }
         if (!calm) alive = t.spin(dt) || alive;
@@ -191,6 +194,8 @@ export function world(canvas, plan, rows) {
       const low = clamp(night * 2), dark = clamp(night * 2 - 1);
       const d = u.uSun.value.set(light === 'spot' ? -0.15 : -1, light === 'spot' ? 1.6 : 1.05 - 0.45 * low, 0.75 + 0.1 * low).normalize();
       if (land || place === 'sea') d.set(place === 'sea' ? (narrow ? -1.7 : s.side * 0.42 - 0.1) : -0.55 + 0.25 * low, 0.62 - 0.5 * low + 0.35 * dark, place === 'sea' ? -0.9 : 0.35 - 0.9 * low).normalize();
+      /* On the sea the glare stays on the side of the object, wherever the camera stands, and never lies under the words. */
+      if (place === 'sea') d.applyAxisAngle(UP, s.around * rad);
       sun.position.copy(d).multiplyScalar(18).add(sun.target.position);
       sun.color.copy(noon).lerp(dusk, low).lerp(moon, dark);
       sun.intensity = mix(mix(4.6, 4, low), 0.9, dark);
