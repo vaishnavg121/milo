@@ -1198,7 +1198,12 @@ export class VideoService {
       stage.close();
     }
   }
-  private check = (v: Own, s: VideoScene, page: string, parts: string) => this.on(v, s, page, parts, (stage) => measure(stage, v.shape, s.seconds!, Boolean(this.lines(v, s).length)));
+  private check = (v: Own, s: VideoScene, page: string, parts: string) => this.on(v, s, page, parts, async (stage) => {
+    if (v.style !== 'painted') return measure(stage, v.shape, s.seconds!, Boolean(this.lines(v, s).length));
+    // A painted picture may be a calm sky or a dark room. Here only the page itself can be wrong.
+    for (const part of [0, 0.5, 0.95]) await stage.at(part * s.seconds!);
+    return stage.faults.slice(0, 4);
+  });
   private still = (v: Own, s: VideoScene, page: string, parts: string) => this.on(v, s, page, parts, async (stage) => writeFile(path.join(parts, `${s.id}.jpg`), await stage.picture(s.seconds! * 0.8, SIZE[v.shape].width / 2)));
 
   // ---------- the film ----------
