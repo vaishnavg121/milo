@@ -1689,7 +1689,7 @@ export class AutoService {
       if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
       const scenes = this.deps.siteKit && first && askedScene < 2 ? twoScenes(p, weak) : '';
       if (scenes) return askedScene++, `${scenes} Give the whole plan again.`;
-      if (weak && this.deps.siteKit && first && !askedKit && p.steps?.length && !readKit(p.kit)) return (askedKit = true), `${NO_KIT} Give the whole plan again.`;
+      if (weak && this.deps.siteKit && first && !askedKit && p.steps?.length && !p.kit?.scene) return (askedKit = true), `${NO_KIT} Give the whole plan again.`;
       // Asked about once: the user may have named a file for another reason.
       const lost = first && !asked && p.steps?.length ? namedFiles(run.statement).filter((f) => !JSON.stringify([p.steps, p.prompt]).includes(f)) : [];
       // Free models need many minutes for a plan, more than the waits would cost.

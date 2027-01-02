@@ -288,16 +288,17 @@ test('good free models from an earlier project lead at once, before any small te
   }
 });
 
-test('free models that plan a website without a word about Milo’s parts are asked once, and their answer counts', async () => {
-  for (const second of [{ scene: false, fonts: ['fraunces'], at: 'kit' }, null]) {
+test('free models that plan a website without Milo’s scene are asked once, and their answer counts', async () => {
+  const fonts = { scene: false, fonts: ['fraunces'], at: 'kit' };
+  for (const [before, second] of [[null, fonts], [fonts, fonts], [null, null]]) {
     const tryouts = await mkdtemp(path.join(os.tmpdir(), 'milo-tryouts-'));
     const plan = (kit?: object | null) => json({ summary: 'S', steps: [step('one')], prompt: 'PROMPT', ...(kit ? { kit } : {}) });
     let asked = 0;
     const f = await autoFixture((t) => {
       if (t.role === 'tester') return works;
       if (t.role !== 'lead') return pass(t);
-      if (/"kit" is missing/.test(t.text)) return asked++, plan(second);
-      return /# Now: plan/.test(t.text) ? plan() : json({ verdict: 'accept', reason: 'ok' });
+      if (/the plan has no 3D scene/.test(t.text)) return asked++, plan(second);
+      return /# Now: plan/.test(t.text) ? plan(before) : json({ verdict: 'accept', reason: 'ok' });
     }, null, { tryouts, siteKit: path.resolve('resources/sitekit') });
     try {
       f.state.accounts.opencode = ['subscription'];

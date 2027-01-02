@@ -90,8 +90,8 @@ export const kitNote = (kit: SiteKit | undefined) => (kit ? `Milo itself put the
 const OWN_3D = /\bthree(?:\.min|\.module)?\.js\b|\bgsap\b|scrolltrigger|webglrenderer|@react-three|orbitcontrols/i;
 /** Said last to free models that plan a website: what stands in the middle of a long request gets lost. */
 export const ONLY_KIT = 'The 3D of this website comes only from Milo\'s ready scene, "kit": {"scene": true, …}, which also shows several objects in a row that the camera walks along. The other choice is a page without any 3D.';
-/** Asked once when free models plan a website and say nothing about Milo's parts: left alone, they draw a plain page with system fonts. */
-export const NO_KIT = `"kit" is missing. Milo has tested parts for this website, and free models build a much better page with them, so decide about them on purpose. "scene" first: is there a place, a thing or a mood in the subject that could stand behind the words while the visitor scrolls (the sea after sunset with a pier and its lamps, a room with the product, a hill at dawn)? Then take "kit": {"scene": true, "fonts": [one or two ids from the list], "at": "kit"}, let the first step make index.html, style.css and scene.js together, and put into "design" the table with one row for each section (its words, where the object stands, how near, how high the camera, the hour) and the object as a list of parts. What the visitor fills in or reads in a list comes below the scene, in a step after it. Only when the page is mainly text, photographs or a list, answer "kit": {"scene": false, "fonts": [one or two ids], "at": "kit"}.`;
+/** Asked once when free models plan a website and leave out Milo's scene: left alone, they draw a plain page, even for a festival by the sea. */
+export const NO_KIT = `the plan has no 3D scene ("kit": {"scene": true, …}). Milo has tested parts for this website, and free models build a much better page with them, so decide about them on purpose. "scene" first: is there a place, a thing or a mood in the subject that could stand behind the words while the visitor scrolls (the sea after sunset with a pier and its lamps, a room with the product, a hill at dawn)? Then take "kit": {"scene": true, "fonts": [one or two ids from the list], "at": "kit"}, let the first step make index.html, style.css and scene.js together, and put into "design" the table with one row for each section (its words, where the object stands, how near, how high the camera, the hour) and the object as a list of parts. What the visitor fills in or reads in a list comes below the scene, in a step after it. Only when the page is mainly text, photographs or a list, answer "kit": {"scene": false, "fonts": [one or two ids], "at": "kit"}.`;
 /** A plan that takes Milo's scene and still lets somebody write one: the agents then work against each other. */
 export function twoScenes(plan: { kit?: { scene?: boolean | null } | null; steps?: object[] | null; prompt?: string | null }, /** Free models build this website. */ weak = false): string {
   if (!plan.kit?.scene && !weak) return '';
@@ -101,6 +101,10 @@ export function twoScenes(plan: { kit?: { scene?: boolean | null } | null; steps
   return said.length ? `"kit" takes Milo's ready 3D scene, but the steps also let an agent write or load a scene of its own (${OWN_3D.exec(said[0])![0]}). Choose one. With "kit": {"scene": true}, one step makes index.html, style.css and scene.js with Milo's scene, and no step names three.js, GSAP or files for them.` : '';
 }
 
+/** Whoever plans sees only the offer, and some make up how the scene is loaded. The wishes stay, the made-up way goes. */
+const withoutGuess = (text: string) => text
+  .replace(/\bdata-(?!scene\b|theme\b|tone\b)([\w-]+)="([^"\n]*)"/g, '$1: $2')
+  .split('\n').map((line) => line.split(/(?<=[.!?;])\s+/).filter((s) => !/\bkit\/scene\.js|\bscene contract\b|#scene\b|id="scene"|\bdata-(?:hour|object|camera|position|glow|near|turn)\b|\bno (?:other scripts?|scripts?\b|[^.]{0,40}javascript)|\bcreate only\b|\blink only\b/i.test(s)).join(' ')).filter((line, i, all) => line.trim() || all[i - 1]?.trim()).join('\n');
 const names = (files: string[] | null | undefined, which: RegExp) => Boolean(files?.some((f) => which.test(f)));
 /**
  * The page, its words and its scene come from one hand. Cut in two, the first agent builds sections that the scene does
@@ -114,18 +118,23 @@ export function oneHand(plan: Pick<AutoPlan, 'steps' | 'prompt' | 'prompts'>) {
     s.checks = s.checks.map((c) => (c.type === 'file' ? { ...c, path: own(c.path) } : c));
   }
   const steps = plan.steps || [], page = steps.findIndex((s) => names(s.files, /\.html?$/i)), scene = steps.findIndex((s) => names(s.files, /(^|\/)scene\.js$/i));
-  if (page < 0 || scene < 0 || page === scene) return false;
-  const a = Math.min(page, scene), b = Math.max(page, scene), one = steps.slice(a, b + 1), to = (n: number) => (n <= a ? n : n <= b + 1 ? a + 1 : n - (b - a));
+  if (page < 0 || page === scene) return false;
+  // Nobody makes the scene: the plan took it for a file that Milo brings. So it belongs to whoever makes the page.
+  if (scene < 0) {
+    const html = steps[page].files!.find((f) => /\.html?$/i.test(f))!;
+    steps[page].files = [...steps[page].files!, path.posix.join(path.posix.dirname(html), 'scene.js')];
+  }
+  const a = scene < 0 ? page : Math.min(page, scene), b = scene < 0 ? page : Math.max(page, scene), one = steps.slice(a, b + 1), to = (n: number) => (n <= a ? n : n <= b + 1 ? a + 1 : n - (b - a));
   const all = <T>(pick: (s: AutoPlanStep) => T[] | null | undefined, most: number) => [...new Map(one.flatMap((s) => pick(s) || []).map((x) => [JSON.stringify(x), x])).values()].slice(0, most);
   const joined: AutoPlanStep = {
-    ...one[0], title: 'The page with its scene', goal: one.map((s) => `${s.title}: ${s.goal}`).join('\n').slice(0, 4000), difficulty: 'hard', matters: true, work: 'web',
+    ...one[0], title: 'The page with its scene', goal: one.map((s) => `${s.title}: ${withoutGuess(s.goal)}`).join('\n').slice(0, 4000), difficulty: 'hard', matters: true, work: 'web',
     files: all((s) => s.files, 40), checks: [...new Map([...all((s) => s.checks, 40).filter((c) => c.type === 'file' && !theirs(c.path)), ...['index.html', 'scene.js'].map((n) => ({ type: 'file' as const, path: one.flatMap((s) => s.files || []).find((f) => path.posix.basename(f).toLowerCase() === n) || '' })).filter((c) => c.path)].map((c) => [JSON.stringify(c), c])).values()].slice(0, 8), skills: all((s) => s.skills, 20), plugins: all((s) => s.plugins, 20), login: one.find((s) => s.login)?.login,
     after: one[0].after && [...new Set(one.flatMap((s) => s.after || []).filter((n) => n <= a))],
   };
   const told = (n: number) => (n === 1 ? plan.prompt : plan.prompts?.[String(n)]) || '';
   // A skeleton page in the lead's prompt would win over the guide, so only its words come along.
-  const notes = one.map((_, i) => told(a + 1 + i).replace(/```html?\b[^]*?```/gi, '(a draft of the page was here; build it by the guide instead)')).filter(Boolean).join('\n\n');
-  const prompt = [`Make the page, its styles and scene.js together in this step, complete and finished to look at, with real words in every section and every object built: ${one.map((s) => s.goal).join(' ')}\nThe sections, their ids and their words are made for the scene, exactly in the way that Milo's guide to its parts says. The fonts and the scene's files are there already.`, notes ? `Notes of the plan, for the words, colours and sizes. Where they leave the scene, the styles or the words to another step, or speak of a skeleton, that no longer holds:\n${notes}` : ''].filter(Boolean).join('\n\n').slice(0, 40_000);
+  const notes = one.map((_, i) => withoutGuess(told(a + 1 + i)).replace(/```html?\b[^]*?```/gi, '(a draft of the page was here; build it by the guide instead)')).filter(Boolean).join('\n\n');
+  const prompt = [`Make the page, its styles and scene.js together in this step, complete and finished to look at, with real words in every section and every object built: ${one.map((s) => withoutGuess(s.goal)).join(' ')}\nThe sections, their ids and their words are made for the scene, exactly in the way that Milo's guide to its parts says. The fonts and the scene's files are there already.`, notes ? `Notes of the plan, for the words, colours and sizes. Where they say how the scene is loaded or which attributes and values it takes, they only guess: the guide decides, and its values have to show what the notes wish for. Where they leave the scene, the styles or the words to another step, or speak of a skeleton, that no longer holds:\n${notes}` : ''].filter(Boolean).join('\n\n').slice(0, 40_000);
   const prompts: Record<string, string> = {};
   for (const [n, text] of Object.entries(plan.prompts || {})) if (+n <= a || +n > b + 1) prompts[String(to(+n))] = text;
   plan.steps = [...steps.slice(0, a), joined, ...steps.slice(b + 1).map((s) => ({ ...s, after: s.after && [...new Set(s.after.map(to))] }))];

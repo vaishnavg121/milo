@@ -70,6 +70,20 @@ test('nobody builds a second scene beside Milo’s, and whoever judges knows who
   assert.equal(kitNote(undefined), '');
 });
 
+test('a plan that takes the scene for a finished file gets it made, without the made-up way to load it', () => {
+  const plan = { prompt: 'Link only style.css. Add <script src="kit/scene.js" defer></script>. No other scripts.\nFirst section data-hour="dusk" data-scene: h1 "Low Tide".\nScene contract (kit/scene.js): the kit glides with data-hour.', steps: [
+    { title: 'page', goal: 'Create index.html and style.css. Link the kit scene (kit/scene.js) into a <div id="scene">. Add all copy.', files: ['public/index.html', 'public/style.css'], difficulty: 'easy' as const, checks: [{ type: 'file' as const, path: 'public/index.html' }] },
+    { title: 'form', goal: 'The form.', files: ['form.js'], after: [1], difficulty: 'easy' as const, checks: [{ type: 'file' as const, path: 'form.js' }] }] };
+  assert.ok(oneHand(plan as never));
+  assert.deepEqual(plan.steps.map((s) => s.title), ['The page with its scene', 'form']);
+  assert.deepEqual(plan.steps[0].files, ['public/index.html', 'public/style.css', 'public/scene.js']);
+  assert.deepEqual(plan.steps[0].checks.map((c) => c.path), ['public/index.html', 'public/scene.js']);
+  assert.match(plan.prompt, /hour: dusk data-scene: h1 "Low Tide"/);
+  assert.doesNotMatch(plan.prompt + plan.steps[0].goal, /kit\/scene|id="scene"|No other scripts|Link only/);
+  assert.match(plan.steps[0].goal, /Add all copy/);
+  assert.equal(oneHand(plan as never), false);
+});
+
 test('the page and its scene are one step, and the rest of the plan stays', () => {
   const step = (title: string, files: string[], after: number[]) => ({ title, goal: `Make ${title}.`, files, after, difficulty: 'easy' as const, checks: [{ type: 'file' as const, path: files[0] }] });
   const plan = { prompt: 'Make the words.', prompts: { 2: 'Make the page.\n```html\n<p>\n```', 4: 'Make the form.' }, steps: [step('words', ['words.js'], []), step('page', ['index.html', 'style.css', 'kit/fonts/a.woff2'], []), step('scene', ['kit/scene.js'], [1, 2]), step('form', ['form.js'], [2]), step('end', ['style.css'], [3, 4])] };

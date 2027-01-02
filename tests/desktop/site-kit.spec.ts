@@ -1,8 +1,9 @@
 // The ready parts for a website: a page that only fills in numbers and words passes the same check as every page that Milo builds.
-import { expect, test } from '@playwright/test';
+import { chromium, expect, test } from '@playwright/test';
 import { copyFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { putKit } from '../../src/main/siteKit';
 import { lookOutside } from '../support/lookOutside';
 
@@ -45,6 +46,45 @@ test('empty panels over the scene, and words that only pretend to be hidden, are
     // The ready style keeps the promise of the attribute by itself.
     expect(faults.join('\n')).not.toMatch(/Your message/);
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+test('on a phone, a menu of many links is one line with a button, and a page with its own button keeps it', async () => {
+  test.setTimeout(240_000);
+  const root = mkdtempSync(path.join(os.tmpdir(), 'milo-site-')), browser = await chromium.launch(process.env.MILO_CHROMIUM ? { executablePath: process.env.MILO_CHROMIUM } : process.platform === 'win32' ? { channel: 'msedge' } : {});
+  const links = '<ul class="links"><li><a href="#top">Coffee</a></li><li><a href="#parts">Parts</a></li><li><a href="#night">Night</a></li></ul>';
+  // What free models write: a menu that wraps over half the phone, always open.
+  const open = (own = '') => PAGES[0][1].replace('</style>', 'header{position:fixed;inset:0 0 auto;background:#e8e2d0;z-index:10}.links{display:flex;flex-direction:column;gap:24px;padding:24px}</style>').replace('<body>', `<body><header><nav><a class="logo" href="#top">Mill</a>${own}${links}</nav></header>`);
+  try {
+    await putKit(root, path.resolve('resources/sitekit'), { scene: true, fonts: ['fraunces', 'hanken-grotesk'], at: 'kit' });
+    writeFileSync(path.join(root, 'index.html'), open());
+    writeFileSync(path.join(root, 'own.html'), open('<button type="button" aria-expanded="true">Links</button>'));
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await phone.goto(pathToFileURL(path.join(root, 'index.html')).href);
+    const button = phone.getByRole('button', { name: 'Menu' }), link = phone.getByRole('link', { name: 'Night' });
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(link).toBeHidden();
+    expect((await phone.locator('header').boundingBox())!.height).toBeLessThan(80);
+    await button.click();
+    await expect(link).toBeVisible();
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if (shots) await phone.screenshot({ path: path.join(shots, 'site-menu-phone.png') });
+    await phone.keyboard.press('Escape');
+    await expect(link).toBeHidden();
+    await expect(button).toBeFocused();
+    await button.click();
+    await link.click();
+    await expect(link).toBeHidden();
+    expect(phone.url()).toContain('#night');
+    await phone.setViewportSize({ width: 1280, height: 800 });
+    await expect(button).toBeHidden();
+    await expect(link).toBeVisible();
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.goto(pathToFileURL(path.join(root, 'own.html')).href);
+    await expect(phone.getByRole('button', { name: 'Links' })).toBeVisible();
+    await expect(phone.locator('.kit-menu')).toHaveCount(0);
+  } finally {
+    await browser.close();
     rmSync(root, { recursive: true, force: true });
   }
 });
