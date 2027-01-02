@@ -90,3 +90,20 @@
 .phone-brain .brain-designs > div { grid-template-columns: 1fr 1fr; }
 .phone-brain .brain-switch, .phone-brain .brain-notes button { min-height: 44px; }
 [data-reduced-motion='true'] .brain-names span { transition: none; }
+/* Connecting Obsidian. */
+.connect-obsidian { width: min(520px, calc(100vw - 2 * var(--space-5))); }
+.connect-obsidian > p { margin: var(--space-2) 0 var(--space-4); color: var(--secondary); line-height: 1.5; }
+.connect-list { display: grid; gap: var(--space-1); max-height: 42vh; overflow: auto; }
+.connect-vault { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-sm); cursor: pointer; }
+.connect-vault:hover { background: var(--hover); }
+.connect-vault:has(:checked) { background: var(--primary-container); color: var(--on-primary-container); }
+.connect-vault input { flex: none; accent-color: var(--accent); }
+.connect-vault :is(strong, small) { display: block; overflow-wrap: anywhere; }
+.connect-vault small { opacity: .8; }
+.obsidian-entry { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.obsidian-entry > svg { flex: none; color: var(--accent-text); }
+.obsidian-entry > div { flex: 1; min-width: 0; }
+.obsidian-entry p { margin: 2px 0 0; }
+.connect-code { display: block; margin-top: var(--space-3); color: var(--text); font-size: 30px; letter-spacing: .08em; text-align: center; }
+.connect-obsidian .dialog-actions { margin-top: var(--space-5); }
+.connect-how { display: grid; list-style: decimal; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); padding-inline-start: var(--space-5); line-height: 1.5; }

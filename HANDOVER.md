@@ -61,7 +61,7 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.69**, published. What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.70** (not published yet; a.69 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
@@ -72,7 +72,7 @@ Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.69**, publ
 
 ### The chain of branches
 
-Each one stands on the one before. All of these are published: the last four went out together as a.69.
+Each one stands on the one before. All but the last are published: four of them went out together as a.69.
 
 | Branch | What it holds | Open |
 | --- | --- | --- |
@@ -81,6 +81,7 @@ Each one stands on the one before. All of these are published: the last four wen
 | `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished, lamps stay dark, its booking form was tried later). |
 | `claude/reel-reader` | A reader for public reels without an account, as an optional download | An agent that uses it in a real project. |
 | `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | A real vault and a real phone. The next steps below. |
+| `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). a.70 | Tests, then the release. The owner said “Go ahead” to the look on 2 January. |
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
 

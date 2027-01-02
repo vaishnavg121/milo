@@ -61,7 +61,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
 - `routines/`: `service.ts` planning, clock, runs and questions of routines · `schedule.ts` the times and missed ones · `planner.ts` what the models are asked · `views/Routines.tsx` (window) its page (docs/architecture/ROUTINES.md)
 - `posts/`: `places.ts` how LinkedIn and X take a post, `service.ts` the drafts, sign-ins and money · `src/shared/posts.ts` lengths and names · `components/Posts.tsx` (window) the draft and where Milo may post
 - `vault/`: `service.ts` the user's Obsidian vault: rules, questions, the mark · `noteFormat.ts` reads a note · `vaultIndex.ts` the search · `vaultWriter.ts` Milo's own notes there · `diary.ts` the nightly diary, `diaryAsk.ts` what models are asked, `notes.mjs` the page template it shares with the import of old chats, `topics.ts` which pages by topic there are and what goes where, `topicPages.ts` changes inside such a page (docs/architecture/VAULT.md)
-- `brain/`: `map.ts` titles and links of the user's notes, `subjects.ts` their subjects, `service.ts` what the page gets · `src/shared/brain.ts` the types (docs/architecture/BRAIN.md)
+- `brain/`: `map.ts` titles and links of the user's notes, `subjects.ts` their subjects, `service.ts` what the page gets, `vaults.ts` the vaults that Obsidian knows, `obsidian.ts` Milo's plugin in the vault and the talk with it · `resources/obsidian/` the plugin itself · `src/shared/brain.ts` the types (docs/architecture/BRAIN.md)
 - `chatRecord.ts` decisions and open work · `recipes.ts` recipes · `projectIntelService.ts` facts about a folder
 
 **Several agents and work ownership**
@@ -141,7 +141,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`
 - `PluginOffers.tsx`: a plugin that fits, offered under the message box and in the list of skills
 - Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx` · `UsagePage.tsx` Usage & Limits
-- The second brain: `views/Brain.tsx` the page · `src/renderer/src/brain/`: `stage.ts` the moving picture, `draw.ts` WebGL, `form.ts` types, `inside.ts` subjects, topics and the search in titles, `colours.ts` colours out of the theme, `shapes.ts` and `more.ts` the 18 designs · `styles/brain.css` · `phone/src/Brain.tsx`
+- The second brain: `views/Brain.tsx` the page · `src/renderer/src/brain/`: `stage.ts` the moving picture, `draw.ts` WebGL, `form.ts` types, `inside.ts` subjects, topics and the search in titles, `colours.ts` colours out of the theme, `shapes.ts` and `more.ts` the 18 designs · `styles/brain.css` · `components/ConnectObsidian.tsx` the steps that connect a vault and the plugin · `phone/src/Brain.tsx`
 - The user's vault: `VaultSettings.tsx`, `VaultCard.tsx` (the question and the notes used, in the conversation)
 - Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window, `KeyEnds.tsx` when a key runs out, `FreeNotices.tsx` the reminders in the sidebar.
   `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,
