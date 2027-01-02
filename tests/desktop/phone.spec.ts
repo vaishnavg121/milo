@@ -687,6 +687,7 @@ test('From another network: Milo mode is started, discussed, approved, paused an
     await expect(page.getByText('3. Try mobile data')).toBeVisible();
     await phone.getByRole('button', { name: 'Open menu' }).click();
     await phone.getByRole('complementary', { name: 'Menu' }).getByRole('button', { name: /^Settings/ }).click();
+    await phone.getByText('Away from home', { exact: true }).click();
     const testMobile = phone.getByRole('button', { name: 'Test mobile data', exact: true });
     await testMobile.click();
     await expect(phone.getByText(/Android is using mobile data/)).toBeVisible();
@@ -942,16 +943,16 @@ test('The sidebar, the files of a project and the settings', async () => {
     await newest.getByRole('button', { name: /logo\.png/ }).click();
     await expect(phone.getByRole('img', { name: 'logo.png' })).toBeVisible();
     await shot('phone-file-picture');
-    await phone.getByRole('button', { name: 'Back' }).click();
+    await phone.getByRole('button', { name: 'Back', exact: true }).click();
     await newest.getByRole('button', { name: /table of tips/ }).click();
     await expect(phone.getByText('too large to show here')).toBeVisible();
     const [saved] = await Promise.all([phone.waitForEvent('download'), phone.getByRole('button', { name: /^Download/ }).click()]);
     expect(saved.suggestedFilename()).toBe('table of tips.csv');
     expect((await readFile(await saved.path())).equals(big)).toBe(true);
-    await phone.getByRole('button', { name: 'Back' }).click();
+    await phone.getByRole('button', { name: 'Back', exact: true }).click();
     await newest.getByRole('button', { name: /README/ }).click();
     await expect(phone.getByRole('heading', { name: 'Tips' })).toBeVisible();
-    await phone.getByRole('button', { name: 'Back' }).click();
+    await phone.getByRole('button', { name: 'Back', exact: true }).click();
     // Folder by folder, and back out the same way.
     await phone.getByRole('button', { name: 'Projects', exact: true }).click();
     await phone.getByRole('button', { name: /tip calculator/ }).click();
@@ -1207,7 +1208,7 @@ test('A newer phone app is found, downloaded and handed to Android', async () =>
     await expect(phone.getByText('signed with another key')).toBeVisible();
     await shot(phone, 'phone-update-other');
     key = 'a'.repeat(64);
-    await phone.getByRole('button', { name: 'Back' }).click();
+    await phone.getByRole('button', { name: 'Back', exact: true }).click();
     await phone.reload();
     await expect(phone.getByRole('button', { name: 'Update Milo' })).toBeVisible();
     await shot(phone, 'phone-update-home');
@@ -1242,7 +1243,7 @@ test('A phone that cannot reach the computer says why', async () => {
     // The code of the same computer brings its new address, without adding this phone again.
     await status.getByRole('button', { name: 'Scan the code again' }).click();
     await expect(phone.getByRole('heading', { name: 'Scan the code' })).toBeVisible();
-    await phone.getByRole('button', { name: 'Back' }).click();
+    await phone.getByRole('button', { name: 'Back', exact: true }).click();
     await line.getByRole('button', { name: 'Why?' }).click({ timeout: 15_000 });
     await expect(status).toContainText('does not answer on this network', { timeout: 15_000 });
     await network({ allowed: false });
@@ -1521,7 +1522,7 @@ test('Routines on the phone: planned, tried and read there, with folders only on
     expect(await page.evaluate(async () => (await (window as any).milo.invoke('routines.view', undefined)).value.routines[0].state)).toBe('on');
 
     // Notifications: off until the user wants them, and plain unless they want more.
-    await phone.getByRole('button', { name: 'Back' }).click();
+    await phone.getByRole('button', { name: 'Back', exact: true }).click();
     await phone.getByRole('button', { name: /^Open menu/ }).click();
     await phone.getByRole('button', { name: /^Settings/ }).click();
     const tell = phone.getByRole('switch', { name: 'Notifications on this phone' });
