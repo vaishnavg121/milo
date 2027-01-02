@@ -61,12 +61,12 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68** (not published yet). Windows `v0.11.0-stage-a.67` and Android `phone-v0.1.284` are published and visible to the two update checks.
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68**. Windows `v0.11.0-stage-a.68` and Android `phone-v0.1.299` are published and visible to the two update checks.
 
 | | State |
 | --- | --- |
-| `main` | 0.11.0-stage-a.67 (PR 81, merge `30cf9ca`). |
-| Working branch | `claude/settings-pages` (a.68: trying a look first, and the settings page by page) from `main`; it waits for the owner's yes to the pictures. After it: `claude/websites` (a check that scrolls through pages, then a 3D kit) on top of `claude/elevenlabs` (voices of ElevenLabs as a choice): the next version. PR 81 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
+| `main` | 0.11.0-stage-a.68 (PR 82, merge `26a0bbb`). |
+| Working branch | `claude/second-brain`, the newest of a chain of branches: the next version. Its own `HANDOVER.md` is newer than this one and lists them all: read that one. PR 82 merged. The Windows download was checked against the tested installer; the phone app's checksum, version and signing key too. |
 | a.58 | The nightly diary, folders, incognito, Usage & Limits, Notifications, the phone's bottom row. See “a.58” below. |
 | a.57 | Better videos, plugins where they help, the phone's sidebar. See “a.57” below. |
 | a.56 | Videos, a voice that acts, the computer's settings on the phone. See “a.56” below. |
@@ -100,20 +100,22 @@ Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68** (not 
 | a.26 | Complete: the phone app's second round (PR 31, 32), and words written while a message is sent no longer keep the sent text in the box. **Installer:** built from `bef9445`, in `release` on the owner's PC (SHA-256 starts `BA0D63E7`), never run by an agent, not published. Later commits change only the phone app, tests and documents. **Windows, `bef9445`, stand-in agents:** type checks, builds, 673 of 675 unit tests (1 skipped; 1 waited too short a time and is corrected), the file rules for phones, and 26 window spec files: 55 passed, 1 skipped, 1 failed. That one (`phone.spec.ts`) looked for a deleted chat too early; the corrected test passed on Linux only. **Linux:** the phone tests with PR 32. **Not tested:** real agents, a real phone, the installer, an update from an earlier version. |
 | a.27 | Complete: the user chooses who picks the agents in Milo mode, Jev or Milo (PR 33). **Installer:** built from `f7be494`, in `release` on the owner's PC (SHA-256 starts `A7650FF4`), never run by an agent, not published. **Windows, stand-in agents and a fake key:** type checks, builds, 676 unit tests (1 skipped), and the packaged, jev, jev-or-milo, auto-mode, phone and settings-audit window tests: 21 passed, 1 skipped. **Not run:** layout-pass. **Not tested:** a real Jev key, real agents, a real phone, the installer. |
 | a.28 | Published on `main` (PR 35, tag `v0.11.0-stage-a.28`, target `bc54975`). All six changes merged in PR 34. The unsigned Windows installer `Milo-Setup-0.11.0-stage-a.28-x64.exe` is in `release` and on GitHub Releases (SHA-256 `10D2C4C006FA930ECECAFC76EF42D7696B037C4AD94C3B97C61EB843CCADBB78`, 217,783,057 bytes, re-downloaded from the public page and verified). App code did not change after it was built. Type check and unit tests re-ran on `a363733` (681 passed, 0 failed, 1 skipped). Earlier Windows checks with stand-ins: both type checks and builds, both relay tests, desktop project and layout checks, all eight phone journeys across runs, 42 packaged checks passed across runs and five opt-in checks skipped. A local relay and simulated mobile route covered reconnect and the mobile data check. Never run by an agent. |
-| Public download | `README.md` links to a.67 (`v0.11.0-stage-a.67`). The public installer matches the local SHA-256. |
-| Phone app | Published as `phone-v0.1.284` from `30cf9ca` on main. Milo-phone.apk, 9,209,915 bytes, SHA-256 `b847c40a7c01dd08aae32e44bca5b94866f95822e170dea71830905c63b7d411`. Downloaded again: package ID, version and the same signing key as 281. A physical update still needs a trial. |
+| Public download | `README.md` links to a.68 (`v0.11.0-stage-a.68`). The public installer matches the local SHA-256. |
+| Phone app | Published as `phone-v0.1.299` from `26a0bbb` on main. Milo-phone.apk, 9,214,011 bytes, SHA-256 `9e75283e995382e0e93a634167d7bfc60029a5ee8c5899951e3669480790f9f1`. Downloaded again: package ID, version and the same signing key as 284. A physical update still needs a trial. |
 
 ### In progress
 
-**Branch `claude/settings-pages`, version a.68 (2 January 2027), not published:** the owner asked for it on 1 January: a live preview in which one chooses easily, a few minimal menus, one round button for light and dark,
+**Branch `claude/settings-pages`, went into a.68 (2 January 2027):** the owner asked for it on 1 January: a live preview in which one chooses easily, a few minimal menus, one round button for light and dark,
 the ways of changing between them to choose from, and every page of the settings in order, on the phone first. Built: FEATURES.md 21 “Trying a look”. `settings-pages.spec.ts` opens every page of the computer's settings in three window sizes
-and the walk in `phone.spec.ts` opens every page on the phone; both measure overlaps, cut-off words, edges and the size of buttons, and both pass in dark, light and true black. **Waits for:** the owner's look at the pictures, then the release.
+and the walk in `phone.spec.ts` opens every page on the phone; both measure overlaps, cut-off words, edges and the size of buttons, and both pass in dark, light and true black.
 **Not tested:** a real phone. That Android's own drop-down stays away there is only tried in a browser window.
 Full window tests on 2 January: 203 passed, 9 failed, and after the repairs all 9 pass alone. Real faults among them: Chat, Work and Milo stood up to 8 px beside the middle in windows below about 1200 px, the project's name had no room on small phones (there the light button is now only on Home and in the settings), and rows began 4 px left of the titles on the phone.
 
 **A checking stage, wanted by the owner (2 January 2027):** once the features are in and before the big comparison, Playwright for what Milo does, and CodeRabbit with a security check for the code. CodeRabbit needs the owner, who connects it at GitHub.
 
 **Branch `claude/github-sharing`, went into a.66 (1 January 2027), on top of `claude/better-editor`:** collaborators through a private repository at GitHub as a third way (docs/architecture/SHARING.md, “At GitHub”; `gitLink.ts`). The cases of the other two ways and one of its own pass against a stand-in for GitHub (`tests/fixtures/githubRepositories.ts`). The window test `sharing-github.spec.ts` passes. **Not yet:** the owner's look at the pictures, and the real GitHub, which needs the owner's yes because it makes a repository in their account.
+
+**a.68** is published (PR 82, 2027-01-02), after the owner's “go ahead” to the question for it. **Installer:** built from `22b4101`, 234,567,642 bytes, unsigned, SHA-256 `6AF86C5A9BCE5800ED7AD60E6EB7CB6E8143C61917559D4CFF8301CD8E4C082F`, downloaded again and identical, never run by an agent on the owner's PC. **Checks:** unit tests; 203 window tests, 9 failed, repaired and pass alone; 50 tests of the packaged program, 5 skipped, 1 failed under load and passes alone. Not tested: a real phone.
 
 **a.67** is published (PR 81, 2027-01-02), after the owner's “You can push whatever is done”. **Installer:** built from `743030c`, 234,567,016 bytes, unsigned, SHA-256 `50F4DD4B0A9F769DC3C053AE74BFB3BB4EC6964A749327F16A611AFB58BEDDEB`, downloaded again and identical, never run by an agent on the owner's PC. **Checks:** 1,094 unit tests; 196 window tests, 6 skipped, 11 repaired and passed on the new build; 50 tests of the packaged program, 5 skipped, 1 failed while it deleted its own test folder and passes alone. The update on a rented computer was not run, because nothing of the installer changed. Not tested: the moving background on a real phone.
 
@@ -340,7 +342,7 @@ The owner's order of 2026-12-31: the dashboard comparison, the video maker, voic
    makes one, OpenCode 2.0.32 has none, so Milo has to give it one; never invent steps); **all free services connected in one place**, one after another (OpenRouter and Kilo offer apps an official sign-in, the others need a pasted key);
    the new model window on the phone. All three are done (a.40 to a.42). Then Version 4 of the skills (a.45). Then a.46 to a.48 (above). **Now, in this order:** Milo's side of the Obsidian vault (format 1, made-up vault only, on a branch of its own); then the next version, which begins with voice typing in the phone app
    (the owner's request of 2026-12-29: speak on the phone, the PC writes it down with its own model and settings), then routines, and voices that can be deeper, louder and show feelings.
-2. Try **Check for updates** on Windows and Android. The two releases are `v0.11.0-stage-a.67` and `phone-v0.1.284`. Verify the pairing remains in place after the update.
+2. Try **Check for updates** on Windows and Android. The two releases are `v0.11.0-stage-a.68` and `phone-v0.1.299`. Verify the pairing remains in place after the update.
 3. **Milo keeps `.asar` files open.** While Milo runs, `pnpm.cmd package` can fail on `release\win-unpacked\resources\app.asar`. Likely cause, not proven
    in the owner's Milo: the phone's file list reads the details of every file (`src/main/phone/files.ts`), and Electron then locks an `.asar`
    file. Use `original-fs` there. Until then never close the owner's Milo for a build: build into another folder and copy the installer.
@@ -348,7 +350,7 @@ The owner's order of 2026-12-31: the dashboard comparison, the video maker, voic
 
 ### Waiting for the owner
 
-- Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.284`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
+- Press **Check for updates** in Milo (must be a.23 or newer) and on Android (to `phone-v0.1.299`), and test the live task list with real agents (Codex, both accounts, Claude Code, OpenCode, Cursor).
 - Keep a safe backup copy of `Documents\Milo phone key\key.txt` (it already exists and is stored as `MILO_PHONE_KEY` in the `phone-release` GitHub environment).
 - For real pictures: a free Cloudflare account and key, entered in Settings > AI & Agents > Pictures, voice and video, never in a chat. NVIDIA is optional.
 - The relay is deployed ([relay/README.md](relay/README.md)). Whether the phone's test over mobile data passed is not known yet.
