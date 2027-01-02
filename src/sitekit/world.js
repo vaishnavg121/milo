@@ -3,17 +3,18 @@ import { build, material } from './shapes.js';
 import { hills, NOISE, noise2, randomly } from './noise.js';
 import { pointsOf } from './points.js';
 
-const WALL = -2.6, FRONT = 2.6, FOV = 27, TALL = 3, rad = Math.PI / 180;
+const WALL = -2.6, FRONT = 2.6, FOV = 27, TALL = 3, GAP = 10, rad = Math.PI / 180;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
 /** What the sun falls through: 0 nothing, 1 a window and a tree, 2 blinds, 3 one round lamp from above. */
 const LIGHTS = { plain: 0, window: 1, blinds: 2, spot: 3 };
 
 const SUN = `
-  uniform vec3 uSun; uniform float uTime, uThrough;
+  uniform vec3 uSun; uniform float uTime, uThrough, uAlong;
   ${NOISE}
   float soft(float e, float w, float x){ return smoothstep(e - w, e + w, x); }
   float through(vec3 p){
+    p.x -= uAlong;
     if (uThrough < .5) return 1.;
     if (uThrough > 2.5) return 1. - soft(2.5, .55, length(p.xz - uSun.xz / uSun.y * p.y));
     vec3 side = normalize(vec3(uSun.z, 0., -uSun.x)), up = cross(uSun, side);
@@ -34,7 +35,7 @@ export function world(canvas, plan, rows) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.VSMShadowMap;
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(FOV, 1, 0.3, 260);
-  const u = { uSun: { value: new T.Vector3() }, uTime: { value: 0 }, uThrough: { value: LIGHTS[light] ?? 1 } };
+  const u = { uSun: { value: new T.Vector3() }, uTime: { value: 0 }, uThrough: { value: LIGHTS[light] ?? 1 }, uAlong: { value: 0 } };
   /* Every surface gets the same sun, through the same window. */
   const lit = T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', (m) => `${m}\n#if UNROLLED_LOOP_INDEX == 0\ndirectLight.color *= through(vAt);\n#endif\n`);
   const inRoom = (m, body = '') => {
@@ -129,25 +130,31 @@ export function world(canvas, plan, rows) {
   sun.target.position.set(0, 1.4, 0);
   scene.add(sun, sun.target, sky, lamp);
 
-  const thing = plan.object?.length ? build(plan.object, accent, TALL) : null;
-  if (thing) { scene.add(thing.all); const seen = new Set(); for (const { mesh } of thing.list) if (!seen.has(mesh.material)) { seen.add(mesh.material); inRoom(mesh.material); } }
+  /* One object, or several in a row that the camera walks along. */
+  const things = (plan.objects?.length ? plan.objects.slice(0, 8) : plan.object?.length ? [plan.object] : []).map((o, i) => {
+    const t = build(Array.isArray(o) ? o : o.parts, accent, TALL * clamp(o.size || 1, 0.3, 1));
+    t.all.position.x = i * GAP; scene.add(t.all);
+    const seen = new Set(); for (const { mesh } of t.list) if (!seen.has(mesh.material)) { seen.add(mesh.material); inRoom(mesh.material); }
+    return t;
+  }), thing = things[0] || null;
   const dots = plan.points ? pointsOf(plan.points, accent, TALL, phone) : null;
   if (dots) scene.add(dots.all);
-  const shines = thing?.list.filter((i) => i.mesh.material.userData.glow) || [];
+  for (const t of things) t.shines = t.list.filter((i) => i.mesh.material.userData.glow && !i.mesh.material.userData.shade);
 
   /* How big everything is, closed and open, so that it always fits beside or above the words. */
-  const measure = (open) => { thing.opened(open); const b = new T.Box3().setFromObject(thing.all), s = b.getSize(new T.Vector3()); return { h: s.y, r: Math.hypot(s.x, s.z) / 2, mid: (b.min.y + b.max.y) / 2, low: b.min.y }; };
-  const sizes = thing ? [measure(0), measure(1)] : [{ h: TALL, r: dots ? 2.3 : 2, mid: TALL / 2, low: 0 }, { h: TALL, r: dots ? 2.3 : 2, mid: TALL / 2, low: 0 }];
-  let view = { w: 1, h: 1 }, hand = 0, lean = 0, leanTo = 0, was = -1;
+  const measure = (t, open) => { t.opened(open); const b = new T.Box3().setFromObject(t.all), s = b.getSize(new T.Vector3()); return { h: s.y, r: Math.hypot(s.x, s.z) / 2, mid: (b.min.y + b.max.y) / 2, low: b.min.y }; };
+  for (const t of things) t.sizes = [measure(t, 0), measure(t, 1)];
+  const none = [{ h: TALL, r: dots ? 2.3 : 2, mid: TALL / 2, low: 0 }, { h: TALL, r: dots ? 2.3 : 2, mid: TALL / 2, low: 0 }];
+  let view = { w: 1, h: 1 }, hand = 0, lean = 0, leanTo = 0;
 
   return {
     scene, camera, renderer, thing,
     turnBy(a) { hand += a; }, leanTo(x) { leanTo = x; },
     /** Another colour, finish or size for a named part. */
     change(name, to) {
-      for (const { mesh } of thing?.named.get(name) || []) {
+      for (const { mesh } of things.flatMap((t) => t.named.get(name) || [])) {
         if (to.finish) mesh.material = inRoom(material({ finish: to.finish, color: to.color || `#${mesh.material.color.getHexString()}` }, accent));
-        if (to.color) { const c = new T.Color(to.color); mesh.material.color.copy(c); if (mesh.material.userData.glow) { mesh.material.color.multiplyScalar(0.5); mesh.material.emissive.copy(c).multiply(c.clone().lerp(new T.Color('#fff'), 0.25)); } }
+        if (to.color) { const c = new T.Color(to.color); mesh.material.color.copy(c); if (mesh.material.userData.glow && !mesh.material.userData.shade) { mesh.material.color.multiplyScalar(0.5); mesh.material.emissive.copy(c).multiply(c.clone().lerp(new T.Color('#fff'), 0.25)); } }
         if (to.size) mesh.scale.set(...(Array.isArray(to.size) ? to.size : [to.size, to.size, to.size]));
         if (to.hidden !== undefined) mesh.visible = !to.hidden;
       }
@@ -158,14 +165,20 @@ export function world(canvas, plan, rows) {
       u.uTime.value = calm ? 4 : time;
       lean += ((calm ? 0 : leanTo) - lean) * (1 - Math.exp(-dt * 4));
       let alive = Math.abs(lean - leanTo) > 0.002 && !calm;
-      if (thing) {
-        if (open !== was) { thing.opened(open); was = open; }
-        thing.glow(s.glow); thing.all.rotation.y = s.turn * rad + hand; thing.all.position.y = place === 'air' ? 0 : Math.max(0, -mix(sizes[0].low, sizes[1].low, open));
-        if (place === 'sea' && !calm) { thing.all.position.y += Math.sin(time * 0.9) * 0.05; thing.all.rotation.z = Math.sin(time * 0.7) * 0.02; }
-        if (!calm) alive = thing.spin(dt) || alive;
-        if (shines.length) { const p = new T.Vector3(), one = new T.Vector3(); for (const i of shines) p.add(i.mesh.getWorldPosition(one)); lamp.position.copy(p.divideScalar(shines.length)); lamp.color.copy(shines[0].mesh.material.emissive); }
-        lamp.intensity = shines.length ? s.glow * mix(9, 26, night) : 0;
-      }
+      const which = clamp(s.object, 0, Math.max(0, things.length - 1)), first = Math.floor(which), part = which - first, along = which * GAP;
+      u.uAlong.value = along;
+      things.forEach((t, i) => {
+        /* Whoever is far away costs nothing. */
+        t.all.visible = Math.abs(i - which) < 1.3;
+        if (!t.all.visible) return;
+        if (t.was !== open) { t.opened(open); t.was = open; }
+        t.glow(s.glow); t.all.rotation.y = s.turn * rad + hand; t.all.position.y = place === 'air' ? 0 : Math.max(0, -mix(t.sizes[0].low, t.sizes[1].low, open));
+        if (place === 'sea' && !calm) { t.all.position.y += Math.sin(time * 0.9 + i) * 0.05; t.all.rotation.z = Math.sin(time * 0.7 + i) * 0.02; }
+        if (!calm) alive = t.spin(dt) || alive;
+      });
+      const shines = things[Math.round(which)]?.shines || [];
+      if (shines.length) { const p = new T.Vector3(), one = new T.Vector3(); for (const i of shines) p.add(i.mesh.getWorldPosition(one)); lamp.position.copy(p.divideScalar(shines.length)); lamp.color.copy(shines[0].mesh.material.emissive); }
+      lamp.intensity = shines.length ? s.glow * mix(9, 26, night) * Math.abs(1 - 2 * part) : 0;
       if (dots) { dots.draw(s, calm ? 4 : time, view.h * renderer.getPixelRatio()); dots.all.rotation.y = s.turn * rad + hand; }
 
       /* The sun goes round with the hour: 0 is bright day, 0.5 late afternoon, 1 night. */
@@ -187,11 +200,12 @@ export function world(canvas, plan, rows) {
       renderer.toneMappingExposure = 1.15;
 
       /* The camera stands where the object fits into its share of the window. */
-      const size = { h: mix(sizes[0].h, sizes[1].h, open), r: dots && !thing ? dots.wide(s.shape) : mix(sizes[0].r, sizes[1].r, open), mid: mix(sizes[0].mid, sizes[1].mid, open) + (thing ? thing.all.position.y : 0) };
+      const fit = (t) => { const z = t?.sizes || none; return { h: mix(z[0].h, z[1].h, open), r: dots && !t ? dots.wide(s.shape) : mix(z[0].r, z[1].r, open), mid: mix(z[0].mid, z[1].mid, open) + (t ? t.all.position.y : 0) }; };
+      const one = fit(things[first]), two = things[first + 1] ? fit(things[first + 1]) : one, size = { h: mix(one.h, two.h, part), r: mix(one.r, two.r, part), mid: mix(one.mid, two.mid, part) };
       const half = Math.tan(FOV * rad / 2), share = narrow ? { w: 0.86, h: 0.4 } : { w: Math.abs(s.side) > 0.2 ? 0.44 : 0.8, h: 0.6 };
       const away = Math.max(size.h / (2 * half * share.h), (2 * size.r) / (2 * half * camera.aspect * share.w)) / Math.max(0.2, narrow ? Math.min(1.08, s.near) : s.near);
       const yaw = s.around * rad + lean * 0.06, up = clamp(s.high * (land ? 0.5 : 1), place === 'air' ? -80 : 1, 85) * rad;
-      const z = -s.along * (place === 'table' ? 0 : 60), at = new T.Vector3(0, size.mid * (s.look || 1), z);
+      const z = -s.along * (place === 'table' ? 0 : 60), at = new T.Vector3(along, size.mid * (s.look || 1), z);
       camera.position.set(at.x + Math.sin(yaw) * Math.cos(up) * away, Math.max(place === 'air' ? -99 : 0.25, at.y + Math.sin(up) * away), at.z + Math.cos(yaw) * Math.cos(up) * away);
       camera.lookAt(at);
       /* The words stand below on a phone, and beside the object on a wide screen. */
@@ -199,7 +213,7 @@ export function world(canvas, plan, rows) {
       camera.setViewOffset(view.w, view.h, dx, dy, view.w, view.h);
       camera.updateProjectionMatrix();
       if (far) far.position.copy(camera.position);
-      sun.target.position.z = z; sun.position.z += z;
+      sun.target.position.x = along; sun.target.position.z = z; sun.position.x += along; sun.position.z += z;
       renderer.render(scene, camera);
       return alive || Boolean(water) || Boolean(dots) || (light === 'window' && night < 0.9 && place !== 'air');
     },

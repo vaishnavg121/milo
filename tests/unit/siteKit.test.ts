@@ -64,6 +64,7 @@ test('nobody builds a second scene beside Milo’s, and whoever judges knows who
   assert.equal(twoScenes({ kit, steps: [step('Write no three.js of your own. Build the page with site3d.')] }), '');
   assert.equal(twoScenes({ kit: { scene: false }, steps: [step('Use three.js')] }), '');
   assert.equal(twoScenes({ steps: [step('Use three.js')] }), '');
+  assert.match(twoScenes({ kit: { scene: false }, steps: [step('Use three.js')] }, true), /plan the page without 3D/);
   assert.match(kitNote({ scene: true, fonts: ['fraunces'], at: 'kit' }), /Milo itself put the folder "kit"/);
   assert.doesNotMatch(kitNote({ scene: false, fonts: ['fraunces'], at: 'kit' }), /site3d/);
   assert.equal(kitNote(undefined), '');

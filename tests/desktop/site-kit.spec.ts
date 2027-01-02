@@ -22,6 +22,12 @@ const PAGES: [string, string][] = [
   ['sea', page('#20313d', '#fff6e4', [['top', 'left', 'Three nights by the sea', 'Music begins at dusk.'], ['come', 'left shade', 'Come by boat', 'The last one leaves at two.']], {
     place: 'sea', color: '#35545f', accent: '#ffb45e', object: [{ name: 'paper', shape: 'turned', profile: [[0.5, 0], [0.72, 0.5], [0.72, 1.1], [0.45, 1.6]], finish: 'glow', color: '#ffb45e' }], sections: { top: { side: 1, hour: 0.8 }, come: { hour: 1, near: 0.6 } },
   })],
+  ['row', page('#d8c7ab', '#1d140d', [['top', 'left', 'Ines bends wood', 'Two things she made this year.'], ['lamp', 'right', 'Bud', 'A table lamp of walnut and paper.'], ['stool', 'left', 'Three', 'A stool that stands on any floor.']], {
+    place: 'table', color: '#d2bd9c', accent: '#ffcf8f',
+    objects: [[{ shape: 'turned', finish: 'wood', color: '#6b4630', profile: [[0, 0], [0.6, 0], [0.55, 0.15], [0.12, 0.4], [0.12, 1.1], [0, 1.1]] }, { shape: 'turned', finish: 'paper', color: '#fff1d8', profile: [[0.3, 1], [0.75, 1.5], [0.7, 2.1], [0.25, 2.6]] }, { shape: 'ball', size: 0.4, finish: 'glow', color: '#ffcf8f', at: [0, 1.7, 0] }],
+      { size: 0.7, parts: [{ name: 'seat', shape: 'cylinder', size: [1.4, 0.12], finish: 'wood', color: '#c98f5c', at: [0, 1.4, 0] }, { shape: 'cylinder', size: [0.12, 1.4], finish: 'wood', color: '#c98f5c', at: [0, 0.7, 0], repeat: { count: 3, around: 0.5 } }] }],
+    sections: { top: { side: 1, near: 0.7, object: 0 }, lamp: { side: -1, object: 0, near: 1, hour: 0.45 }, stool: { side: 1, object: 1, hour: 0.15 } },
+  })],
   ['points', page('#e9e4da', '#20242a', [['top', 'left', 'Mara draws with numbers', 'Every work starts loose.'], ['mail', 'left', 'Say hello', 'The studio is open on Fridays.']], {
     place: 'air', accent: '#a93a22', points: { shapes: ['cloud', { text: 'MA' }, { outline: 'M0 0H10V4H4V10H0Z' }], colors: ['#20242a', '#a93a22'] }, sections: { top: { side: 1, shape: 1 }, mail: { shape: 2, turn: 20 } },
   })],

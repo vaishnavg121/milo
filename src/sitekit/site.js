@@ -2,7 +2,7 @@ import { stage } from './stage.js';
 import { world } from './world.js';
 
 /** What a section may say about its scene, and what holds when it says nothing. */
-const ROW = { side: 0, up: 0, near: 1, turn: 0, around: 12, high: 9, look: 1, open: 0, glow: 1, hour: 0.3, along: 0, shape: 0 };
+const ROW = { object: 0, side: 0, up: 0, near: 1, turn: 0, around: 12, high: 9, look: 1, open: 0, glow: 1, hour: 0.3, along: 0, shape: 0 };
 
 /** site3d(plan): one 3D scene behind the whole page, moved by scrolling. Returns { change, set, turn, on3d }. */
 window.site3d = (plan) => {
@@ -10,6 +10,7 @@ window.site3d = (plan) => {
   const canvas = document.createElement('canvas');
   canvas.id = 'scene'; canvas.setAttribute('aria-hidden', 'true'); document.body.prepend(canvas);
   if (!sections.length) console.error('site3d: no section has data-scene, so there is nothing to scroll through.');
+  if (plan.objects?.length > 1 && ['hills', 'dunes'].includes(plan.place)) console.error('site3d: several objects stand on a table, on open ground, in the air or on the sea, not among hills.');
   const ids = Object.keys(plan.sections || {});
   for (const id of ids) {
     if (!sections.some((s) => s.id === id)) console.error(`site3d: no <section id="${id}" data-scene> on the page.`);

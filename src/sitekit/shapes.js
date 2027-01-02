@@ -54,6 +54,7 @@ export function material(part, accent) {
     m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'float f_ = abs(dot(normalize(normal), normalize(vViewPosition))); totalEmissiveRadiance *= mix(vec3(.3, .2, .14), vec3(1.05), pow(f_, 1.4));'); };
     m.customProgramCacheKey = () => 'glow';
   }
+  if (finish === 'paper' || finish === 'fabric') m.userData.shade = true;
   const grain = GRAIN[finish];
   if (grain) {
     m.onBeforeCompile = (s) => {
@@ -91,6 +92,9 @@ export function build(parts, accent, tall = 3) {
       if (part.name) named.set(part.name, [...(named.get(part.name) || []), item]);
     }
   }
+  /* A paper or fabric shade lights up with the lamp inside it. */
+  const lamp = list.find((i) => i.mesh.material.userData.glow);
+  if (lamp) for (const { mesh: { material: m } } of list) if (m.userData.shade && !m.userData.glow) { m.emissive.copy(lamp.mesh.material.emissive).multiply(m.color); m.userData.glow = 0.75; }
   const box = new T.Box3().setFromObject(inner), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
   const k = Math.min(tall / (size.y || 1), (tall * 1.5) / (Math.max(size.x, size.z) || 1));
   inner.position.set(-mid.x * k, -box.min.y * k, -mid.z * k); inner.scale.setScalar(k);

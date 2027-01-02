@@ -9,6 +9,9 @@ body { margin: 0; overflow-x: clip; touch-action: pan-y; }
 [data-scene] { position: relative; z-index: 1; pointer-events: none; min-height: 165svh; scroll-margin-top: -32svh; }
 [data-scene]:first-of-type { min-height: 125svh; scroll-margin-top: 0; }
 [data-scene] + [data-scene] { margin-top: -80svh; }
+/* As long as no scene runs, nothing fades, so the sections stand one below the other. */
+body:not(:has(> #scene)) [data-scene] { min-height: 0; margin-top: 0; }
+body:not(:has(> #scene)) .say { position: static; }
 [data-scene]:last-of-type { min-height: 130svh; scroll-margin-top: -20svh; }
 .say { position: sticky; top: 0; height: 100svh; box-sizing: border-box; padding: 84px var(--side, clamp(20px, 5.2vw, 84px)) 32px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; max-width: min(50vw, 760px); }
 .right > .say { margin-left: auto; }
