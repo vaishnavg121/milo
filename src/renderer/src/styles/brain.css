@@ -90,6 +90,17 @@
 .phone-brain .brain-designs > div { grid-template-columns: 1fr 1fr; }
 .phone-brain .brain-switch, .phone-brain .brain-notes button { min-height: 44px; }
 [data-reduced-motion='true'] .brain-names span { transition: none; }
+/* What agents may know. */
+.known-facts { width: min(600px, calc(100vw - 2 * var(--space-5))); }
+.known-facts > p { margin: var(--space-2) 0 var(--space-4); color: var(--secondary); line-height: 1.5; }
+.known-facts-lists { max-height: 52vh; overflow: auto; }
+.known-facts-lists h3 { margin: var(--space-4) 0 var(--space-1); }
+.known-facts-lists ul { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.known-facts-lists li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.known-facts-lists li > div { flex: 1; min-width: 0; }
+.known-facts-lists :is(strong, small) { display: block; overflow-wrap: anywhere; }
+.known-facts-lists small { margin-top: 2px; color: var(--muted); }
+.brain-options > .button + .button { margin-top: var(--space-2); }
 /* Connecting Obsidian. */
 .connect-obsidian { width: min(520px, calc(100vw - 2 * var(--space-5))); }
 .connect-obsidian > p { margin: var(--space-2) 0 var(--space-4); color: var(--secondary); line-height: 1.5; }

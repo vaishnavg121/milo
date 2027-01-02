@@ -4,6 +4,7 @@ import { BRAIN_KINDS, type BrainView } from '../../../shared/brain';
 import { brainData, type BrainData, type Dot } from '../brain/form';
 import { colours, stage, type ColourBy, type Shown, type Stage } from '../brain/stage';
 import { ALL, GROUPS, NOTES, type Place } from '../brain/inside';
+import { BrainFacts } from '../components/BrainFacts';
 import { ConnectObsidian } from '../components/ConnectObsidian';
 import { DayNight } from '../components/DayNight';
 import { useBattery } from '../components/MovingBackground';
@@ -73,9 +74,11 @@ export function BrainPage() {
   const shown = useMemo(() => view && { ...view, reading: false }, [view]);
   const same = useRef<{ key: string; data: BrainData } | null>(null);
   const [joining, setJoining] = useState(false);
+  const [knowing, setKnowing] = useState(false);
   // It keeps its place on the page while the first notes come in, or it would begin anew.
   const steps = joining && <ConnectObsidian from={view?.state === 'none' ? 'start' : 'folders'} close={() => (setJoining(false), read())} />;
   if (!view || !shown) return <div className="brain is-empty">{error ? <p role="alert">{error}</p> : <p role="status" className="muted">Opening your second brain…</p>}</div>;
+  const factsBox = knowing && <BrainFacts close={() => setKnowing(false)} />;
   let page;
   if (!view.notes.length)
     page = (
@@ -100,12 +103,12 @@ export function BrainPage() {
   else {
     const key = JSON.stringify(shown);
     if (same.current?.key !== key) same.current = { key, data: brainData(shown) };
-    page = <Picture data={same.current.data} reread={read} join={() => setJoining(true)} />;
+    page = <Picture data={same.current.data} reread={read} join={() => setJoining(true)} know={() => setKnowing(true)} />;
   }
-  return <>{page}{steps}</>;
+  return <>{page}{steps}{factsBox}</>;
 }
 
-function Picture({ data, reread, join }: { data: BrainData; reread: () => void; join: () => void }) {
+function Picture({ data, reread, join, know }: { data: BrainData; reread: () => void; join: () => void; know: () => void }) {
   const { look, data: milo, notify } = useMilo();
   const battery = useBattery();
   const canvas = useRef<HTMLCanvasElement>(null), names = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null);
@@ -384,6 +387,7 @@ function Picture({ data, reread, join }: { data: BrainData; reread: () => void; 
             <Switch key={name} label={name} note={data.dots.filter((n) => n.kind === k).length.toLocaleString()} colour={keep.by === 'kind' ? colour.kinds[k] : undefined} on={keep.kinds[k]} set={(on) => change({ kinds: keep.kinds.map((v, i) => (i === k ? on : v)) })} />
           ))}
           {!onPhone && <Button onClick={join}>Choose folders</Button>}
+          {!onPhone && <Button onClick={know}>What agents may know</Button>}
           <h3>Show</h3>
           <Switch label="Links" on={keep.links} set={(links) => change({ links })} />
           <Switch label="Names" on={keep.names} set={(name) => change({ names: name })} />

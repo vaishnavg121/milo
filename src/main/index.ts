@@ -92,6 +92,9 @@ import { ObsidianLink, pipeOf } from './brain/obsidian';
 import { frontMatter } from './vault/noteFormat';
 import { textOf } from './vault/vaultIndex';
 import { foundVaults } from './brain/vaults';
+import { Facts, FIRST_ONES, type Fact } from './brain/facts';
+import { WHY_HELD } from './brain/factFilter';
+import type { FactsView, FactView } from '../shared/brain';
 import { VaultService, type VaultReader } from './vault/service';
 import type { ChatPage } from './vault/vaultWriter';
 import { Notebook } from './notebook';
@@ -250,6 +253,14 @@ let vault: VaultService;
 let brain: Brain;
 let obsidian: ObsidianLink;
 /** The vault was changed or taken away. */
+/** Facts about how the user works. Of the second brain, only these are for agents. */
+let facts: Facts;
+const factsOn = () => repository.setting<boolean>('brain.facts', false);
+const factsView = (): FactsView => {
+  const { waits, open, first } = facts.view();
+  const shown = (f: Fact): FactView => ({ id: f.id, text: f.text, subject: f.subject, why: f.held ? WHY_HELD[f.held] : '' });
+  return { on: factsOn(), diary: Boolean(vault.diary?.view().on), first, most: FIRST_ONES, waits: waits.map(shown), open: open.map(shown) };
+};
 const vaultMoved = () => (obsidian.sync(), brain.sync());
 /** Where Obsidian keeps the list of its vaults. Tests have a list of their own. */
 const OBSIDIAN_LIST = () => join(process.env.MILO_TEST_DATA || app.getPath('appData'), 'obsidian', 'obsidian.json');
@@ -2332,6 +2343,11 @@ async function dispatch(operation: Operation, input: any) {
       if (input.do === 'pair') obsidian.pair();
       return obsidian.view();
     }
+    case 'brain.facts': {
+      if (input.do === 'on' || input.do === 'off') repository.saveSetting('brain.facts', input.do === 'on');
+      else if (input.do !== 'look') facts.answer(input.id, input.do === 'yes');
+      return factsView();
+    }
     case 'brain.show': return brain.show(input.folders);
     case 'brain.find': return brain.find(input.words, input.notes);
     case 'brain.open': return brain.open(input.id);
@@ -2841,6 +2857,7 @@ if (ownInstance)
         open: (url) => shell.openExternal(url),
         changed: () => push({ type: 'brain' }),
       });
+      facts = new Facts(join(app.getPath('userData'), 'facts.sqlite3'), (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text !== text);
       obsidian = new ObsidianLink(repository, {
         pipe: pipeOf(process.env.MILO_TEST_DATA || homedir()),
         source: app.isPackaged ? join(process.resourcesPath, 'obsidian') : join(app.getAppPath(), 'resources', 'obsidian'),
@@ -3343,6 +3360,7 @@ if (ownInstance)
         projects: conversationProjects,
         forget: (chatId) => void removeChat(chatId, false).catch(() => {}),
         changed: () => push({ type: 'vault' }),
+        facts: { on: factsOn, offer: (found) => { if (facts.offer(found)) push({ type: 'brain' }); } },
       });
       vault.diary.begin();
       videos = new VideoService(repository, {
@@ -3714,6 +3732,7 @@ app.on('will-quit', () => {
   void vault?.close();
   obsidian?.close();
   void brain?.close();
+  facts?.close();
   repository?.close();
 });
 app.on('quit', () => {

@@ -842,6 +842,7 @@ export const schemas = {
   'brain.vaults': z.undefined(),
   'brain.folders': z.undefined(),
   'brain.plugin': z.strictObject({ do: z.enum(['look', 'add', 'pair', 'remove']) }),
+  'brain.facts': z.union([z.strictObject({ do: z.enum(['look', 'on', 'off']) }), z.strictObject({ do: z.enum(['yes', 'no']), id: z.string().regex(/^[0-9a-f-]{12}$/) })]),
   'brain.show': z.strictObject({ folders: z.array(z.string().max(400)).max(200) }),
   'brain.find': z.strictObject({ words: z.string().max(80), notes: z.number().int().min(0) }),
   'brain.open': z.strictObject({ id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),

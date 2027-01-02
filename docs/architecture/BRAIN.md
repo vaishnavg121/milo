@@ -48,7 +48,7 @@ gets anything from it. Later steps, in which agents may ask it for facts, are pl
   device is late for a second or so, it gets fewer specks, and a less sharp picture only after that (up to 3.5 times sharp and 7 million pixels, never below 1.5 times). “Less motion” changes designs at once and turns nothing.
 - What the user chose stays on the device (`milo.brain` in the local storage).
 
-## Facts for agents (begun, nothing uses it)
+## Facts for agents (not released; agents get none yet)
 
 Agents never get notes. They may get facts: short sentences about how the user works. `factFilter.ts` decides which of them may go without a question.
 It lets only a fixed list of words about work, design and software through, and holds back every sentence with another word. A list of private words was tried first: 35 of 60
