@@ -104,17 +104,25 @@ const names = (files: string[] | null | undefined, which: RegExp) => Boolean(fil
  * not know, and the second one may not touch them. So Milo joins such steps, and the plan keeps the rest.
  */
 export function oneHand(plan: Pick<AutoPlan, 'steps' | 'prompt' | 'prompts'>) {
+  // Nobody writes into the kit: its fonts are there, and the page's own files stand beside the page.
+  const own = (f: string) => f.replace(/^(.*?)kit\/(?!site3d|fonts)([\w-]+\.js)$/i, '$1$2'), theirs = (f: string) => /(^|\/)kit\//i.test(own(f));
+  for (const s of plan.steps || []) {
+    if (s.files) s.files = s.files.map(own).filter((f) => !theirs(f));
+    s.checks = s.checks.map((c) => (c.type === 'file' ? { ...c, path: own(c.path) } : c));
+  }
   const steps = plan.steps || [], page = steps.findIndex((s) => names(s.files, /\.html?$/i)), scene = steps.findIndex((s) => names(s.files, /(^|\/)scene\.js$/i));
   if (page < 0 || scene < 0 || page === scene) return false;
   const a = Math.min(page, scene), b = Math.max(page, scene), one = steps.slice(a, b + 1), to = (n: number) => (n <= a ? n : n <= b + 1 ? a + 1 : n - (b - a));
   const all = <T>(pick: (s: AutoPlanStep) => T[] | null | undefined, most: number) => [...new Map(one.flatMap((s) => pick(s) || []).map((x) => [JSON.stringify(x), x])).values()].slice(0, most);
   const joined: AutoPlanStep = {
     ...one[0], title: 'The page with its scene', goal: one.map((s) => `${s.title}: ${s.goal}`).join('\n').slice(0, 4000), difficulty: 'hard', matters: true, work: 'web',
-    files: all((s) => s.files, 40), checks: all((s) => s.checks, 8), skills: all((s) => s.skills, 20), plugins: all((s) => s.plugins, 20), login: one.find((s) => s.login)?.login,
+    files: all((s) => s.files, 40), checks: [...new Map([...all((s) => s.checks, 40).filter((c) => c.type === 'file' && !theirs(c.path)), ...['index.html', 'scene.js'].map((n) => ({ type: 'file' as const, path: one.flatMap((s) => s.files || []).find((f) => path.posix.basename(f).toLowerCase() === n) || '' })).filter((c) => c.path)].map((c) => [JSON.stringify(c), c])).values()].slice(0, 8), skills: all((s) => s.skills, 20), plugins: all((s) => s.plugins, 20), login: one.find((s) => s.login)?.login,
     after: one[0].after && [...new Set(one.flatMap((s) => s.after || []).filter((n) => n <= a))],
   };
   const told = (n: number) => (n === 1 ? plan.prompt : plan.prompts?.[String(n)]) || '';
-  const prompt = [one.map((_, i) => told(a + 1 + i)).filter(Boolean).join('\n\n'), `This step makes the page, its styles and scene.js together, complete and finished to look at: ${one.map((s) => s.goal).join(' ')} Where something above leaves the scene, the styles or the words to another step, that no longer holds. The sections, their ids and their words are made for the scene, in the way that Milo's guide to its parts says.`].filter(Boolean).join('\n\n').slice(0, 40_000);
+  // A skeleton page in the lead's prompt would win over the guide, so only its words come along.
+  const notes = one.map((_, i) => told(a + 1 + i).replace(/```html?\b[^]*?```/gi, '(a draft of the page was here; build it by the guide instead)')).filter(Boolean).join('\n\n');
+  const prompt = [`Make the page, its styles and scene.js together in this step, complete and finished to look at, with real words in every section and every object built: ${one.map((s) => s.goal).join(' ')}\nThe sections, their ids and their words are made for the scene, exactly in the way that Milo's guide to its parts says. The fonts and the scene's files are there already.`, notes ? `Notes of the plan, for the words, colours and sizes. Where they leave the scene, the styles or the words to another step, or speak of a skeleton, that no longer holds:\n${notes}` : ''].filter(Boolean).join('\n\n').slice(0, 40_000);
   const prompts: Record<string, string> = {};
   for (const [n, text] of Object.entries(plan.prompts || {})) if (+n <= a || +n > b + 1) prompts[String(to(+n))] = text;
   plan.steps = [...steps.slice(0, a), joined, ...steps.slice(b + 1).map((s) => ({ ...s, after: s.after && [...new Set(s.after.map(to))] }))];

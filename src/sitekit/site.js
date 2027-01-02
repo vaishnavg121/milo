@@ -7,6 +7,8 @@ const ROW = { object: 0, side: 0, up: 0, near: 1, turn: 0, around: 12, high: 9, 
 /** site3d(plan): one 3D scene behind the whole page, moved by scrolling. Returns { change, set, turn, on3d }. */
 window.site3d = (plan) => {
   const root = document.documentElement, sections = [...document.querySelectorAll('[data-scene]')];
+  /* Words without their frame get one. */
+  for (const s of sections) if (!s.querySelector('.say') && s.textContent.trim()) { const say = document.createElement('div'); say.className = 'say'; say.append(...s.childNodes); s.append(say); }
   const canvas = document.createElement('canvas');
   canvas.id = 'scene'; canvas.setAttribute('aria-hidden', 'true'); document.body.prepend(canvas);
   if (!sections.length) console.error('site3d: no section has data-scene, so there is nothing to scroll through.');
