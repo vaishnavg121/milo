@@ -84,7 +84,7 @@ Each one stands on the one before. What comes after a.68 is one later version, m
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
 
-**Checks:** all unit tests pass on the newest branch. The last full run of the window tests was before the second brain (224 passed, 6 skipped); its own window tests pass. Once more before the release.
+**Checks:** all unit tests pass on the newest branch. The last full run of the window tests was before the second brain (224 passed, 6 skipped); its own window tests pass. A first full run for a.69 was stopped on 2 January after 112 tests: two about dragging chats into folders failed, and the cause was real (if the list scrolls between press and move, the browser drags the row beside it). Repaired in `Shell.tsx`; the full run starts again on the repaired version.
 
 ### What is next
 

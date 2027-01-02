@@ -92,7 +92,7 @@ the import wrote most of them, and Milo has no copy of that text. So nothing is 
 
 **At the top of the vault** (“Go on in your imported notes”): offered only when `Start here.md` of the import is there, and locked while that page has no `milo-text`, because the import changes it last. Without the switch everything stays in "Milo".
 
-`notes.mjs` is the same file that the import of old chats uses, with `mend` and `they` for small slips. Change it only together with that. *Tried on 1 January 2027* in Milo's window with real free models and a made-up vault: a day of 11 messages, a project page and three subject pages in about five minutes. *Not tried:* a real vault.
+`notes.mjs` is the same file that the import of old chats uses, with `mend` and `they` for small slips. Change it only together with that. *Tried on 1 January 2027* in Milo's window with real free models and a made-up vault: a day of 11 messages, a project page and three subject pages in about five minutes. *Tried on 2 January 2027* with pages by topic, two made-up chats and only the small model of the PC (Gemma 4 E4B in LM Studio): both chats stand in full under fitting topics, each paragraph with its source, and the words of the import stayed. It took about 15 minutes over two runs. The sorting and three pages about subjects needed more than one try, and some headings that it chose are clumsy (“Material logistics”). *Not tried:* a real vault.
 
 **Models compared** (1 January 2027, two made-up chats, about 200 seconds each, one model at a time):
 
