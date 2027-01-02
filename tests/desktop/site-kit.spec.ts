@@ -35,6 +35,18 @@ const PAGES: [string, string][] = [
 ];
 // What free models did to this page: panels over the scene, grey words, and values for phones beside the sections.
 PAGES.push(['careless', PAGES.find(([n]) => n === 'row')![1].replace('</style>', '.say{background:rgba(255,255,255,.9);backdrop-filter:blur(8px);padding:8px;border-radius:12px}.say p{color:#7d7a70}[data-scene]:not(.shade)>.say{background:linear-gradient(rgba(44,44,44,.95),rgba(44,44,44,.85))!important}</style>').replace('"color":"#d2bd9c"', '"color":"#5d6f6b"').replace('"sections":{', '"sections":{"phone":{"lamp":{"near":0.9}},')]);
+// What they did to the sea: sections without their mark, and sky, sea and mist built once more around a small pier.
+PAGES.push(['festival', PAGES[1][1].replaceAll(' data-scene', '').replace('"object":[', '"object":[{"name":"sea","shape":"box","size":[100,2,100],"finish":"glass","color":"#081420","at":[0,-1,0]},{"name":"sky","shape":"box","size":[200,100,200],"color":"#0a1628","at":[0,30,-50]},{"name":"mist","shape":"box","size":[40,3,40],"finish":"fabric","color":"#4a5a6a"},')]);
+test('a page that never starts its scene is named', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'milo-site-'));
+  try {
+    await putKit(root, path.resolve('resources/sitekit'), { scene: true, fonts: ['fraunces'], at: 'kit' });
+    writeFileSync(path.join(root, 'index.html'), PAGES[1][1].replace('const scene = site3d(', 'const start = () => site3d('));
+    expect((await lookOutside()(root))!.faults.join('\n')).toMatch(/The 3D scene of this page never starts[^]*data-scene/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 test('empty panels over the scene, and words that only pretend to be hidden, are named', async () => {
   test.setTimeout(240_000);
   const root = mkdtempSync(path.join(os.tmpdir(), 'milo-site-'));

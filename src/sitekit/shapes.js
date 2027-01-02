@@ -84,6 +84,15 @@ function lying(part, g) {
   return ['box', 'plate'].includes(part.shape) && s.y > 2.5 * s.z && s.x > 2.5 * s.z ? g.rotateX(-Math.PI / 2) : g;
 }
 
+/** Sea, sky and mist come from the place. Built once more as parts, they would bury the object that the scene is fitted to. */
+const AROUND = /(^|[\W_])(sea|ocean|water|waves?|sky|horizon|mist|fog|haze|ground|floor|wall|backdrop|background|moon[\W_]?(path|light)|tide[\W_]?line)([\W_]|$)/i;
+const reach = (p) => Math.max(...[p.size, ...(p.path || [])].flat(2).map(Number).filter(Number.isFinite).map(Math.abs), 0);
+export function withoutPlace(parts, place) {
+  if (!Array.isArray(parts) || place === 'air') return parts;
+  const own = parts.filter((p) => !AROUND.test(p?.name || '')), most = Math.max(0, ...own.map(reach));
+  return own.length ? parts.filter((p) => own.includes(p) || reach(p) < most * 0.9) : parts;
+}
+
 /** An object out of parts. `opened(k)` takes it apart, `glow(k)` lights what glows. It stands on y = 0 and is `tall` high at most. */
 export function build(parts, accent, tall = 3) {
   const all = new T.Group(), inner = new T.Group(), list = [], named = new Map();

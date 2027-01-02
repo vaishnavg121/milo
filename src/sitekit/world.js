@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { build, material } from './shapes.js';
+import { build, material, withoutPlace } from './shapes.js';
 import { hills, NOISE, noise2, randomly } from './noise.js';
 import { pointsOf } from './points.js';
 
@@ -134,7 +134,7 @@ export function world(canvas, plan, rows) {
 
   /* One object, or several in a row that the camera walks along. */
   const things = (plan.objects?.length ? plan.objects.slice(0, 8) : plan.object?.length ? [plan.object] : []).map((o, i) => {
-    const t = build(Array.isArray(o) ? o : o.parts, accent, TALL * clamp(o.size || 1, 0.3, 1));
+    const t = build(withoutPlace(Array.isArray(o) ? o : o.parts, place), accent, TALL * clamp(o.size || 1, 0.3, 1));
     t.all.position.x = i * GAP; scene.add(t.all);
     const seen = new Set(); for (const { mesh } of t.list) if (!seen.has(mesh.material)) { seen.add(mesh.material); inRoom(mesh.material); }
     return t;

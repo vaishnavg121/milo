@@ -9,6 +9,8 @@ window.site3d = (plan) => {
   /* What comes after the scene is no part of it, even when its maker marked it so. */
   for (const e of document.querySelectorAll('.after[data-scene], .after [data-scene]')) { e.removeAttribute('data-scene'); if (e.id && plan.sections) delete plan.sections[e.id]; }
   for (const e of document.querySelectorAll('.after .say')) e.classList.replace('say', 'said');
+  /* A section that has a row belongs to the scene, also when its mark was forgotten. */
+  for (const id of Object.keys(plan.sections || {})) { const e = document.getElementById(id); if (e?.tagName === 'SECTION' && !e.closest('.after') && !e.querySelector('form')) e.dataset.scene ??= ''; }
   const root = document.documentElement, sections = [...document.querySelectorAll('[data-scene]')];
   /* Words without their frame get one. */
   for (const s of sections) if (!s.querySelector('.say') && s.textContent.trim()) { const say = document.createElement('div'); say.className = 'say'; say.append(...s.childNodes); s.append(say); }

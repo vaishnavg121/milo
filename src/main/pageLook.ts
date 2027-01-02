@@ -172,6 +172,10 @@ export async function lookAtPage(root: string, quick = false): Promise<PageLook 
       web.executeJavaScript(`({ title: document.title, text: (document.body?.innerText || '').slice(0, 1500), controls: document.querySelectorAll('button,input,select,textarea,a[href]').length })`),
       late,
     ]);
+    // Milo's scene lies beside the page because the plan asked for it: a page that never starts it shows nothing of it.
+    const kit = 'kit';
+    if (existsSync(path.join(path.dirname(page), kit, 'site3d.js')) && !(await Promise.race([web.executeJavaScript(`Boolean(document.querySelector('canvas#scene') || document.documentElement.classList.contains('no-3d'))`), late])))
+      problems.push(`The 3D scene of this page never starts, so the visitor sees only an empty ground. The page needs <link rel="stylesheet" href="${kit}/site3d.css"> in its head, a <section id="…" data-scene><div class="say">…</div></section> for each moment, and at the end of the body <script src="${kit}/site3d.js"></script> and then <script src="scene.js"></script>, which calls site3d({ … }) at once: not in a function that nobody calls, and without loading scripts by itself.`);
     const pictures: string[] = [];
     const wide: string[] = [];
     const overlaps: string[] = [];

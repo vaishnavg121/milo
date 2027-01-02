@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { isWebsite, oneHand, kitGuide, kitOffer, putKit, readKit, SITE_FONTS, kitNote, twoScenes } from '../../src/main/siteKit';
+import { isWebsite, oneHand, ownFrame, planWithScene, kitGuide, kitOffer, putKit, readKit, SITE_FONTS, kitNote, twoScenes } from '../../src/main/siteKit';
 
 const SOURCE = path.resolve('resources/sitekit');
 
@@ -82,6 +82,20 @@ test('a plan that takes the scene for a finished file gets it made, without the 
   assert.doesNotMatch(plan.prompt + plan.steps[0].goal, /kit\/scene|id="scene"|No other scripts|Link only/);
   assert.match(plan.steps[0].goal, /Add all copy/);
   assert.equal(oneHand(plan as never), false);
+});
+
+test('a page that the plan writes out by itself is asked about, and else only its words and ids stay', () => {
+  const html = "<!DOCTYPE html>\n<html lang='en'>\n<head><title>T</title></head>\n<body><section class='scene-section' id='night'><h1>Low Tide</h1></section><div id='list'></div><script src='scene.js'></script></body></html>";
+  const plan = { kit: { scene: true }, prompt: `Paste this:\n${html}\nThen the styles.`, steps: [{ title: 'page', goal: 'The page.', files: ['index.html', 'scene.js'], difficulty: 'easy' as const, checks: [] as { type: 'file'; path: string }[] }, { title: 'scene', goal: 'x', files: ['scene.js'], difficulty: 'easy' as const, checks: [] as { type: 'file'; path: string }[] }] };
+  assert.match(ownFrame(plan), /nothing would appear/);
+  assert.equal(ownFrame({ ...plan, kit: { scene: false } }), '');
+  assert.equal(ownFrame({ ...plan, prompt: 'Words: Low Tide.' }), '');
+  assert.equal(ownFrame({ ...plan, prompt: '<section id="night" data-scene>' }), '');
+  assert.match(planWithScene(), /data-scene[^]*no HTML|no HTML[^]*data-scene/);
+  plan.steps[0].files = ['index.html'];
+  assert.ok(oneHand(plan as never));
+  assert.match(plan.prompt, /\(#night\) +Low Tide[^]*\(#list\)[^]*Then the styles/);
+  assert.doesNotMatch(plan.prompt, /<section|<html|scene-section/);
 });
 
 test('the page and its scene are one step, and the rest of the plan stays', () => {
