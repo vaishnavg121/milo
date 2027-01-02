@@ -1,6 +1,8 @@
 import type { Look } from '../theme';
 import { MOST_BOXES, VEIL, makeDraw, type Frame } from './draw';
+import { css, graphColours, type Rgb } from './colours';
 import { GREY, clamp, type BrainData, type Design, type Dot, type Label, type P3 } from './form';
+import { ALL, type Name, type Place, type Room } from './inside';
 import { shapes } from './shapes';
 
 export type ColourBy = 'subject' | 'kind' | 'age' | 'see';
@@ -17,6 +19,10 @@ export type Shown = {
   found: Set<number> | null;
   /** The chosen note, or -1. */
   pick: number;
+  /** The whole picture, a subject, or a topic in it. */
+  place: Place;
+  /** Colours that are easier to tell apart, in place of those nearest to the theme. */
+  apart: boolean;
 };
 /** The part of the picture that nothing covers, in pixels of the canvas. */
 export type Free = { left: number; right: number; top: number; bottom: number };
@@ -28,50 +34,21 @@ const SLOWING_MS = 1500;
 const CHANGE = 1.9;
 /** All of time passes in so many seconds. */
 const GROW = 7.5;
-const DUST = { wide: 26_000, phone: 16_000 };
-/** A device that cannot keep up gets fewer specks. */
+const DUST = { wide: 46_000, phone: 30_000 };
+/** A device that cannot keep up gets fewer specks first, and a picture that is less sharp at last. */
 const FEWER = [1, 0.55, 0.3];
-const TOPIC_NAMES = 70;
-
-// A lightness, a colourfulness and a hue (OKLCH), made into red, green and blue.
-const rgb = (L: number, C: number, h: number) => {
-  const a = C * Math.cos((h * Math.PI) / 180), b = C * Math.sin((h * Math.PI) / 180), l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((v) => { v = clamp(v, 0, 1); return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055; });
-};
-const ofHex = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-const css = (c: number[]) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`;
-const blend = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
+/** As sharp as the screen can show, up to so many pixels for each of the page's and in all. */
+const SHARP = 3.5, LEAST_SHARP = 1.5, PIXELS = 7e6;
+/** A name that would cover another one moves up or down by this. */
+const ASIDE = [0, -22, 22, -44, 44];
+const blend = (a: Rgb, b: Rgb, t: number) => a.map((v, i) => v + (b[i] - v) * t);
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-/** A colour as a lightness, a colourfulness and a hue. */
-const lch = (hex: string) => {
-  const [r, g, b] = ofHex(hex).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
-  return { C: Math.hypot(A, B), h: (Math.atan2(B, A) * 180) / Math.PI };
+/** The colours of the subjects and kinds as they are in the picture, for the lists beside it. */
+export const colours = (look: Look, subjects: { name: string }[], apart: boolean) => {
+  const c = graphColours(look, subjects, apart);
+  return { subjects: c.subjects.map(css), kinds: c.kinds.map(css) };
 };
-const apart = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
-/** So many colours out of the theme that the user chose. Where the theme has fewer tones, the same tone comes lighter and darker. */
-function ofTheme(look: Look, many: number): number[][] {
-  const tones: { C: number; h: number }[] = [];
-  // The dots of a theme are its own tones, each in a dark, a middle and a light step.
-  for (const c of [look.primary, look.secondary, look.tertiary, ...look.dots.filter((_, i) => i % 3 === 1)].map(lch)) if (!tones.some((t) => apart(t.h, c.h) < 16 || (t.C < 0.012 && c.C < 0.012))) tones.push(c);
-  const dark = look.base !== 'light', rows = Math.ceil(many / tones.length), steps = rows > 1 ? [...Array(rows).keys()].map((r) => (r / (rows - 1)) * 2 - 1) : [0];
-  // The lightest, the darkest, and then what lies between them: neighbours are easy to tell apart.
-  const order = steps.flatMap((_, i) => (i % 2 ? steps[rows - 1 - (i >> 1)] : steps[i >> 1]));
-  return [...Array(many).keys()].map((i) => {
-    const t = tones[i % tones.length], step = order[Math.floor(i / tones.length)];
-    return rgb((dark ? 0.77 : 0.55) + step * (dark ? 0.13 : 0.12), t.C < 0.012 ? t.C : clamp(t.C * 1.5, 0.05, dark ? 0.12 : 0.13), t.h + step * 16);
-  });
-}
-/** The colours of the subjects and of the kinds, as they are in the picture, for the lists beside it. */
-export const palette = (look: Look, subjects: { name: string }[]) => {
-  const other = subjects.at(-1)?.name === 'Other', { C, h } = lch(look.primary);
-  return { subjects: [...ofTheme(look, subjects.length - Number(other)), ...(other ? [rgb(look.base === 'light' ? 0.6 : 0.72, Math.min(C, 0.012), h)] : [])], kinds: ofTheme(look, 5) };
-};
-export const colours = (look: Look, subjects: { name: string }[]) => {
-  const p = palette(look, subjects);
-  return { subjects: p.subjects.map(css), kinds: p.kinds.map(css) };
-};
+
 
 export type Stage = {
   designs: Design[];
@@ -88,10 +65,12 @@ export type Stage = {
   wake: () => void;
   /** The note nearest to this place on the canvas, or -1. */
   hit: (x: number, y: number) => number;
+  /** What a tap there means: a place to go to, a note to show, or null for an empty spot. */
+  tap: (x: number, y: number) => Place | number | null;
   /** Held by a finger or the mouse: it does not turn by itself. */
   hold: (held: boolean) => void;
   /** For tests: whether it draws, how long its work took for each picture, and the place of a note on the canvas. */
-  state: () => { still: boolean; pictures: number; ms: number; dust: number };
+  state: () => { still: boolean; pictures: number; ms: number; dust: number; sharp: number; names: string[] };
   place: (i: number) => [number, number];
   end: () => void;
 };
@@ -119,14 +98,11 @@ export function stage(
   // ---- colours ----
   let ground: number[], accent: number[], grey: number[], subs: number[][], kinds: number[][];
   function paints() {
-    const k = dark(), p = palette(theme, data.subjects), { C, h } = lch(theme.primary), second = lch(theme.tertiary), soft = Math.min(C, 0.012);
-    ground = ofHex(theme.background);
-    accent = rgb(k ? 0.82 : 0.5, clamp(C * 1.1, 0.01, 0.1), h);
-    grey = rgb(k ? 0.56 : 0.66, soft, h);
-    kinds = p.kinds;
-    subs = [...p.subjects];
+    const c = graphColours(theme, data.subjects, shown.apart);
+    ({ ground, accent, grey, kinds } = c);
+    subs = [...c.subjects];
     while (subs.length < GREY) subs.push(grey);
-    subs.push(grey, accent, rgb(k ? 0.96 : 0.36, Math.min(C, k ? 0.025 : 0.05), h), rgb(k ? 0.8 : 0.6, clamp(second.C, 0.01, 0.1), second.h));
+    subs.push(grey, accent, c.bright, c.warm);
   }
 
   // ---- what every note looks like ----
@@ -140,18 +116,36 @@ export function stage(
   let V: Pick<Frame, 'r' | 'd' | 'ref' | 'off' | 'f' | 'asp' | 'mid'> | null = null;
   let clock = 0, awake = performance.now() + REST_MS;
   const change = () => (calm ? 1 : Math.min(1, (clock - since) / CHANGE));
+  // The specks change only with the design; going into a subject leaves them where they are, as a faint ground.
+  let dustSince = -9, dim = 1, sharp = SHARP;
+  const dustChange = () => (calm ? 1 : Math.min(1, (clock - dustSince) / CHANGE));
+  let room: Room | null = null, cur: Design = all[design];
+  /** Inside a subject every design is the same calm map. */
+  function enter() {
+    const d = all[design];
+    room = data.inside.room(shown.place, tall());
+    const inner = room;
+    cur = !inner ? d : {
+      ...d, at: (n, t, time) => inner.pos.get(n.i) || d.at(n, t, time), box: () => inner.box, shift: undefined, yaw: 0, pitch: 0, spin: 0, sway: 0.05, fog: 0, wave: 0, core: undefined, roll: undefined, houses: undefined, panes: undefined, veil: undefined,
+      style: 0, swirl: 0, lock: false, low: false, float: true, glow: 1, moving: false, lines: inner.out.size || shown.place.group >= 0 ? 0.42 : 0.26, dustA: d.style === 2 ? 0.025 : (d.dustA ?? 1) * 0.08, labels: () => [],
+    };
+  }
   const moves = () => shown.move && !calm && !saving;
 
   function paint() {
-    const d = all[design];
+    const d = cur;
     lit = shown.pick >= 0 ? new Set([shown.pick, ...near[shown.pick]]) : shown.found;
     for (const n of dots) {
       const there = shown.kinds[n.kind] && n.day <= shown.until, bright = !lit || lit.has(n.i);
       const c = shown.by === 'subject' ? subs[n.sub] : shown.by === 'kind' ? kinds[n.kind] : shown.by === 'see' ? (n.open ? accent : grey) : blend(grey, accent, (1 - n.age) ** 1.6);
-      let a = !there ? 0 : !bright ? 0.13 : shown.by === 'see' && !n.open ? 0.55 : d.style === 0 && n.kind > 2 && !shown.found ? 0.8 : 1;
+      const far = room && !room.pos.has(n.i);
+      let a = !there ? 0 : !bright ? (room ? 0.32 : 0.13) : shown.by === 'see' && !n.open ? 0.55 : d.style === 0 && n.kind > 2 && !shown.found ? 0.8 : 1;
+      if (far) a = Math.min(a, 0.05);
+      else if (room?.out.has(n.i) && shown.pick < 0 && !shown.found?.has(n.i)) a *= 0.6;
       if (there && shown.pick === n.i) a = 1;
       want.set([c[0], c[1], c[2], a], n.i * 4);
-      size[n.i * 2] = d.size[n.kind] * grain * (n.id ? 1 : 1.5) * (lit && bright ? (shown.pick === n.i ? 2 : shown.found ? 1.8 : 1.35) : 1);
+      const inner = !room ? 0 : far ? 1 : shown.place.group < 0 ? (n.kind === 0 ? 15 : 7.5) : room.out.has(n.i) ? (n.kind === 0 ? 9 : 7) : n.kind === 0 ? 22 : 13;
+      size[n.i * 2] = (inner || d.size[n.kind] * grain * (n.id ? 1 : 1.5)) * (lit && bright ? (shown.pick === n.i && !room ? 2 : shown.found && !room ? 2.2 : 1.35) : 1);
       size[n.i * 2 + 1] = shown.by === 'see' && !n.open ? 1 : 0;
     }
     draw!.put('notes', 's', size);
@@ -159,7 +153,7 @@ export function stage(
     go();
   }
   function place(time: number) {
-    const d = all[design], t = tall();
+    const d = cur, t = tall();
     for (const n of dots) still.set(d.at(n, t, time), n.i * 3);
   }
   const plain = (tone: number) => (shown.by === 'subject' || tone >= GREY ? subs[tone] : grey);
@@ -183,7 +177,7 @@ export function stage(
     draw!.put('veil', 'c', c);
   }
   function dustTo(first: boolean) {
-    const d = all[design], k = ease(change()), t = tall();
+    const d = all[design], k = ease(dustChange()), t = tall();
     if (!first) for (let i = 0; i < DUST_N * 3; i++) dA[i] = k >= 0.99 ? dB[i] : dA[i] + (dB[i] - dA[i]) * k;
     for (let i = 0; i < DUST_N; i++) {
       const p = d.dust(i, t);
@@ -200,10 +194,17 @@ export function stage(
 
   function show(to: number, first = false) {
     design = ((to % all.length) + all.length) % all.length;
-    const d = all[design];
+    shown = { ...shown, place: first ? shown.place : ALL };
     paints();
-    from.set(pos);
     dustTo(first);
+    dustSince = first ? -9 : clock;
+    move(first);
+  }
+  /** The notes go to their places in the design, or in the subject that was opened. */
+  function move(first = false) {
+    enter();
+    const d = cur;
+    from.set(pos);
     since = first ? -9 : clock;
     place(moves() ? now : 0);
     paint();
@@ -214,24 +215,39 @@ export function stage(
   }
 
   // ---- names over the picture ----
-  type Tag = { e: HTMLSpanElement; label: Label; w: number; note: number };
+  type Tag = { e: HTMLSpanElement; label: Label; w: number; h: number; go: Name['go'] | null; sub: number; under: boolean; box: number[] | null };
   let tags: Tag[] = [];
-  const pages = dots.filter((n) => n.kind === 0 && n.id).sort((a, b) => near[b.i].length - near[a.i].length).slice(0, TOPIC_NAMES);
+  /** A few notes of each subject, whose middle carries its name where the design has no place for it. */
+  const some = data.subjects.map((_, k) => { const its = dots.filter((n) => n.sub === k).sort((a, b) => a.kind - b.kind || a.seed - b.seed); return its.slice(0, 40).map((n) => n.i); });
   function names() {
     tags.forEach((t) => t.e.remove());
-    const tag = (label: Label, note = -1): Tag => {
+    tags = [];
+    const tag = (label: Label, o: { go?: Name['go']; sub?: number; under?: boolean; look?: string } = {}) => {
       const e = document.createElement('span');
-      e.textContent = label.text;
-      if (note >= 0) e.className = 'is-page';
+      e.textContent = label.text.length > 60 ? `${label.text.slice(0, 58)}…` : label.text;
+      e.className = o.look || '';
       e.style.opacity = '0';
       tagsIn.append(e);
-      return { e, label, w: 0, note };
+      tags.push({ e, label, w: 0, h: 0, go: o.go ?? null, sub: o.sub ?? -1, under: o.under || false, box: null });
     };
-    tags = [...all[design].labels(tall()).map((l) => tag(l)), ...pages.map((n: Dot) => tag({ text: n.title.length > 34 ? `${n.title.slice(0, 32)}…` : n.title, mode: 'mid', pos: () => at(n.i) }, n.i))];
+    if (room) return room.names.forEach((n) => tag({ text: n.text, mode: 'mid', pos: () => n.pos(at) }, { go: n.go === -1 ? undefined : n.go, under: true, look: n.big ? '' : 'is-note' }));
+    // Only the subjects have a name here. In a tall, thin design each takes one of its notes at a height of its own.
+    const own = all[design].labels(tall()), upright = ['helix', 'storm', 'layers'].includes(all[design].id), many = data.subjects.length;
+    let top = -9, low = 9;
+    for (let i = 0; i < N; i++) (top = Math.max(top, still[i * 3 + 1])), (low = Math.min(low, still[i * 3 + 1]));
+    data.subjects.forEach((s, k) => {
+      const y = top + ((low - top) * (k + 0.6)) / many, its = some[k];
+      let high = its[0], gap = 9;
+      if (upright) for (const n of dots) if (n.sub === k && Math.abs(still[n.i * 3 + 1] - y) < gap) (gap = Math.abs(still[n.i * 3 + 1] - y)), (high = n.i);
+      const middle = (): P3 => { const m: P3 = [0, 0, 0]; for (const i of its) for (const j of [0, 1, 2]) m[j] += pos[i * 3 + j] / its.length; return m; };
+      tag(own.find((l) => l.text === s.name) || { text: s.name, mode: 'mid', pos: upright ? () => at(high) : middle }, { go: data.inside.into(k), sub: k });
+    });
+    for (const l of own) if (l.mode === 'left') tag(l, { look: 'is-note' });
+    if (shown.found) for (const p of data.inside.places([...shown.found]).slice(0, 4)) tag({ text: p.name, mode: 'mid', pos: () => at(p.best.i) }, { go: p.place, under: true, look: 'is-place' });
   }
   // The same swaying as in the shaders, for names and for the notes themselves.
   const bend = (p: P3): P3 => {
-    const w = all[design].wave, t = moves() ? now : 0;
+    const w = cur.wave, t = moves() ? now : 0;
     if (w === 2) p[0] += Math.sin(t * 0.7 + p[1] * 1.5) * 0.025 * Math.max(0, p[1]);
     else if (w === 3) p[1] += (Math.sin(t * 0.8 + p[0] * 2.1 + p[2] * 1.2) * 0.05 + Math.sin(t * 1.1 - p[0] * 3.7 + p[2] * 2.6) * 0.026) * clamp(1 + (p[1] - 0.4) * 1.1, 0.15, 1);
     else if (w === 5 && p[2] > -1.85 && p[2] < 0.75) (p[0] += Math.sin(t * 0.35 + p[2] * 2 + p[0] * 1.5) * 0.06), (p[2] += Math.sin(t * 0.5 + p[0] * 2.6) * 0.1);
@@ -247,33 +263,39 @@ export function stage(
   }
   let free: Free = { left: 0, right: 1, top: 0, bottom: 1 };
   function moveNames() {
-    const taken: number[][] = [], settled = change() > 0.75, close = view.zoom > 1.45;
+    const taken: number[][] = [], settled = change() > 0.75, hits = shown.found, at4 = hits && !room ? new Set([...hits].map((i) => dots[i].sub)) : null;
     for (const t of tags) {
       const [x, y, q] = toScreen(t.label.pos(moves() ? now : 0));
-      let ok = settled && shown.names && (t.note < 0 || t.note === shown.pick || (close && shown.pick < 0 && want[t.note * 4 + 3] > 0.5));
-      if (ok) t.w ||= t.e.offsetWidth;
-      const left = clamp(t.label.mode === 'left' ? x - t.w * 0.2 : x - t.w / 2, free.left + 6, Math.max(free.left + 6, free.right - t.w - 6)), top = t.note >= 0 ? y + 7 : t.label.mode === 'left' ? y + 2 : y - 10;
-      const box = [left - 2, top, left + t.w + 2, top + 22];
-      if ((t.label.front && q < 0.2) || V!.d - q < 0.3 || taken.some((b) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1]) || top < free.top - 24 || top > free.bottom - 8 || x < free.left || x > free.right) ok = false;
-      if (ok) taken.push(box);
-      t.e.style.opacity = ok ? '1' : '0';
+      t.box = null;
+      let ok = settled && shown.names && !(t.label.front && q < 0.2) && V!.d - q > 0.3 && x > free.left && x < free.right;
+      if (ok) (t.w ||= t.e.offsetWidth), (t.h ||= t.e.offsetHeight);
+      const left = clamp(t.label.mode === 'left' ? x - t.w * 0.2 : x - t.w / 2, free.left + 6, Math.max(free.left + 6, free.right - t.w - 6)), rest = t.under ? y + 9 : t.label.mode === 'left' ? y + 2 : y - 10;
+      let top = rest;
+      if (ok) {
+        const clear = (to: number) => to > free.top - 30 && to < free.bottom - 8 && !taken.some((b) => b[0] < left + t.w + 2 && b[2] > left - 2 && b[1] < to + Math.max(22, t.h) && b[3] > to);
+        const aside = (t.sub >= 0 ? ASIDE : [0]).find((by) => clear(rest + by));
+        if (aside === undefined) ok = false;
+        else top = rest + aside;
+      }
+      if (ok) taken.push((t.box = [left - 2, top, left + t.w + 2, top + Math.max(22, t.h)]));
+      t.e.style.opacity = !ok ? '0' : at4 && t.sub >= 0 && !at4.has(t.sub) ? '0.3' : '1';
       if (ok) t.e.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`;
     }
   }
 
   // ---- one picture ----
   function measure() {
-    D = Math.min(devicePixelRatio || 1, 2);
     const was = [width, height] as const, upright = tall();
     width = canvas.clientWidth || 1;
     height = canvas.clientHeight || 1;
+    D = Math.min(devicePixelRatio || 1, sharp, Math.sqrt(PIXELS / (width * height)));
     const w = Math.round(width * D), h = Math.round(height * D);
     if (canvas.width !== w || canvas.height !== h) (canvas.width = w), (canvas.height = h);
     free = on.free();
     return was[0] > 0 && upright !== tall();
   }
   function picture(dt: number) {
-    const d = all[design], t = ease(change()), T = tall();
+    const d = cur, t = ease(change()), T = tall();
     const resting = awake - performance.now(), pace = moves() ? clamp(resting / SLOWING_MS, 0, 1) : 0;
     now += dt * pace;
     if (d.spin && !held && shown.pick < 0) aim.yaw += d.spin * dt * pace;
@@ -283,7 +305,9 @@ export function stage(
     if (roll) for (let j = 0; j < 9; j += 3) { const a = r[j], b = r[j + 1]; r[j] = a * Math.cos(roll) - b * Math.sin(roll); r[j + 1] = a * Math.sin(roll) + b * Math.cos(roll); }
     const fw = Math.max(0.2, (free.right - free.left) / width), fh = Math.max(0.2, (free.bottom - free.top) / height), [bw, bh] = d.box(T), goal = (Math.max((bw * f) / asp / fw, (bh * f) / fh) * 1.04) / view.zoom;
     const way = V && t < 1 ? Math.min(1, k * 1.3) : 1;
-    V = { r, d: V ? V.d + (goal - V.d) * way : goal, ref: V ? V.ref + (goal - V.ref) * way : goal, off: d.shift ? d.shift(T) : [0, 0], f, asp, mid: [(free.left + free.right) / width - 1, 1 - (free.top + free.bottom) / height] };
+    const off = d.shift ? d.shift(T) : [0, 0];
+    dim += ((d.dustA ?? 1) - dim) * (way >= 1 ? 1 : Math.min(1, k * 1.3));
+    V = { r, d: V ? V.d + (goal - V.d) * way : goal, ref: V ? V.ref + (goal - V.ref) * way : goal, off: V ? [V.off[0] + (off[0] - V.off[0]) * way, V.off[1] + (off[1] - V.off[1]) * way] : [off[0], off[1]], f, asp, mid: [(free.left + free.right) / width - 1, 1 - (free.top + free.bottom) / height] };
     const time = moves() ? now : 0;
     if (d.moving) place(time);
     const wob = moves() && d.float ? 0.012 : 0;
@@ -307,7 +331,7 @@ export function stage(
     if (strong || shown.pick >= 0)
       for (const [a, b] of links) {
         const mine = a === shown.pick || b === shown.pick, al = Math.min(col[a * 4 + 3], col[b * 4 + 3]) * (mine ? 0.75 : strong * (shown.pick >= 0 ? 0.5 : lit ? 0.6 : 1)) * (change() < 1 ? 0.5 : 1);
-        if (al < 0.002) continue;
+        if (al < 0.002 || (room && !(room.pos.has(a) && room.pos.has(b)))) continue;
         for (const [q, i] of [[0, a], [1, b]] as const) {
           lA.set(drawn.subarray(i * 3, i * 3 + 3), L * 6 + q * 3);
           const e = L * 8 + q * 4;
@@ -331,7 +355,7 @@ export function stage(
     }
     const old = clamp(shown.until / data.days, 0, 1), quiet = lit ? 0.3 : 1, unit = (f * height) / 2 / V.ref;
     draw!.frame({
-      ...V, ground, time, px: D * clamp(unit / 235, 0.6, 1.5) * Math.sqrt(view.zoom), style: d.style, glow: d.glow, add: dark() ? d.glow : 0, t: change(), fade: old * quiet * (dark() ? 1 : 0.8) * (d.dustA ?? 1), drift: d.float ? 1 : 0,
+      ...V, ground, time, px: D * clamp(unit / 235, 0.6, 1.5) * Math.sqrt(view.zoom), style: d.style, glow: d.glow, add: dark() ? d.glow : 0, t: dustChange(), fade: old * quiet * (dark() ? 1 : 0.8) * dim, thick: D * (room ? 1.1 : 0.8), drift: d.float ? 1 : 0,
       cell: d.houses?.cell || 0, grow: 1, fog: d.fog || 0, wave: d.wave || 0, swirl: d.swirl || 0, big: d.core ? d.core[0] * t : 0, tone: d.core ? (d.core[1] ? blend(ground, grey, 0.07) : dark() ? [0, 0, 0] : [0.05, 0.05, 0.06]) : ground,
       sgn: r[2] > 0 ? 1 : -1, sgz: r[8] > 0 ? 1 : -1, high: d.veil?.high(T) || 0, lit: up * old * (lit ? 0.45 : 1), tall: T ? 1 : 0,
       dustN: Math.floor(DUST_N * FEWER[level]), notesN: N, boxN: boxes, paneN: panes, linksN: L, veilN: d.veil && up ? VEIL.corners : 0,
@@ -348,7 +372,7 @@ export function stage(
 
   // ---- when it draws ----
   let frame = 0, ended = false, lost = false;
-  const busy = () => growing || held || change() < 1 || clock < fadeUntil || Math.abs(aim.yaw - view.yaw) + Math.abs(aim.pitch - view.pitch) + Math.abs(aim.zoom - view.zoom) > 0.002 || (moves() && performance.now() < awake);
+  const busy = () => growing || held || change() < 1 || dustChange() < 1 || clock < fadeUntil || Math.abs(aim.yaw - view.yaw) + Math.abs(aim.pitch - view.pitch) + Math.abs(aim.zoom - view.zoom) > 0.002 || (moves() && performance.now() < awake);
   function tick(ms: number) {
     frame = 0;
     if (ended || lost || document.hidden) return;
@@ -363,6 +387,7 @@ export function stage(
     pictures++;
     late = Math.max(0, late + (took > PICTURE_MS * 2.2 ? 1 : -0.4));
     if (late > 25 && level < FEWER.length - 1) (level++, (late = 0));
+    else if (late > 25 && D > LEAST_SHARP) ((sharp = Math.max(LEAST_SHARP, D - 0.5)), (late = 0));
     canvas.dataset.still = String(!busy());
     if (busy()) frame = requestAnimationFrame(tick);
     else last = 0;
@@ -386,11 +411,16 @@ export function stage(
     designs: all,
     show: (to) => (wake(), show(to)),
     set(to) {
-      const recolour = to.by !== shown.by;
-      if (to.until !== shown.until) growing = false;
+      const was = shown;
+      if (to.until !== was.until) growing = false;
       shown = to;
-      if (recolour) dustColours();
-      paint();
+      if (to.apart !== was.apart) paints();
+      if (to.by !== was.by || to.apart !== was.apart) dustColours();
+      if (to.place.sub !== was.place.sub || to.place.group !== was.place.group || to.place.part !== was.place.part) move();
+      else {
+        paint();
+        if (to.found !== was.found) names();
+      }
       wake();
     },
     look(to) {
@@ -398,6 +428,9 @@ export function stage(
       paints();
       dustColours();
       paint();
+      // At once and without a fade: the new look spreads over the window, and the picture is part of it.
+      col.set(want);
+      if (V) picture(0);
     },
     calm: (to) => ((calm = to), go()),
     saving: (to) => ((saving = to), go()),
@@ -412,22 +445,31 @@ export function stage(
       wake();
     },
     turn(yaw, pitch) {
-      const d = all[design];
+      const d = cur;
+      if (room) return (aim.yaw = clamp(aim.yaw + yaw * 0.6, -0.5, 0.5)), (aim.pitch = clamp(aim.pitch + pitch, -0.35, 0.35)), wake();
       aim.yaw = d.lock ? clamp(aim.yaw + yaw * 0.6, -0.5, 0.5) : aim.yaw + yaw;
       aim.pitch = clamp(aim.pitch + pitch, d.lock ? 0.04 : d.low ? 0.12 : -1.3, d.lock ? 0.34 : 1.4);
       wake();
     },
     home() {
-      const d = all[design];
-      aim = { yaw: d.yaw, pitch: d.pitch, zoom: 1 };
+      aim = { yaw: cur.yaw, pitch: cur.pitch, zoom: 1 };
       wake();
     },
     wake,
     hold: (to) => ((held = to), wake()),
+    tap(x, y) {
+      const name = tags.find((t) => t.go !== null && t.box && x > t.box[0] - 8 && x < t.box[2] + 8 && y > t.box[1] - 10 && y < t.box[3] + 10);
+      if (name) return name.go;
+      const i = this.hit(x, y);
+      if (i < 0) return null;
+      const n = dots[i], { place: here, found } = shown, there = data.inside.placeOf(n);
+      if (here.sub < 0) return found?.has(i) ? there : data.inside.into(n.sub);
+      return n.sub === here.sub && here.group === there.group ? i : there;
+    },
     hit(x, y) {
       let best = -1, far = on.phone ? 26 : 20;
       for (const n of dots) {
-        if (want[n.i * 4 + 3] < 0.1) continue;
+        if (want[n.i * 4 + 3] < 0.1 || (room && !room.pos.has(n.i))) continue;
         const [X, Y, q] = toScreen(at(n.i));
         // What faces the user counts before what lies behind it.
         const gap = Math.hypot(X - x, Y - y) - (n.kind === 0 ? 6 : 0) - q;
@@ -435,7 +477,7 @@ export function stage(
       }
       return best;
     },
-    state: () => ({ still: !frame, pictures, ms: pictures ? spent / pictures : 0, dust: Math.floor(DUST_N * FEWER[level]) }),
+    state: () => ({ still: !frame, pictures, ms: pictures ? spent / pictures : 0, dust: Math.floor(DUST_N * FEWER[level]), sharp: D, names: tags.filter((t) => t.box).map((t) => t.label.text) }),
     place: (i) => toScreen(at(i)).slice(0, 2) as [number, number],
     end() {
       ended = true;

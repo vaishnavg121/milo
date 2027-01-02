@@ -80,6 +80,7 @@ const SAME = {
   'auto.stop': null, 'auto.budget': null, 'auto.choices': null, 'auto.picker': null, 'auto.guide': null, 'auto.step': null, 'auto.models': null, 'auto.model': null, 'auto.account': null, 'skills.text': null, 'skills.view': null, 'skills.set': null, 'free.notices': null, 'free.later': null,
   // Titles of the user's notes, for the picture on the phone. They are opened on the computer.
   'brain.view': null,
+  'brain.find': null,
   'voice.view': null, 'voice.warm': null, 'voice.stop': null,
   // Folders of the user are chosen and opened on the computer, and only there Milo starts with Windows.
   'routines.view': 1500, 'routines.create': null, 'routines.say': null, 'routines.answer': null, 'routines.set': null, 'routines.approve': null, 'routines.switch': null, 'routines.run': null, 'routines.again': null,
@@ -91,7 +92,7 @@ const SAME = {
   'share.view': 3000, 'share.read': null, 'share.picture': null, 'share.branch': null, 'share.unbranch': null, 'share.room': null,
 } as const satisfies Partial<Record<Operation, number | null>>;
 /** These only read, so the computer's window has nothing new to show after them. */
-const READS = new Set<string>(['phone.manage', 'phone.codex', 'phone.pushes', 'guide.begin', 'guide.ask', 'routines.view', 'routines.read', 'routines.skill', 'posts.picture', 'page.view', 'share.preview', 'share.view', 'share.read', 'share.picture', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'usage.view', 'brain.view', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
+const READS = new Set<string>(['phone.manage', 'phone.codex', 'phone.pushes', 'guide.begin', 'guide.ask', 'routines.view', 'routines.read', 'routines.skill', 'posts.picture', 'page.view', 'share.preview', 'share.view', 'share.read', 'share.picture', 'phone.news', 'app.info', 'project.choices', 'project.forChat', 'project.image', 'attachment.list', 'attachment.preview', 'snapshot', 'next.view', 'limits.view', 'auto.state', 'auto.looks', 'auto.models', 'skills.text', 'skills.view', 'free.notices', 'phone.chat', 'phone.check', 'phone.working', 'phone.contributions', 'home.agents', 'phone.catalog', 'phone.agents', 'phone.files', 'phone.folder', 'phone.file', 'phone.find', 'home.usage', 'usage.view', 'brain.view', 'brain.find', 'voice.view', 'voice.warm', 'voice.stop', 'phone.listen', 'phone.hear']);
 /** Settings that a phone shows. Where windows and panels of the computer stand is not among them. */
 const SHOWN = ['theme', 'themeStudio', 'motion', 'typography', 'fontFamily', 'sendWithEnter', 'approvalLevel', 'sidebarCollapsed', 'startup', 'defaultProjectId', 'defaultChatMode', 'automaticChatNames', 'keepRunning', 'notifications', 'tells', 'browserLinks', 'browserRestore', 'browserZoom', 'zoomFactor', 'sidebarMode', 'miloScene', 'workspaceTools', 'openCodeDefaults'] as const satisfies (keyof Preferences)[];
 

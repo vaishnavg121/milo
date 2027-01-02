@@ -33,7 +33,7 @@ async function open(prefix: string, notes?: { notes: number; subjects: number })
   return { root, place, folders, app, page, errors, call, end: async () => (await closeMilo(app), await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch(() => {})) };
 }
 /** What the picture says of itself, and whether something is drawn on it at all. */
-const state = (page: import('@playwright/test').Page) => page.locator('.brain-view').evaluate((c: any) => c.stage.state() as { still: boolean; pictures: number; ms: number; dust: number });
+const state = (page: import('@playwright/test').Page) => page.locator('.brain-view').evaluate((c: any) => c.stage.state() as { still: boolean; pictures: number; ms: number; dust: number; sharp: number; names: string[] });
 
 test('The second brain: nothing without a vault, then all designs, a note, the search and the layers', async () => {
   test.setTimeout(240_000);
@@ -64,15 +64,32 @@ test('The second brain: nothing without a vault, then all designs, a note, the s
     await expect(view).toHaveAttribute('data-design', 'galaxy');
     await page.waitForTimeout(2200);
 
-    // A click on a note shows it, with its links; Obsidian opens it.
-    const at = await view.evaluate((c: any) => {
+    // At first only the subjects have names. A click on one goes into it, then into a topic, then to a note.
+    const where = page.getByRole('navigation', { name: 'Where you are' });
+    const names = (await state(page)).names;
+    expect(names.length).toBeGreaterThan(3);
+    for (const name of names) await expect(page.getByRole('group', { name: 'Subjects' }).getByRole('button', { name, exact: true })).toHaveCount(1);
+    await page.locator('.brain-names span', { hasText: /^Cooking$/ }).evaluate((e) => { const b = e.getBoundingClientRect(); (window as any).at = [b.left + b.width / 2, b.top + b.height / 2]; });
+    const spot = await page.evaluate(() => (window as any).at as [number, number]);
+    await page.mouse.click(...spot);
+    await expect(page.locator('.brain-head h1')).toHaveText('Cooking');
+    await expect(where.getByRole('button')).toHaveText(['All', 'Cooking']);
+    await page.waitForTimeout(1800);
+    await shot('brain-in-subject');
+    await page.getByRole('group', { name: 'Topics' }).getByRole('button', { name: 'Bread', exact: true }).click();
+    await expect(page.locator('.brain-head h1')).toHaveText('Bread');
+    await page.waitForTimeout(1800);
+    await shot('brain-in-topic');
+    expect((await state(page)).names).toContain('Bread');
+
+    const at = await view.evaluate((c: any, n) => {
       const box = c.getBoundingClientRect();
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < n; i++) {
         const [x, y] = c.stage.place(i);
         if (c.stage.hit(x, y) === i && y > 160 && y < box.height - 260) return [box.left + x, box.top + y];
       }
       return null;
-    });
+    }, Math.min(many.notes, 900));
     expect(at).not.toBeNull();
     await page.mouse.move(at![0], at![1]);
     await page.mouse.down();
@@ -88,19 +105,40 @@ test('The second brain: nothing without a vault, then all designs, a note, the s
     }
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
+    await expect(page.locator('.brain-head h1')).toHaveText('Bread');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.brain-head h1')).toHaveText('Cooking');
+    await where.getByRole('button', { name: 'All' }).click();
+    await expect(page.locator('.brain-head h1')).toHaveText('Galaxy');
+
+    // The search: words of a text that no title has, a place to go to, and an honest no.
+    const search = page.getByRole('searchbox', { name: 'Is it in my notes?' });
+    const answer = page.getByRole('region', { name: 'What was found' });
+    await search.fill('bread');
+    await expect(answer.getByRole('status')).toHaveText(/^Yes, \d+ notes in \d+ places?$/);
+    await page.waitForTimeout(1200);
+    await shot('brain-search');
+    await answer.getByRole('button', { name: /^Bread/ }).first().click();
+    await expect(page.locator('.brain-head h1')).toHaveText('Bread');
+    await page.waitForTimeout(1500);
+    await shot('brain-search-there');
+    await search.fill('worked');
+    await expect(answer.getByRole('status')).toContainText('Yes, ');
+    await search.fill('zeppelin');
+    await expect(answer.getByRole('status')).toContainText('Nothing about');
+    await search.fill('');
+    await expect(answer).toBeHidden();
 
     // The same notes as words, without the mouse.
     await page.getByRole('button', { name: 'Options', exact: true }).click();
     const options = page.getByRole('complementary', { name: 'Options' });
     await options.getByRole('button', { name: /^Coding/ }).click();
     await expect(options.getByRole('button', { name: /^Git ?Topic$/ })).toBeVisible();
-    await options.getByLabel('Find a note').fill('bread');
-    await expect(options.getByRole('status')).toContainText('found');
-    await page.waitForTimeout(700);
-    await shot('brain-find');
+    await options.getByRole('button', { name: /^Cooking/ }).click();
+    await shot('brain-options');
     await options.getByRole('button', { name: /^Bread ?Topic$/ }).click();
     await expect(card).toContainText('Cooking');
-    await options.getByLabel('Find a note').fill('');
+    await where.getByRole('button', { name: 'All' }).click();
     for (const by of ['Kind', 'Age', 'Who can see it']) {
       await options.getByRole('button', { name: by }).click();
       await expect(options.getByRole('button', { name: by })).toHaveAttribute('aria-pressed', 'true');
@@ -114,6 +152,16 @@ test('The second brain: nothing without a vault, then all designs, a note, the s
     await expect(options.getByRole('button', { name: 'Stop' })).toBeVisible();
     await expect(options.getByRole('button', { name: 'Grow' })).toBeVisible({ timeout: 15_000 });
 
+    // The button for light and dark: the picture changes with the window, inside the spread.
+    await options.getByRole('button', { name: 'Close the options' }).click();
+    await page.locator('.brain-bar .day-night').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.waitForTimeout(1500);
+    await shot('brain-day');
+    await page.locator('.brain-bar .day-night').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.waitForTimeout(1500);
+
     // It is the same the next time, and another page leaves nothing running.
     await page.getByRole('button', { name: 'Skills', exact: true }).click();
     await expect(view).toBeHidden();
@@ -126,7 +174,7 @@ test('The second brain: nothing without a vault, then all designs, a note, the s
     await page.waitForTimeout(1500);
     const now = await state(page);
     expect(now.pictures).toBe(then);
-    console.log(`brain: ${now.ms.toFixed(1)} ms of work for a picture, ${now.dust} specks`);
+    console.log(`brain: ${now.ms.toFixed(1)} ms of work for a picture, ${now.dust} specks, ${now.sharp.toFixed(1)} times sharp`);
     await page.mouse.move(600, 500);
     await page.mouse.move(620, 510);
     await expect.poll(async () => (await state(page)).pictures).toBeGreaterThan(then);

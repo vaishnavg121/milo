@@ -1525,8 +1525,24 @@ test('The second brain on the phone: drawn there, turned with a finger, a note a
     await phone.getByRole('button', { name: 'Options', exact: true }).click();
     const options = phone.getByRole('complementary', { name: 'Options' });
     await shot(phone, 'phone-brain-options');
-    await options.getByLabel('Find a note').fill('bread');
-    await options.getByRole('button', { name: /^Bread ?Topic$/ }).click();
+    await options.getByRole('button', { name: 'Close the options' }).click();
+    await shot(phone, 'phone-brain-all');
+    await phone.getByRole('group', { name: 'Subjects' }).getByRole('button', { name: 'Cooking' }).click();
+    await expect(phone.locator('.brain-head h2')).toHaveText('Cooking');
+    await phone.waitForTimeout(1800);
+    await shot(phone, 'phone-brain-subject');
+    await phone.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'All' }).click();
+    await phone.getByRole('searchbox', { name: 'Is it in my notes?' }).fill('bread');
+    const answer = phone.getByRole('region', { name: 'What was found' });
+    await expect(answer.getByRole('status')).toContainText('Yes, ');
+    await phone.waitForTimeout(900);
+    await shot(phone, 'phone-brain-search');
+    await answer.getByRole('button', { name: /^Bread/ }).first().click();
+    await expect(phone.locator('.brain-head h2')).toHaveText('Bread');
+    await phone.waitForTimeout(1800);
+    await shot(phone, 'phone-brain-topic');
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await phone.getByRole('group', { name: 'Notes' }).getByRole('button', { name: 'Bread', exact: true }).click();
     const card = phone.getByRole('region', { name: 'The chosen note' });
     await expect(card).toContainText('Cooking');
     // Obsidian is on the computer.

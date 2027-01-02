@@ -4,7 +4,8 @@ import { VAULT_OWN } from '../../shared/vault';
 import { BrainMap, isKindFolder, reachable } from './map';
 import { pictureOf } from './subjects';
 
-const NOTHING = { subjects: [], notes: [], links: [], first: '', days: 1 };
+const EMPTY = { subjects: [], notes: [], links: [], first: '', days: 1 };
+const NOTHING = { ...EMPTY, places: new Map<number, number>() };
 
 /** The second brain as the user sees it: the chosen folders of the vault, and what Milo wrote there itself. */
 export class Brain {
@@ -18,18 +19,28 @@ export class Brain {
     private repo: { setting: <T>(key: string, fallback: T) => T; saveSetting: (key: string, value: unknown) => void },
     private deps: { file: string; vault: () => { folder: string; read: string[] } | null; clean: (text: string) => string; open: (url: string) => Promise<unknown>; changed: () => void },
   ) {}
+  private drawn = () => (this.picture ||= pictureOf(this.maps().notes(), isKindFolder, this.deps.clean));
   private maps = () => (this.map ||= new BrainMap(this.deps.file));
 
   async view(): Promise<BrainView> {
     const s = this.deps.vault();
-    if (!s) return { ...NOTHING, state: 'none', reading: false };
-    if (!(await reachable(s.folder))) return { ...NOTHING, state: 'away', reading: false };
+    if (!s) return { ...EMPTY, state: 'none', reading: false };
+    if (!(await reachable(s.folder))) return { ...EMPTY, state: 'away', reading: false };
     void this.refresh();
     const reading = this.reading !== null;
     // Another vault, or none was read yet: what is known is not of this one.
     const mine = this.repo.setting('brain.of', '') === s.folder;
-    const picture = mine ? (this.picture ||= pictureOf(this.maps().notes(), isKindFolder, this.deps.clean)) : NOTHING;
-    return { ...picture, state: picture.notes.length || reading || s.read.length ? 'ready' : 'folders', reading };
+    const picture = mine ? this.drawn() : NOTHING;
+    const { places: _, ...shown } = picture;
+    return { ...shown, state: picture.notes.length || reading || s.read.length ? 'ready' : 'folders', reading };
+  }
+  /** Looks through titles and texts, private notes too: only the user asks here. */
+  find(words: string, shown: number): number[] | null {
+    const s = this.deps.vault();
+    if (!s || this.repo.setting('brain.of', '') !== s.folder) return [];
+    const { places, notes } = this.drawn();
+    if (notes.length !== shown) return null;
+    return [...new Set(this.maps().find(words).flatMap((id) => places.get(id) ?? []))];
   }
   /** Brings the map up to date, once at a time and at most every half minute. Another choice of folders is read at once. */
   refresh(): Promise<void> {

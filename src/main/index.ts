@@ -2287,6 +2287,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'vault.forget': return vault.forget().finally(() => brain.sync());
     case 'vault.read': return vault.read(input.path, input.on).finally(() => brain.sync());
     case 'brain.view': return brain.view();
+    case 'brain.find': return brain.find(input.words, input.notes);
     case 'brain.open': return brain.open(input.id);
     case 'vault.write': return vault.write(input);
     case 'vault.diary': vault.diary!.set(input); return vault.view();

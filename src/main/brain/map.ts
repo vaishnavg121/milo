@@ -5,8 +5,12 @@ import { NOTE_MOST, notesIn, textOf } from '../vault/vaultIndex';
 import { VAULT_FORMAT, VAULT_OWN } from '../../shared/vault';
 import type { MapNote } from './subjects';
 
-/** What one note says about itself: never a word of its text. */
+/** What one note says about itself. Its text goes only into the list of words for the search, in no order that could be read. */
 export type NoteFacts = { title: string; kind: number; day: string; open: boolean; tags: string[]; links: string[] };
+/** So much of one note can be searched. */
+const SEARCHED = 400_000;
+/** What was made before this number is read anew. */
+const VERSION = 2;
 
 const plain = (s: string) => s.replace(/^[\d\s._-]+(?=\p{L})/u, '').trim().toLowerCase();
 const KINDS: [RegExp, number][] = [
@@ -63,7 +67,9 @@ export class BrainMap {
     this.db.exec(`
       PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;
       CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, mtime REAL NOT NULL, title TEXT NOT NULL, kind INTEGER NOT NULL, day TEXT NOT NULL, open INTEGER NOT NULL, tags TEXT NOT NULL, links TEXT NOT NULL);
+      CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(title, body, content='', contentless_delete=1, detail=none, tokenize='unicode61 remove_diacritics 2');
     `);
+    if ((this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version !== VERSION) (this.clear(), this.db.exec(`PRAGMA user_version=${VERSION}`));
   }
   close() {
     this.db.close();
@@ -72,18 +78,26 @@ export class BrainMap {
   async refresh(root: string, folders: string[], signal: AbortSignal): Promise<boolean> {
     const known = new Map((this.db.prepare('SELECT path,size,mtime FROM notes').all() as { path: string; size: number; mtime: number }[]).map((n) => [n.path, n]));
     const put = this.db.prepare('INSERT INTO notes(path,size,mtime,title,kind,day,open,tags,links) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET size=excluded.size,mtime=excluded.mtime,title=excluded.title,kind=excluded.kind,day=excluded.day,open=excluded.open,tags=excluded.tags,links=excluded.links');
-    const drop = this.db.prepare('DELETE FROM notes WHERE path=?');
+    const gone = this.db.prepare('DELETE FROM words WHERE rowid=(SELECT id FROM notes WHERE path=?)');
+    const words = this.db.prepare('INSERT INTO words(rowid,title,body) SELECT id,?,? FROM notes WHERE path=?');
+    const out = this.db.prepare('DELETE FROM notes WHERE path=?');
+    const drop = { run: (at: string) => (gone.run(at), out.run(at), (stale = true)) };
+    let stale = false;
     const seen = new Set<string>();
     let changed = false;
     // Some at a time: read side by side, and written at once, so that thousands of notes take seconds.
     let some: { at: string; size: number; mtime: number }[] = [];
     const read = async () => {
-      const facts = await Promise.all(some.map(({ at, size, mtime }) => (size > NOTE_MOST ? null : textOf(root, at).then((t) => factsOf(at, t, mtime), () => null))));
+      const facts = await Promise.all(some.map(({ at, size, mtime }) => (size > NOTE_MOST ? null : textOf(root, at).then((t) => ({ facts: factsOf(at, t, mtime), text: (frontMatter(t)?.body ?? t).slice(0, SEARCHED) }), () => null))));
       signal.throwIfAborted();
       this.db.exec('BEGIN');
       some.forEach(({ at, size, mtime }, i) => {
-        const f = facts[i];
-        if (f) put.run(at, size, mtime, f.title.slice(0, 200), f.kind, f.day, Number(f.open), JSON.stringify(f.tags), JSON.stringify(f.links));
+        const f = facts[i]?.facts;
+        if (f) {
+          if (known.has(at)) (gone.run(at), (stale = true));
+          put.run(at, size, mtime, f.title.slice(0, 200), f.kind, f.day, Number(f.open), JSON.stringify(f.tags), JSON.stringify(f.links));
+          words.run(f.title, facts[i]!.text, at);
+        }
         else if (known.has(at)) drop.run(at);
         changed ||= Boolean(f || known.has(at));
       });
@@ -99,6 +113,8 @@ export class BrainMap {
     }
     if (some.length) await read();
     for (const at of known.keys()) if (!seen.has(at)) (drop.run(at), (changed = true));
+    // The words of what is gone leave the file with this, not only the search.
+    if (stale) this.db.exec("INSERT INTO words(words) VALUES('optimize')");
     if (changed) this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     return changed;
   }
@@ -108,8 +124,14 @@ export class BrainMap {
   at(id: number): string | null {
     return (this.db.prepare('SELECT path FROM notes WHERE id=?').get(id) as { path: string } | undefined)?.path ?? null;
   }
+  /** The notes that have all of these words in their title or text, the best first. */
+  find(text: string): number[] {
+    const wanted = (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).slice(0, 12);
+    if (!wanted.length) return [];
+    return (this.db.prepare('SELECT rowid AS id FROM words WHERE words MATCH ? ORDER BY bm25(words, 4.0, 1.0) LIMIT 3000').all(wanted.map((w) => `"${w}"*`).join(' AND ')) as { id: number }[]).map((r) => r.id);
+  }
   clear() {
-    this.db.exec('DELETE FROM notes; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
+    this.db.exec("INSERT INTO words(words) VALUES('delete-all'); DELETE FROM notes; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
   }
 }
 export const reachable = (folder: string) => stat(folder).then((x) => x.isDirectory(), () => false);

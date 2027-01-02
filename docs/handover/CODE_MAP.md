@@ -141,7 +141,7 @@ Useful keys in `settings`: `auto.runs` and `auto.all` (Milo mode), `team/<chat>`
   `GitHubBar.tsx`, `GitHubSignIn.tsx`, `GitHubStart.tsx`, `GitHubView.tsx`
 - `PluginOffers.tsx`: a plugin that fits, offered under the message box and in the list of skills
 - Projects and home: `ProjectPicker.tsx`, `ProjectDialog.tsx`, `HomeWidgets.tsx` · `UsagePage.tsx` Usage & Limits
-- The second brain: `views/Brain.tsx` the page · `src/renderer/src/brain/`: `stage.ts` the moving picture, `draw.ts` WebGL, `form.ts` types, `shapes.ts` and `more.ts` the 18 designs · `styles/brain.css` · `phone/src/Brain.tsx`
+- The second brain: `views/Brain.tsx` the page · `src/renderer/src/brain/`: `stage.ts` the moving picture, `draw.ts` WebGL, `form.ts` types, `inside.ts` subjects, topics and the search in titles, `colours.ts` colours out of the theme, `shapes.ts` and `more.ts` the 18 designs · `styles/brain.css` · `phone/src/Brain.tsx`
 - The user's vault: `VaultSettings.tsx`, `VaultCard.tsx` (the question and the notes used, in the conversation)
 - Settings: `SettingsControls.tsx`, `MemorySettings.tsx`, `NotebookSection.tsx`, `RecipesSection.tsx`, `FreeModels.tsx`, `LimitControl.tsx` when a limit is reached (setting, button, note), `Skills.tsx`, `ApprovalSettings.tsx`, `ConnectFree.tsx` all free services in one window, `KeyEnds.tsx` when a key runs out, `FreeNotices.tsx` the reminders in the sidebar.
   `CliRuntimeSettings.tsx`, `RuntimeSettings.tsx`, `ModelDiagnostics.tsx`, `JevSettings.tsx`, `PerformanceSettings.tsx`, `PluginControl.tsx`, `PluginSettings.tsx`,

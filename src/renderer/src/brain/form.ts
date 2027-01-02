@@ -1,9 +1,10 @@
 import { BRAIN_SUBJECTS, type BrainView } from '../../../shared/brain';
+import { makeInside, type Inside } from './inside';
 
 export type P3 = [number, number, number];
 /** A note as the designs see it. `i` is its place in the list, `age` runs from 0 for the newest day to 1. */
-export type Dot = { i: number; id: number; kind: number; sub: number; topic: number; day: number; age: number; open: boolean; title: string; seed: number };
-export type BrainData = { dots: Dot[]; subjects: BrainView['subjects']; links: [number, number][]; near: number[][]; days: number; first: string };
+export type Dot = { i: number; id: number; kind: number; sub: number; topic: number; /** It belongs to no topic. */ loose: boolean; day: number; age: number; open: boolean; title: string; seed: number };
+export type BrainData = { dots: Dot[]; subjects: BrainView['subjects']; links: [number, number][]; near: number[][]; days: number; first: string; inside: Inside };
 export type Label = { text: string; pos: (time: number) => P3; mode: 'mid' | 'left'; /** Shown only while it faces the user. */ front?: boolean };
 export type Design = {
   id: string;
@@ -93,7 +94,7 @@ export function parts(data: BrainData) {
   return { n: share.length, of, share, start, subOf, most: Math.max(...share) };
 }
 export function brainData(view: BrainView): BrainData {
-  const dots = view.notes.map(([id, kind, sub, topic, day, open, title], i) => ({ id, kind, sub, topic, day, open: open === 1, title, i, age: (view.days - day) / view.days, seed: hash(id * 3.1 + i * 0.7) }));
+  const dots = view.notes.map(([id, kind, sub, topic, day, open, title], i) => ({ id, kind, sub, topic: topic < 0 ? -1 - topic : topic, loose: topic < 0, day, open: open === 1, title, i, age: (view.days - day) / view.days, seed: hash(id * 3.1 + i * 0.7) }));
   const links: [number, number][] = [];
   const near: number[][] = dots.map(() => []);
   for (let k = 0; k < view.links.length; k += 2) {
@@ -102,5 +103,6 @@ export function brainData(view: BrainView): BrainData {
     near[a].push(b);
     near[b].push(a);
   }
-  return { dots, subjects: view.subjects, links, near, days: view.days, first: view.first };
+  const data = { dots, subjects: view.subjects, links, near, days: view.days, first: view.first };
+  return { ...data, inside: makeInside(data) };
 }

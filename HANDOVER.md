@@ -61,13 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68** (built, not published). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68** (published). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
-| `main` and the public download | 0.11.0-stage-a.67 (PR 81, merge `30cf9ca`), Windows `v0.11.0-stage-a.67`. `README.md` links to it. |
-| Phone app | `phone-v0.1.284`, built from `30cf9ca`. |
-| Next to publish | **a.68**, branch `claude/settings-pages` (`22b4101`): trying a look first, and the settings in order on computer and phone. Installer built and tested. It waits only for the owner's yes to the pictures. |
+| `main` and the public download | 0.11.0-stage-a.68 (PR 82, merge `26a0bbb`), Windows `v0.11.0-stage-a.68`, 234,567,642 bytes, SHA-256 `6AF86C5A…4C082F`, downloaded again and identical. `README.md` links to it. |
+| Phone app | `phone-v0.1.299`, built from `26a0bbb`; package, version and signing key checked. |
+| Next to publish | One version, a.69, from the newest branch. The owner sees pictures of the second brain first. |
 | Newest work | Branch `claude/second-brain`. It holds everything below. |
 
 ### The chain of branches
@@ -76,11 +76,11 @@ Each one stands on the one before. What comes after a.68 is one later version, m
 
 | Branch | What it holds | Open |
 | --- | --- | --- |
-| `claude/settings-pages` | a.68, see above | The owner's yes. A real phone. |
+| `claude/settings-pages` | a.68, published on 2 January | A real phone. |
 | `claude/skill-kinds` | One leading guide for each of 38 kinds of work, and what decides when guides clash (FEATURES.md 10) | A real project. May Anthropic's guides for PowerPoint, Word and PDF be used although scanners warn? That is the owner's choice. |
 | `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished, lamps stay dark, its booking form not tried yet). |
 | `claude/reel-reader` | A reader for public reels without an account, as an optional download | An agent that uses it in a real project. |
-| `claude/second-brain` | The second brain, steps 1 and 2: a map of the vault without the text of the notes, and a page with 18 designs in the colours of the theme, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | The owner's look at the pictures. The next steps below. |
+| `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | The owner's look at the pictures. The next steps below. |
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
 
@@ -104,7 +104,7 @@ For every finished version: raise it, run the tests, merge with a normal merge c
 
 ### Waiting for the owner
 
-- A yes to the look of a.68. Their word on the websites and, once sent, on the pictures of the second brain.
+- Their word on the websites and, once sent, on the pictures of the second brain.
 - May Milo copy its plugin into `.obsidian/plugins/milo` after a click that names the folder? Until now Milo never changes `.obsidian`.
 - May Anthropic's guides for PowerPoint, Word and PDF be used?
 - A key of ElevenLabs, entered in Milo's settings, never in a chat.
@@ -150,7 +150,7 @@ each feature. Do not call these "working"; say "built and tested with stand-ins"
 | [docs/handover/CODE_MAP.md](docs/handover/CODE_MAP.md) | Every source file in one line, where data lies, how to add an operation. |
 | [docs/handover/DECISIONS.md](docs/handover/DECISIONS.md) | What the owner decided and wants, and what an agent chose without a yes. |
 | [docs/handover/TESTING_AND_RELEASING.md](docs/handover/TESTING_AND_RELEASING.md) | Setup, tests, traps, installers, releases, the phone app. |
-| [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md) | What each version from a.24 to a.67 held, its checks and what stayed open then. |
+| [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md) | What each version from a.24 to a.68 held, its checks and what stayed open then. |
 | [docs/handover/HISTORY.md](docs/handover/HISTORY.md) | How Milo got here: versions, pull requests, lessons, old faults. |
 | [CHANGELOG.md](CHANGELOG.md) | Every change that a user notices, by version. |
 | [docs/architecture/AUTO_MODE.md](docs/architecture/AUTO_MODE.md) | Milo mode, memory, notebook, skills and free models in depth. Current. |

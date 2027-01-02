@@ -6,6 +6,10 @@ import test from 'node:test';
 import { factsOf, isKindFolder } from '../../src/main/brain/map';
 import { Brain } from '../../src/main/brain/service';
 import { joined, pictureOf, subjectsOf, type MapNote } from '../../src/main/brain/subjects';
+import { css, graphColours } from '../../src/renderer/src/brain/colours';
+import { brainData } from '../../src/renderer/src/brain/form';
+import { ALL } from '../../src/renderer/src/brain/inside';
+import { defaultStudio, palettes, resolveTheme } from '../../src/shared/appearance';
 import { brainVault } from '../support/brainVault';
 
 const folder = async (t: { after: (f: () => Promise<unknown>) => void }) => {
@@ -62,10 +66,10 @@ test('at most eight subjects have a place, and the small ones are the pages of t
   assert.deepEqual(p.subjects.map((s) => s.name), ['SA', 'SB', 'SC', 'SD', 'SE', 'SF', 'SG', 'Other']);
   assert.deepEqual(p.subjects[7].topics, ['SH', 'SI', 'SJ', 'SK', 'SL']);
   assert.equal(p.subjects[0].topics.length, 14);
-  assert.ok(p.notes.every((n) => n[3] >= 0 && n[3] < p.subjects[n[2]].topics.length));
+  assert.ok(p.notes.every((n) => (n[3] < 0 ? -1 - n[3] : n[3]) < Math.max(1, p.subjects[n[2]].topics.length)));
   // Notes that belong nowhere are still shown, and one alone as well.
   assert.deepEqual(pictureOf([note(1, 'Lost')], isKindFolder).subjects, [{ name: 'Notes', topics: [] }]);
-  assert.deepEqual(pictureOf([], isKindFolder), { subjects: [], notes: [], links: [], first: '', days: 1 });
+  assert.deepEqual(pictureOf([], isKindFolder), { subjects: [], notes: [], links: [], first: '', days: 1, places: new Map() });
 });
 
 test('in a large vault the chats of a day are one dot, and its links stay', () => {
@@ -103,6 +107,70 @@ test('the map reads the chosen folders and what Milo wrote, and nothing else', a
   assert.equal((await brain.view()).state, 'away');
 });
 
+test('the search finds words in titles and texts, and forgets what is gone', async (t) => {
+  const root = await folder(t);
+  await mkdir(path.join(root, 'Topics'));
+  const put = (name: string, text: string) => writeFile(path.join(root, 'Topics', `${name}.md`), text);
+  await put('Bread', 'Rye and wheat.');
+  await put('Trips', '---\nprivate: true\n---\nWe took bread to the hills. Caf\u00e9 "quotes" OR NOT');
+  // Another choice of folders is read at once, the same one only every half minute.
+  let folders = ['Topics'];
+  const { brain, read } = await open(t, () => ({ folder: root, read: folders }));
+  let view = await read();
+  const found = (words: string) => brain.find(words, view.notes.length)!.map((i) => view.notes[i][6]);
+  assert.deepEqual(found('bread'), ['Bread', 'Trips']);
+  assert.deepEqual([found('HILLS brea'), found('cafe'), found('quotes" OR (not*'), found('hills rye'), found('"*(')], [['Trips'], ['Trips'], ['Trips'], [], []]);
+  assert.equal(brain.find('bread', 1), null);
+  await put('Trips', 'We stayed at home with a longer text now.');
+  folders = ['Topics', 'Two'];
+  view = await read();
+  assert.deepEqual([found('hills'), found('home')], [[], ['Trips']]);
+  await rm(path.join(root, 'Topics', 'Bread.md'));
+  folders = ['Topics', 'Three'];
+  view = await read();
+  assert.deepEqual([found('rye'), found('bread'), found('home')], [[], [], ['Trips']]);
+});
+
+test('inside a subject every note has one place, also without topics', async (t) => {
+  for (const [notes, kinds] of [[3, 1], [1000, 19], [6000, 8]] as const) {
+    const root = await folder(t);
+    const read = await brainVault(root, { notes, subjects: kinds });
+    const view = await (await open(t, () => ({ folder: root, read }))).read();
+    for (const shown of [view, { ...view, subjects: view.subjects.map((s) => ({ ...s, topics: [] })) }]) {
+      const data = brainData(shown);
+      const { groups, room, placeOf, groupAt, back, into, search, places } = data.inside;
+      let all = 0;
+      data.subjects.forEach((_, sub) => {
+        for (const g of groups(sub)) {
+          all += g.its.length + Number(Boolean(g.hub));
+          assert.ok(g.name && g.name !== 'Invalid Date');
+          const r = room({ sub, group: g.key, part: 0 }, true)!;
+          assert.ok([...r.pos.values()].flat().every(Number.isFinite));
+          assert.ok(r.pos.size <= 1 + 60 + 24);
+        }
+        assert.ok(room({ sub, group: -1, part: 0 }, false)!.names.length <= 24);
+        assert.deepEqual(back({ sub, group: -1, part: 0 }), ALL);
+        assert.equal(into(sub).sub, sub);
+      });
+      assert.equal(all, data.dots.length);
+      for (const n of data.dots) { const g = groupAt(placeOf(n))!; assert.ok(g.hub === n || g.its.includes(n)); }
+      const hits = search(data.dots[0].title);
+      assert.ok(hits.includes(0));
+      assert.equal(places(hits).reduce((sum, p) => sum + p.n, 0), hits.length);
+    }
+  }
+});
+
+test('the subjects take colours of the theme, and each its own', () => {
+  const looks = palettes.flatMap((p) => (['dark', 'light'] as const).map((base) => resolveTheme({ ...defaultStudio, base, palette: p.id, colors: p.colors })));
+  for (const look of looks) for (const apart of [false, true]) {
+    const c = graphColours(look, [...Array.from({ length: 7 }, (_, i) => ({ name: `S${i}` })), { name: 'Other' }], apart);
+    assert.equal(c.subjects.length, 8);
+    assert.ok([...c.subjects, ...c.kinds, c.ground, c.accent, c.bright, c.warm].flat().every((v) => v >= 0 && v <= 1));
+    assert.equal(new Set(c.subjects.map(css)).size, 8, `${look.background} ${apart}`);
+  }
+});
+
 test('made-up vaults of every size give a picture', async (t) => {
   for (const [notes, kinds, shown] of [[3, 1, 1], [50, 3, 3], [1000, 8, 8], [1000, 19, 8]] as const) {
     const root = await folder(t);
@@ -122,5 +190,5 @@ test('nothing that talks to agents knows the map', async () => {
   assert.deepEqual(who, ['main/index.ts']);
   // And there it is used for the window and the phone alone.
   const index = await readFile(path.join(src, 'main/index.ts'), 'utf8');
-  assert.deepEqual([...new Set(index.match(/\bbrain\??\.\w+(?=\()/g))].sort(), ['brain.open', 'brain.sync', 'brain.view', 'brain?.close']);
+  assert.deepEqual([...new Set(index.match(/\bbrain\??\.\w+(?=\()/g))].sort(), ['brain.find', 'brain.open', 'brain.sync', 'brain.view', 'brain?.close']);
 });

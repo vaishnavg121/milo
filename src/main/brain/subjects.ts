@@ -104,8 +104,8 @@ const dayNumber = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / 8
 const longDay = (n: number) => new Date(n * 86_400_000).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The whole picture out of the map: subjects with their pages, notes, links and days. */
-export function pictureOf(all: MapNote[], kindFolder: (name: string) => boolean, clean: (s: string) => string = (s) => s, fold = BRAIN_FOLD): Omit<BrainView, 'state' | 'reading'> {
-  if (!all.length) return { subjects: [], notes: [], links: [], first: '', days: 1 };
+export function pictureOf(all: MapNote[], kindFolder: (name: string) => boolean, clean: (s: string) => string = (s) => s, fold = BRAIN_FOLD): Omit<BrainView, 'state' | 'reading'> & { /** Where each note of the map stands in `notes`. */ places: Map<number, number> } {
+  if (!all.length) return { subjects: [], notes: [], links: [], first: '', days: 1, places: new Map() };
   const ties = joined(all);
   const near: number[][] = all.map(() => []);
   for (const [a, b] of ties) (near[a].push(b), near[b].push(a));
@@ -136,7 +136,8 @@ export function pictureOf(all: MapNote[], kindFolder: (name: string) => boolean,
     if (topic[i] >= 0) return;
     const votes = new Map<number, number>();
     for (const j of near[i]) if (all[j].kind === 0 && sub[j] === sub[i]) vote(votes, topic[j]);
-    topic[i] = most(votes) ?? n.id % Math.max(1, subjects[sub[i]].topics.length);
+    // Without a link to a topic it stands near any of them, and says that it belongs to none.
+    topic[i] = most(votes) ?? -1 - (n.id % Math.max(1, subjects[sub[i]].topics.length));
   });
   const numbers = all.map((n) => dayNumber(n.day));
   const start = numbers.reduce((a, b) => Math.min(a, b));
@@ -167,5 +168,5 @@ export function pictureOf(all: MapNote[], kindFolder: (name: string) => boolean,
     seen.add(`${x} ${y}`);
     links.push(x, y);
   }
-  return { subjects, notes, links, first: new Date(start * 86_400_000).toISOString().slice(0, 10), days };
+  return { subjects, notes, links, places: new Map(all.map((n, i) => [n.id, place[i]])), first: new Date(start * 86_400_000).toISOString().slice(0, 10), days };
 }

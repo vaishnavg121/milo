@@ -7,7 +7,7 @@ export const BRAIN_SUBJECTS = 8;
 /** With more notes than this, the chats of one day and subject are one dot. */
 export const BRAIN_FOLD = 5000;
 
-/** `day` counts from the first day of the vault. `open`: 1 when agents may be given this note, as the vault's settings say. */
+/** `topic`: a place in the subject's topics. Below 0 it belongs to none and stands near number -1 - topic. `day` counts from the first day of the vault. `open`: 1 when agents may be given this note, as the vault's settings say. */
 export type BrainNote = [id: number, kind: number, subject: number, topic: number, day: number, open: 0 | 1, title: string];
 export type BrainView = {
   /** `none`: no vault. `folders`: no folder was chosen. `away`: it cannot be reached right now. */
@@ -24,6 +24,8 @@ export type BrainView = {
 };
 export type BrainOperations = {
   'brain.view': { input: undefined; output: BrainView };
+  /** Places in `notes` of what has all these words in its title or text, the best first. null: the shown picture with this many notes is old, and has to be read again. */
+  'brain.find': { input: { words: string; notes: number }; output: number[] | null };
   /** Opens a note in Obsidian. */
   'brain.open': { input: { id: number }; output: boolean };
 };

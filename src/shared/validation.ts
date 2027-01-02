@@ -839,6 +839,7 @@ export const schemas = {
   'posts.money': z.strictObject({ most: z.number().min(0).max(500) }),
   'posts.console': z.strictObject({ place: postPlace }),
   'brain.view': z.undefined(),
+  'brain.find': z.strictObject({ words: z.string().max(80), notes: z.number().int().min(0) }),
   'brain.open': z.strictObject({ id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
   'vault.view': z.undefined(),
   'vault.choose': z.undefined(),

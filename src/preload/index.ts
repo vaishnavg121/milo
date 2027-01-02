@@ -39,7 +39,7 @@ const operations: Operation[] = [
   'cuts.view', 'cuts.create', 'cuts.bring', 'cuts.go', 'cuts.say', 'cuts.set', 'cuts.back', 'cuts.file', 'cuts.stop', 'cuts.open', 'cuts.remove',
   'routines.view', 'routines.create', 'routines.say', 'routines.answer', 'routines.set', 'routines.source', 'routines.deliver', 'routines.approve', 'routines.switch', 'routines.run', 'routines.again', 'routines.stop', 'routines.decide', 'routines.open', 'routines.read', 'routines.skill', 'routines.remove', 'routines.windows',
   'posts.save', 'posts.send', 'posts.set', 'posts.picture', 'posts.page', 'posts.connect', 'posts.cancel', 'posts.disconnect', 'posts.money', 'posts.console',
-  'brain.view', 'brain.open', 'vault.view', 'vault.choose', 'vault.forget', 'vault.read', 'vault.write', 'vault.account', 'vault.diary', 'vault.diaryNow', 'vault.suggestion', 'vault.chat', 'vault.open',
+  'brain.view', 'brain.find', 'brain.open', 'vault.view', 'vault.choose', 'vault.forget', 'vault.read', 'vault.write', 'vault.account', 'vault.diary', 'vault.diaryNow', 'vault.suggestion', 'vault.chat', 'vault.open',
   'memory.state', 'memory.page', 'memory.configure', 'memory.user', 'memory.main', 'memory.project', 'memory.answer', 'memory.saved',
   'notebook.page', 'notebook.notes', 'notebook.change', 'notebook.keep',
   'recipe.make', 'recipe.list', 'recipe.change',
