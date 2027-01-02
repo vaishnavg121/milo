@@ -57,7 +57,7 @@ Answer with one JSON object and nothing else:
 {
   "manner": "${Object.entries(MANNERS).map(([k, m]) => `${k} (${m.about})`).join(', ')}",
   "place": "where and when it happens, in one line of English: landscape or room, season, time of day, light",
-  "people": [{ "name": "one short invented first name", "who": "three to six words: a girl of seventeen", "head": "10 to 20 words that a painter needs to draw the same face each time: length, colour and cut of the hair, colour of the eyes, and one thing at the head or neck that is always recognized, such as a white scarf", "clothes": "8 to 20 words: each piece of clothing with its plain colour and no pattern, and what they always carry or ride, with its colour" }]
+  "people": [{ "name": "one short invented first name", "who": "three to six words: a girl of seventeen", "head": "10 to 20 words that a painter needs to draw the same face each time: length, colour and cut of the hair, colour of the eyes, and one plain piece of cloth at the head or neck that is always recognized, such as a white scarf or a red ribbon. No jewellery, clips, feathers, animals or signs: in a close-up they end up on the skin", "clothes": "8 to 20 words: each piece of clothing with its plain colour and no pattern, and what they always carry or ride, with its colour" }]
 }
 At most four people or creatures, only those who are seen, the most important one first. An empty list when nobody is. All of them are invented: no real person, no figure from a film, a series or a game, and no name of an artist, a studio or a work anywhere. Everybody is fully dressed.`;
 
