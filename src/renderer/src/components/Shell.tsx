@@ -8,6 +8,7 @@ import {
   FolderPlus,
   House,
   GraduationCap,
+  Orbit,
   Clapperboard,
   Repeat,
   MessageSquarePlus,
@@ -564,6 +565,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           >
             <GraduationCap size={18} />
             <span>Skills</span>
+          </button>
+          <button
+            className={`nav-item ${route.page === 'brain' ? 'active' : ''}`}
+            aria-label="Second brain"
+            title="Second brain: your notes as a picture"
+            onClick={() => navigate({ page: 'brain' })}
+          >
+            <Orbit size={18} />
+            <span>Second brain</span>
           </button>
           <button className="nav-item" aria-label="Search" title="Search · Ctrl+K" onClick={search}>
             <Search size={18} />

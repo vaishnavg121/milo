@@ -473,7 +473,7 @@ export const schemas = {
   snapshot: empty,
   'ui.route': z.union([
     z.strictObject({
-      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills', 'routines', 'videos']),
+      page: z.enum(['home', 'chats', 'projects', 'workspace', 'agents', 'settings', 'plugins', 'skills', 'routines', 'videos', 'brain']),
     }),
     z.strictObject({ page: z.enum(['chat', 'project', 'folder']), id }),
   ]),
@@ -838,6 +838,8 @@ export const schemas = {
   'posts.disconnect': z.strictObject({ place: postPlace }),
   'posts.money': z.strictObject({ most: z.number().min(0).max(500) }),
   'posts.console': z.strictObject({ place: postPlace }),
+  'brain.view': z.undefined(),
+  'brain.open': z.strictObject({ id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
   'vault.view': z.undefined(),
   'vault.choose': z.undefined(),
   'vault.forget': z.undefined(),

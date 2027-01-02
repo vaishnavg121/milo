@@ -17,6 +17,7 @@ export type Page =
   | { page: 'computer'; section?: string; target?: string }
   | { page: 'plugins'; tab?: string; id?: string }
   | { page: 'videos' }
+  | { page: 'brain' }
   | { page: 'shared'; id: string }
   /** The home page of a folder of the sidebar. */
   | { page: 'folder'; id: string };

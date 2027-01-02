@@ -105,6 +105,8 @@ Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68** (not 
 
 ### In progress
 
+**Branch `claude/second-brain`, on top of `claude/reel-reader` (2 January 2027), the newest of the chain:** the second brain, steps 1 and 2 of the owner's plan: a map of the vault without the text of the notes, and a page with 18 designs in the colours of the chosen theme, on the computer and the phone (docs/architecture/BRAIN.md). Its window tests pass with invented vaults. **Waits for:** the owner's look at the pictures. **Next, asked for by the owner on 2 January:** only the main topics at first and a click that goes into one, a search that shows where something is, and a link with Obsidian itself (the plan comes from another thread of the project); then facts for agents, each only after the owner's yes. Also asked for: the nightly notes as topic pages with a short diary.
+
 **Branch `claude/skill-kinds`, on top of `claude/settings-pages` (2 January 2027), for a later version:** one leading guide for each of 38 kinds of work, and what decides between guides that clash (FEATURES.md 10). Unit tests pass, 50 usual requests among them; each guide was loaded and checked against the real
 sites once, without a model. **Open:** the scanners hold back Anthropic's guides for PowerPoint, Word and PDF, so the next best is taken; whether these may be used all the same is the owner's choice. The window tests have not run, and no project was made with it yet.
 

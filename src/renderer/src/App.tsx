@@ -24,6 +24,7 @@ import { AgentPanel } from './components/AgentPanel';
 import { RoutinesPage } from './views/Routines';
 import { SharedView } from './views/Shared';
 import { VideosPage } from './views/Videos';
+import { BrainPage } from './views/Brain';
 import { SkillsPage } from './views/Skills';
 import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
@@ -446,6 +447,7 @@ function Desktop() {
           {route.page === 'skills' && <SkillsPage />}
           {route.page === 'routines' && <RoutinesPage />}
           {route.page === 'videos' && <VideosPage />}
+          {route.page === 'brain' && <BrainPage />}
           {route.page === 'shared' && <SharedView key={route.id} box={route.id} left={() => setRoute({ page: 'home' })} open={(id) => setRoute({ page: 'chat', id })} />}
           {route.page === 'plugins' && <PluginsView key={`${pluginsTarget.at}/${fresh}`} initialTab={pluginsTarget.tab} focus={pluginsTarget.id} />}
           {route.page === 'settings' && (

@@ -3,6 +3,8 @@
 Milo reads notes that fit a message from the user's vault, and writes what projects learned into a folder of its own there. The notes come from
 another project, which turns exported chats into notes ("format 1"). This page says how Milo's side works. Do not change the other project from here.
 
+The page “Second brain” shows the same notes to the user alone, with a map of its own: [BRAIN.md](BRAIN.md).
+
 ## The rules, and where they are kept
 
 | Rule | Where |

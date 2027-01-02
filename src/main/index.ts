@@ -87,6 +87,7 @@ import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory, smallShare } from './projectMemory';
 import { Diary } from './vault/diary';
+import { Brain } from './brain/service';
 import { VaultService, type VaultReader } from './vault/service';
 import type { ChatPage } from './vault/vaultWriter';
 import { Notebook } from './notebook';
@@ -242,6 +243,7 @@ let handoffs: HandoffService;
 let records: ContextArchive;
 let notebook: Notebook;
 let vault: VaultService;
+let brain: Brain;
 let recipes: Recipes;
 let jev: JevService;
 let telemetry: TelemetryService;
@@ -2280,10 +2282,12 @@ async function dispatch(operation: Operation, input: any) {
     case 'vault.view': return vault.view();
     case 'vault.choose': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose your Obsidian vault', properties: ['openDirectory', 'dontAddToRecent'] });
-      return chosen.canceled || !chosen.filePaths[0] ? vault.view() : vault.choose(chosen.filePaths[0]);
+      return chosen.canceled || !chosen.filePaths[0] ? vault.view() : vault.choose(chosen.filePaths[0]).finally(() => brain.sync());
     }
-    case 'vault.forget': return vault.forget();
-    case 'vault.read': return vault.read(input.path, input.on);
+    case 'vault.forget': return vault.forget().finally(() => brain.sync());
+    case 'vault.read': return vault.read(input.path, input.on).finally(() => brain.sync());
+    case 'brain.view': return brain.view();
+    case 'brain.open': return brain.open(input.id);
     case 'vault.write': return vault.write(input);
     case 'vault.diary': vault.diary!.set(input); return vault.view();
     case 'vault.diaryNow': vault.diary!.writeNow(); return vault.view();
@@ -2782,6 +2786,13 @@ if (ownInstance)
         open: (url) => shell.openExternal(url),
         changed: (chatId) => push({ type: 'vault', chatId }),
         ...(process.env.MILO_TEST_DATA ? { writeMs: 300 } : {}),
+      });
+      brain = new Brain(repository, {
+        file: join(app.getPath('userData'), 'brain.sqlite3'),
+        vault: vault.chosen,
+        clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
+        open: (url) => shell.openExternal(url),
+        changed: () => push({ type: 'brain' }),
       });
       notebook = new Notebook(repository, {
         vault: vault.gate,
@@ -3639,6 +3650,7 @@ app.on('will-quit', () => {
   notebook?.close();
   void vault?.diary?.close();
   void vault?.close();
+  void brain?.close();
   repository?.close();
 });
 app.on('quit', () => {

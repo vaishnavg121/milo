@@ -17,6 +17,7 @@ import { barsFor, leaveApp, onPhoneEvents } from './native';
 import { usePages, type Page } from './pages';
 import { Projects } from './Projects';
 import { Routines } from './Routines';
+import { Brain } from './Brain';
 import { Computer, goUp, Plugins, Videos } from './Computer';
 import { Asked } from './Asked';
 import { Settings } from './Settings';
@@ -165,6 +166,8 @@ export function App() {
           <Plugins key={`${page.tab}/${page.id}`} tab={page.tab} id={page.id} back={back} connect={connect} />
         ) : page.page === 'videos' ? (
           <Videos back={back} connect={connect} />
+        ) : page.page === 'brain' ? (
+          <Brain back={back} connect={connect} />
         ) : page.page === 'shared' ? (
           <Shared key={page.id} box={page.id} back={back} open={openChat} connect={connect} />
         ) : page.page === 'folder' ? (
@@ -177,7 +180,7 @@ export function App() {
             // A phone keeps what is written but not sent by itself.
             chat: (id, words) => (words && localStorage.setItem(draftOf(id), words), openChat(id)),
             // The computer's own tools and lists have their own places here.
-            page: (to) => go(to === 'plugins' || to === 'skills' || to === 'routines' || to === 'videos' ? { page: to } : to === 'chats' ? { page: 'start' } : { page: 'files' }),
+            page: (to) => go(to === 'plugins' || to === 'skills' || to === 'routines' || to === 'videos' || to === 'brain' ? { page: to } : to === 'chats' ? { page: 'start' } : { page: 'files' }),
             settings: (section, target) => go({ page: 'computer', section, target }),
             incognito: () => void attempt(async () => openChat((await request('incognito.open', undefined)).id)),
           }}

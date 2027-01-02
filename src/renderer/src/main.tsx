@@ -21,6 +21,7 @@ import './styles/projects.css';
 import './styles/skills.css';
 import './styles/routines.css';
 import './styles/videos.css';
+import './styles/brain.css';
 import './styles/ask.css';
 import './styles/sharing.css';
 import './styles/material.css';

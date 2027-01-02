@@ -244,7 +244,7 @@ export function useMilo() {
   return value;
 }
 export type Route =
-  | { page: 'home' | 'chats' | 'projects' | 'workspace' | 'agents' | 'settings' | 'plugins' | 'skills' | 'routines' | 'videos' }
+  | { page: 'home' | 'chats' | 'projects' | 'workspace' | 'agents' | 'settings' | 'plugins' | 'skills' | 'routines' | 'videos' | 'brain' }
   | { page: 'chat' | 'project' | 'folder'; id: string }
   /** A chat of somebody else, by its box. */
   | { page: 'shared'; id: string };
