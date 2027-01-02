@@ -1,5 +1,8 @@
 import { copyFile, lstat, mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { AutoPlan } from '../shared/auto';
+
+type AutoPlanStep = NonNullable<AutoPlan['steps']>[number];
 
 /**
  * What Milo puts into a website: a tested 3D scene that moves with scrolling (src/sitekit) and free fonts. The model
@@ -48,7 +51,7 @@ With a scene, the page is this and nothing else: 4 to 7 sections that tell the s
 Words and scene come from one hand: one step makes index.html, style.css and scene.js, next to each other. What the visitor can touch changes the scene (colour or finish of a part, the hour, open or closed), in that same step or one after it.
 No prices, weights, dates, names or promises that the user did not give: leave them out, or write a clear placeholder and name it in "assumptions".`;
 
-const GUIDE = `The 3D scene of this page is ready in "KIT": load it, never change or copy it, and write no three.js of your own. The page then needs exactly this:
+const GUIDE = `The 3D scene of this page is ready in "KIT": load it, never change or copy it, and write no three.js of your own. Everything it understands stands here; site3d.js is packed into a few endless lines, so do not open or search it. Write scene.js early and look at the page, instead of planning it for long. The page then needs exactly this:
 <link rel="stylesheet" href="KIT/site3d.css"> before your own style.css.
 <main> with one <section id="…" data-scene><div class="say">…</div></section> for each moment of the scene, 4 to 7 of them, each with few words: the page holds the scene while they are read. On a wide screen class "right", "middle" or "below" on the section moves the words (they stand left without one), and the object goes to the other side. A section with a form or a table also gets class "tall". The words lie directly on the scene: **no panel, card or coloured box behind them**, because it hides the scene. Where they are hard to read, first another --ground, hour or side, and then class "shade" on the section: the ground comes in softly from the side of the words. Ordinary content after the scene goes into <div class="after"> behind the last section, not into a data-scene section.
 At the end of the body <script src="KIT/site3d.js"></script> and then <script src="scene.js"></script>, which holds the numbers:
@@ -93,6 +96,31 @@ export function twoScenes(plan: { kit?: { scene?: boolean | null } | null; steps
   const said = JSON.stringify([plan.steps || [], plan.prompt || '']).split(/(?<=[.!?;])\s|\\n/).filter((s) => OWN_3D.test(s) && !/\b(?:no|not|never|without|instead of|don.t)\b/i.test(s));
   if (said.length && weak) return `the steps let an agent write or load a 3D scene of its own (${OWN_3D.exec(said[0])![0]}), which the agents of this project do not do well. ${ONLY_KIT} Change the steps, not only the word in "kit": take out every step, file, sentence and check about three.js, GSAP, a renderer or a camera. The steps are then these: first one that makes index.html, style.css and scene.js together, with Milo's scene, the words of every section and the objects as lists of parts, and after it one for the form or whatever else the visitor uses.`;
   return said.length ? `"kit" takes Milo's ready 3D scene, but the steps also let an agent write or load a scene of its own (${OWN_3D.exec(said[0])![0]}). Choose one. With "kit": {"scene": true}, one step makes index.html, style.css and scene.js with Milo's scene, and no step names three.js, GSAP or files for them.` : '';
+}
+
+const names = (files: string[] | null | undefined, which: RegExp) => Boolean(files?.some((f) => which.test(f)));
+/**
+ * The page, its words and its scene come from one hand. Cut in two, the first agent builds sections that the scene does
+ * not know, and the second one may not touch them. So Milo joins such steps, and the plan keeps the rest.
+ */
+export function oneHand(plan: Pick<AutoPlan, 'steps' | 'prompt' | 'prompts'>) {
+  const steps = plan.steps || [], page = steps.findIndex((s) => names(s.files, /\.html?$/i)), scene = steps.findIndex((s) => names(s.files, /(^|\/)scene\.js$/i));
+  if (page < 0 || scene < 0 || page === scene) return false;
+  const a = Math.min(page, scene), b = Math.max(page, scene), one = steps.slice(a, b + 1), to = (n: number) => (n <= a ? n : n <= b + 1 ? a + 1 : n - (b - a));
+  const all = <T>(pick: (s: AutoPlanStep) => T[] | null | undefined, most: number) => [...new Map(one.flatMap((s) => pick(s) || []).map((x) => [JSON.stringify(x), x])).values()].slice(0, most);
+  const joined: AutoPlanStep = {
+    ...one[0], title: 'The page with its scene', goal: one.map((s) => `${s.title}: ${s.goal}`).join('\n').slice(0, 4000), difficulty: 'hard', matters: true, work: 'web',
+    files: all((s) => s.files, 40), checks: all((s) => s.checks, 8), skills: all((s) => s.skills, 20), plugins: all((s) => s.plugins, 20), login: one.find((s) => s.login)?.login,
+    after: one[0].after && [...new Set(one.flatMap((s) => s.after || []).filter((n) => n <= a))],
+  };
+  const told = (n: number) => (n === 1 ? plan.prompt : plan.prompts?.[String(n)]) || '';
+  const prompt = [one.map((_, i) => told(a + 1 + i)).filter(Boolean).join('\n\n'), `This step makes the page, its styles and scene.js together, complete and finished to look at: ${one.map((s) => s.goal).join(' ')} Where something above leaves the scene, the styles or the words to another step, that no longer holds. The sections, their ids and their words are made for the scene, in the way that Milo's guide to its parts says.`].filter(Boolean).join('\n\n').slice(0, 40_000);
+  const prompts: Record<string, string> = {};
+  for (const [n, text] of Object.entries(plan.prompts || {})) if (+n <= a || +n > b + 1) prompts[String(to(+n))] = text;
+  plan.steps = [...steps.slice(0, a), joined, ...steps.slice(b + 1).map((s) => ({ ...s, after: s.after && [...new Set(s.after.map(to))] }))];
+  if (a) prompts[String(a + 1)] = prompt; else plan.prompt = prompt;
+  plan.prompts = prompts;
+  return true;
 }
 
 /** The plan's wish, put right: only fonts that there are, and a folder inside the project. */

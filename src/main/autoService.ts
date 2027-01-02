@@ -14,7 +14,7 @@ import { AutoRouter, costOf, describeModel, newest, pointsOf, serviceUsage, type
 import { AutoScores, HARD_TRYOUT, hardFolder, judge, judgeHard, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
 import { projectMap } from './autoMap';
-import { isWebsite, putKit, readKit, twoScenes, SITE_FONTS } from './siteKit';
+import { isWebsite, oneHand, putKit, readKit, twoScenes, SITE_FONTS } from './siteKit';
 import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
@@ -1723,6 +1723,7 @@ export class AutoService {
     if (plan.directions && plan.directions.length > 1) run.directions = plan.directions.map((d) => ({ name: d.name, idea: d.idea, taken: Boolean(d.taken) }));
     // Two askings did not help: Milo's scene stands in for theirs, and its guide goes to whoever builds.
     const kit = this.deps.siteKit ? readKit(weak && first && twoScenes(plan, true) ? { ...plan.kit, scene: true } : plan.kit) : null;
+    if (first && kit?.scene && oneHand(plan)) this.log(run, 'The page and its scene are one step now, because they only fit when one agent makes both.');
     if (kit) {
       run.kit = kit;
       this.log(run, `Milo’s ready parts for this website: ${[kit.scene ? 'a 3D scene that moves with scrolling' : '', kit.fonts.length ? `the fonts ${kit.fonts.map((id) => SITE_FONTS.find((f) => f.id === id)!.family).join(' and ')}` : ''].filter(Boolean).join(', and ')}.`);

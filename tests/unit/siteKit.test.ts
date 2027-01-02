@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { isWebsite, kitGuide, kitOffer, putKit, readKit, SITE_FONTS, kitNote, twoScenes } from '../../src/main/siteKit';
+import { isWebsite, oneHand, kitGuide, kitOffer, putKit, readKit, SITE_FONTS, kitNote, twoScenes } from '../../src/main/siteKit';
 
 const SOURCE = path.resolve('resources/sitekit');
 
@@ -68,4 +68,18 @@ test('nobody builds a second scene beside Milo’s, and whoever judges knows who
   assert.match(kitNote({ scene: true, fonts: ['fraunces'], at: 'kit' }), /Milo itself put the folder "kit"/);
   assert.doesNotMatch(kitNote({ scene: false, fonts: ['fraunces'], at: 'kit' }), /site3d/);
   assert.equal(kitNote(undefined), '');
+});
+
+test('the page and its scene are one step, and the rest of the plan stays', () => {
+  const step = (title: string, files: string[], after: number[]) => ({ title, goal: `Make ${title}.`, files, after, difficulty: 'easy' as const, checks: [{ type: 'file' as const, path: files[0] }] });
+  const plan = { prompt: 'Make the words.', prompts: { 2: 'Make the page.', 4: 'Make the form.' }, steps: [step('words', ['words.js'], []), step('page', ['index.html', 'style.css'], []), step('scene', ['scene.js'], [1, 2]), step('form', ['form.js'], [2]), step('end', ['style.css'], [3, 4])] };
+  assert.ok(oneHand(plan));
+  assert.deepEqual(plan.steps.map((s) => s.title), ['words', 'The page with its scene', 'form', 'end']);
+  assert.deepEqual(plan.steps.map((s) => s.after), [[], [1], [2], [2, 3]]);
+  assert.deepEqual(plan.steps[1].files, ['index.html', 'style.css', 'scene.js']);
+  assert.equal(plan.prompt, 'Make the words.');
+  assert.deepEqual(Object.keys(plan.prompts), ['2', '3']);
+  assert.match((plan.prompts as Record<string, string>)['2'], /^Make the page\.[^]*Make scene\.[^]*no longer holds/);
+  assert.equal((plan.prompts as Record<string, string>)['3'], 'Make the form.');
+  assert.ok(!oneHand(plan));
 });
