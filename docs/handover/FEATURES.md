@@ -476,7 +476,10 @@ a draft is kept, nothing can be sent, and one line says that the computer is not
   in front, with a low battery and with reduced motion. WebGL in two passes: one pixel for each dot first, then the page only looks its dots up. Measured on the owner's
   laptop at full size, Intel graphics: 38% of the graphics chip with everything in one pass at 30 pictures a second, 4% now at 8 (5 on battery). What is left is the browser
   putting the window together again with every picture, so fewer pictures are the only thing that saves more.
-- **Light and dark:** the pill with sun and moon (`DayNight.tsx`) stands in a chat's head and on the phone's start pages. `look/spread.ts` lets the new look spread from it
+- **Trying a look (a.68):** Settings > Appearance begins with a small Milo window (`LookChooser.tsx`), three menus and “Use this look”. A palette, a moving background and a change of light and dark
+  are shown there under the pointer, or after a tap on the phone; the real theme changes only with the button. An open menu never covers the small window. The phone saves to an older Milo on the computer too
+  (`studioForOlder` in `appearance.ts`): that one gets the colours, and the phone keeps the rest.
+- **Light and dark:** one round button whose symbol changes between sun and moon (`DayNight.tsx`) stands in a chat's head, on the phone's start pages, in its chats and in its settings. `look/spread.ts` lets the new look spread from it
   as a View Transition, in 7 ways. Playwright's screenshots do not show such a transition: pause its animations and use `capturePage()`.
 - `highlightGlide.ts` lets the highlight of any group of choices stretch to the new one (a.45): its front edge arrives first while the back edge stays, then the back edge
   follows (`wayBetween`). It notes where it stands on a click or key, and moves a stand-in under the words; the next click goes on from there. Groups in its list are found by

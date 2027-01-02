@@ -1,4 +1,5 @@
 import { fontFaceCss, previewFamily, type LocalFont } from '../../shared/fontLibrary';
+import { onPhone } from './device';
 import { request } from './state';
 
 /**
@@ -38,7 +39,8 @@ export function onLocalFonts(listener: (fonts: LocalFont[]) => void) {
 
 /** A preview face for a catalog font (fetched once by Milo, cached; not added to your fonts). */
 export function ensurePreview(id: string) {
-  if (previews.has(id) || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) return;
+  // The pictures of the letters are on the computer, and the phone shows none.
+  if (onPhone || previews.has(id) || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) return;
   previews.add(id);
   style('milo-font-previews').textContent = [...previews]
     .map((p) => `@font-face{font-family:"${previewFamily(p)}";src:url("/font-preview/${p}.woff2") format("woff2");font-display:swap;}`)

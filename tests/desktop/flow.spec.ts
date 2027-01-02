@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { closeMilo, launch } from './helpers';
-import { openPage, pickTheme, themePreset } from '../support/ui';
+import { openPage, pickTheme, themePreset, useLook } from '../support/ui';
 
 const out = 'evidence/local/0110/flow';
 
@@ -138,37 +138,34 @@ test('presets have one, two or three tones, and Milo’s icon takes their colour
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     expect(icons()).toEqual([]);
     const studio = async () => page.evaluate(async () => ((await (window as any).milo.invoke('snapshot', undefined)).value.preferences.themeStudio));
-    for (const [group, name, mode, tones] of [['Two tones', 'Berry', 'dual', 2], ['One tone', 'Sky', 'single', 1], ['Three tones', 'Sunset', 'triple', 3]] as const) {
+    for (const [name, mode, tones] of [['Berry', 'dual', 2], ['Sky', 'single', 1], ['Sunset', 'triple', 3]] as const) {
       const before = icons();
       const was = await studio();
-      await page.getByRole('button', { name: /^Number of tones: / }).click();
-      await page.getByRole('option', { name: group }).click();
-      // Only looking at the presets of another number changes nothing yet.
-      await expect(themePreset(page, 'Choose one')).toBeVisible();
-      expect(await studio()).toEqual(was);
-      await page.getByRole('button', { name: /^Theme preset: / }).click();
-      const list = page.getByRole('listbox', { name: 'Theme preset' });
-      await expect(list.getByRole('option').first()).toBeVisible();
-      expect(await list.getByRole('option').evaluateAll((all) => all.map((o) => o.querySelectorAll('.palette-swatches i').length))).toEqual(Array(await list.getByRole('option').count()).fill(tones));
+      await page.getByRole('button', { name: /^Palette: / }).click();
+      const list = page.getByRole('listbox', { name: 'Palette' });
+      const one = list.getByRole('option', { name, exact: true });
+      await expect(one.locator('.palette-dot > i')).toHaveCount(tones);
       await page.screenshot({ path: `${out}/themes-${tones}.png`, animations: 'disabled' });
-      await list.getByRole('option', { name }).click();
+      await one.click();
       await expect(themePreset(page, name)).toBeVisible();
+      // Only the small window has it so far.
+      expect(await studio()).toEqual(was);
+      await useLook(page);
       await expect.poll(async () => (await studio())?.accentMode).toBe(mode);
       await expect.poll(() => icons().length === 1 && icons()[0] !== before[0]).toBe(true);
       await page.screenshot({ path: `${out}/settings-${name.toLowerCase()}.png`, animations: 'disabled' });
     }
     // Nothing on the page is painted with a gradient, apart from hard edges in the tool panel.
     expect(await page.evaluate(() => [...document.querySelectorAll('*')].filter((el) => /gradient/.test(getComputedStyle(el).backgroundImage)).map((el) => el.className))).toEqual([]);
-    await pickTheme(page, 'Three tones', 'Milo');
+    await pickTheme(page, 'Milo');
     await expect.poll(icons).toEqual([]);
     // One's own colours start with the ones in use.
-    const custom = page.getByRole('button', { name: 'Custom', exact: true });
-    await custom.click();
+    await page.getByRole('button', { name: /^Palette: / }).click();
+    await page.getByRole('option', { name: 'My own colours' }).click();
     await expect.poll(async () => (await studio()).palette).toBe('custom');
     await expect(page.getByLabel('Primary accent color')).toBeVisible();
     await page.getByRole('button', { name: 'Back to the list', exact: true }).click();
-    await expect(custom).toHaveAttribute('aria-pressed', 'true');
-    await expect(themePreset(page, 'Choose one')).toBeVisible();
+    await expect(themePreset(page, 'My own colours')).toBeVisible();
     await page.screenshot({ path: `${out}/themes-custom.png`, animations: 'disabled' });
   } finally {
     await closeMilo(app);

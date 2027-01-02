@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launch } from './helpers';
-import { chatAction, openPage, pickTheme } from '../support/ui';
+import { chatAction, openPage, pickTheme, useLook } from '../support/ui';
 
 test('Theme Studio, shared colors, home composer, Working Mode, motion, and restart', async () => {
   const data = await mkdtemp(path.join(tmpdir(), 'milo-theme-'));
@@ -33,23 +33,26 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    for (const [name, tones] of [['Forest'], ['Oceanic'], ['Sunset'], ['Cosmic'], ['Arctic'], ['Obsidian', 'One tone'], ['Lagoon', 'Two tones'], ['Rose', 'One tone'], ['Aurora']] as const) {
-      await pickTheme(page, tones || 'Three tones', name);
+    for (const name of ['Forest', 'Obsidian', 'Lagoon', 'Aurora']) {
+      await pickTheme(page, name);
       await expect(page.locator('html')).toHaveAttribute('data-palette', name.toLowerCase());
     }
     for (const base of ['Light', 'True Black', 'Dark']) {
       await page.getByRole('button', { name: base, exact: true }).click();
+      await useLook(page);
       await expect(page.locator('html')).toHaveAttribute(
         'data-theme',
         base === 'True Black' ? 'black' : base.toLowerCase(),
       );
     }
     await page.getByRole('button', { name: 'System', exact: true }).click();
+    await useLook(page);
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: 'Dark', exact: true }).click();
+    await useLook(page);
     await openPage(page, 'Your own colours');
     await page.getByRole('button', { name: 'One', exact: true }).click();
     expect(
@@ -96,6 +99,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
       ).trim(),
     ).toBe('0px');
     await page.getByLabel('Glass intensity').selectOption('frosted');
+    await page.getByRole('button', { name: 'Back to the list' }).click();
     await expect(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();
@@ -162,6 +166,7 @@ test('Theme Studio, shared colors, home composer, Working Mode, motion, and rest
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Light', exact: true }).click();
+    await useLook(page);
     await page.screenshot({
       path: 'evidence/local/072/themes/light-theme.png',
       animations: 'disabled',

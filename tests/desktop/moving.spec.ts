@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Repository } from '../../src/main/database';
 import { defaultStudio, type ThemeStudio } from '../../src/shared/appearance';
+import { openPage, useLook } from '../support/ui';
 import { closeMilo, environment } from './helpers';
 
 const shots = process.env.MILO_SHOTS;
@@ -73,17 +74,33 @@ test('dots move behind the start page and the chats, hold still for words, and c
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.waitForTimeout(400);
     await shot(page, 'moving-settings');
-    await page.locator('#moving-background .page-row').click();
+    const way = page.getByRole('button', { name: /^Moving background: / });
+    await way.click();
     await page.waitForTimeout(2500);
     await shot(page, 'moving-ways');
-    await page.getByRole('button', { name: 'Dissolve', exact: true }).click();
-    await page.getByRole('switch', { name: 'Moving background', exact: true }).click();
-    await expect(page.locator('.way-list')).toHaveCount(0);
-    await page.getByRole('switch', { name: 'Moving background', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Dissolve', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    // An open menu covers nothing of the small window.
+    const view = (await page.getByRole('group', { name: 'Preview' }).boundingBox())!, menu = (await page.locator('.pick-popover').boundingBox())!;
+    expect(menu.x).toBeGreaterThanOrEqual(view.x + view.width - 1);
+    await page.getByRole('option', { name: 'Dissolve', exact: true }).click();
+    await expect(way).toHaveAccessibleName('Moving background: Dissolve');
+    await useLook(page);
+    await way.click();
+    await page.getByRole('option', { name: 'Off', exact: true }).click();
+    await useLook(page);
+    await openPage(page, 'Movement');
+    const moves = page.getByRole('switch', { name: 'Moving background', exact: true });
+    await expect(moves).not.toBeChecked();
+    await moves.click();
     await page.getByRole('button', { name: 'Back to the list' }).click();
-    await page.locator('#light-dark .page-row').click();
-    await page.waitForTimeout(300);
+    await expect(way).toHaveAccessibleName('Moving background: Dissolve');
+    // Each change of light and dark plays in the small window, and the theme of Milo stays.
+    const theme = await page.locator('html').getAttribute('data-theme');
+    await page.getByRole('button', { name: /^Light and dark change: / }).click();
+    await page.getByRole('option', { name: 'Ink', exact: true }).click();
+    await expect(page.locator('.look-layer')).toHaveCount(2);
+    await shot(page, 'moving-try');
+    await expect(page.locator('.look-layer')).toHaveCount(1, { timeout: 8000 });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme!);
     await shot(page, 'moving-light-dark');
   } finally {
     await end();
@@ -110,11 +127,13 @@ test('a palette is found by its name, and the sun and moon change the theme from
     await expect(root).not.toHaveAttribute('data-spread', /./, { timeout: 8000 });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await page.getByRole('button', { name: /^Palette: / }).click();
     await page.getByLabel('Search palettes').fill('pine');
-    await expect(page.locator('.palette-tiles button')).toHaveText(['Pine Forest', 'Coral & Pine']);
-    await page.getByRole('button', { name: 'Pine Forest' }).click();
+    await expect(page.getByRole('listbox', { name: 'Palette' }).getByRole('option')).toHaveText(['Pine Forest', 'Coral & Pine']);
+    await page.getByRole('option', { name: 'Pine Forest' }).click();
+    await expect(root).not.toHaveAttribute('data-palette', 'pine-forest');
+    await useLook(page);
     await expect(root).toHaveAttribute('data-palette', 'pine-forest');
-    await page.getByLabel('Search palettes').fill('');
     await shot(page, 'moving-palettes');
   } finally {
     await end();

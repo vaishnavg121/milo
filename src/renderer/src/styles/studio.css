@@ -22,20 +22,6 @@
   display: grid;
   gap: 20px;
 }
-.studio-group {
-  margin: 0;
-  padding: 19px;
-  border: 1px solid var(--border-strong);
-  background: var(--glass);
-  border-radius: var(--radius);
-  min-width: 0;
-}
-.studio-group legend {
-  font-size: 12px;
-  color: var(--text);
-  padding: 0 7px;
-  font-weight: 500;
-}
 .base-options {
   display: flex;
   gap: 5px;
@@ -58,62 +44,11 @@
   background: var(--selected);
   color: var(--text);
 }
-.custom-color-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 19px;
-}
-.custom-color-controls label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.custom-color-controls input {
-  width: 33px;
-  height: 33px;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  background: var(--bg);
-}
-.custom-color-controls span {
-  font-size: 11px;
-  color: var(--secondary);
-}
-.custom-color-controls code {
-  display: block;
-  font: 11px var(--font-mono);
-  color: var(--muted);
-  margin-top: 5px;
-}
 .studio-help {
   font-size: 11px;
   color: var(--muted);
   line-height: 1.8;
   margin-top: 16px;
-}
-.effects-controls {
-  display: grid;
-  gap: 17px;
-}
-.effects-controls > label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  font-size: 11px;
-  color: var(--secondary);
-}
-.effects-controls select {
-  font-size: 11px;
-  min-width: 120px;
-  background: var(--bg);
-}
-.effects-controls > .range-label {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 10px;
 }
 .range-label input {
   grid-column: 1/-1;
@@ -132,14 +67,6 @@
   top: 20px;
   display: grid;
   gap: 20px;
-}
-.theme-live-preview {
-  border: 1px solid var(--accent-line);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  box-shadow: var(--shadow);
-  background: var(--glass);
-  backdrop-filter: blur(var(--glass-blur));
 }
 .preview-title {
   display: flex;
@@ -253,8 +180,5 @@
   .studio-preview-column > .button {
     grid-column: 2;
     margin-top: -70px;
-  }
-  .theme-live-preview {
-    grid-row: span 2;
   }
 }

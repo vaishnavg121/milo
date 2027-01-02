@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { useLook } from '../support/ui';
 import { mkdtemp, mkdir, writeFile, readFile, rm, chmod, access } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -56,6 +57,7 @@ test('functional workspace: real explorer, Monaco, conflicts, PowerShell, Git, a
       .getByRole('group', { name: 'Appearance mode' })
       .getByRole('button', { name: 'Dark', exact: true })
       .click();
+    await useLook(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.keyboard.press('Control+Shift+W');
     await expect(editor).toHaveClass(/\bvs-dark\b/);

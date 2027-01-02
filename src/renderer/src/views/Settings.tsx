@@ -30,6 +30,7 @@ import {
 import type { CodingRuntime } from '../../../shared/antigravity';
 import { ThemeStudioView } from '../components/ThemeStudio';
 import type { Preferences } from '../../../shared/contracts';
+import { PickMenu } from '../components/PickMenu';
 import { Button, PageHeader, Dialog } from '../components/ui';
 import { request, useMilo } from '../state';
 import { SettingsGroup, SettingsPages, SettingsRow, pagesAround } from '../components/SettingsControls';
@@ -71,6 +72,22 @@ export function SettingsView({
   const [query, setQuery] = useState('');
   /** The page open inside the section, and the page inside that one. */
   const [path, setPath] = useState<string[]>([]);
+  /** The pages of this section, for the second menu on the phone. They are read from the page, because some come later. */
+  const [pages, setPages] = useState<{ id: string; label: string; inner: boolean }[]>([]);
+  const readPages = () => {
+    const next = [...(scroll.current?.querySelectorAll<HTMLElement>('[data-page]') || [])]
+      .filter((el) => !el.closest('.settings-content > [hidden]'))
+      .map((el) => ({ el, around: pagesAround(el) }))
+      .map(({ el, around }) => ({ id: around.join('\n'), label: el.dataset.title!, inner: around.length > 1 }));
+    setPages((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+  };
+  useEffect(() => void (onPhone && readPages()));
+  const [finding, setFinding] = useState(false);
+  useEffect(() => {
+    const find = () => setFinding((on) => !on);
+    window.addEventListener('milo:find-setting', find);
+    return () => window.removeEventListener('milo:find-setting', find);
+  }, []);
   const openPage = (next: string[]) => {
     setPath(next);
     toTop();
@@ -181,6 +198,7 @@ export function SettingsView({
     setSection(next);
     setPath([]);
     setQuery('');
+    setFinding(false);
     if (!onPhone) void attempt(async () => {
       await request('preferences.update', { settingsSection: next });
       await refresh();
@@ -222,7 +240,7 @@ export function SettingsView({
       />}
       <div className="settings-control-center">
         <aside className="settings-navigation">
-          <label className="settings-find">
+          {(!onPhone || finding) && <label className="settings-find">
             <span>Find a Setting</span>
             <input
               type="search"
@@ -230,8 +248,9 @@ export function SettingsView({
               placeholder="Search settings…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              autoFocus={onPhone}
             />
-          </label>
+          </label>}
           {query && (
             <div className="settings-search-results" aria-label="Settings search results">
               {results.length ? (
@@ -256,7 +275,10 @@ export function SettingsView({
               </Button>
             ))}
           </nav>
-          <select
+          {onPhone ? <>
+            <PickMenu label="Settings section" value={section} groups={[{ items: settingsSections.map(([id, label]) => ({ id, label })) }]} choose={(id) => navigate(id as SettingsSection)} />
+            {pages.length > 0 && <PickMenu label="Page" value={path.join('\n')} opens={readPages} groups={[{ items: [{ id: '', label: 'Overview' }, ...pages] }]} choose={(id) => openPage(id ? id.split('\n') : [])} />}
+          </> : <select
             aria-label="Settings section"
             className="settings-mobile-navigation"
             value={section}
@@ -267,7 +289,7 @@ export function SettingsView({
                 {label}
               </option>
             ))}
-          </select>
+          </select>}
         </aside>
         <div className={`settings-content${path.length ? ' is-deeper' : ''}`} ref={scroll}>
           <SettingsPages key={fresh} path={path} open={openPage}>
@@ -507,17 +529,18 @@ export function SettingsView({
             </SettingsGroup>
           </div>
           <div hidden={section !== 'appearance'}>
-            <ThemeStudioView />
-            <SettingsGroup icon={<Mountain size={20} />} title="Milo mode" description="What is behind Milo while he works.">
-              <SettingsRow title="Landscape" description="It follows the project: day, night, rain and a house that grows with every step.">
-                <select aria-label="Milo landscape" value={preferences.miloScene || 'subtle'} onChange={(e) => save({ miloScene: e.target.value as 'off' | 'subtle' | 'full' })}>
-                  <option value="off">Off</option>
-                  <option value="subtle">Subtle</option>
-                  <option value="full">Full</option>
-                </select>
-              </SettingsRow>
-            </SettingsGroup>
-            {section === 'appearance' && <TypographySettings />}
+            <ThemeStudioView>
+              <SettingsGroup icon={<Mountain size={20} />} title="Milo mode" description="What is behind Milo while he works.">
+                <SettingsRow title="Landscape" description="It follows the project: day, night, rain and a house that grows with every step.">
+                  <select aria-label="Milo landscape" value={preferences.miloScene || 'subtle'} onChange={(e) => save({ miloScene: e.target.value as 'off' | 'subtle' | 'full' })}>
+                    <option value="off">Off</option>
+                    <option value="subtle">Subtle</option>
+                    <option value="full">Full</option>
+                  </select>
+                </SettingsRow>
+              </SettingsGroup>
+              {section === 'appearance' && <TypographySettings />}
+            </ThemeStudioView>
           </div>
           <div hidden={section !== 'general'}>
             <SettingsGroup icon={<Power size={20} />} title="Startup and defaults" description="What opens first, and what new conversations use.">

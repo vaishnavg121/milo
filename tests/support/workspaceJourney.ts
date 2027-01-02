@@ -1,3 +1,4 @@
+import { useLook } from './ui';
 import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
@@ -236,6 +237,7 @@ export async function workspaceJourney(app: ElectronApplication, root: string, e
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Appearance', exact: true }).click();
   await page.getByRole('button', { name: 'Light', exact: true }).click();
+  await useLook(page);
   await page.keyboard.press('Control+Shift+W');
   await page.screenshot({
     path: path.join(evidence, 'workspace-light.png'),

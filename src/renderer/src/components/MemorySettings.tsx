@@ -223,7 +223,7 @@ export function MemorySettings() {
       <SettingsRow title="Remember what agents learn" description="For each project, and for all of them. Kept on this computer.">
         <input role="switch" type="checkbox" aria-label="Remember what agents learn about projects" checked={page.enabled} onChange={(e) => void act(request('memory.configure', { enabled: e.target.checked }))} />
       </SettingsRow>
-      {!projects.length && <p className="muted">Nothing yet. A project appears here once an agent works in it.</p>}
+      {!projects.length && <p className="muted group-description">Nothing yet. A project appears here once an agent works in it.</p>}
       {projects.map((p) => {
         const change = (c: ProjectMemoryChange) => act(request('memory.project', { project: p.id, change: c }));
         return (

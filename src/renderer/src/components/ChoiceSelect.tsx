@@ -1,6 +1,8 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { onPhone } from '../device';
+import { PickSheet } from './PickMenu';
 export function ChoiceSelect({
   label,
   value,
@@ -52,7 +54,7 @@ export function ChoiceSelect({
     setOpen(true);
   }
   useEffect(() => {
-    if (!open) return;
+    if (!open || onPhone) return;
     list.current?.focus();
     const dismiss = (e: PointerEvent) => {
       if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node))
@@ -91,7 +93,8 @@ export function ChoiceSelect({
         {showIcon ? <span className="choice-label">{chosen?.icon}{chosen?.label || none || label}</span> : chosen?.label || none || label}
         <ChevronDown size={14} aria-hidden="true" />
       </button>
-      {open &&
+      {open && onPhone && <PickSheet label={label} value={value} groups={[{ items: options }]} choose={change} close={close} />}
+      {open && !onPhone &&
         createPortal(
           <div
             ref={list}

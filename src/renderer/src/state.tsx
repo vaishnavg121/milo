@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { AppInfo, Operation, Operations, Snapshot } from '../../shared/contracts';
-import { studioForLegacy, type ThemeStudio } from '../../shared/appearance';
+import { studioForLegacy, type ThemeStudio, studioForOlder, studioWithNewer, type NewerStudio } from '../../shared/appearance';
+import { onPhone } from './device';
 import { useAppearance, type Look } from './theme';
 import { cssFamily, DEFAULT_STACK, normalizeTypography } from '../../shared/typography';
 import { loadFontFaces } from './fontFaces';
@@ -51,6 +52,22 @@ type Store = {
   themeError: string;
 };
 const Context = createContext<Store | null>(null);
+const NEWER = 'milo.theme.newer';
+/** Saves the theme on the computer. An older Milo there gets what it knows, and the phone keeps the rest for itself. */
+async function saveTheme(next: ThemeStudio) {
+  try {
+    const done = await request('preferences.update', { themeStudio: next });
+    if (onPhone) localStorage.removeItem(NEWER);
+    return done;
+  } catch (e) {
+    if (!onPhone || !(e as Error).message.startsWith('Invalid input')) throw e;
+    const { palette, colors, night, moving, change } = next;
+    localStorage.setItem(NEWER, JSON.stringify({ palette, colors, night, moving, change } satisfies NewerStudio));
+    return request('preferences.update', { themeStudio: studioForOlder(next) }).catch(() => {
+      throw new Error('Milo on your computer is older than this app and cannot save this. Update it there: Settings, General, Updates.');
+    });
+  }
+}
 export function MiloProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState(empty),
     [info, setInfo] = useState<AppInfo | null>(null);
@@ -60,7 +77,11 @@ export function MiloProvider({ children }: { children: ReactNode }) {
   const [themeSaving, setThemeSaving] = useState(false),
     [themeError, setThemeError] = useState('');
   const { theme, themeStudio } = data.preferences;
-  const saved = useMemo(() => studioForLegacy(theme, themeStudio), [theme, themeStudio]);
+  const saved = useMemo(() => {
+    const studio = studioForLegacy(theme, themeStudio);
+    const kept = onPhone && themeStudio?.version !== 5 && localStorage.getItem(NEWER);
+    return kept ? studioWithNewer(studio, JSON.parse(kept) as NewerStudio) : studio;
+  }, [theme, themeStudio]);
   const studio = preview || saved;
   const studioRef = useRef(studio);
   studioRef.current = studio;
@@ -78,7 +99,7 @@ export function MiloProvider({ children }: { children: ReactNode }) {
       .then(async () => {
         if (generation !== themeGeneration.current) return;
         try {
-          const preferences = await request('preferences.update', { themeStudio: next });
+          const preferences = await saveTheme(next);
           if (generation === themeGeneration.current) {
             setData((current) => ({
               ...current,

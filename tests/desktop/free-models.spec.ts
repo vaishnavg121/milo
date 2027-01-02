@@ -37,6 +37,8 @@ test('free models: what runs here, what is online, and a paid-for key is never t
       shell.openExternal = async (url: string) => void g.opened.push(url);
       // A real Ollama or LM Studio on this computer stays out of the test.
       process.getBuiltinModule('node:fs/promises').statfs = async () => ({ bavail: 1e8, bsize: 4096 }) as never;
+      // Milo's own code has the function by name: without this a nearly full disk here would fail the test.
+      process.getBuiltinModule('node:module').syncBuiltinESMExports();
       const real = g.fetch;
       g.ollama = origin;
       g.fetch = (url: string, init: unknown) => real(String(url).replace('http://127.0.0.1:11434', g.ollama).replace('http://127.0.0.1:1234', 'http://127.0.0.1:9'), init);

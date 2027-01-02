@@ -1,6 +1,7 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Search } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { AgentProvider } from '../../src/renderer/src/agentState';
+import { DayNight } from '../../src/renderer/src/components/DayNight';
 import { IconButton } from '../../src/renderer/src/components/ui';
 import { PluginsView, type PluginsTab } from '../../src/renderer/src/views/Plugins';
 import { SettingsView } from '../../src/renderer/src/views/Settings';
@@ -15,13 +16,14 @@ import { useComputerNews, usePlace } from './bridge';
 export const goUp = () => !window.dispatchEvent(new Event('milo:up', { cancelable: true }));
 type Way = { back: () => void; connect: () => void };
 /** The computer's own page, as it is there. How often it asks for the agents' state is slower than on the computer. */
-function Same({ title, back, connect, className, children }: Way & { title: string; className: string; children: ReactNode }) {
+function Same({ title, top, back, connect, className, children }: Way & { title: string; /** At the right of the title. */ top?: ReactNode; className: string; children: ReactNode }) {
   const { host, link } = usePlace();
   return (
     <div className="phone-page">
       <header className="phone-top">
         <IconButton label="Back" onClick={() => goUp() || back()}><ArrowLeft size={20} aria-hidden="true" /></IconButton>
         <h1>{title}</h1>
+        {top}
       </header>
       <main className={`phone-scroll phone-same ${className}`}>
         {!host ? <ConnectButton connect={connect} /> : link.at === 'ready' ? <Live>{children}</Live> : <p role="status">This appears once your computer is connected.</p>}
@@ -35,7 +37,10 @@ function Live({ children }: { children: ReactNode }) {
 }
 
 export const Computer = ({ section, target, ...way }: Way & { section?: string; target?: string }) => (
-  <Same title="Your computer" className="phone-computer" {...way}><SettingsView initialSection={section} initialTarget={target} /></Same>
+  <Same
+    title="Settings" className="phone-computer" {...way}
+    top={<><IconButton label="Find a setting" onClick={() => window.dispatchEvent(new Event('milo:find-setting'))}><Search size={20} aria-hidden="true" /></IconButton><DayNight /></>}
+  ><SettingsView initialSection={section} initialTarget={target} /></Same>
 );
 export const Plugins = ({ tab, id, ...way }: Way & { tab?: string; id?: string }) => (
   <Same title="Plugins" className="phone-plugins" {...way}><PluginsView initialTab={tab as PluginsTab | undefined} focus={id} /></Same>

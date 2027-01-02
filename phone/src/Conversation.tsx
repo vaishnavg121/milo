@@ -14,6 +14,7 @@ import { AgentSteps } from '../../src/renderer/src/components/AgentSteps';
 import { ApprovalCard } from '../../src/renderer/src/components/ApprovalCard';
 import { AttachmentTray, attachmentsChanged } from '../../src/renderer/src/components/AttachmentTray';
 import { AutoPanel, useAuto } from '../../src/renderer/src/components/AutoPanel';
+import { DayNight } from '../../src/renderer/src/components/DayNight';
 import { AutoTextarea } from '../../src/renderer/src/components/AutoTextarea';
 import { ComposerAction, ComposerStatus, HistoryFrame } from '../../src/renderer/src/components/ConversationFrame';
 import { VOICE_EVENT } from '../../src/renderer/src/components/VoiceButton';
@@ -126,6 +127,7 @@ export function Conversation({ id, start, open, menu, go, begun, files }: Props)
             </div>
           </div>
           {start && <Host go={go} />}
+          <DayNight />
           {milo && <IconButton label="Milo projects" onClick={() => go({ page: 'milo' })}><Milo face size={2} /></IconButton>}
           {!start && !secret && <IconButton label="New chat" onClick={() => go(NEW_CHAT)}><SquarePen size={19} aria-hidden="true" /></IconButton>}
           {secret && !away && <IconButton label="Close and delete" onClick={() => void attempt(async () => { await request('incognito.close', { id }); await refresh(); })}><X size={20} aria-hidden="true" /></IconButton>}

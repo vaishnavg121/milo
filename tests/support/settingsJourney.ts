@@ -2,7 +2,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { openPage, pickTheme, themePreset } from './ui';
+import { openPage, pickTheme, themePreset, useLook } from './ui';
 export async function settingsShellJourney(
   launch: (data: string) => Promise<ElectronApplication>,
   evidence: string,
@@ -105,7 +105,7 @@ export async function settingsEverydayJourney(
     await expect(page.locator('.shortcuts-list>div')).toHaveCount(3);
     await page.screenshot({ path: `${evidence}/general.png` });
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    await pickTheme(page, 'Three tones', 'Forest');
+    await pickTheme(page, 'Forest');
     await openPage(page, 'Your own colours');
     await page.getByRole('button', { name: 'Three', exact: true }).click();
     await page.getByLabel('Primary accent color').fill('#ccbbef');
@@ -113,11 +113,11 @@ export async function settingsEverydayJourney(
     await openPage(page, 'Glass and motion');
     await page.getByLabel('Glass intensity').selectOption('subtle');
     await page.getByLabel('Motion preference').selectOption('reduced');
+    await page.getByRole('button', { name: 'Back to the list' }).click();
     await expect(
       page.getByRole('status').filter({ hasText: 'Saved on this device' }),
     ).toBeVisible();
     await page.screenshot({ path: `${evidence}/appearance.png` });
-    await page.getByRole('button', { name: 'Back to the list' }).click();
     await page.getByRole('button', { name: 'Reset theme', exact: true }).click();
     await page.getByRole('button', { name: 'Keep theme', exact: true }).click();
     await expect(page.getByLabel('Glass intensity')).toHaveValue('subtle');
@@ -477,6 +477,7 @@ export async function settingsVisualJourney(
     if (await mobile.isVisible()) await mobile.selectOption('appearance');
     else await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('button', { name: 'Light', exact: true }).click();
+    await useLook(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.locator('.settings-content').evaluate((e) => (e.scrollTop = 0));
     const shot = await app.evaluate(async ({ BrowserWindow }) =>

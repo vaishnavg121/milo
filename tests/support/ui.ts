@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /** An action from the "Chat actions" menu, where everything that is not needed all the time lives. */
 export async function chatAction(page: Page, name: string) {
@@ -18,12 +18,18 @@ export async function openPage(page: Page, ...titles: string[]) {
       .click();
 }
 
-/** Picks a preset in Settings > Appearance: first how many tones, then which one. */
-export async function pickTheme(page: Page, tones: 'One tone' | 'Two tones' | 'Three tones', name: string) {
-  await page.getByRole('button', { name: /^Number of tones: / }).click();
-  await page.getByRole('option', { name: tones }).click();
-  await page.getByRole('button', { name: /^Theme preset: / }).click();
-  await page.getByRole('option', { name }).click();
+/** Picks a palette in Settings > Appearance, and uses it. */
+export async function pickTheme(page: Page, name: string) {
+  await page.getByRole('button', { name: /^Palette: / }).click();
+  await page.getByRole('option', { name, exact: true }).click();
+  await useLook(page);
 }
-/** The button that names the preset in use. */
-export const themePreset = (page: Page, name: string) => page.getByRole('button', { name: `Theme preset: ${name}`, exact: true });
+/** What was picked in the small window goes over to Milo. */
+export async function useLook(page: Page) {
+  const use = page.getByRole('button', { name: 'Use this look', exact: true });
+  if (await use.isDisabled()) return;
+  await use.click();
+  await expect(page.locator('html')).not.toHaveAttribute('data-spread', /./, { timeout: 8000 });
+}
+/** The button that names the palette in use. */
+export const themePreset = (page: Page, name: string) => page.getByRole('button', { name: `Palette: ${name}`, exact: true });

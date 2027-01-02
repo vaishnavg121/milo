@@ -195,30 +195,6 @@ button:disabled {
   height: 8px;
   accent-color: var(--accent);
 }
-
-.theme-live-preview {
-  position: relative;
-  isolation: isolate;
-  background: var(--bg);
-  overflow: hidden;
-}
-.preview-sidebar {
-  background: var(--sidebar);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px;
-  margin-bottom: 10px;
-}
-.preview-composer {
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  padding: 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-}
 /* The preview shares the app background layers and geometry. */
 /* Surface tokens are shared by the shell, menus and workspace controls. */
 * {

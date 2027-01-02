@@ -4,36 +4,112 @@
 .on-phone:has(> .moving-dots), .on-phone:has(> .moving-dots) .phone-shell { background: none; }
 .moving-dots[hidden] { display: none; }
 
-.day-night { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: space-between; width: 64px; height: 36px; padding: 0 9px; border: 0; border-radius: 18px; background: var(--hollow); color: var(--muted); box-shadow: var(--hollow-part); cursor: pointer; }
-.day-night svg { position: relative; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: color 260ms var(--ease); }
-.day-night i { position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: var(--primary-container); box-shadow: var(--raised-part); transform: translateX(28px); transition: transform 420ms cubic-bezier(0.3, 1.25, 0.4, 1); }
-.day-night.is-light i { transform: none; }
-.day-night:not(.is-light) svg:last-child, .day-night.is-light svg:nth-child(2) { color: var(--on-primary-container); }
-/* A finger needs more room than the pill. */
-.on-phone .day-night::after { content: ''; position: absolute; inset: -6px -2px; }
+/* One round button. The sun turns away as the moon comes, and the other way round. */
+.day-night { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--raised); color: var(--text); box-shadow: var(--raised-part); cursor: pointer; }
+.day-night svg { grid-area: 1 / 1; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 460ms cubic-bezier(0.3, 1.25, 0.4, 1), opacity 200ms var(--ease); }
+.day-night:not(.is-light) svg:first-child, .day-night.is-light svg:last-child { opacity: 0; transform: rotate(-100deg) scale(0.4); }
+.on-phone .day-night { width: 44px; height: 44px; }
 
-.way-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
-.way-head button { white-space: nowrap; }
-.way-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-2); max-height: 384px; margin: var(--space-3) 0; padding: 4px var(--space-4); overflow-y: auto; }
-#root .way-tile { display: grid; gap: 6px; min-width: 0; padding: 6px 6px 8px; border: 0; border-radius: 16px; background: var(--raised); color: var(--secondary); font-size: 13px; text-align: center; box-shadow: var(--raised-part); cursor: pointer; }
-#root .way-tile[hidden] { display: none; }
-.way-tile canvas { display: block; width: 100%; aspect-ratio: 168 / 92; border-radius: 11px; background: var(--bg); }
-#root :is(.way-tile, .palette-tiles button, .spread-list button)[aria-pressed='true'] { background: var(--secondary-container); color: var(--on-secondary-container); box-shadow: 0 0 0 2px var(--accent-text); }
+/* The picture of a moving background: wide for the chosen one, small in the menu. */
+.way-picture { display: block; width: 100%; aspect-ratio: 168 / 92; border-radius: 11px; background: var(--bg); }
 
-.palette-search { margin-top: var(--space-4); display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 14px; border-radius: 20px; background: var(--hollow); color: var(--muted); box-shadow: var(--hollow-part); }
-#root .palette-search input { flex: 1; min-width: 0; border: 0; background: none; box-shadow: none; color: var(--text); outline: none; }
-.palette-search:focus-within { box-shadow: var(--focus); }
-.palette-groups { max-height: 440px; margin: var(--space-3) -8px 0; padding: 6px 8px var(--space-3); overflow-y: auto; }
-.palette-groups h3 { margin: var(--space-3) 0 0; font-size: 14px; }
-.palette-groups p { margin: 2px 0 var(--space-2); color: var(--muted); font-size: 13px; }
-.palette-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: var(--space-2); }
-#root .palette-tiles button { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 42px; padding: 6px 12px 6px 8px; border: 0; border-radius: 21px; background: var(--raised); color: var(--text); font-size: 13px; line-height: 1.2; text-align: left; box-shadow: var(--raised-part); cursor: pointer; }
-.palette-tiles button > span { display: flex; flex: none; overflow: hidden; width: 30px; height: 30px; border-radius: 50%; }
-.palette-tiles i { flex: 1; }
+/* ---------- Choosing a look: a small Milo on top, three menus below ---------- */
+.look-chooser { container-type: inline-size; margin-bottom: 22px; }
+.look-parts { display: grid; gap: 12px; }
+/* With room, the menus stand beside the small window, so that an open one covers nothing of it. */
+@container (min-width: 560px) {
+  .look-parts { grid-template: 'view menus' auto 'view actions' auto 'base base' auto / minmax(0, 1fr) 264px; gap: 10px 12px; }
+  .look-parts > .look-view { grid-area: view; height: auto; min-height: 244px; }
+  .look-parts > .base-options { grid-area: base; }
+  .look-parts > .look-menus { grid-area: menus; grid-template-columns: 1fr; }
+  .look-parts > .look-actions { grid-area: actions; }
+  .look-parts > .look-actions > .button { flex: 1; }
+}
+.look-view { position: relative; height: 250px; overflow: hidden; border-radius: 24px; box-shadow: 0 0 0 1px var(--border); isolation: isolate; }
+.look-layer { position: absolute; inset: 0; }
+.look-window { position: absolute; inset: 0; display: flex; background: var(--bg); color: var(--text); }
+.look-window > .way-picture { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; background: none; }
+.look-side { position: relative; display: grid; align-content: start; gap: 9px; width: 24%; padding: 14px 12px; background: var(--sidebar); }
+.look-side b { display: grid; width: 26px; height: 26px; margin-bottom: 4px; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.look-side i { height: 9px; border-radius: 5px; background: var(--raised); }
+.look-side i:nth-of-type(3) { width: 70%; }
+.look-side i.is-open { height: 20px; border-radius: 10px; background: var(--secondary-container); }
+.look-main { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-width: 0; padding: 16px; }
+.look-main strong { font-size: 17px; font-weight: 650; text-align: center; }
+.look-box { display: flex; align-items: center; justify-content: space-between; width: min(100%, 300px); height: 42px; padding: 0 7px 0 16px; border-radius: 21px; background: var(--surface); color: var(--muted); box-shadow: var(--raised-part); font-size: 13px; }
+.look-box b { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); }
+.look-light { position: absolute; top: 12px; right: 12px; display: grid; width: 40px; height: 40px; padding: 0; place-items: center; border: 0; border-radius: 50%; background: var(--raised); color: var(--text); cursor: pointer; }
+.look-light::after { position: absolute; inset: -6px; content: ''; }
+#root .look-parts > .base-options { display: flex; }
+.look-menus { display: grid; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); gap: 8px; }
+#root .look-menus .pick-button { width: 100%; min-height: 58px; padding: 8px 16px; border-radius: 20px; }
+.look-menus .pick-button small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; line-height: 1.3; }
+.look-menus .pick-button > svg:first-child { flex: none; width: 28px; color: var(--accent-text); }
+.look-actions { display: flex; gap: 8px; }
 
-.spread-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-2); padding: var(--space-3) var(--space-4); }
-#root .spread-list button { display: grid; align-content: start; gap: 4px; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--raised); color: var(--text); text-align: left; box-shadow: var(--raised-part); cursor: pointer; }
-.spread-list small { color: inherit; opacity: 0.86; font-size: 12.5px; line-height: 1.4; }
+.palette-dot { display: flex; flex: none; overflow: hidden; width: 28px; height: 28px; border-radius: 50%; }
+.palette-dot > i { flex: 1; }
+
+/* ---------- Menus to choose from ---------- */
+#root .pick-button { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; min-height: 44px; padding: 7px 14px; border: 0; border-radius: 22px; background: var(--raised); color: var(--text); font-size: 14px; font-weight: 600; text-align: left; box-shadow: var(--raised-part); cursor: pointer; }
+.pick-button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-button > svg:last-child { flex: none; color: var(--muted); transition: rotate 200ms var(--ease); }
+.pick-button[aria-expanded='true'] > svg:last-child { rotate: 180deg; }
+.pick-button .way-picture { width: 46px; border-radius: 7px; }
+.pick { display: flex; flex-direction: column; min-height: 0; }
+.pick-popover { display: flex; flex-direction: column; overflow: hidden; padding: 8px; }
+.pick-search { display: flex; flex: none; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; padding: 0 16px; border-radius: 22px; background: var(--hollow); color: var(--muted); box-shadow: var(--hollow-part); }
+/* One field, with no box of its own inside. */
+:is(#root, body) .pick .pick-search input[type='search'], :is(#root, body) .pick .pick-search input[type='search']:focus-visible { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text); font-size: 14px; outline: none; }
+.pick-search:focus-within { box-shadow: var(--focus); }
+.pick-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.pick-list h3 { margin: 0; padding: 14px 12px 6px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.pick-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 7px 12px; border: 0; border-radius: 14px; background: none; color: var(--text); font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer; }
+.pick-list button > span { flex: 1; min-width: 0; }
+.pick-list button strong { display: block; font-weight: 500; }
+.pick-list button small { color: var(--secondary); font-size: 12.5px; }
+.pick-list button.is-inner { padding-left: 30px; }
+.pick-list button:hover, .pick-list button:focus-visible { background: var(--raised); outline: none; }
+.pick-list button[aria-selected='true'] { background: var(--secondary-container); color: var(--on-secondary-container); }
+.pick-list button[aria-selected='true'] :is(small, strong) { color: inherit; }
+.pick-list button:disabled { opacity: 0.5; }
+.pick-check { flex: none; }
+.pick-list > p { margin: 0; padding: 16px 12px; color: var(--muted); }
+.pick-list.is-tiles > [role='group'] { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.pick-list.is-tiles h3 { grid-column: 1 / -1; }
+.pick-list.is-tiles button:has(canvas) { flex-direction: column; gap: 6px; padding: 6px 6px 8px; text-align: center; }
+.pick-list.is-tiles .way-picture { width: 100%; }
+.pick-list.is-tiles button:has(canvas) .pick-check { display: none; }
+
+/* The system's own drop-downs look like Milo's menus. */
+@supports (appearance: base-select) {
+  select:not([multiple]), select:not([multiple])::picker(select) { appearance: base-select; }
+  :where(select:not([multiple])) { display: inline-flex; }
+  select:not([multiple]) { align-items: center; gap: 8px; padding-right: 12px; text-align: left; }
+  select::picker-icon { flex: none; width: 14px; height: 14px; margin-left: auto; content: ''; background: var(--muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 200ms var(--ease); }
+  select:open::picker-icon { rotate: 180deg; }
+  select::picker(select) { min-width: max(anchor-size(width), 170px); max-height: min(60vh, 420px); margin: 6px 0; padding: 6px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: 0 12px 32px #0005; }
+  select option { min-height: 36px; padding: 7px 12px; border-radius: 12px; color: var(--text); background: none; font-size: 13.5px; }
+  select option:is(:hover, :focus-visible) { background: var(--raised); outline: none; }
+  select option:checked { background: var(--secondary-container); color: var(--on-secondary-container); }
+  select option::checkmark { order: 1; margin-left: auto; font-size: 12px; }
+}
+
+/* ---------- Settings: a row gives its controls a line of their own before its words get narrow ---------- */
+.settings-page .settings-content .control-row, .phone-page .control-row { flex-wrap: wrap; gap: 10px 20px; }
+.settings-page .settings-content .control-label, .phone-page .control-label { flex: 1 1 210px; }
+.settings-page .settings-content .control-value, .phone-page .control-value { flex: 0 1 auto; align-items: center; max-width: 100%; }
+.settings-page .settings-content .control-row:has(.base-options) .control-value { flex: 0 1 auto; }
+.control-value .base-options { max-width: 100%; }
+.control-value .base-options button { white-space: nowrap; }
+.theme-studio > .settings-actions { display: flex; align-items: center; gap: 14px; }
+#root .theme-studio .theme-save-state { position: static; }
+.colour-pick { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+#root .colour-pick input { width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; overflow: hidden; }
+.colour-pick input::-webkit-color-swatch-wrapper { padding: 0; }
+.colour-pick input::-webkit-color-swatch { border: 0; }
+#root .settings-page .control-group .control-card > .look-view:first-child { margin-bottom: 12px; padding: 0; border-radius: 24px; }
+#root .settings-page .control-group .control-card > .look-view + .control-row { border-radius: 24px 24px 6px 6px; }
 
 /* The chat that is open: clear in every palette, also in the quiet ones. */
 #root .sidebar .recent-item.selected { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 600; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-text) 62%, transparent), var(--hollow-part); }

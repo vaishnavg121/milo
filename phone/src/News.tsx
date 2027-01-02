@@ -25,7 +25,7 @@ export function News() {
   const on = now.on && now.allowed;
   return (
     <section className="control-group">
-      <h2>Notifications</h2>
+      <h2>This phone</h2>
       <div className="control-card">
         <SettingsRow title="Notifications on this phone" description="Also while Milo is closed. The phone asks your computer about every half hour, less often while it sleeps, and nobody else is in between.">
           <input type="checkbox" role="switch" aria-label="Notifications on this phone" checked={on} onChange={(e) => change(e.target.checked, now.words)} />

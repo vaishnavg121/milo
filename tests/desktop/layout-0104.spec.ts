@@ -1,6 +1,7 @@
 // v0.10.4 Checkpoint G: the conversation with Side Chat and Workspace Hub across window sizes, zoom,
 // Comic Sans MS and the light theme. Geometry is measured; screenshots are saved for inspection.
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { useLook } from '../support/ui';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -92,6 +93,7 @@ test('combined layout: toolbar buttons, Side Chat and Workspace Hub at every siz
         await page.getByRole('button', { name: 'Settings', exact: true }).click();
         await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Appearance', exact: true }).click();
         await page.getByRole('group', { name: 'Appearance mode' }).getByRole('button', { name: 'Light', exact: true }).click();
+        await useLook(page);
         await page.goBack().catch(() => {});
         await page.evaluate((id) => (window as any).milo.invoke('ui.route', { page: 'chat', id }), id);
         await page.reload();

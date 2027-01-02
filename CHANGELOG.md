@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0-stage-a.68
+
+- **Try a look before you use it.** Settings > Appearance shows a small Milo window. Choose a palette, a moving background and the way light and dark change, see all of it there, and press “Use this look” when you like it. Until then nothing changes.
+- **The settings are tidied up, page by page,** on the computer and above all on the phone: two menus say where you are, everything stands in line, nothing is cut off, and buttons are large enough for a finger. On the phone, choices come up as a sheet in Milo's own look.
+- **Light and dark is one round button** whose symbol changes between sun and moon. On the phone it is now also in every chat and in Settings.
+- **Fixed:** a theme chosen on the phone could not be saved when the computer had an older Milo.
+
 ## 0.11.0-stage-a.67
 
 - **146 calm colour palettes** with names, in groups and with a search: from winter and stationery colours to one tone in many shades.

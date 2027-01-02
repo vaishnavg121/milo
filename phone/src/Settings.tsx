@@ -1,7 +1,7 @@
 import { FreeNotices } from '../../src/renderer/src/components/FreeNotices';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Bell, BookOpen, Bot, ChevronRight, Gauge, Info, KeyRound, Palette, ShieldCheck, SlidersHorizontal, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { PlanUsage } from '../../src/renderer/src/components/HomeWidgets';
+import { DayNight } from '../../src/renderer/src/components/DayNight';
 import { SettingsRow } from '../../src/renderer/src/components/SettingsControls';
 import { Button, Dialog, IconButton } from '../../src/renderer/src/components/ui';
 import { useMilo } from '../../src/renderer/src/state';
@@ -15,16 +15,16 @@ import { News } from './News';
 import type { Page } from './pages';
 
 const WAYS = [
-  ['models', 'AI & Agents', 'Agents, sign-ins, free models, approvals, skills'],
-  ['accounts', 'Accounts and keys', 'Google AI keys and connections'],
-  ['general', 'General', 'Startup, voice, updates'],
-  ['appearance', 'Appearance', 'Colours, fonts and Milo’s landscape'],
-  ['memory', 'Memory', 'What agents remember, recipes and your vault'],
-  ['usage', 'Usage and limits', 'What your plans have left'],
-  ['notifications', 'Notifications', 'What Milo tells you, where and when'],
-  ['privacy', 'Data and privacy', 'What is kept, and where'],
-  ['advanced', 'Advanced', 'Diagnostics'],
-  ['about', 'About', 'Licences and policies'],
+  ['appearance', 'Appearance', 'Light and dark, palette, moving background, fonts', Palette],
+  ['models', 'AI & Agents', 'Agents, sign-ins, free models, skills', Bot],
+  ['accounts', 'Accounts and keys', 'Google AI keys and connections', KeyRound],
+  ['usage', 'Usage and limits', 'What your plans have left', Gauge],
+  ['notifications', 'Notifications', 'What Milo tells you, and when', Bell],
+  ['memory', 'Memory', 'What agents remember, recipes, your vault', BookOpen],
+  ['general', 'General', 'Startup, voice, updates', SlidersHorizontal],
+  ['privacy', 'Data and privacy', 'What is kept, and where', ShieldCheck],
+  ['advanced', 'Advanced', 'Diagnostics', Wrench],
+  ['about', 'About', 'Licences and policies', Info],
 ] as const;
 /** The app itself, the computer it belongs to, and how both are used. */
 export function Settings({ back, connect, go }: { back: () => void; connect: () => void; go: (page: Page) => void }) {
@@ -40,6 +40,7 @@ export function Settings({ back, connect, go }: { back: () => void; connect: () 
       <header className="phone-top">
         <IconButton label="Back" onClick={back}><ArrowLeft size={20} aria-hidden="true" /></IconButton>
         <h1>Settings</h1>
+        <DayNight />
       </header>
       <main className="phone-scroll settings-content">
         <Updates />
@@ -57,16 +58,17 @@ export function Settings({ back, connect, go }: { back: () => void; connect: () 
         </section>
         {ready && (
           <section className="control-group">
-            <h2>Everything else</h2>
-            <div className="control-card phone-ways">
-              {WAYS.map(([section, name, what]) => (
-                <button key={section} type="button" onClick={() => go({ page: 'computer', section })}>
-                  <span><strong>{name}</strong><small>{what}</small></span>
+            <h2>Milo</h2>
+            <div className="phone-ways">
+              {WAYS.map(([section, name, what, Icon]) => (
+                <button key={section} type="button" className="page-row" onClick={() => go({ page: 'computer', section })}>
+                  <span className="page-icon" aria-hidden="true"><Icon size={19} /></span>
+                  <span className="page-row-text"><strong>{name}</strong><small>{what}</small></span>
                   <ChevronRight size={18} aria-hidden="true" />
                 </button>
               ))}
             </div>
-            <p className="group-description">These are the settings of your computer. What you change here changes there, and the other way round.</p>
+            <p className="group-description">The same settings as on your computer. What you change here changes there too.</p>
           </section>
         )}
         {ready && <News />}
@@ -89,12 +91,6 @@ export function Settings({ back, connect, go }: { back: () => void; connect: () 
                 />
               </SettingsRow>
             </div>
-          </section>
-        )}
-        {ready && (
-          <section className="control-group">
-            <h2>Plan usage</h2>
-            <div className="control-card phone-usage"><PlanUsage /></div>
           </section>
         )}
         {host && <section className="control-group">
@@ -194,7 +190,8 @@ function Internet() {
   if (!host) return null;
   return (
     <section className="phone-internet" aria-label="Away from home">
-      <h3>Away from home</h3>
+      <details>
+      <summary>Away from home</summary>
       {host.relay ? (
         <>
           <p>Relay saved on this phone</p>
@@ -210,6 +207,7 @@ function Internet() {
           <li>This phone gets the address by itself while it is connected. Then test on mobile data.</li>
         </ol>
       )}
+      </details>
     </section>
   );
 }
