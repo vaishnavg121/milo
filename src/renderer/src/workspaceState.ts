@@ -16,6 +16,8 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
     [pending, setPending] = useState(0);
   const busy = pending > 0;
   const setBusy = (on: boolean) => setPending((n) => n + (on ? 1 : -1));
+  /** Files whose unsaved text Milo found again after it was ended in the middle. */
+  const [broughtBack, setBroughtBack] = useState<string[]>([]);
   const saving = useRef<Promise<void>>(Promise.resolve());
   const [comparison, setComparison] = useState<{ path: string; disk: FileDocument | null } | null>(
     null,
@@ -51,13 +53,18 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
     let live = true;
     void operation(async () => {
       const restored = await request('workspace.state', undefined);
+      const unsaved = restored.activeId ? await request('workspace.unsaved', { workspaceId: restored.activeId }).catch(() => []) : [];
       const opened: BufferFile[] = [],
+        back: string[] = [],
         warnings: string[] = [];
       if (restored.activeId)
         for (const path of restored.tabs) {
           try {
             const file = await request('workspace.read', { workspaceId: restored.activeId, path });
-            opened.push({ ...file, value: file.content });
+            const kept = unsaved.find((u) => u.path === path && u.content !== file.content);
+            if (kept) back.push(path);
+            // The file may have changed since: saving then shows both, as with every change from outside.
+            opened.push(kept ? { ...file, value: kept.content, revision: kept.revision } : { ...file, value: file.content });
           } catch (e) {
             warnings.push(`${path}: ${(e as Error).message}`);
           }
@@ -70,6 +77,7 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
           ? restored.activeFile
           : opened[0]?.path || null,
       );
+      setBroughtBack(back);
       if (warnings.length) setError(`Could not restore: ${warnings.join(' · ')}`);
       setReady(true);
     });
@@ -83,6 +91,22 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
     if (ready)
       void request('workspace.dirty', { count: dirtyCount }).catch((e) => setError(e.message));
   }, [ready, dirtyCount]);
+  // Kept a moment after the last key, so that a crash or a power cut takes no more than that.
+  const keeps = useRef(false), told = useRef('');
+  useEffect(() => {
+    if (!ready || !state.activeId || (!dirtyCount && !keeps.current)) return;
+    const workspaceId = state.activeId;
+    const timer = setTimeout(() => {
+      const dirty = current.current.files.filter((f) => f.value !== f.content);
+      if (current.current.state.activeId !== workspaceId) return;
+      const now = dirty.map((f) => `${f.path}\n${f.value}`).join('\n');
+      if (keeps.current === dirty.length > 0 && now === told.current) return;
+      keeps.current = dirty.length > 0;
+      told.current = now;
+      void request('workspace.unsaved', { workspaceId, files: dirty.map((f) => ({ path: f.path, content: f.value, revision: f.revision })) }).catch(() => {});
+    }, dirtyCount ? 900 : 0);
+    return () => clearTimeout(timer);
+  }, [ready, state.activeId, files]);
   useEffect(() => {
     if (ready && state.activeId)
       void request('workspace.tabs', {
@@ -262,6 +286,8 @@ export function useWorkspaceBuffers(externalWorkspace: Workspace | null = null) 
     ready,
     busy,
     dirtyCount,
+    broughtBack,
+    setBroughtBack,
     comparison,
     setComparison,
     operation,

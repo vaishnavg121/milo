@@ -122,6 +122,7 @@ import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
 import { doors } from './media/postDoors';
 import { withPosts } from './media/postGiver';
+import { lookRequest, PostPictures, seenSchema, wrongLook } from './media/postPictures';
 import { Posts, wayOf } from './media/posts';
 import { Manners, Reels } from './media/reels';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
@@ -130,6 +131,7 @@ import { PluginPackages } from './pluginPackage';
 import { PluginRegistry, REGISTRY } from './pluginRegistry';
 import { ChatFolders } from './chatFolders';
 import { Guide, guideRoom } from './guide';
+import { UnsavedStore } from './unsavedText';
 import { Incognito } from './incognito';
 import { findBlender } from './video/blender';
 import { Tells, type Telling } from './telling';
@@ -621,6 +623,21 @@ let conversationProjects: ConversationProjects;
 let folders: ChatFolders;
 let incognito: Incognito;
 let guide: Guide | undefined;
+let postPictures: PostPictures | undefined;
+/** Any connected free service may see the pictures of a public post: they are public already. */
+const postLooker = () => new PostPictures({
+  get: getPublic,
+  words: (pictures, until) => attachments.wordsIn(pictures, until),
+  see: async (files, signal) => {
+    if (!freeServices().services.some((s) => s.models > 0 && !s.rests)) throw Error('No free service is there.');
+    const id = guideRoom(repository, conversationProjects, join(app.getPath('userData'), 'guide'));
+    try {
+      return (await auto.think(id, { installs: false, free: true, openCode: true, share: true, picker: 'milo', agents: 1, quick: true }, 'Pictures of a public post', lookRequest(files.length), seenSchema, wrongLook(files.length), signal, files)).pictures;
+    } finally {
+      void removeChat(id, false).catch(() => {});
+    }
+  },
+});
 /** The answer if it is there in time, otherwise nothing. */
 const soon = <T,>(work: Promise<T>, ms: number) => Promise.race([work.catch(() => null), new Promise<null>((done) => setTimeout(done, ms, null))]);
 let sharing: ShareService | undefined;
@@ -669,6 +686,14 @@ async function openApplicationUrl(value: string, options: {id?:string;fromBrowse
   } catch(error) {if(!options.id)preview.closeTab(id);throw error;}
 }
 let dirtyFiles = 0;
+/** Made late: a test chooses the folder first. */
+let unsaved: UnsavedStore | undefined;
+const unsavedText = () => (unsaved ??= new UnsavedStore(path.join(app.getPath('userData'), 'unsaved-text.json')));
+/** The user gave up what was not saved. */
+const nothingUnsaved = () => {
+  dirtyFiles = 0;
+  unsavedText().drop();
+};
 let approvedClose = false;
 let shutdownFinished = false;
 let shutdownStarted = false;
@@ -815,7 +840,7 @@ async function workspaceDispatch(operation: Operation, input: any): Promise<unkn
         await agents.disconnect();
         state = workspace.select(chosen.filePaths[0]);
       }
-      dirtyFiles = 0;
+      nothingUnsaved();
       terminals.closeAll();
       return state;
     }
@@ -865,6 +890,9 @@ async function workspaceDispatch(operation: Operation, input: any): Promise<unkn
     }
     case 'workspace.discard':
       return discardChanges(input.paths);
+    case 'workspace.unsaved':
+      if (input.files) unsavedText().keep(id, input.files);
+      return input.files ? [] : unsavedText().of(id);
     case 'workspace.dirty':
       dirtyFiles = input.count;
       return true;
@@ -989,7 +1017,7 @@ async function showInTools(p: Extract<ConversationProject, { kind: 'folder' }>, 
   }
   await agents.disconnect();
   workspace.select(p.path);
-  dirtyFiles = 0;
+  nothingUnsaved();
   terminals.closeAll();
   return true;
 }
@@ -2516,7 +2544,7 @@ async function dispatch(operation: Operation, input: any) {
       }
       await agents.disconnect();
       workspace.select(target.path);
-      dirtyFiles = 0;
+      nothingUnsaved();
       terminals.closeAll();
       return true;
     }
@@ -2692,6 +2720,7 @@ function createWindow() {
       .then((result) => {
         if (result.response === 1) {
           approvedClose = true;
+          unsavedText().drop();
           void goodbye().then(() => window.close());
         } else stayOpen();
       });
@@ -2926,7 +2955,7 @@ if (ownInstance)
         return opened && (learns || step) ? 'own' : learns ? 'none' : 'all';
       };
       /** Everything an agent has to hear besides the user's message, whichever agent it is. */
-      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => withRich(repository, chatId, runtime, Boolean(queued), withPosts((link, signal) => media.readPost(link, signal), asked, !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)), reminded(chatId, workspaceId, runtime, queued, asked, learns)));
+      const remind = (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => withRich(repository, chatId, runtime, Boolean(queued), withPosts((link, signal) => media.readPost(link, signal), asked, !['auto.parent', 'team.parent', 'sidechat.parent'].some((k) => repository.setting(`${k}/${chatId}`, null)), reminded(chatId, workspaceId, runtime, queued, asked, learns), undefined, (addresses, ms) => (postPictures ??= postLooker()).tell(addresses, runtime === 'opencode' && !repository.isIncognito(chatId), ms, new AbortController().signal)));
       const reminded = async (chatId: string, workspaceId: string | undefined, runtime: CodingRuntime, queued: string | null, asked: string, learns = false) => {
         const reach = runtime === 'opencode' ? reachOf(chatId, learns) : 'all';
         // It could open what another agent of this conversation was given.

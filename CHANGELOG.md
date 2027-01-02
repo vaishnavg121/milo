@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0-stage-a.74
+
+- **Text in the editor survives a crash.** If Milo or the computer stops in the middle, the files you had not saved come back with what you wrote. Nothing is saved over your file until you save it. Files that usually hold keys are left out.
+- **A pasted post now comes with its pictures in words.** Milo reads the words in them on your computer, and for free models a free model that can see says what they show.
+
 ## 0.11.0-stage-a.73
 
 - **Milo shows new users around.** A short film, then a map on which Milo runs from part to part. He stands on the real window, lights the real button and explains it, with small moving pictures. The basics take a few minutes; everything in detail is there too, on the computer and on the phone.

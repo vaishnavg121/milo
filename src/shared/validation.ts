@@ -195,6 +195,7 @@ export const workspaceSchemas = {
   'workspace.rename': z.strictObject({ ...scope, path: filePath, name: filename }),
   'workspace.delete': z.strictObject({ ...scope, path: filePath }),
   'workspace.discard': z.strictObject({ paths: z.array(filePath).max(20) }),
+  'workspace.unsaved': z.strictObject({ ...scope, files: z.array(z.strictObject({ path: filePath, content: z.string().max(2097152), revision: z.string().regex(/^[a-f0-9]{64}$/) })).max(20).optional() }),
   'workspace.dirty': z.strictObject({ count: z.number().int().min(0).max(20) }),
   'workspace.gitDiff': z.strictObject({ workspaceId: id, path: relativePath }),
   'workspace.git': z.strictObject(scope),

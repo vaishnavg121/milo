@@ -57,13 +57,18 @@ export function WorkingMode({
   /** Maximize and close, shown at the end of the tools' own row. */
   toolControls?: React.ReactNode;
 }) {
-  const { data, refresh } = useMilo();
+  const { data, refresh, notify } = useMilo();
   const agent = useAgent();
   const legacyVisited = useRef(false);
   if (visible && !contextTool) legacyVisited.current = true;
   const work = useWorkspaceBuffers(agent.workspace);
   const workspace = work.state.recent.find((w) => w.id === work.state.activeId);
   const file = work.files.find((f) => f.path === work.active);
+  useEffect(() => {
+    if (!work.broughtBack.length) return;
+    notify(`Milo brought back what you had not saved in ${work.broughtBack.join(', ')}.`);
+    work.setBroughtBack([]);
+  }, [work.broughtBack]);
   const [layout, setLayout] = useState<WorkspaceLayout>(() => ({
     ...defaultLayout,
     ...data.preferences.workspaceLayout,

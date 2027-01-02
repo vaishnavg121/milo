@@ -354,8 +354,9 @@ new conversation. Removing a project never removes files. `projectIntelService.t
 
 A dock beside the conversation with tabs that split and move (`src/shared/dock.ts`, `DockWorkspace.tsx`), and a "+" for new ones:
 
-- **Files and editor** (`workspace.ts`, Monaco): bounded reads, safe writes with a check for changes from outside, compare view. Unsaved text is not
-  kept after a crash.
+- **Files and editor** (`workspace.ts`, Monaco): bounded reads, safe writes with a check for changes from outside, compare view. Unsaved text is kept
+  for a crash or a power cut in `unsaved-text.json` beside Milo's data (`unsavedText.ts`, a second after the last key, 8 MB, never for files with keys) and comes
+  back in the same tab. It is thrown away when the user saves, discards, changes the folder or closes Milo.
 - **Terminals** (`terminal.ts`, node-pty): PowerShell or an agent's own terminal. They have the user's normal rights.
 - **Browser** (`browserPreview.ts`): sandboxed tabs, sign-ins kept encrypted in `persist:milo-browser`, sign-in windows inside the tab, Google allowed. Pages
   that agents build use another session, `persist:milo-project`, and never see the user's sign-ins.
@@ -401,7 +402,7 @@ video" (computer only).
 | Pictures | Cloudflare Workers AI (FLUX.2 klein 4B), the user's own free account; then NVIDIA's trial service, never for a private project (Work counts as private); then Z-Image-Turbo on this computer | a key, or 6.7 GB and a card with 4 GB |
 | Speech | Kokoro 82M through sherpa-onnx, English, 800 characters at a time; unknown words are derived or guessed and named to the agent | 155 MB. Without it (a.47): Deepgram Aura 1 at the user's Cloudflare account, about 7,000 characters a day together with the pictures, no speed setting |
 | Music | Stable Audio 3 Small through onnxruntime-node, up to 120 seconds, no singing | 0.7 GB; its licence is free below 1 million US dollars of income a year |
-| Public posts | No download. X, LinkedIn, Instagram, Threads, Facebook, YouTube, TikTok, Bluesky, Mastodon, Vimeo, Tumblr, Pinterest and ordinary pages, each through the door that the site itself has for it (`media/posts.ts`). In the user's own chats a pasted link goes along in words (at most two, 25 seconds); in Work and Milo mode agents have `read_post`, which also shows pictures and tells what is said in the film; “Learn a look” takes a post. No account, no cookies, nobody else's server. Twice no: an hour of rest for that site | nothing; FFmpeg for films |
+| Public posts | No download. X, LinkedIn, Instagram, Threads, Facebook, YouTube, TikTok, Bluesky, Mastodon, Vimeo, Tumblr, Pinterest and ordinary pages, each through the door that the site itself has for it (`media/posts.ts`). In the user's own chats a pasted link goes along in words (at most two, 25 seconds), and then at most four of its pictures (`media/postPictures.ts`, 20 seconds): the words in them, read on this computer, and for OpenCode's models also what a free model that sees says of them (not in an incognito chat); in Work and Milo mode agents have `read_post`, which also shows pictures and tells what is said in the film; “Learn a look” takes a post. No account, no cookies, nobody else's server. Twice no: an hour of rest for that site | nothing; FFmpeg for films |
 | Public reels and YouTube | yt-dlp 2026.12.12: agents (`read_reel`) and “Learn a look” read a public Instagram reel from its link: words, text below it, pictures. No account, one in 15 seconds, an hour of rest after two refusals, nothing is kept. Also what is said in a YouTube film, from its subtitles | 24 MB, FFmpeg |
 | Pictures like an anime film | Anima Turbo 1.1, for “Painted anime” videos; licence for uses that earn no money, shown before the download | 3.8 GB, a card with 4 GB, 8 GB of memory |
 | Videos | FastWan 2.2 5B, up to 5 seconds, no sound, wide, tall or square | 9.3 GB, a card with 8 GB, 16 GB of memory; .mp4 needs FFmpeg. Without it (a.48): Agnes Video 2.5 Flash (`agnes.ts`), only for shared projects, 4 to 12 seconds there and cut to length with FFmpeg, never from a picture of the project |

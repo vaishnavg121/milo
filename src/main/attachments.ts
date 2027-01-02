@@ -34,7 +34,7 @@ const PROGRAM = 'application/x-program';
 const KEYS = /\.(pfx|p12|ppk|kdbx?|jks|keystore|p8)$|(^|\/)(id_(rsa|dsa|ecdsa|ed25519)|\.npmrc|\.netrc|\.pgpass|\.git-credentials|\.env(\.[^/]*)?)$/i;
 const EXAMPLE = /\.env\.(example|sample|template|dist)$/i;
 const PRIVATE = /-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----/;
-const isSecret = (name: string) => KEYS.test(name.replaceAll('\\', '/')) && !EXAMPLE.test(name);
+export const usuallySecret = (name: string) => KEYS.test(name.replaceAll('\\', '/')) && !EXAMPLE.test(name);
 /** Windows starts these when they are opened. Milo's copy has another ending, so that nothing does so by accident. */
 const STARTS = /\.(exe|dll|msi|msix|appx|com|scr|sys|cpl|jar|apk|dmg|pkg|deb|rpm|ocx|drv|lnk|pif|gadget|appref-ms|msp|chm)$/i;
 
@@ -73,6 +73,8 @@ export class AttachmentService {
     private reader: FileReader = directReader,
   ) {}
   private importing = 0;
+  /** The words in pictures that are no attachment, read on this computer. */
+  wordsIn = (pictures: Buffer[], until: number) => this.reader.words(pictures, until);
   /** A message must not go before the files that belong to it are there. */
   ready() {
     if (this.importing) throw Error('Milo is still reading your files. Send your message again in a moment.');
@@ -149,7 +151,7 @@ export class AttachmentService {
   }
   /** What a file is, by its content first and its name second. Every type is taken: what Milo cannot read goes along as it is. */
   private async prepare(chatId: string, name: string, data: Buffer): Promise<Attachment> {
-    const secret = isSecret(name) ? { secret: 'ask' as const } : {};
+    const secret = usuallySecret(name) ? { secret: 'ask' as const } : {};
     let why = '';
     const made = await this.make(name, data).catch((e: Error) => ((why = e.message.split('\n')[0]), null));
     if (made) {
@@ -539,7 +541,7 @@ export class AttachmentService {
   /** An attachment as the user gave it. Null: it is gone, a folder, or one with passwords or keys. */
   async original(id: string) {
     const row = this.repo.setting<Row | null>(this.key(id), null);
-    if (!row?.blob || row.kind === 'directory' || row.secret !== undefined || isSecret(row.name)) return null;
+    if (!row?.blob || row.kind === 'directory' || row.secret !== undefined || usuallySecret(row.name)) return null;
     return readFile(this.file(row)).catch(() => null);
   }
   async pasteImage(chatId: string, mime: string, base64: string) {

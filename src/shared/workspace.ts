@@ -6,6 +6,8 @@ export type WorkspaceState = {
   activeFile: string | null;
 };
 export type FileEntry = { name: string; path: string; kind: 'directory' | 'file' | 'link' };
+/** `revision`: of the file it was changed from. */
+export type UnsavedText = { path: string; content: string; revision: string };
 export type FileDocument = {
   path: string;
   content: string;
@@ -63,6 +65,8 @@ export interface WorkspaceOperations {
   'workspace.delete': { input: { workspaceId: string; path: string }; output: boolean };
   'workspace.discard': { input: { paths: string[] }; output: boolean };
   'workspace.dirty': { input: { count: number }; output: boolean };
+  /** Unsaved text that outlives a crash. With `files` it is kept, without them it is asked for. */
+  'workspace.unsaved': { input: { workspaceId: string; files?: UnsavedText[] }; output: UnsavedText[] };
   'workspace.git': { input: { workspaceId: string }; output: GitInfo };
   'terminal.start': {
     input: { workspaceId: string; cwd: string; cols: number; rows: number };
