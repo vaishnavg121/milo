@@ -35,6 +35,27 @@ export function slidesUnder(lines: Line[]): [string, string][] {
     && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.4 * Math.min(a.h, b.h)).map((b): [string, string] => [b.words, a.words])));
 }
 
+export type Panel = { name: string; x: number; y: number; w: number; h: number; words: boolean };
+/** Panels that lie over a scene or a large picture: empty ones, and one that leaves nothing of it to see. `bare` is the picture without words. */
+export function hidesScene(panels: Panel[], bare: Pixels, size: { width: number; height: number }): { name: string; part: number; empty: boolean }[] {
+  const k = bare.width / size.width;
+  const flat = (p: Panel) => {
+    const seen = new Map<number, number>();
+    let all = 0;
+    for (let y = p.y + 6; y < p.y + p.h - 6; y += 12) for (let x = p.x + 6; x < p.x + p.w - 6; x += 12) {
+      const q = (Math.min(bare.height - 1, Math.floor(y * k)) * bare.width + Math.min(bare.width - 1, Math.floor(x * k))) * 4;
+      const key = ((bare.data[q] >> 3) << 10) | ((bare.data[q + 1] >> 3) << 5) | (bare.data[q + 2] >> 3);
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+      all++;
+    }
+    return all > 0 && Math.max(...seen.values()) > all * 0.85;
+  };
+  return panels.flatMap((p) => {
+    const part = (p.w * p.h) / (size.width * size.height);
+    return (p.words ? part < 0.85 : part < 0.14) || !flat(p) ? [] : [{ name: p.name, part, empty: !p.words }];
+  });
+}
+
 /** What scrolls: the page, or the one large part in it that does. */
 const SCROLLER = `(() => {
   const page = document.scrollingElement;
@@ -63,6 +84,26 @@ const LINES = `(() => {
   }
   return out;
 })()`;
+/** Opaque boxes over a canvas, a film or a picture that is at least a third of the window. */
+const PANELS = `((lines) => {
+  const out = [], inside = (e) => { const b = e.getBoundingClientRect(), x = Math.max(0, b.left), y = Math.max(0, b.top); return { x, y, w: Math.min(innerWidth, b.right) - x, h: Math.min(innerHeight, b.bottom) - y }; };
+  const large = [...document.querySelectorAll('canvas,video,img')].filter((e) => { const b = inside(e); return b.w > 0 && b.h > 0 && b.w * b.h > innerWidth * innerHeight / 3 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }); });
+  if (!large.length) return out;
+  for (const e of document.querySelectorAll('body *')) {
+    if (/^(CANVAS|VIDEO|IMG|IFRAME|INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || large.some((l) => e.contains(l))) continue;
+    const s = getComputedStyle(e), c = s.backgroundColor.match(/[\\d.]+/g) || [];
+    if (!s.backgroundColor.startsWith('rgb') || (c.length === 4 ? +c[3] < 0.85 : c.length !== 3) || s.backgroundImage !== 'none' || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const b = inside(e);
+    if (b.w <= 0 || b.h <= 0 || b.w * b.h < innerWidth * innerHeight * 0.14 || e.querySelector('input,textarea,select,table,img,video,canvas')) continue;
+    // An ordinary part of the page with its own ground comes after the scene. That is how it should be.
+    const whole = b.w >= innerWidth - 2 && e.getBoundingClientRect().height > innerHeight * 1.2 && getComputedStyle(e).position !== 'absolute';
+    if (whole || e.closest('.after,footer')) continue;
+    out.push({ name: e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\\s+/)[0] : e.tagName.toLowerCase(), ...b, words: lines.some((l) => l.x + l.w > b.x && l.x < b.x + b.w && l.y + l.h > b.y && l.y < b.y + b.h) });
+  }
+  return out.slice(0, 12);
+})`;
+/** Marked as hidden in the HTML and seen all the same: a rule of the CSS gives it a display. */
+const UNHIDDEN = `[...document.querySelectorAll('[hidden]:not([hidden="until-found"])')].filter((e) => !e.parentElement.closest('[hidden]') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 8 && e.getBoundingClientRect().height > 8).slice(0, 4).map((e) => (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 50) || (e.id ? '#' + e.id : e.tagName.toLowerCase()))`;
 const BARE = '*, *::before, *::after { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; caret-color: transparent !important; text-decoration-color: transparent !important; transition: none !important; }';
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -109,6 +150,8 @@ export async function walk({ window, run, until }: Tools, size: Size): Promise<{
     shots.push(shot);
     const lines = await run<Line[]>(LINES);
     if (!lines.some((l) => !l.fixed)) blank.at.push(down);
+    if (!i) for (const words of await run<string[]>(UNHIDDEN)) faults.add(`“${words}” has the attribute hidden and is seen all the same, because a rule in the CSS gives it a display. Add [hidden] { display: none !important; }.`);
+    const panels = await run<Panel[]>(`${PANELS}(${JSON.stringify(lines)})`);
     const css = await web.insertCSS(BARE, { cssOrigin: 'user' });
     await pause(120);
     const bare = await pixels(await web.capturePage());
@@ -122,11 +165,12 @@ export async function walk({ window, run, until }: Tools, size: Size): Promise<{
       await web.removeInsertedCSS(alone);
     }
     for (const { words, has, needs } of hardToRead(lines, bare, size.width)) faults.add(`On a ${size.name}, ${down}% down the page, “${words}” is hard to read on what lies behind it (contrast ${has.toFixed(1)}, it needs ${needs}).`);
+    for (const { name, part, empty } of hidesScene(panels, bare, size)) faults.add(`On a ${size.name}, ${down}% down the page, the panel “${name}” ${empty ? `is empty and covers ${Math.round(part * 100)}% of the window, over the scene or picture behind it. A panel is only as large as its words, or it is not there at all.` : 'covers the whole window, so nothing of the scene or picture behind it is seen.'}`);
     for (const [words, over] of slidesUnder(lines)) faults.add(`On a ${size.name}, ${down}% down the page, “${words}” slides under “${over}”, and both can be seen.`);
   }
   // The same words at several stops are one fault.
   const seen = new Set<string>();
-  const once = [...faults].filter((f) => { const key = f.replace(/\d+% down the page, |\(contrast.*/g, ''); return !seen.has(key) && seen.add(key); });
+  const once = [...faults].filter((f) => { const key = f.replace(/\d+% down the page, |covers \d+%|\(contrast.*/g, ''); return !seen.has(key) && seen.add(key); });
   return { sheet: shots.length > 1 ? await sheet(shots, size) : null, faults: once.slice(0, 6), ground };
 }
 

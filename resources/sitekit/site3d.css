@@ -14,11 +14,18 @@ body { margin: 0; overflow-x: clip; touch-action: pan-y; }
 .right > .say { margin-left: auto; }
 .middle > .say { max-width: none; align-items: center; text-align: center; }
 .below > .say { max-width: none; justify-content: flex-end; padding-bottom: 9svh; }
+/* For words that are hard to read on the scene: the ground comes in softly from their side, and the scene stays in sight. */
+.shade > .say { --soft: color-mix(in srgb, var(--ground, #222) 84%, transparent); width: 100%; max-width: none; padding-right: max(50vw, calc(100vw - 760px)); background: linear-gradient(90deg, var(--soft) 30%, transparent 68%); }
+.right.shade > .say { margin: 0; padding-right: var(--side, clamp(20px, 5.2vw, 84px)); padding-left: max(50vw, calc(100vw - 760px)); background: linear-gradient(270deg, var(--soft) 30%, transparent 68%); }
+.middle.shade > .say { padding-inline: var(--side, clamp(20px, 5.2vw, 84px)); background: radial-gradient(closest-side, var(--soft) 30%, transparent); }
+.below.shade > .say { padding-right: var(--side, clamp(20px, 5.2vw, 84px)); background: linear-gradient(0deg, var(--soft) 22%, transparent 56%); }
+[hidden] { display: none !important; }
 .turning, .turning * { cursor: grabbing !important; user-select: none; }
 /* What comes after the scene is an ordinary page on its own ground. */
 .after { position: relative; z-index: 1; background: var(--ground, #222); }
 @media (max-width: 699px) {
   [data-scene] > .say { max-width: none; margin: 0; align-items: flex-start; text-align: left; justify-content: flex-start; padding-top: 57svh; padding-bottom: 16px; }
+  [data-scene].shade > .say { padding-inline: var(--side, clamp(20px, 5.2vw, 84px)); background: linear-gradient(0deg, var(--soft) 36%, transparent 60%); }
   /* For a section with a form or a table: the words start higher. */
   .tall > .say { padding-top: 42svh; height: auto; min-height: 100svh; }
 }

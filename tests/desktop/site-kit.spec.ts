@@ -19,13 +19,27 @@ const PAGES: [string, string][] = [
     object: [{ name: 'body', shape: 'turned', profile: [[0.01, 0], [0.62, 0], [0.55, 0.9], [0.62, 1.4], [0.01, 1.4]], finish: 'wood', color: '#7b4d2c' }, { shape: 'ring', size: 1.1, thick: 0.06, finish: 'metal', color: '#c9a25a', at: [0, 1.45, 0], tilt: [90, 0, 0], apart: [0, 0.4, 0] }, { shape: 'ball', size: 1.1, squash: 0.7, finish: 'glass', color: '#ffffff', at: [0, 1.6, 0], apart: [0, 0.9, 0] }, { shape: 'tube', path: [[0, 0, 0], [0, 0.35, 0], [1, 0.42, 0]], thick: 0.05, finish: 'metal', color: '#bfc3c8', at: [0, 1.9, 0], apart: [0, 1.2, 0] }],
     sections: { top: { side: 1, hour: 0.5 }, parts: { side: 0, up: 0.35, open: 1, turn: 60 }, night: { side: 1, open: 0, hour: 1 } },
   })],
-  ['sea', page('#20313d', '#fff6e4', [['top', 'left', 'Three nights by the sea', 'Music begins at dusk.'], ['come', 'left', 'Come by boat', 'The last one leaves at two.']], {
+  ['sea', page('#20313d', '#fff6e4', [['top', 'left', 'Three nights by the sea', 'Music begins at dusk.'], ['come', 'left shade', 'Come by boat', 'The last one leaves at two.']], {
     place: 'sea', color: '#35545f', accent: '#ffb45e', object: [{ name: 'paper', shape: 'turned', profile: [[0.5, 0], [0.72, 0.5], [0.72, 1.1], [0.45, 1.6]], finish: 'glow', color: '#ffb45e' }], sections: { top: { side: 1, hour: 0.8 }, come: { hour: 1, near: 0.6 } },
   })],
   ['points', page('#e9e4da', '#20242a', [['top', 'left', 'Mara draws with numbers', 'Every work starts loose.'], ['mail', 'left', 'Say hello', 'The studio is open on Fridays.']], {
     place: 'air', accent: '#a93a22', points: { shapes: ['cloud', { text: 'MA' }, { outline: 'M0 0H10V4H4V10H0Z' }], colors: ['#20242a', '#a93a22'] }, sections: { top: { side: 1, shape: 1 }, mail: { shape: 2, turn: 20 } },
   })],
 ];
+test('empty panels over the scene, and words that only pretend to be hidden, are named', async () => {
+  test.setTimeout(240_000);
+  const root = mkdtempSync(path.join(os.tmpdir(), 'milo-site-'));
+  try {
+    await putKit(root, path.resolve('resources/sitekit'), { scene: true, fonts: ['fraunces', 'hanken-grotesk'], at: 'kit' });
+    writeFileSync(path.join(root, 'index.html'), PAGES[1][1].replace('</style>', '.panel{position:absolute;top:0;bottom:0;left:0;width:40%;background:#14232c}#sent{position:relative;z-index:2;display:grid}</style>').replaceAll('<div class="say">', '<div class="panel"></div><div class="say">').replace('</main>', '<div id="sent" hidden>Your message is on its way</div></main>'));
+    const { faults } = (await lookOutside()(root))!;
+    expect(faults.join('\n')).toMatch(/the panel “\.panel” is empty and covers \d+% of the window/);
+    // The ready style keeps the promise of the attribute by itself.
+    expect(faults.join('\n')).not.toMatch(/Your message/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 for (const [name, html] of PAGES)
   test(`a page with the ready scene “${name}” passes Milo's own check, on both sizes, with less motion and without 3D`, async () => {
     test.setTimeout(240_000);
