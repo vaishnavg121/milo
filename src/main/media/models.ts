@@ -52,6 +52,11 @@ export const DEPTH_MODEL: ModelSource = {
   base: '',
   files: [{ name: 'model.onnx', bytes: 27258801, sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d', url: hug('onnx-community/depth-anything-v2-small', '4472b7362082ad9968fee890ca0f1e5aca36b93d', 'onnx/model_quantized.onnx') }],
 };
+/** yt-dlp, built by its own project, for public reels. It is a program of its own: nothing of it is part of Milo. */
+export const REEL_READER: ModelSource = {
+  base: '',
+  files: [{ name: 'yt-dlp.exe', bytes: 23676803, sha256: '4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6', url: 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe' }],
+};
 /** speech.cpp (MIT), built by its own project. It runs on any graphics card with Vulkan. */
 export const SPEECH_ENGINE = {
   name: 'speech-win-vulkan-x64.zip',

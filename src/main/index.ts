@@ -108,9 +108,10 @@ import { MediaService } from './media/service';
 import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
 import { Depth } from './video/depth';
-import { ANIME, DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
+import { ANIME, DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, REEL_READER, VIDEO_MODEL } from './media/models';
 import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
+import { Reels, reelCode } from './media/reels';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
 import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
@@ -3074,6 +3075,7 @@ if (ownInstance)
         music: new Music(tuneModel, mediaProcess('music.js', 'Milo music')),
         effects: new Music(effectModel, mediaProcess('music.js', 'Milo sound effects'), undefined, EFFECTS),
         painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaModel('anima-turbo-1.1', 'anime', ANIME), mediaTest?.painter && [process.execPath, mediaTest.painter]),
+        reels: new Reels(mediaModel('yt-dlp', 'reels', REEL_READER), mediaTest?.reader, mediaTest ? 0 : undefined),
         changed: () => mediaMoved(),
         card: async () => (mediaTest && 'card' in mediaTest ? mediaTest.card : findCard()),
         free: async () => {
@@ -3294,6 +3296,7 @@ if (ownInstance)
         },
         editor: () => findFfmpeg(),
         web: sitePicture,
+        reel: { is: (link) => Boolean(reelCode(link)), take: (link, take, signal) => media.withReel(link, take, signal) },
         fetch: (url, init) => net.fetch(url, init),
         skills,
         speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal), acts: () => media.acts(), act: (text, who, how, signal, seed) => media.actor(text, who, how, signal, seed), paid: () => media.eleven(), pay: (text, v, around, signal) => media.sayPaid(text, v, around, signal) },

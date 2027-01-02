@@ -80,7 +80,7 @@ export type MoodId = (typeof MOODS)[number]['id'];
 export const MOST_SPOKEN = 800;
 
 /** What runs on this computer after a download, each part on its own. */
-export const MEDIA_PARTS = ['speech', 'moods', 'voices', 'music', 'effects', 'drawing', 'anime', 'video', 'depth'] as const;
+export const MEDIA_PARTS = ['speech', 'moods', 'voices', 'music', 'effects', 'drawing', 'anime', 'video', 'depth', 'reels'] as const;
 export type MediaPart = (typeof MEDIA_PARTS)[number];
 export type PartView = { state: 'missing' | 'downloading' | 'checking' | 'ready'; done: number; total: number; error: string | null; /** Why this computer cannot do it, or nothing. */ blocked: string };
 export const VIDEO_SHAPES = ['wide', 'tall', 'square'] as const;
@@ -89,7 +89,7 @@ export const MOST_VIDEO_SECONDS = 5;
 export const MOST_MUSIC_SECONDS = 120;
 export const MOST_EFFECT_SECONDS = 30;
 /** The model behind each tool that can work on this computer. */
-export const MODEL_OF: Record<string, MediaPart> = { speak: 'speech', speak_language: 'voices', make_music: 'music', make_effect: 'effects', make_picture: 'drawing', make_video: 'video' };
+export const MODEL_OF: Record<string, MediaPart> = { speak: 'speech', speak_language: 'voices', make_music: 'music', make_effect: 'effects', make_picture: 'drawing', make_video: 'video', read_reel: 'reels' };
 /** What a project gets with it, in the user's words. */
 export const MEDIA_WORDS: Record<MediaPart, { thing: string; model: string }> = {
   speech: { thing: 'a voice', model: 'Kokoro 82M' },
@@ -101,7 +101,10 @@ export const MEDIA_WORDS: Record<MediaPart, { thing: string; model: string }> = 
   anime: { thing: 'pictures like an anime film', model: 'Anima Turbo' },
   depth: { thing: 'photos with depth', model: 'Depth Anything V2 Small' },
   video: { thing: 'a video', model: 'FastWan 2.2' },
+  reels: { thing: 'public reels', model: 'yt-dlp' },
 };
+/** What an agent wants to do with it. */
+export const wantsTo = (part: MediaPart) => (part === 'reels' ? 'read public reels' : `make ${MEDIA_WORDS[part].thing}`);
 /** What the user accepts with a download, in one line. The whole text stands in the settings. */
 export const LICENCE_NOTE: Partial<Record<MediaPart, string>> = {
   music: ' Powered by Stability AI. Downloading it accepts its licence, see Settings.',
@@ -112,7 +115,7 @@ export const LICENCE_NOTE: Partial<Record<MediaPart, string>> = {
 /** 155 MB, 6.7 GB. */
 export const inBytes = (bytes: number) => (bytes >= 5e8 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
 /** Tools whose work can take minutes, and the one that waits for it. */
-export const SLOW_TOOLS = ['make_picture', 'make_video', 'make_music', 'make_effect', 'look_at_material', 'make_film'];
+export const SLOW_TOOLS = ['make_picture', 'make_video', 'make_music', 'make_effect', 'look_at_material', 'make_film', 'read_reel'];
 export const WAIT_TOOL = 'wait_for_media';
 /** For the user's own films, recordings and pictures. */
 export const LOOK_TOOL = 'look_at_material', FILM_TOOL = 'make_film';

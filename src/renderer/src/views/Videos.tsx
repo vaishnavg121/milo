@@ -219,7 +219,7 @@ function Learn({ view, models, act, done }: { view: VideosView; models: RoutineM
     <section className="video-learn" aria-label="Learn a look">
       <div><strong>Learn a look</strong><small className="muted">Milo learns colours, letters, movement and mood. Words, logos, characters and music of the original are never taken.</small></div>
       <div className="routine-line">
-        <input aria-label="A website, or how it should look" value={text} maxLength={2000} placeholder="A website, or your words: dark, glowing, calm, like a planetarium" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), go())} />
+        <input aria-label="A website, or how it should look" value={text} maxLength={2000} placeholder="A website, a public reel, or your words: dark, glowing, calm, like a planetarium" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), go())} />
         <Button disabled={!text.trim()} onClick={go}>{site ? 'Open and learn' : 'Learn'}</Button>
       </div>
       <div className="routine-choices">

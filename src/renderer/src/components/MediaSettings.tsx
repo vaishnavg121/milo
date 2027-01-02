@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AudioLines, Download, ExternalLink, Play, RefreshCw, X } from 'lucide-react';
-import { LANGUAGES, LICENCE_NOTE, MEDIA_PARTS, MEDIA_WORDS, MOODS, PICTURE_SERVICES, VOICES, inBytes, type LanguageId, type MediaPart, type MoodId, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
+import { LANGUAGES, LICENCE_NOTE, MEDIA_PARTS, MEDIA_WORDS, MOODS, PICTURE_SERVICES, VOICES, inBytes, wantsTo, type LanguageId, type MediaPart, type MoodId, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
 import { request } from '../state';
 import { SettingsGroup } from './SettingsControls';
 import { Button } from './ui';
@@ -145,6 +145,7 @@ const PARTS: Record<MediaPart, { name: string; about: string }> = {
   anime: { name: 'Pictures like an anime film', about: 'Paints the shots of “Painted anime” videos, in 15 to 45 seconds each. Uses the graphics card, and nothing leaves this computer. Without it, a service above or the model for pictures paints them. Anima Turbo, run by stable-diffusion.cpp.' },
   depth: { name: 'Depth for photos', about: 'Your own photos in the videos that Milo makes become deep: the camera moves past what is near. A second or two for a photo, on the processor. Depth Anything V2 Small, Apache 2.0.' },
   video: { name: 'Videos', about: 'Up to 5 seconds without sound. Uses the graphics card for several minutes. FastWan 2.2, Apache 2.0, run by stable-diffusion.cpp.' },
+  reels: { name: 'Public reels', about: 'Agents and “Learn a look” can read a public Instagram reel from its link: what is said, what is written below it, and pictures from it. Without an account, one in 15 seconds, and nothing of it is kept. When Instagram says no, Milo leaves it alone for an hour. Instagram’s own rules apply to you as well. yt-dlp, a free program by its own project.' },
 };
 /** The model for other languages has voices of its own. */
 const PEOPLE: [VoiceId, string][] = [['heart', 'A woman'], ['bella', 'A woman, higher'], ['nicole', 'A woman, lower'], ['michael', 'A man'], ['george', 'A man, higher'], ['fenrir', 'A man, lower']];
@@ -289,7 +290,7 @@ export function MediaNews({ collapsed }: { collapsed: boolean }) {
     return (
       <button type="button" className="nav-item update-button" aria-label={asked ? `An agent asks for ${MEDIA_WORDS[asked].thing}` : 'Downloading a model'} title={asked ? `An agent asks for ${MEDIA_WORDS[asked].thing}` : `Downloading ${loading.map((p) => MEDIA_WORDS[p].model).join(', ')}`} onClick={settings}>
         <Download size={18} />
-        <span>{asked ? `May I make ${MEDIA_WORDS[asked].thing}?` : `Downloading ${MEDIA_WORDS[loading[0]].model}`}</span>
+        <span>{asked ? `May I ${wantsTo(asked)}?` : `Downloading ${MEDIA_WORDS[loading[0]].model}`}</span>
         {!asked && <small>{percent}%</small>}
       </button>
     );
@@ -302,7 +303,7 @@ export function MediaNews({ collapsed }: { collapsed: boolean }) {
     <section className="update-popup" aria-label="An agent asks for a download">
       <Download size={16} aria-hidden="true" />
       <div>
-        <strong role="status">An agent wants to make {MEDIA_WORDS[asked].thing}</strong>
+        <strong role="status">An agent wants to {wantsTo(asked)}</strong>
         <small>{MEDIA_WORDS[asked].model}, {inBytes(total - done)}, once. It runs on this computer.{LICENCE_NOTE[asked]}</small>
       </div>
       <button type="button" className="auto-popup-close" onClick={() => say(false)} aria-label="Dismiss"><X size={14} aria-hidden="true" /></button>

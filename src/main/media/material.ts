@@ -748,6 +748,12 @@ export class Material {
     return { part, n, f, o, kind: f.kind, speed, from: subs[0].from, to: subs.at(-1)!.to, subs };
   }
   /** One small picture with moments of a film that is done, for the agent that made it. */
+  /** What is said in a film from elsewhere, and when its picture changes. Nothing of it is remembered. */
+  async once(file: string, signal: AbortSignal): Promise<string> {
+    const s = await stat(file);
+    const f: Found = { name: 'The reel', path: file, kind: 'film', size: s.size, stamp: '' };
+    return this.queued(async () => this.told(f, await this.open({ root: path.dirname(file), since: 0, originals: {}, known: {} }, f, true, signal), true, true, 0, Infinity, MATERIAL_LIMITS.text));
+  }
   async glance(file: string, signal: AbortSignal): Promise<Buffer | null> {
     const { seconds, video } = await probe(this.program(), file, signal);
     if (!video) return null;

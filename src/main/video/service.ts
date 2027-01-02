@@ -68,6 +68,8 @@ type Deps = {
   editor: () => string | null;
   /** Pictures of a public website, from its top and from further down, as one file. */
   web: (address: string, file: string, signal: AbortSignal) => Promise<void>;
+  /** A public reel as a file, for as long as it is needed. */
+  reel?: { is: (link: string) => boolean; take: <T>(link: string, take: (file: string) => Promise<T>, signal: AbortSignal) => Promise<T> };
   /** For looking facts up. */
   fetch?: Parameters<typeof lookUp>[1];
   /** The voice of this computer, or null when it is not here. */
@@ -268,11 +270,13 @@ export class VideoService {
     const say = (text: string | null) => { this.learning = text; this.deps.changed(); };
     this.stops.set(chatId, stop);
     try {
-      say(web ? 'Opens the website' : 'Measures colours and movement');
+      const reel = Boolean(web && this.deps.reel?.is(web));
+      say(reel ? 'Watches the reel' : web ? 'Opens the website' : 'Measures colours and movement');
       await mkdir(place, { recursive: true });
       this.deps.projects.set(chatId, { kind: 'path', path: place });
-      const seen = web ? path.join(place, 'site.png') : file;
-      if (web) await this.deps.web(web, seen!, stop.signal);
+      const seen = reel ? path.join(place, 'reel.film') : web ? path.join(place, 'site.png') : file;
+      if (reel) await this.deps.reel!.take(web!, (f) => copyFile(f, seen!), stop.signal);
+      else if (web) await this.deps.web(web, seen!, stop.signal);
       say(seen ? 'Measures colours and movement' : 'Works out a look');
       const m = seen ? await measureStyle(program!, seen, stop.signal) : null;
       const sheet = path.join(place, 'look.jpg');
@@ -286,7 +290,7 @@ export class VideoService {
         console.warn('Milo: nobody looked at an example:', first(e));
         return null;
       });
-      const from = web ? new URL(web).hostname : file ? (m!.movement ? 'a video' : 'a picture') : 'your words';
+      const from = reel ? 'a reel' : web ? new URL(web).hostname : file ? (m!.movement ? 'a video' : 'a picture') : 'your words';
       const card = { ...cardOf(m, said, from), id: randomUUID(), createdAt: (this.deps.now?.() ?? new Date()).toISOString() };
       this.repo.saveSetting(LOOKS, [card, ...this.looks()]);
     } finally {
