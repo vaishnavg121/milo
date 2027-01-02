@@ -91,6 +91,7 @@ requests and the lessons.
 | 79 | a.65: films from your own folder, answers to try out, Share for anybody | merged |
 | 80 | a.66: videos in the style of anime, photos with depth, collaborators through GitHub | merged |
 | 81 | a.67: calm palettes, a moving background, sun and moon | merged |
+| 82 | a.68: a look that is tried first, and the settings in order | merged |
 | 65 | a.50: Routines, version 1, and the faults that real projects showed | merged |
 | 63 | The GitHub widget on Android's home screen is all graph: phone app 0.1.172 | merged |
 | 61 | a.49: voice typing on the phone, the Obsidian vault, voices with pitch and sounds, quicker small and free projects | merged |
