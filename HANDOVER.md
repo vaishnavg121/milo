@@ -61,18 +61,18 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.71** (not published yet; a.70 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.71**, published. What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
-| `main` and the public download | 0.11.0-stage-a.70 (PR 84, merge `10d8ccd`), Windows `v0.11.0-stage-a.70`, 235,898,421 bytes, SHA-256 `36445106…BC5E41`, downloaded again and identical. `README.md` links to it. |
-| Phone app | `phone-v0.1.315`, built from `10d8ccd`; package, version and signing key checked. |
-| Next to publish | a.71 from `claude/brain-facts`, which holds `claude/read-posts` too. The owner said yes to the look and to harmless facts without a question after the first 50, with a plain notice (2 January, 15:29 UTC). Checked: window tests in two parts, 1 to 167 (165 passed, two with outdated expectations) and 83 more with those two again (80 passed, 3 skipped as always). At the end the guard of the Start menu reported a change: the owner updated the installed Milo during the run, and both shortcuts lead to that installed copy, so it was no test. All in all 233 window tests passed and 6 skipped; 1,163 unit tests; the packaged program 51 passed, 5 skipped. Open: the release. For the next version: `NearDoor.open` (`phone/pipes.ts`) tries ten neighbouring ports when its own is taken; Windows can reserve 300 in a row for UDP, and then two tests of `phoneService.test.ts` fail by chance. Drive C: fell under 4 GB once; 1,037 folders of old tests were deleted from Temp with the owner's yes. Never run two Milos beside DaVinci Resolve. |
+| `main` and the public download | 0.11.0-stage-a.71 (PR 85, merge `bb52f15`), Windows `v0.11.0-stage-a.71`, 236,001,689 bytes, SHA-256 `B2F61920…3FA01F`, downloaded again and identical. `README.md` links to it. |
+| Phone app | `phone-v0.1.322`, built from `bb52f15`; package, version and signing key checked. |
+| Next to publish | a.72, not started. The theme page: the preview plays every change as it is made, also the chosen spread when its light/dark button is pressed, and the colour themes go into drop-downs (the kind of palette, then the theme), on computer and phone; the GitHub widget of the phone gets its own theme (default: same as the app); pictures go to the owner before the release. With it: `NearDoor.open` (`phone/pipes.ts`) tries ten neighbouring ports when its own is taken, but Windows can reserve 300 in a row for UDP (two tests of `phoneService.test.ts` then fail by chance). A walkthrough for new users and an intro for GitHub are being designed apart from this folder. Never run two Milos beside DaVinci Resolve, and watch the space on drive C:. |
 | Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/read-posts`. Not built yet: a look-up of facts that agents can call themselves, and facts as pages in the vault. |
 
 ### The chain of branches
 
-Each one stands on the one before. All but the last two are published: four of them went out together as a.69.
+Each one stands on the one before. All of them are published: four of them went out together as a.69.
 
 | Branch | What it holds | Open |
 | --- | --- | --- |
@@ -82,10 +82,12 @@ Each one stands on the one before. All but the last two are published: four of t
 | `claude/reel-reader` | A reader for public reels without an account, as an optional download | An agent that uses it in a real project. |
 | `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | A real vault and a real phone. The next steps below. |
 | `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). a.70, published on 2 January | A real vault with many notes. |
-| `claude/read-posts` | Reads public posts without an account: a pasted link goes along in words, agents have `read_post` | The full window tests. A model that describes the pictures of a post. |
-| `claude/brain-facts` | Short facts about how the owner works, for agents, behind a strict filter | The owner's yes to the pictures. |
+| `claude/read-posts` | Reads public posts without an account: a pasted link goes along in words, agents have `read_post` | a.71, published on 2 January. A model that describes the pictures of a post. |
+| `claude/brain-facts` | Short facts about how the owner works, for agents, behind a strict filter | a.71, published on 2 January. A real vault and real notes. |
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
+
+**Checks of a.71:** 1,163 unit tests, 233 window tests in two parts (6 skipped), 51 tests of the packaged program (5 skipped), 18 links of public posts against the real sites (TikTok is blocked from this PC).
 
 **Checks of a.70:** 1,154 unit tests, 232 window tests (6 skipped), 51 tests of the packaged program (5 skipped), and its plugin in a real Obsidian 1.16.2 with a made-up vault.
 
