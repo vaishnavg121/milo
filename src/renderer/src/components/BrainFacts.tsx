@@ -31,8 +31,8 @@ export function BrainFacts({ close }: { close: () => void }) {
       <p>Agents never get your notes. They can get short facts about how you work, such as “Wants small changes, each one tested”. The agents you use and the companies behind them can read a fact that you allow.</p>
       {view && (
         <label className="brain-switch">
-          <span>Collect facts from your chats</span>
-          <input type="checkbox" role="switch" aria-label="Collect facts from your chats" disabled={busy} checked={view.on} onChange={(e) => ask({ do: e.target.checked ? 'on' : 'off' })} />
+          <span>Find such facts and give them to agents</span>
+          <input type="checkbox" role="switch" aria-label="Find such facts and give them to agents" disabled={busy} checked={view.on} onChange={(e) => ask({ do: e.target.checked ? 'on' : 'off' })} />
         </label>
       )}
       {view?.on && !view.diary && <p className="muted">Milo looks for facts while it writes your nightly notes. Those are off now: Settings, Memory, Your vault.</p>}

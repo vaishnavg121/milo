@@ -48,7 +48,7 @@ gets anything from it. Later steps, in which agents may ask it for facts, are pl
   device is late for a second or so, it gets fewer specks, and a less sharp picture only after that (up to 3.5 times sharp and 7 million pixels, never below 1.5 times). “Less motion” changes designs at once and turns nothing.
 - What the user chose stays on the device (`milo.brain` in the local storage).
 
-## Facts for agents (not released; agents get none yet)
+## Facts for agents (not released yet)
 
 Agents never get notes. They may get facts: short sentences about how the user works. `factFilter.ts` decides which of them may go without a question.
 It lets only a fixed list of words about work, design and software through, and holds back every sentence with another word. A list of private words was tried first: 35 of 60
@@ -59,7 +59,11 @@ filter alone is not enough: the first 50 facts also wait for the user's yes, and
 `facts.ts` keeps them in a file of its own. A fact waits, is open, or was refused; a refused one does not come back. A yes counts for exactly that sentence, there is none for several at once,
 and it can be taken back. A key, a password or an ID number is never written down, not even as held back. Agents get the sentence and its day, never the note or the subject, because a subject can be a name.
 They are not told that something was held back. `factMaker.ts` asks for facts after the diary of a day, by the same
-models that may read the diary's chats. It reads only messages that the user wrote: what an assistant, a website or a file said can't become a lasting fact. The filter looks again at every reading, so a stricter one also counts for what is open already.
+models that may read the diary's chats. It reads only messages that the user wrote: what an assistant, a website or a file said can't become a lasting fact.
+
+`factGiver.ts` adds up to five open facts that share words with the message, each once in a conversation. They go to the user's own conversations only: not to helpers, side chats, Milo mode or incognito chats, not to a
+service that may learn from chats, and not to an account that the user refused for notes. The chat shows “1 fact about how you work”. One switch, off at first, turns the finding and the giving on.
+**Not built:** a look-up that agents call themselves, facts as pages in the vault, and drawing in the picture who read what. **Not tried:** a real model that looks for facts. The filter looks again at every reading, so a stricter one also counts for what is open already.
 
 ## Checked, and not
 

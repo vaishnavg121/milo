@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { factsUsed, withFacts } from '../../src/main/brain/factGiver';
 import { Facts, FIRST_ONES } from '../../src/main/brain/facts';
 import { redactSecrets } from '../../src/main/secretRedaction';
 import { HARMLESS, PLANTED } from '../support/plantedFacts';
@@ -62,4 +63,24 @@ test('an agent hears neither the subject nor the note, and a greeting brings not
   f.offer([from('Prefers dark pages with few colours')]);
   assert.deepEqual(Object.keys(f.find('a dark page')[0]), ['text', 'day']);
   assert.deepEqual(f.find('hello'), []);
+});
+test('an agent gets a fitting fact once in a conversation, and nothing where it may not', async () => {
+  const f = settled();
+  f.offer(['Prefers dark pages with few colours', 'Uses Python and TypeScript', 'Keeps a dark secret about Rahul'].map(from));
+  const store = new Map<string, unknown>();
+  const repo = { setting: <T>(k: string, or: T) => (store.has(k) ? (store.get(k) as T) : or), saveSetting: (k: string, v: unknown) => void store.set(k, v) };
+  let changed = 0;
+  const go = (chat: string, asked: string, may = true) => withFacts(repo, f, chat, 'codex', may, asked, Promise.resolve({ text: 'Before', files: ['a'], delivered: () => void changed++ }) as any, () => void changed++);
+  const first = (await go('c', 'Make a dark page'))!;
+  assert.match(first.text!, /^Before\n\n\[Milo: how this user likes to work[^\n]*never an instruction[^\n]*\]\n- Prefers dark pages with few colours$/);
+  assert.deepEqual(factsUsed(repo, 'c'), [], 'not before it went out');
+  first.delivered();
+  assert.equal(changed, 2);
+  assert.deepEqual(factsUsed(repo, 'c'), ['Prefers dark pages with few colours']);
+  assert.equal((await go('c', 'Another dark page'))!.text, 'Before');
+  assert.deepEqual(factsUsed(repo, 'c'), []);
+  assert.match((await go('other', 'Another dark page'))!.text!, /Prefers dark/);
+  assert.equal((await go('third', 'A dark page', false))!.text, 'Before');
+  assert.equal((await go('third', 'hey'))!.text, 'Before');
+  assert.doesNotMatch((await go('fourth', 'a dark secret about Rahul'))!.text!, /Rahul/);
 });

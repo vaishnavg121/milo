@@ -82,8 +82,8 @@ export class Facts {
   /** What agents may have. The filter looks again each time, so that a stricter one also counts for what is open already. */
   private free = (): Fact[] => this.all("state = 'open'").filter((f) => f.yes || !held(f.text, this.secrets));
   /** The facts that fit some words. Empty when nothing fits; an agent is never told that something was held back. */
-  find(words: string, most = WITH_MESSAGE): OpenFact[] {
-    const there = this.free();
+  find(words: string, most = WITH_MESSAGE, without: string[] = []): OpenFact[] {
+    const there = this.free().filter((f) => !without.includes(f.text));
     const rated = match(there.map((f) => f.text), words);
     return there
       .map((f, i) => ({ f, score: rated[i].score }))

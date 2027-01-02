@@ -93,6 +93,7 @@ import { frontMatter } from './vault/noteFormat';
 import { textOf } from './vault/vaultIndex';
 import { foundVaults } from './brain/vaults';
 import { Facts, FIRST_ONES, type Fact } from './brain/facts';
+import { factsUsed, withFacts } from './brain/factGiver';
 import { WHY_HELD } from './brain/factFilter';
 import type { FactsView, FactView } from '../shared/brain';
 import { VaultService, type VaultReader } from './vault/service';
@@ -2356,7 +2357,7 @@ async function dispatch(operation: Operation, input: any) {
     case 'vault.diaryNow': vault.diary!.writeNow(); return vault.view();
     case 'vault.account': return vault.account(input.key, input.answer, input.chatId);
     case 'vault.suggestion': return vault.away(input.id);
-    case 'vault.chat': return vault.chat(input.chatId);
+    case 'vault.chat': return { ...vault.chat(input.chatId), facts: factsUsed(repository, input.chatId) };
     case 'vault.open': return vault.open(input.id);
     case 'memory.state': return memory.viewOf(input.chatId);
     case 'memory.page': return memory.page();
@@ -2928,7 +2929,9 @@ if (ownInstance)
         // Neither the memory nor the vault says anything here, and neither hears of it.
         if (repository.isIncognito(chatId)) return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach)));
         const known = vault.during(chatId, runtime, () => memory.remind(chatId, workspaceId, runtime, handoffs.remind(chatId, workspaceId, runtime, queued, reach), asked, reach));
-        return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, vault.remind(chatId, runtime, known, asked, smallShare(runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens : null))));
+        const noted = vault.remind(chatId, runtime, known, asked, smallShare(runtime === 'opencode' ? agents?.contextWindowFor(chatId)?.tokens : null));
+        const facted = withFacts(repository, facts, chatId, runtime, factsOn() && !learns && vault.factsFor(chatId, runtime), asked, noted, () => push({ type: 'vault', chatId }));
+        return team.remind(chatId, chatSkills.remind(chatId, workspaceId, runtime, facted));
       };
       versions = new AgentVersions(repository, { changed: (agent) => agent !== 'opencode' && cliRuntimes.versionChanged(agent) });
       cliRuntimes = new CliRuntimeService(repository, workspace, cliSecrets, {

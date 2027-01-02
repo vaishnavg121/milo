@@ -37,7 +37,7 @@ test('facts wait for a yes of their own, and can be taken back', async () => {
     await page.getByRole('button', { name: 'Options', exact: true }).click({ timeout: 30_000 });
     await page.getByRole('button', { name: 'What agents may know' }).click();
     const box = page.getByRole('dialog', { name: 'What agents may know' });
-    const on = box.getByRole('switch', { name: 'Collect facts from your chats' });
+    const on = box.getByRole('switch', { name: 'Find such facts and give them to agents' });
     await expect(on).not.toBeChecked();
     await on.click();
     await expect(on).toBeChecked();
