@@ -39,7 +39,7 @@ export function BrainFacts({ close }: { close: () => void }) {
       {view && (view.on || view.waits.length > 0 || view.open.length > 0) && (
         <div className="known-facts-lists">
           <h3>Waiting for you{view.waits.length ? ` (${view.waits.length})` : ''}</h3>
-          <p className="muted">{view.first ? `Milo asks about each of the first ${view.most} facts. ${view.first} to go.` : 'Milo asks only about what may be private.'}</p>
+          <p className="muted">{view.first ? `Milo asks about each of the first ${view.most} facts, ${view.first} to go. After that, harmless facts reach agents without a question, and you can remove them here.` : 'Harmless facts reach agents without a question, and you can remove them here.'} A fact that may be private always waits for your yes.</p>
           {view.waits.length ? <ul>{view.waits.slice(0, SHOWN).map((f) => row(f, false))}</ul> : <p className="muted">Nothing is waiting.</p>}
           {view.waits.length > SHOWN && <p className="muted">{view.waits.length - SHOWN} more come after these.</p>}
           <h3>Agents may know{view.open.length ? ` (${view.open.length})` : ''}</h3>

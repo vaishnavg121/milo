@@ -61,14 +61,14 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.70**, published. What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.71** (not published yet; a.70 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
 | `main` and the public download | 0.11.0-stage-a.70 (PR 84, merge `10d8ccd`), Windows `v0.11.0-stage-a.70`, 235,898,421 bytes, SHA-256 `36445106…BC5E41`, downloaded again and identical. `README.md` links to it. |
 | Phone app | `phone-v0.1.315`, built from `10d8ccd`; package, version and signing key checked. |
-| Next to publish | a.71: `claude/read-posts` (public posts without an account), and `claude/brain-facts` with it if the owner says yes to the pictures of the facts. |
-| Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/read-posts`. Their own `HANDOVER.md` is newer than this one. |
+| Next to publish | a.71 from `claude/brain-facts`, which holds `claude/read-posts` too. It waits for all tests and for the owner's yes to the pictures of “What agents may know” (asked on 2 January). Without that yes: release `claude/read-posts` alone. |
+| Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/read-posts`. Not built yet: a look-up of facts that agents can call themselves, and facts as pages in the vault. |
 
 ### The chain of branches
 
@@ -91,7 +91,7 @@ Each one stands on the one before. All but the last two are published: four of t
 
 **Checks of a.69:** 1,148 unit tests and all 237 window tests (231 passed, 6 skipped), 51 tests of the packaged program (5 skipped). They ran in two parts, because drive C: became full at test 65: test runs leave folders `milo-*` in the temp folder, clean your own from time to time. On the way a real fault was found and repaired: if the list of chats scrolled between the press and the first move of a drag, the browser dragged the chat beside it (`Shell.tsx`).
 
-**Branch `claude/read-posts`** (on top of `claude/connect-obsidian`, for the version after a.70): Milo reads public posts without an account (FEATURES.md, “Public posts”). Tried against the real sites; an agent in Milo has not used it yet. Sites change their pages: then the scripts in `media/posts.ts` need a repair, and the links to test with are in the project library (`video-styles/reading-posts/test-links.json`).
+**Branch `claude/read-posts`** (on top of `claude/connect-obsidian`, for the version after a.70): Milo reads public posts without an account (FEATURES.md, “Public posts”). Tried against the real sites; free models in Milo's Chat and Work used it on 2 January; a model that describes the pictures of a post was not tried successfully (Google's free quota was used up, NVIDIA did not answer). Sites change their pages: then the scripts in `media/posts.ts` need a repair, and the links to test with are in the project library (`video-styles/reading-posts/test-links.json`).
 
 ### What is next
 

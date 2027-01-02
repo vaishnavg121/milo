@@ -1,8 +1,10 @@
 # Changelog
 
-## Next
+## 0.11.0-stage-a.71
 
 - **Paste the link of a public post into any chat.** Milo reads it without an account and gives it to the agent: LinkedIn, X, Instagram, Threads, Facebook, YouTube, Bluesky and more. In Work and Milo mode agents also see its pictures and hear its film. When a site says no, Milo says so.
+- **“Learn a look” takes public posts** with a film or a picture, not only reels.
+- **What agents may know.** While Milo writes your nightly notes, it can find short facts about how you work, such as “Wants small changes, each one tested”. You say yes or no to each of the first 50. After that, harmless ones go to agents without a question, but one that may be private always waits for your yes. Agents never get your notes. Off until you switch it on, in the second brain under Options.
 
 ## 0.11.0-stage-a.70
 

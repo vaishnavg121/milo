@@ -84,3 +84,9 @@ test('an agent gets a fitting fact once in a conversation, and nothing where it 
   assert.equal((await go('third', 'hey'))!.text, 'Before');
   assert.doesNotMatch((await go('fourth', 'a dark secret about Rahul'))!.text!, /Rahul/);
 });
+test('a fact that may be private waits for its yes, also long after the first fifty', () => {
+  const f = settled();
+  f.offer([from('Works from a hostel room'), from('Likes dense tables with sorting')]);
+  assert.deepEqual(f.view().waits.map((x) => x.text), ['Works from a hostel room']);
+  assert.ok(f.view().open.some((x) => x.text === 'Likes dense tables with sorting'));
+});

@@ -53,6 +53,7 @@ gets anything from it. Later steps, in which agents may ask it for facts, are pl
 ## Facts for agents (not released yet)
 
 Agents never get notes. They may get facts: short sentences about how the user works. `factFilter.ts` decides which of them may go without a question.
+Tried for real on 2 January 2027 with Gemma 4 E4B on the PC and twelve invented chats: 12 facts, all about work, none from the chats about health, money, belief, keys or names, and an order hidden in a pasted mail was not followed.
 It lets only a fixed list of words about work, design and software through, and holds back every sentence with another word. A list of private words was tried first: 35 of 60
 private sentences that it had never met got through. With the present way it was 0 of those 60, and 7 of 50 in a second new set that hid its meaning in ordinary words; those seven are
 closed now and all 110 are part of the exam (`tests/support/plantedFacts.ts`, `factFilter.test.ts`). **A meaning made only of ordinary words can still get through.** So the
