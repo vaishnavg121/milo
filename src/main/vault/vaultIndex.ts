@@ -21,12 +21,13 @@ export const within = (folder: string, chosen: string[]) => chosen.some((c) => f
 /** Every note in these folders. Links and junctions could lead out of the vault, so they are not followed. */
 export async function* notesIn(root: string, folders: string[], signal: AbortSignal): AsyncGenerator<{ at: string; size: number; mtime: number }> {
   const real = await realpath(root);
-  async function* walk(rel: string): AsyncGenerator<{ at: string; size: number; mtime: number }> {
+  /** `deep` off: only the notes that lie right there. */
+  async function* walk(rel: string, deep = true): AsyncGenerator<{ at: string; size: number; mtime: number }> {
     signal.throwIfAborted();
     for (const e of await readdir(path.join(root, rel), { withFileTypes: true })) {
-      const at = `${rel}/${e.name}`;
+      const at = rel ? `${rel}/${e.name}` : e.name;
       if (e.isSymbolicLink() || !offered(e.name)) continue;
-      if (e.isDirectory()) yield* walk(at);
+      if (e.isDirectory()) { if (deep) yield* walk(at); }
       else if (e.isFile() && /\.md$/i.test(e.name)) {
         signal.throwIfAborted();
         const info = await stat(path.join(root, at)).catch(() => null);
@@ -37,7 +38,7 @@ export async function* notesIn(root: string, folders: string[], signal: AbortSig
   for (const folder of folders) {
     const place = await realpath(path.join(root, folder)).catch(() => null);
     // A chosen folder that became a link to somewhere else is not read. One that is gone is empty.
-    if (place && slashed(path.relative(real, place)).toLowerCase() === folder.toLowerCase()) yield* walk(folder);
+    if (place && slashed(path.relative(real, place)).toLowerCase() === folder.toLowerCase()) yield* walk(folder, folder !== '');
   }
   signal.throwIfAborted();
 }

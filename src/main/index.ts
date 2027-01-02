@@ -88,6 +88,10 @@ import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory, smallShare } from './projectMemory';
 import { Diary } from './vault/diary';
 import { Brain } from './brain/service';
+import { ObsidianLink, pipeOf } from './brain/obsidian';
+import { frontMatter } from './vault/noteFormat';
+import { textOf } from './vault/vaultIndex';
+import { foundVaults } from './brain/vaults';
 import { VaultService, type VaultReader } from './vault/service';
 import type { ChatPage } from './vault/vaultWriter';
 import { Notebook } from './notebook';
@@ -244,6 +248,11 @@ let records: ContextArchive;
 let notebook: Notebook;
 let vault: VaultService;
 let brain: Brain;
+let obsidian: ObsidianLink;
+/** The vault was changed or taken away. */
+const vaultMoved = () => (obsidian.sync(), brain.sync());
+/** Where Obsidian keeps the list of its vaults. Tests have a list of their own. */
+const OBSIDIAN_LIST = () => join(process.env.MILO_TEST_DATA || app.getPath('appData'), 'obsidian', 'obsidian.json');
 let recipes: Recipes;
 let jev: JevService;
 let telemetry: TelemetryService;
@@ -443,6 +452,30 @@ function openMilo(chatId?: string, inAuto = false) {
   mainWindow.show();
   mainWindow.focus();
   if (chatId) push({ type: 'open', chatId, auto: inAuto });
+}
+/** “Ask Milo about this note” in Obsidian: a new conversation with the note attached. It goes only where the vault may go. */
+async function askAboutNote(rel: string): Promise<string | void> {
+  const root = vault.place();
+  if (!root) return 'Milo has no vault any more.';
+  openMilo();
+  const text = await textOf(root, rel);
+  const name = path.basename(rel);
+  if (frontMatter(text)?.props.private === true) {
+    const answer = await dialog.showMessageBox(mainWindow!, {
+      type: 'question', title: 'This note is private', message: 'Ask about a private note?', detail: `“${name.replace(/\.md$/i, '')}” says that agents get nothing from it. If you go on, the agent of the new chat reads it once you send your message.`,
+      buttons: ['Cancel', 'Attach it'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (answer.response !== 1) return;
+  }
+  const chat = repository.createChat(`About ${name.replace(/\.md$/i, '')}`.slice(0, 80), null);
+  conversationProjects.adopt(chat.id, chat.projectId);
+  // First the mark, then the note: so it can never go to a service that may learn from it.
+  vault.mark(chat.id);
+  try {
+    await attachments.take(chat.id, [{ name, data: Buffer.from(text) }]);
+  } finally {
+    push({ type: 'open', chatId: chat.id, auto: false });
+  }
 }
 /** Milo starts together with Windows, without a window, so that routines run at their times. Only the user switches this on. */
 const WITH_WINDOWS = '--with-windows';
@@ -2281,12 +2314,25 @@ async function dispatch(operation: Operation, input: any) {
     case 'posts.console': return void (await shell.openExternal(POST_CONSOLE[input.place as PostPlace])), true;
     case 'vault.view': return vault.view();
     case 'vault.choose': {
+      if (input) {
+        if (!(await foundVaults(OBSIDIAN_LIST())).some((v) => v.path === input.path)) throw Error('Obsidian does not know this vault any more. Choose its folder yourself.');
+        return vault.choose(input.path).finally(vaultMoved);
+      }
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose your Obsidian vault', properties: ['openDirectory', 'dontAddToRecent'] });
-      return chosen.canceled || !chosen.filePaths[0] ? vault.view() : vault.choose(chosen.filePaths[0]).finally(() => brain.sync());
+      return chosen.canceled || !chosen.filePaths[0] ? vault.view() : vault.choose(chosen.filePaths[0]).finally(vaultMoved);
     }
-    case 'vault.forget': return vault.forget().finally(() => brain.sync());
+    case 'vault.forget': return vault.forget().finally(vaultMoved);
     case 'vault.read': return vault.read(input.path, input.on).finally(() => brain.sync());
     case 'brain.view': return brain.view();
+    case 'brain.vaults': return foundVaults(OBSIDIAN_LIST());
+    case 'brain.folders': return brain.folders();
+    case 'brain.plugin': {
+      if (input.do === 'add') return obsidian.add();
+      if (input.do === 'remove') return obsidian.remove();
+      if (input.do === 'pair') obsidian.pair();
+      return obsidian.view();
+    }
+    case 'brain.show': return brain.show(input.folders);
     case 'brain.find': return brain.find(input.words, input.notes);
     case 'brain.open': return brain.open(input.id);
     case 'vault.write': return vault.write(input);
@@ -2795,6 +2841,21 @@ if (ownInstance)
         open: (url) => shell.openExternal(url),
         changed: () => push({ type: 'brain' }),
       });
+      obsidian = new ObsidianLink(repository, {
+        pipe: pipeOf(process.env.MILO_TEST_DATA || homedir()),
+        source: app.isPackaged ? join(process.resourcesPath, 'obsidian') : join(app.getAppPath(), 'resources', 'obsidian'),
+        vault: vault.place,
+        touched: () => brain.touched(),
+        show: async (rel) => {
+          const id = await brain.idOf(rel);
+          openMilo();
+          if (id === null) return 'This note is not in the picture. In Milo, open Second brain, Options, Choose folders.';
+          push({ type: 'brain-note', id });
+        },
+        ask: askAboutNote,
+        changed: () => push({ type: 'brain' }),
+      });
+      obsidian.listen();
       notebook = new Notebook(repository, {
         vault: vault.gate,
         redact: (text) => antigravityCredentials.redact(text),
@@ -3651,6 +3712,7 @@ app.on('will-quit', () => {
   notebook?.close();
   void vault?.diary?.close();
   void vault?.close();
+  obsidian?.close();
   void brain?.close();
   repository?.close();
 });

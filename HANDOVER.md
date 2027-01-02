@@ -68,7 +68,7 @@ Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.69** (not 
 | `main` and the public download | 0.11.0-stage-a.68 (PR 82, merge `26a0bbb`), Windows `v0.11.0-stage-a.68`, 234,567,642 bytes, SHA-256 `6AF86C5A…4C082F`, downloaded again and identical. `README.md` links to it. |
 | Phone app | `phone-v0.1.299`, built from `26a0bbb`; package, version and signing key checked. |
 | Next to publish | One version, a.69, from the newest branch. The owner said yes to the pictures of the second brain on 2 January; it goes out when all tests pass. |
-| Newest work | Branch `claude/second-brain`. It holds everything below. |
+| Newest work | Branch `claude/connect-obsidian`, on top of `claude/second-brain` (a.69). |
 
 ### The chain of branches
 
@@ -78,9 +78,10 @@ Each one stands on the one before. What comes after a.68 is one later version, m
 | --- | --- | --- |
 | `claude/settings-pages` | a.68, published on 2 January | A real phone. |
 | `claude/skill-kinds` | One leading guide for each of 38 kinds of work, and what decides when guides clash (FEATURES.md 10) | A real project. May Anthropic's guides for PowerPoint, Word and PDF be used although scanners warn? That is the owner's choice. |
-| `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished, lamps stay dark, its booking form not tried yet). |
+| `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished; its booking form works, its lamps stay dark). |
 | `claude/reel-reader` | A reader for public reels without an account, as an optional download | An agent that uses it in a real project. |
 | `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | A real vault and a real phone. The next steps below. |
+| `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). For the version after a.69 | Its window test, pictures for the owner, the plugin in a real Obsidian. |
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
 

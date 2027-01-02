@@ -4,6 +4,7 @@ import { BRAIN_KINDS, type BrainView } from '../../../shared/brain';
 import { brainData, type BrainData, type Dot } from '../brain/form';
 import { colours, stage, type ColourBy, type Shown, type Stage } from '../brain/stage';
 import { ALL, GROUPS, NOTES, type Place } from '../brain/inside';
+import { ConnectObsidian } from '../components/ConnectObsidian';
 import { DayNight } from '../components/DayNight';
 import { useBattery } from '../components/MovingBackground';
 import { Button, Empty, IconButton } from '../components/ui';
@@ -32,8 +33,14 @@ const kept = (): Kept => {
 };
 const dayOf = (first: string, day: number) => new Date(Date.parse(`${first}T12:00:00Z`) + Math.round(day) * 86_400_000).toLocaleDateString([], { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
 const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
-const settings = () => window.dispatchEvent(new CustomEvent('milo:open-settings', { detail: { section: 'memory', target: '#memory-vault' } }));
 
+/** The note that the user asked for in Obsidian, until the picture shows it. */
+let wanted = 0, wantedAt = 0;
+export function wantNote(id: number) {
+  wanted = id;
+  wantedAt = Date.now();
+  window.dispatchEvent(new Event('milo:brain-note'));
+}
 /** The user's notes as a picture that moves. Nobody but the user sees it. */
 export function BrainPage() {
   const [view, setView] = useState<BrainView | null>(null);
@@ -65,6 +72,8 @@ export function BrainPage() {
   }, [waiting, read]);
   const shown = useMemo(() => view && { ...view, reading: false }, [view]);
   const same = useRef<{ key: string; data: BrainData } | null>(null);
+  const [joining, setJoining] = useState(false);
+  const steps = joining && <ConnectObsidian from={view?.state === 'none' ? 'start' : 'folders'} close={() => (setJoining(false), read())} />;
   if (!view || !shown) return <div className="brain is-empty">{error ? <p role="alert">{error}</p> : <p role="status" className="muted">Opening your second brain…</p>}</div>;
   if (!view.notes.length)
     return (
@@ -72,7 +81,7 @@ export function BrainPage() {
         <Empty
           icon={<Orbit size={28} aria-hidden="true" />}
           title={view.reading ? 'Reading your notes' : view.state === 'away' ? 'Your vault cannot be reached right now' : 'Your second brain'}
-          action={view.reading || view.state === 'away' || onPhone ? undefined : <Button variant="primary" onClick={settings}>{view.state === 'none' ? 'Connect your vault' : 'Choose folders'}</Button>}
+          action={view.reading || view.state === 'away' || onPhone ? undefined : <Button variant="primary" onClick={() => setJoining(true)}>{view.state === 'none' ? 'Connect your vault' : 'Choose folders'}</Button>}
         >
           {view.reading
             ? 'The first time takes a moment. Titles, days, links and a list of words for the search are kept, only on this computer.'
@@ -81,17 +90,18 @@ export function BrainPage() {
               : view.state === 'none'
                 ? `All notes of your Obsidian vault in one moving picture, with the links between them. Only you see it.${onPhone ? ' Connect the vault in Milo on your computer.' : ''}`
                 : view.state === 'folders'
-                  ? `Choose which folders of your vault Milo may read.${onPhone ? ' You do that in Milo on your computer.' : ''}`
+                  ? `Choose what the picture shows.${onPhone ? ' You do that in Milo on your computer.' : ''}`
                   : 'There are no notes in the folders that you chose.'}
         </Empty>
+        {steps}
       </div>
     );
   const key = JSON.stringify(shown);
   if (same.current?.key !== key) same.current = { key, data: brainData(shown) };
-  return <Picture data={same.current.data} reread={read} />;
+  return <><Picture data={same.current.data} reread={read} join={() => setJoining(true)} />{steps}</>;
 }
 
-function Picture({ data, reread }: { data: BrainData; reread: () => void }) {
+function Picture({ data, reread, join }: { data: BrainData; reread: () => void; join: () => void }) {
   const { look, data: milo, notify } = useMilo();
   const battery = useBattery();
   const canvas = useRef<HTMLCanvasElement>(null), names = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null);
@@ -261,6 +271,20 @@ function Picture({ data, reread }: { data: BrainData; reread: () => void }) {
   const group = data.inside.groupAt(place);
   /** A note is shown where it lies: in its topic. */
   const show1 = (i: number) => (setPlace(data.inside.placeOf(data.dots[i])), setPick(i));
+  useEffect(() => {
+    const look = () => {
+      // A new note may need a moment until it is in the picture. Much later it would only surprise.
+      const i = wanted && Date.now() - wantedAt < 20_000 ? data.dots.findIndex((n) => n.id === wanted) : -1;
+      if (i < 0) return;
+      wanted = 0;
+      setOpen('');
+      setFind('');
+      show1(i);
+    };
+    look();
+    window.addEventListener('milo:brain-note', look);
+    return () => window.removeEventListener('milo:brain-note', look);
+  }, [data]);
   const inSub = place.sub >= 0 ? data.inside.groups(place.sub) : [];
   const title = group?.name || data.subjects[place.sub]?.name || design?.name || 'Second brain';
   const line = !can
@@ -355,6 +379,7 @@ function Picture({ data, reread }: { data: BrainData; reread: () => void }) {
           {BRAIN_KINDS.map((name, k) => (
             <Switch key={name} label={name} note={data.dots.filter((n) => n.kind === k).length.toLocaleString()} colour={keep.by === 'kind' ? colour.kinds[k] : undefined} on={keep.kinds[k]} set={(on) => change({ kinds: keep.kinds.map((v, i) => (i === k ? on : v)) })} />
           ))}
+          {!onPhone && <Button onClick={join}>Choose folders</Button>}
           <h3>Show</h3>
           <Switch label="Links" on={keep.links} set={(links) => change({ links })} />
           <Switch label="Names" on={keep.names} set={(name) => change({ names: name })} />

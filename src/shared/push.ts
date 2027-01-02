@@ -19,6 +19,8 @@ export type Push =
   /** What the vault gave to this conversation changed, or the vault itself. */
   | { type: 'vault'; chatId?: string }
   | { type: 'brain' }
+  /** The user pressed “Show in second brain” in Obsidian. */
+  | { type: 'brain-note'; id: number }
   /** The agent of this conversation reached its limit, or another one took over (`moved`), also by a choice on the phone. */
   | { type: 'limits'; chatId: string; moved: boolean }
   /** Milo gave this conversation a folder, because its agent needs one. */

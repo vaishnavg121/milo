@@ -124,6 +124,9 @@ export class BrainMap {
   at(id: number): string | null {
     return (this.db.prepare('SELECT path FROM notes WHERE id=?').get(id) as { path: string } | undefined)?.path ?? null;
   }
+  idOf(at: string): number | null {
+    return (this.db.prepare('SELECT id FROM notes WHERE path=?').get(at) as { id: number } | undefined)?.id ?? null;
+  }
   /** The notes that have all of these words in their title or text, the best first. */
   find(text: string): number[] {
     const wanted = (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).slice(0, 12);

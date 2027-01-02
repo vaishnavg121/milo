@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { factsOf, isKindFolder } from '../../src/main/brain/map';
 import { Brain } from '../../src/main/brain/service';
+import { foundVaults } from '../../src/main/brain/vaults';
 import { joined, pictureOf, subjectsOf, type MapNote } from '../../src/main/brain/subjects';
 import { css, graphColours } from '../../src/renderer/src/brain/colours';
 import { brainData } from '../../src/renderer/src/brain/form';
@@ -190,5 +191,47 @@ test('nothing that talks to agents knows the map', async () => {
   assert.deepEqual(who, ['main/index.ts']);
   // And there it is used for the window and the phone alone.
   const index = await readFile(path.join(src, 'main/index.ts'), 'utf8');
-  assert.deepEqual([...new Set(index.match(/\bbrain\??\.\w+(?=\()/g))].sort(), ['brain.find', 'brain.open', 'brain.sync', 'brain.view', 'brain?.close']);
+  assert.deepEqual([...new Set(index.match(/\bbrain\??\.\w+(?=\()/g))].sort(), ['brain.find', 'brain.folders', 'brain.idOf', 'brain.open', 'brain.show', 'brain.sync', 'brain.touched', 'brain.view', 'brain?.close']);
+});
+
+test('the vaults that Obsidian knows: only the places are read, and what is no vault is left out', async (t) => {
+  const at = await folder(t);
+  for (const name of ['One', 'Two', 'No vault']) await mkdir(path.join(at, name, name === 'No vault' ? 'x' : '.obsidian'), { recursive: true });
+  await mkdir(path.join(at, 'One', 'Topics'));
+  await writeFile(path.join(at, 'One', 'Topics', 'A.md'), 'a');
+  await writeFile(path.join(at, 'One', '.obsidian', 'B.md'), 'not counted');
+  const list = path.join(at, 'obsidian.json');
+  await writeFile(list, JSON.stringify({ vaults: { a: { path: path.join(at, 'Two') }, b: { path: path.join(at, 'One'), open: true }, c: { path: path.join(at, 'No vault') }, d: { path: path.join(at, 'Gone') }, e: { path: 'One' }, f: null } }));
+  assert.deepEqual((await foundVaults(list)).map((v) => [v.name, v.notes, Boolean(v.changed)]), [['One', 1, true], ['Two', 0, false]]);
+  await writeFile(list, '{ broken');
+  assert.deepEqual(await foundVaults(list), []);
+  assert.deepEqual(await foundVaults(path.join(at, 'none.json')), []);
+});
+
+test('the picture shows what the user chose for it, and agents get nothing by that', async (t) => {
+  const at = await folder(t);
+  const open1 = '---\nprivate: false\nctv-format: 1\n---\nx';
+  for (const [name, text] of [['Topics/Bread.md', open1], ['Diary/2026-01-05.md', open1], ['Loose.md', 'x'], ['.obsidian/plugins/Secret.md', 'x']]) {
+    await mkdir(path.dirname(path.join(at, name)), { recursive: true });
+    await writeFile(path.join(at, name), text);
+  }
+  const vault = { folder: at, read: ['Topics'] };
+  let given: typeof vault | null = vault;
+  const { brain, read } = await open(t, () => given);
+  const titles = async () => (await read()).notes.map((n) => [n[6], n[5]]).sort();
+  assert.deepEqual(await titles(), [['Bread', 1]]);
+  assert.deepEqual(await brain.folders(), [{ path: '', notes: 1, on: false }, { path: 'Diary', notes: 1, on: false }, { path: 'Topics', notes: 1, on: true }]);
+  await brain.show(['', 'Diary', 'Topics']);
+  // The diary is in the picture now, but agents still get only what the vault's settings allow.
+  assert.deepEqual(await titles(), [['2026-01-05', 0], ['Bread', 1], ['Loose', 0]]);
+  given = { ...vault, read: ['Topics', 'Diary'] };
+  assert.deepEqual(await titles(), [['2026-01-05', 1], ['Bread', 1], ['Loose', 0]]);
+  await assert.rejects(brain.show(['../Elsewhere']), /not in your vault/);
+  await brain.show(['Diary']);
+  assert.deepEqual(await titles(), [['2026-01-05', 1]]);
+  // Without the vault the choice is forgotten too.
+  given = null;
+  await brain.sync();
+  given = vault;
+  assert.deepEqual(await titles(), [['Bread', 1]]);
 });

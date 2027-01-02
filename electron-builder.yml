@@ -48,6 +48,8 @@ extraResources:
     to: titles.LICENSE.txt
   - from: resources/sitekit
     to: sitekit
+  - from: resources/obsidian
+    to: obsidian
   - from: resources/solid.js
     to: solid.js
   - from: resources/people

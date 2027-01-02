@@ -1,6 +1,6 @@
 import { sure } from '../components/Asks';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CheckCircle2, ExternalLink, FileJson, Play, Plug, RefreshCw, Search, ShieldCheck, Square, Trash2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, ExternalLink, FileJson, NotebookText, Play, Plug, RefreshCw, Search, ShieldCheck, Square, Trash2, TriangleAlert } from 'lucide-react';
 import { request, useMilo } from '../state';
 import { useAgent } from '../agentState';
 import { Button, Dialog } from '../components/ui';
@@ -28,6 +28,7 @@ import {
   type PluginFindings,
 } from '../../../shared/plugins';
 import { isNewer, pluginGroup, readsOnly } from '../../../shared/miloPlugins';
+import { ConnectObsidian } from '../components/ConnectObsidian';
 import { Packages } from './PluginPackages';
 
 export type PluginsTab = 'discover' | 'packages' | 'github' | 'installed' | 'updates' | 'custom' | 'runtimes' | 'diagnostics';
@@ -94,6 +95,7 @@ export function PluginsView({ initialTab, focus }: { initialTab?: PluginsTab; fo
         ))}
       </nav>
       <div className="plugins-body" role="tabpanel" aria-label={TABS.find(([id]) => id === tab)?.[1]}>
+        {tab === 'discover' && <Obsidian />}
         {tab === 'discover' && <Discover installed={installedIds} add={(entry) => setAdding({ entry, draft: draftFrom(entry, workspace) })} />}
         {tab === 'packages' && <Packages installed={installedIds} add={(entry) => setAdding({ entry, draft: draftFrom(entry, workspace) })} />}
         {tab === 'github' && <GitHubView />}
@@ -135,6 +137,26 @@ export function draftFrom(entry: CatalogEntry, workspace: { id: string; name: st
     catalogId: entry.id,
     scope: workspace && entry.install.transport !== 'milo' && entry.capabilities.some((c) => c === 'read-files' || c === 'modify-files') ? { kind: 'project', workspaceId: workspace.id, name: workspace.name } : { kind: 'global' },
   };
+}
+
+/** Obsidian is no tool for agents but the user's own notes, so it stands above the list with steps of its own. */
+function Obsidian() {
+  const [vault, setVault] = useState<string | null>();
+  const [open, setOpen] = useState(false);
+  const read = () => void request('vault.view', undefined).then((v) => setVault(v.folder)).catch(() => {});
+  useEffect(read, []);
+  if (vault === undefined) return null;
+  return (
+    <section className="obsidian-entry" aria-label="Obsidian">
+      <NotebookText size={22} aria-hidden="true" />
+      <div>
+        <strong>Obsidian</strong>
+        <p className="muted">{vault ? `Connected: ${vault.split(/[\\/]/).at(-1)}` : 'Your notes as a moving picture in Milo. They stay on this computer.'}</p>
+      </div>
+      <Button variant={vault ? undefined : 'primary'} onClick={() => setOpen(true)}>{vault ? 'Change' : 'Connect'}</Button>
+      {open && <ConnectObsidian from={vault ? 'folders' : 'start'} close={() => (setOpen(false), read())} />}
+    </section>
+  );
 }
 
 // ---------------------------------------------------------------- Discover

@@ -22,7 +22,18 @@ export type BrainView = {
   first: string;
   days: number;
 };
+/** A vault that Obsidian knows on this computer. */
+export type FoundVault = { path: string; name: string; notes: number; changed: string | null };
+/** A folder at the top of the vault. `path` is '' for the notes that lie beside the folders. */
+export type BrainFolder = { path: string; notes: number; on: boolean };
+/** Milo's plugin in Obsidian. `added`: its version in this vault. `waiting`: it may ask to be connected now. `code`: it asks, and shows the same code. */
+export type ObsidianView = { added: string | null; newest: string; connected: boolean; waiting: boolean; code: string | null };
 export type BrainOperations = {
+  'brain.vaults': { input: undefined; output: FoundVault[] };
+  /** What the picture can show. This is for the user's eyes: what agents may use is chosen apart from it. */
+  'brain.folders': { input: undefined; output: BrainFolder[] };
+  'brain.plugin': { input: { do: 'look' | 'add' | 'pair' | 'remove' }; output: ObsidianView };
+  'brain.show': { input: { folders: string[] }; output: BrainView };
   'brain.view': { input: undefined; output: BrainView };
   /** Places in `notes` of what has all these words in its title or text, the best first. null: the shown picture with this many notes is old, and has to be read again. */
   'brain.find': { input: { words: string; notes: number }; output: number[] | null };

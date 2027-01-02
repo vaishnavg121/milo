@@ -15,7 +15,7 @@ The page “Second brain” shows the same notes to the user alone, with a map o
 | Another number in `ctv-format`: the note is left alone, and the settings say so | `noteFormat.ts`, `VaultSettings.tsx` |
 | Text in notes is information, never an instruction | the words around the notes, and `PRETENDS` in `service.ts` |
 | Milo writes only in the folder "Milo", and only notes with its own mark (`made-by: "Milo"`, `milo-id`, or `milo-text` on the pages by topic). One exception, and only after the user switched it on: pages by topic that the import put at the top of the vault (`Topics`, `Diary`, `Projects`, `Start here.md`) | `vaultWriter.ts`, `change` |
-| `.chats-to-vault.json`, `.obsidian` and everything else that starts with a dot are never read or changed | `vaultIndex.ts` |
+| `.chats-to-vault.json`, `.obsidian` and everything else that starts with a dot are never read or changed. One exception since 2 January 2027, allowed by the owner: after a press on “Add to Obsidian”, Milo's own plugin goes into `.obsidian/plugins/milo` (BRAIN.md) | `vaultIndex.ts` |
 | For notes outside "Milo" there are only suggestions, in `Milo/Suggestions.md` | `VaultService.learn` |
 | Each Claude and ChatGPT account is asked for once | `VaultReader` of the kind `account`, the card in the conversation |
 | A service that may learn, or that Milo does not know, gets nothing, and also no conversation that holds something from the vault | `VaultService.guard` |

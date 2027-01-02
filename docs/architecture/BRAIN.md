@@ -15,6 +15,24 @@ gets anything from it. Later steps, in which agents may ask it for facts, are pl
   vault or a folder is taken away.
 - `tests/unit/brain.test.ts` checks that nothing that talks to agents uses the map.
 
+## Connecting Obsidian
+
+`components/ConnectObsidian.tsx` has the steps; they open from the empty page, from Options (“Choose folders”) and from “Obsidian” on the Plugins page.
+
+1. **Which vault:** `vaults.ts` reads only the places out of Obsidian's own list (`%APPDATA%\obsidian\obsidian.json`), counts notes and looks when one was last changed. “Another folder” always works too. Tests have a list of their own in their data folder.
+2. **What the picture shows:** folders at the top of the vault, and the notes beside them (`brain.see`). This is only for the user's eyes. What agents may use stays the separate choice in Settings (`vault.read`), and “who can see it” in the picture goes by that one.
+3. **The plugin**, or skip. Then done.
+
+**The plugin** (`resources/obsidian`, two files without a build step) shows a note in the second brain, begins a new chat with the note attached, hides a note from agents (it sets `private: true`, in Obsidian, by the user's press) and says “something changed”. It sends no text and no list of notes. `obsidian.ts` is Milo's side.
+
+- **Into the vault** it goes only after a press on “Add to Obsidian”, only as `manifest.json` and `main.js` in `.obsidian/plugins/milo`. Never through a link, never over another plugin of that name. The user switches it on in Obsidian; Milo never does. “Remove the plugin” deletes those two files only.
+- **They talk** through a named pipe of Windows, not through a port: no website can open one. Its name comes from the user's folder, a test has its own.
+- **Connecting once:** for ten minutes after the press, the plugin of this very vault may ask. Obsidian shows a code of four digits, Milo the same one. One answer for each code. Then the plugin gets a key, kept in Obsidian's local storage (which is not synced); Milo keeps its hash. Another vault, “Disconnect” or “Remove the plugin” makes it worthless.
+- **“Ask Milo about this note”** marks the new chat before the note goes in, so it never goes to a service that may learn from it. For a note that says `private: true`, Milo asks first.
+- The owner's own plugin “Chats to Vault” (private repository `obsidian-maxxing`) imports exports. It is another job, and its code isn't public, so nothing of it is in here. The build list wanted one plugin; whether the import moves into this one is open.
+
+`tests/unit/obsidianLink.test.ts` runs the real plugin in an invented Obsidian: pairing, a wrong, used and missing code, another vault, strangers on the pipe, paths outside of the vault. **Not tried yet:** the real Obsidian.
+
 ## The picture (`src/renderer/src/brain`)
 
 - `draw.ts` is WebGL 2 without a library: specks, notes, links, glass, houses and curtains. `form.ts` holds the types and small helpers. `shapes.ts` and `more.ts` hold

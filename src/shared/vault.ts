@@ -48,7 +48,8 @@ export type VaultChat = {
 
 export type VaultOperations = {
   'vault.view': { input: undefined; output: VaultView };
-  'vault.choose': { input: undefined; output: VaultView };
+  /** Without a path the user is asked for a folder. With one it has to be a vault that Obsidian knows. */
+  'vault.choose': { input: { path: string } | undefined; output: VaultView };
   'vault.forget': { input: undefined; output: VaultView };
   'vault.read': { input: { path: string; on: boolean }; output: VaultView };
   'vault.write': { input: { projects?: boolean; chats?: boolean }; output: VaultView };

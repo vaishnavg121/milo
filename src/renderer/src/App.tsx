@@ -24,7 +24,7 @@ import { AgentPanel } from './components/AgentPanel';
 import { RoutinesPage } from './views/Routines';
 import { SharedView } from './views/Shared';
 import { VideosPage } from './views/Videos';
-import { BrainPage } from './views/Brain';
+import { BrainPage, wantNote } from './views/Brain';
 import { SkillsPage } from './views/Skills';
 import { WorkingMode } from './views/WorkingMode';
 import { ResizeHandle } from './components/ResizeHandle';
@@ -64,6 +64,10 @@ function Desktop() {
         // A phone changed something: these pages read it again.
         if (p.type === 'settings') setFresh((n) => n + 1);
         if (p.type === 'page') setRoute({ page: p.page });
+        if (p.type === 'brain-note') {
+          wantNote(p.id);
+          setRoute({ page: 'brain' });
+        }
         if (p.type !== 'open') return;
         if (p.auto) void request('auto.open', { chatId: p.chatId, open: true }).catch(() => {});
         setRoute({ page: 'chat', id: p.chatId });
