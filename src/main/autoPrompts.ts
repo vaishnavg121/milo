@@ -4,7 +4,7 @@ import { isDocument } from './autoSources';
 import { SKILL_LIMITS } from '../shared/skills';
 import type { CodingRuntime } from '../shared/antigravity';
 import { hasScreen, jobOf, kindsPart, librariesPart, PAGE_RULES } from './catalogue';
-import { isWebsite, kitGuide, kitNote, kitOffer, SITE_RULES } from './siteKit';
+import { isWebsite, kitGuide, kitNote, kitOffer, ONLY_KIT, SITE_RULES } from './siteKit';
 import { withoutFiles, wordsFor } from './skillForm';
 import type { GivenSkill, SkillOffer } from './skillService';
 import type { PluginOffer } from './autoPlugins';
@@ -286,7 +286,7 @@ export function planRequest(run: AutoRun, offers: SkillOffer[] = [], search = fa
     PROMPTS,
     `${ANSWER}
 {${run.options.discuss && !again ? '"message":"only if the user asked something",' : ''}${run.references?.length ? '"findings":"…",' : ''}"summary":"${again ? 'the whole prototype as it will be after these steps' : 'what will be built'}, for the user, in plain words","features":["what the user can do with it, one short line each"],"design":"…",${looks.length && !search && !again ? '"designFrom":"…",' : ''}${hasScreen(run.statement) && !again ? '"directions":[{"name":"…","idea":"…","taken":true}],' : ''}${isWebsite(run.statement) && !again ? '"kit":{"scene":true,"fonts":["…"],"at":"kit"},' : ''}${agents > 1 && !again ? '"contract":"…",' : ''}"acceptance":["…"],${run.references?.some(isDocument) ? '"sources":[{"file":"references/…","use":"all|some|guide"}],' : ''}"assumptions":["…"],"aboutUser":["…only something lasting that the user said about themselves or wants in every project; usually left out…"],"howToRun":"how the user opens or starts the finished prototype itself, not its tests",${offers.length || search ? '"skills":[{"name":"…","why":"…"}],' : ''}${plugins.length ? '"plugins":[{"name":"…","why":"…","tools":["…"]}],"pluginsLeft":[{"name":"…","why":"…"}],' : ''}"steps":[{"title":"…","goal":"…","difficulty":"easy|normal|hard","work":"${STEP_WORK.join('|')}","matters":false,"files":["…"],"after":[1],"login":null,${offers.length || search ? '"skills":["…"],' : ''}${plugins.length ? '"plugins":["…"],' : ''}"checks":[…]}],"prompt":"the complete prompt for the first step"${agents > 1 ? ',"prompts":{"2":"the complete prompt for step 2, and so on: one for every other step with \\"after\\": []"}' : ''}}
-"login" is null, or {"service":"Supabase","url":"https://…","why":"…","values":[{"name":"SUPABASE_URL","about":"Project settings, API"}]}. At most ${AUTO_LIMITS.steps} steps.`,
+"login" is null, or {"service":"Supabase","url":"https://…","why":"…","values":[{"name":"SUPABASE_URL","about":"Project settings, API"}]}. At most ${AUTO_LIMITS.steps} steps.${run.options.free && !again && isWebsite(run.statement) ? `\n${ONLY_KIT} A plan that names three.js, GSAP or a renderer comes back.` : ''}`,
   );
 }
 

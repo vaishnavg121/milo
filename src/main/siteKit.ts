@@ -84,12 +84,14 @@ export const kitNote = (kit: SiteKit | undefined) => (kit ? `Milo itself put the
   kit.scene ? '"site3d.js" and "site3d.css" make the 3D scene: <section data-scene> with the words in .say, and the numbers in scene.js, are the agreed way, and not an idea of the agent. Nobody writes three.js, GSAP or scroll listeners beside it, and no step may ask for that. When the scene is wrong, change the rows and parts in scene.js, the order of the sections or the words' : '',
   kit.fonts.length ? '"fonts.css" loads its fonts' : ''].filter(Boolean).join('; ')}. The files in "${kit.at}" stay as they are.` : '');
 const OWN_3D = /\bthree(?:\.min|\.module)?\.js\b|\bgsap\b|scrolltrigger|webglrenderer|@react-three|orbitcontrols/i;
+/** Said last to free models that plan a website: what stands in the middle of a long request gets lost. */
+export const ONLY_KIT = 'The 3D of this website comes only from Milo\'s ready scene, "kit": {"scene": true, …}, which also shows several objects in a row that the camera walks along. The other choice is a page without any 3D.';
 /** A plan that takes Milo's scene and still lets somebody write one: the agents then work against each other. */
 export function twoScenes(plan: { kit?: { scene?: boolean | null } | null; steps?: object[] | null; prompt?: string | null }, /** Free models build this website. */ weak = false): string {
   if (!plan.kit?.scene && !weak) return '';
   // "No three.js of your own" is no such wish.
   const said = JSON.stringify([plan.steps || [], plan.prompt || '']).split(/(?<=[.!?;])\s|\\n/).filter((s) => OWN_3D.test(s) && !/\b(?:no|not|never|without|instead of|don.t)\b/i.test(s));
-  if (said.length && !plan.kit?.scene) return `the steps let an agent write a 3D scene of its own (${OWN_3D.exec(said[0])![0]}), which the agents of this project do not do well. Take Milo's ready one with "kit": {"scene": true, …}, which also shows several objects in a row that the camera walks along, or plan the page without 3D.`;
+  if (said.length && weak) return `the steps let an agent write or load a 3D scene of its own (${OWN_3D.exec(said[0])![0]}), which the agents of this project do not do well. ${ONLY_KIT} Change the steps, not only the word in "kit": take out every step, file, sentence and check about three.js, GSAP, a renderer or a camera. The steps are then these: first one that makes index.html, style.css and scene.js together, with Milo's scene, the words of every section and the objects as lists of parts, and after it one for the form or whatever else the visitor uses.`;
   return said.length ? `"kit" takes Milo's ready 3D scene, but the steps also let an agent write or load a scene of its own (${OWN_3D.exec(said[0])![0]}). Choose one. With "kit": {"scene": true}, one step makes index.html, style.css and scene.js with Milo's scene, and no step names three.js, GSAP or files for them.` : '';
 }
 

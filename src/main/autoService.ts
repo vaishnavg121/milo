@@ -1676,7 +1676,8 @@ export class AutoService {
     if (run.options.routine && !run.steps.length) return this.planned(run, signal, run.options.routine);
     await this.readDocuments(run);
     const first = !run.steps.some((s) => s.attempts.length);
-    let asked = false, askedScene = false;
+    let asked = false, askedScene = 0;
+    const weak = Boolean(run.options.free) && isWebsite(run.statement);
     const most = run.options.agents ?? AUTO_AGENTS;
     let { offers, problem } = await this.skills.offers(run, signal);
     /** The conversation in which the lead asked Milo to look for skills. */
@@ -1686,8 +1687,8 @@ export class AutoService {
     const answer = () => this.lead(run, signal, request, autoPlanSchema, (p) => {
       if (looks(p)) return '';
       if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
-      const scenes = this.deps.siteKit && !askedScene ? twoScenes(p, Boolean(run.options.free) && isWebsite(run.statement)) : '';
-      if (scenes) return (askedScene = true), `${scenes} Give the whole plan again.`;
+      const scenes = this.deps.siteKit && first && askedScene < 2 ? twoScenes(p, weak) : '';
+      if (scenes) return askedScene++, `${scenes} Give the whole plan again.`;
       // Asked about once: the user may have named a file for another reason.
       const lost = first && !asked && p.steps?.length ? namedFiles(run.statement).filter((f) => !JSON.stringify([p.steps, p.prompt]).includes(f)) : [];
       // Free models need many minutes for a plan, more than the waits would cost.
@@ -1720,7 +1721,8 @@ export class AutoService {
     run.assumptions = first ? plan.assumptions : [...new Set([...run.assumptions, ...plan.assumptions])].slice(-40);
     if (plan.design) run.design = plan.design;
     if (plan.directions && plan.directions.length > 1) run.directions = plan.directions.map((d) => ({ name: d.name, idea: d.idea, taken: Boolean(d.taken) }));
-    const kit = this.deps.siteKit ? readKit(plan.kit) : null;
+    // Two askings did not help: Milo's scene stands in for theirs, and its guide goes to whoever builds.
+    const kit = this.deps.siteKit ? readKit(weak && first && twoScenes(plan, true) ? { ...plan.kit, scene: true } : plan.kit) : null;
     if (kit) {
       run.kit = kit;
       this.log(run, `Milo’s ready parts for this website: ${[kit.scene ? 'a 3D scene that moves with scrolling' : '', kit.fonts.length ? `the fonts ${kit.fonts.map((id) => SITE_FONTS.find((f) => f.id === id)!.family).join(' and ')}` : ''].filter(Boolean).join(', and ')}.`);
