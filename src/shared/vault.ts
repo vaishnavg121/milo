@@ -33,7 +33,11 @@ export type VaultView = {
 /** `free`: free services that say they neither train on chats nor keep them for that, and models on this computer. `here`: only the latter. */
 export type DiaryWriter = 'free' | 'here';
 export type DiaryDay = { date: string; /** `part`: some of it is written, the rest waits for a model. */ state: 'written' | 'part' | 'waiting'; why: string; until: string | null };
-export type DiaryView = { on: boolean; /** “23:30”, in local time. */ time: string; writer: DiaryWriter; /** What it does right now. */ running: string | null; /** The last days, newest first. */ days: DiaryDay[] };
+export type DiaryView = { on: boolean; /** “23:30”, in local time. */ time: string; writer: DiaryWriter; /** What it does right now. */ running: string | null; /** The last days, newest first. */ days: DiaryDay[];
+  /** Notes sorted by topic that the import of old chats put at the top of the vault. `changing`: they are still in the old form. */
+  imported: 'none' | 'changing' | 'ready';
+  /** Milo goes on in those notes, not in its own folder. */
+  there: boolean };
 export type VaultUsed = { id: string; title: string; from: string; at: string };
 export type VaultChat = {
   /** Notes that went along with the last message. */
@@ -48,7 +52,7 @@ export type VaultOperations = {
   'vault.forget': { input: undefined; output: VaultView };
   'vault.read': { input: { path: string; on: boolean }; output: VaultView };
   'vault.write': { input: { projects?: boolean; chats?: boolean }; output: VaultView };
-  'vault.diary': { input: { on?: boolean; time?: string; writer?: DiaryWriter }; output: VaultView };
+  'vault.diary': { input: { on?: boolean; time?: string; writer?: DiaryWriter; there?: boolean }; output: VaultView };
   /** Writes today's page now, with what is there until now. */
   'vault.diaryNow': { input: undefined; output: VaultView };
   'vault.account': { input: { key: string; answer: VaultAnswer; chatId?: string }; output: VaultView };

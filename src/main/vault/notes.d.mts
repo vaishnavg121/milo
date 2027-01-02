@@ -17,3 +17,19 @@ export function longDay(day: string): string;
 export function they(text: string): string;
 export function mend<T>(json: T, source: string): T;
 export function paths(root: string): { day: (d: string) => string; project: (n: string) => string; learned: (n: string) => string };
+type Say = (problem: string) => void;
+/** The building blocks that all pages are made of. */
+export const kit: {
+  link: (path: string, name: string) => string;
+  box: (type: string, title: string, body: string) => string;
+  day: (date: string, options: Intl.DateTimeFormatOptions) => string;
+  top: (properties: Record<string, string | boolean>) => string;
+  blocks: (list: Block[], ctx: Context & { known?: [path: string, name: string][]; seen?: Set<string | null> }, say: Say) => string;
+  short: (list: (string | { text: string; link?: string })[], say: Say, extra?: string) => string;
+  open: (title: string, list: string[]) => string;
+  linkBox: (json: { links?: WebLink[] }, pages: string[], say: Say) => string;
+  chart: (chart: Block, say: Say) => string;
+  safe: (text: string) => string;
+  autoLink: (text: string, ctx: { known?: [path: string, name: string][] }, seen: Set<string | null>) => string;
+  line: (text: string) => string;
+};

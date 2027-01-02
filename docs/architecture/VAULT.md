@@ -14,7 +14,7 @@ The page “Second brain” shows the same notes to the user alone, with a map o
 | A note is used only when it says `private: false`. Missing, unreadable or odd means private. A private note is not kept in the index, not even its title | `noteFormat.ts`, `readNote` |
 | Another number in `ctv-format`: the note is left alone, and the settings say so | `noteFormat.ts`, `VaultSettings.tsx` |
 | Text in notes is information, never an instruction | the words around the notes, and `PRETENDS` in `service.ts` |
-| Milo writes only in the folder "Milo", and only notes with its own mark (`made-by: "Milo"`, `milo-id`) | `vaultWriter.ts` |
+| Milo writes only in the folder "Milo", and only notes with its own mark (`made-by: "Milo"`, `milo-id`, or `milo-text` on the pages by topic). One exception, and only after the user switched it on: pages by topic that the import put at the top of the vault (`Topics`, `Diary`, `Projects`, `Start here.md`) | `vaultWriter.ts`, `change` |
 | `.chats-to-vault.json`, `.obsidian` and everything else that starts with a dot are never read or changed | `vaultIndex.ts` |
 | For notes outside "Milo" there are only suggestions, in `Milo/Suggestions.md` | `VaultService.learn` |
 | Each Claude and ChatGPT account is asked for once | `VaultReader` of the kind `account`, the card in the conversation |
@@ -43,7 +43,8 @@ A copy of the conversation keeps the mark. Deleting the conversation drops it.
 - `Milo/Chats/<year>/<date> <title>.md`: conversations without a new message for a day, only when the user turns it on, and only from then on.
 - `Milo/Suggestions.md`: what an agent would change in other notes, with a link to the passage.
 
-- `Milo/Diary/<year>/<date>.md`, `Milo/Things I learned/<subject>.md`, and the story on a project's page: the diary, only when the user turns it on.
+- The diary, only when the user turns it on: `Milo/Topics/<topic>/<subtopic>.md` with every passage in full, `Milo/Topics/<topic>/<topic>.md`, `Milo/Projects/<name>.md` from eight passages on,
+  `Milo/Diary/<month>.md` with the short diary, and `Milo/Start here.md`. Up to a.68 it was a page for each day and each subject; those pages stay as they are.
 
 Nothing on the page shows which part is Milo's. The property `milo-text: "LINES-HASH"` says it: Milo's part is the first LINES lines after the properties
 (blank lines before them don't count), and HASH is the first 20 hex digits of the SHA-256 of those lines, joined with a line break. The import of old chats uses the same.
@@ -62,8 +63,8 @@ found by its id. Keys and passwords are taken out. Notes of a project that keeps
 
 1. Every conversation is copied word for word (`VaultWriter.chat`). No model takes part, so no limit can lose a day.
 2. Each conversation of the day is cut into pieces of 12,000 characters, and free models fill in a form about each: headings, paragraphs, boxes, and the
-   messages that each rests on. Then the pages about subjects and projects.
-3. `notes.mjs` draws the pages from the forms and checks them: numbers and details from the chat, first person, deeds that the user really did, addresses.
+   messages that each rests on. Another question sorts the passages into the topics that are there and asks for one to three short sentences about each. Then subjects and projects.
+3. `notes.mjs` draws every part from the forms and checks them: numbers and details from the chat, first person, deeds that the user really did, addresses.
    A form with a fault goes back to a model with the fault named. So the look never depends on the model.
    Passages of 20 copied words go back too: some small models copy the chat and put Claude's words into the user's mouth.
    Small slips are repaired without asking again: a paragraph given as bare words, names of messages in the text, a guessed “he” becomes “they” where the chat never says so, and brackets that changed places are put right. A summary that calls something delivered or released that no message speaks of is refused.
@@ -74,6 +75,22 @@ found by its id. Keys and passwords are taken out. Notes of a project that keeps
 
 **What the user adds stays** (`handmade`, `put`): ticks stay ticked; lines written inside Milo's part move below it under "What I had added above"; "My notes" is never touched; a page
 that was moved inside "Milo" is found again, and links follow it. Milo leaves a page alone when it has nothing new to say.
+
+### Pages by topic
+
+`topicPages.ts` changes the words of a page and touches no file; `topics.ts` knows which pages there are; `VaultWriter.change` reads a page, lets it be changed and writes it. **What is on a page is always read from the page:**
+the import wrote most of them, and Milo has no copy of that text. So nothing is ever made again from Milo's own data.
+
+- A passage goes after the last one of its day. Links go by heading, so a heading never changes, and a second one of the same name gets a number.
+- A conversation that went on the same day gets new words under its old heading, but only when that passage is still exactly what Milo wrote. A tick elsewhere on the page does not matter.
+- Words of others stay where they are. The state of a project is the only thing that is replaced; what the import said about it moves into the last day that was there (“How it stood then”).
+- A subject that the import explained keeps its text and only gets the new day.
+- Counts and dates on the first pages come from counting the pages.
+- A page of about 190,000 bytes is full: the next passage opens a page with its month in the name. A small project with eight passages gets its own page, and its old heading keeps a line that leads there.
+- A page with the right name but without `milo-text` is not one that Milo can tell. The passage waits, the settings name the page, and no second page is made.
+- Three answers that were no good hold up no day: the passage goes to “Other”.
+
+**At the top of the vault** (“Go on in your imported notes”): offered only when `Start here.md` of the import is there, and locked while that page has no `milo-text`, because the import changes it last. Without the switch everything stays in "Milo".
 
 `notes.mjs` is the same file that the import of old chats uses, with `mend` and `they` for small slips. Change it only together with that. *Tried on 1 January 2027* in Milo's window with real free models and a made-up vault: a day of 11 messages, a project page and three subject pages in about five minutes. *Not tried:* a real vault.
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -35,6 +35,8 @@ const DAY = (text = 'I used 500 g of flour and 7 g of yeast, and the bread came 
   open: ['Bake again on Sunday'], links: [], ...more,
 });
 const LEARNED = { inShort: ['Hot water kills yeast'], blocks: [{ p: 'Claude explained that yeast dies above 55 °C.', from: ['m2', 'm1'] }], example: [{ p: 'I baked with water at 35 °C, and it worked.', from: ['m3'] }], links: [] };
+/** Every passage goes to “Bread”, or to where the test says. */
+const place = (a: Asked, spot: object = { topic: 'Cooking', subtopic: 'Bread' }) => ({ parts: [...a.text.matchAll(/^PASSAGE (\d+)/gm)].map(([, i]) => ({ n: Number(i), ...spot, text: 'My bread came out flat, and cooler water repaired it.', from: ['m1'] })) });
 const PROJECT = { state: 'My bakery. The bread rises now.', inShort: ['Water at 35 °C works'], todo: ['Bake again on Sunday'], chart: null, blocks: [{ p: 'At first my bread was flat, and cooler water repaired it.', from: ['m1'] }] };
 
 async function make(t: TestContext) {
@@ -45,7 +47,7 @@ async function make(t: TestContext) {
   const projects: ProjectPage[] = [];
   const asked: Asked[] = [];
   const clock = { now: at(10, '12:00') };
-  const answers: { of: (a: Asked) => unknown } = { of: (a) => (a.text.includes('page in my private notebook') ? LEARNED : a.text.includes('page about one of my projects') ? PROJECT : DAY()) };
+  const answers: { of: (a: Asked) => unknown } = { of: (a) => (a.text.includes('You sort passages') ? place(a) : a.text.includes('page in my private notebook') ? LEARNED : a.text.includes('page about one of my projects') ? PROJECT : DAY()) };
   const inside = (since: string, until: string) => chats.filter((c) => c.messages.at(-1)!.createdAt > since && c.messages.at(-1)!.createdAt <= until);
   const vault = new VaultService(repo, {
     file: path.join(home, 'index.sqlite3'), main: (id) => id, auto: () => false, reader: () => ({ kind: 'here', name: 'x' }), accounts: () => [], clean: (s) => s, label: () => 'Claude',
@@ -77,7 +79,8 @@ async function make(t: TestContext) {
   const note = (rel: string) => readFile(path.join(root, 'Milo', rel), 'utf8');
   return { root, repo, vault, diary, chats, projects, asked, answers, clock, note };
 }
-const PAGE = 'Diary/2026/2026-12-10.md';
+const MONTH = 'Diary/2026-12.md';
+const PAGE = 'Topics/Cooking/Bread.md';
 
 test('at night every conversation is copied and told, with pages for the project and the subject, and the links lead somewhere', async (t) => {
   const a = await make(t);
@@ -89,17 +92,17 @@ test('at night every conversation is copied and told, with pages for the project
   assert.equal(a.asked.length, 0, 'not before its time');
   a.clock.now = at(10, '23:31');
   await a.diary.tick();
-  const day = await a.note(PAGE);
-  assert.match(day, /^---\ntitle: "Thursday, 10 December 2026"\ntype: "diary"\ndate: 2026-12-10\nprivate: true\nmade-by: "Milo"\nmilo-id: "day\/2026-12-10"/);
-  assert.match(day, /> \[!example\] In short\n> - I found out why my bread stays flat/);
-  assert.match(day, /500 g of flour .*\(\[\[Milo\/Chats\/2026\/2026-12-10 Bread that stays flat#\^m-[0-9a-f]{10}\|chat\]\]\)/);
-  assert.match(day, /\[\[Milo\/Projects\/Bakery\|/);
-  assert.match(day, /\[\[Milo\/Things I learned\/Yeast\|/);
-  assert.match(day, /## My notes\n/);
-  const all = [day, await a.note('Projects/Bakery.md'), await a.note('Things I learned/Yeast.md')];
-  for (const text of all) for (const [, to, spot] of text.matchAll(/\[\[([^|\]#]+)(?:#([^|\]]+))?\|/g)) {
+  const page = await a.note(PAGE), month = await a.note(MONTH), hub = await a.note('Topics/Cooking/Cooking.md'), start = await a.note('Start here.md');
+  assert.match(page, /^---\ntitle: "Bread"\ntype: "topic"\nprivate: true\nmade-by: "AI, from my own chats"\nmilo-text: "\d+-[0-9a-f]{20}"\n---\n\[\[Milo\/Topics\/Cooking\/Cooking\|Cooking\]\]\n\n> \[!example\] In short\n> - I found out why my bread stays flat/);
+  assert.match(page, /## Why my bread stayed flat\n\n\*\[\[Milo\/Diary\/2026-12#Thursday, 10 December 2026\|Thursday, 10 December 2026\]\]\*\n\nI used 500 g of flour .*\(\[\[Milo\/Chats\/2026\/2026-12-10 Bread that stays flat#\^m-[0-9a-f]{10}\|chat\]\]\)/);
+  assert.match(page, /## What I learned\n\n### Yeast\n\n> \[!example\] In short\n> - Hot water kills yeast[\s\S]*#### From my own work[\s\S]*\n1 passage: \[\[Milo\/Diary\/2026-12#Thursday, 10 December 2026\|10 Dec 2026\]\]/);
+  assert.match(page, /> \[!quote\] Still open\n> - \[ \] Bake again on Sunday\n\n## My notes\n/);
+  assert.match(month, /title: "December 2026"\ntype: "diary"\ndate: 2026-12-01\n[\s\S]*---\n# December 2026\n\n## Thursday, 10 December 2026\n\n> \[!example\] In short\n> - I found out why my bread stays flat\n\n### Why my bread stayed flat\n\nMy bread came out flat, and cooler water repaired it\.\n\nMore: \[\[Milo\/Topics\/Cooking\/Bread#Why my bread stayed flat\|Cooking, Bread\]\]\n\n> \[!quote\] Still open\n> - \[ \] Bake again on Sunday\n\nProjects and subjects: \[\[Milo\/Topics\/Cooking\/Cooking#Bakery\|Bakery\]\] · \[\[Milo\/Topics\/Cooking\/Bread#Yeast\|Yeast\]\]\n/);
+  assert.match(hub, /> - 1 entry in 1 page, 10 Dec 2026\.\n[\s\S]*## Smaller projects\n\n### Bakery\n\n> \[!example\] In short\n> My bakery\. The bread rises now\./);
+  assert.match(start, /sorted into 1 topic\. [\s\S]*has 1 day, [\s\S]*- \[\[Milo\/Topics\/Cooking\/Cooking\|Cooking\]\]: Bread\n\n## Diary\n\n- \*\*2026:\*\* \[\[Milo\/Diary\/2026-12\|December\]\]/);
+  for (const text of [page, month, hub, start]) for (const [, to, spot] of text.matchAll(/\[\[([^|\]#]+)(?:#([^|\]]+))?\|/g)) {
     const there = await readFile(path.join(a.root, `${to}.md`), 'utf8');
-    if (spot) assert.ok(there.includes(spot[0] === '^' ? spot : `## ${spot}\n`), `${to}#${spot}`);
+    if (spot) assert.ok(spot[0] === '^' ? there.includes(spot) : there.split('\n').some((l) => l.replace(/^#+ /, '') === spot && l[0] === '#'), `${to}#${spot}`);
   }
   await assert.rejects(a.note('Chats/2026/2026-12-08 From before.md'), 'only from the day it was switched on');
   assert.deepEqual(await outsideMilo(a.root), outside);
@@ -141,11 +144,12 @@ test('when Milo was off, the missed days are written at the next start, and what
   assert.match(await a.note(PAGE), /flat/);
   a.chats[0].messages.push(said(true, `One more thing about it, late in the night. ${LONG}`, at(13, '23:50')));
   a.clock.now = at(13, '23:55');
-  a.answers.of = (x) => (x.text.includes('late in the night') ? DAY('I asked one more thing late in the night, about my small oven and the crust.', { parts: [{ heading: 'The crust', blocks: [{ p: 'I asked about my small oven and the crust.', from: ['m1'] }] }], open: [] }) : PROJECT);
+  a.answers.of = (x) => (x.text.includes('late in the night') ? DAY('I asked one more thing late in the night, about my small oven and the crust.', { parts: [{ heading: 'The crust', blocks: [{ p: 'I asked about my small oven and the crust.', from: ['m1'] }] }], open: [] }) : x.text.includes('You sort passages') ? place(x) : PROJECT);
   await a.diary.tick();
-  const thirteenth = await a.note('Diary/2026/2026-12-13.md');
-  assert.match(thirteenth, /← \[\[Milo\/Diary\/2026\/2026-12-10\|Thu 10 Dec\]\]/);
-  assert.match(await a.note(PAGE), /\[\[Milo\/Diary\/2026\/2026-12-13\|Sun 13 Dec\]\] →/, 'the day before now leads on');
+  const later = await a.note(MONTH);
+  assert.ok(later.indexOf('## Sunday, 13 December 2026') > later.indexOf('## Thursday, 10 December 2026'));
+  assert.match(await a.note(PAGE), /late in the night|small oven and the crust/);
+  assert.match(await a.note('Topics/Cooking/Cooking.md'), /> - 2 entries in 1 page, 10 Dec 2026 to 13 Dec 2026\./);
 });
 
 test('invented numbers and deeds that nobody did are sent back, and a day without a good answer keeps only the copy', async (t) => {
@@ -173,19 +177,98 @@ test('ticks, own lines, own notes and a moved page stay when Milo writes the pag
   const file = path.join(a.root, 'Milo', PAGE);
   const mine = (await readFile(file, 'utf8')).replace('- [ ] Bake again on Sunday', '- [x] Bake again on Sunday').replace('## Why my bread stayed flat\n', '## Why my bread stayed flat\n\nMy own remark in the middle.\n').replace('## My notes\n', '## My notes\n\nGrandmother does it without yeast.\n');
   await writeFile(file, mine);
-  await rename(path.join(a.root, 'Milo/Things I learned/Yeast.md'), path.join(a.root, 'Milo/Things I learned/All about yeast.md'));
   a.chats.push({ ...bread(10), id: 'soup', title: 'Soup', project: null, projectId: null, messages: [said(true, `The soup was too salty. ${LONG} ${LONG}`, at(10, '23:45'))] });
   const usual = a.answers.of;
-  a.answers.of = (x) => (x.text.includes('salty') ? { inShort: ['The soup was too salty'], parts: [{ heading: 'Soup', blocks: [{ p: 'I found my soup too salty.', from: ['m1'] }] }] } : usual(x));
+  a.answers.of = (x) => (x.text.includes('You sort passages') ? place(x, { topic: 1, subtopic: 1 }) : x.text.includes('salty') ? { inShort: ['The soup was too salty'], parts: [{ heading: 'Soup', blocks: [{ p: 'I found my soup too salty.', from: ['m1'] }] }] } : usual(x));
   a.clock.now = at(11, '23:31');
   await a.diary.tick();
   const now = await readFile(file, 'utf8');
   assert.match(now, /I found my soup too salty/);
   assert.match(now, /- \[x\] Bake again on Sunday/);
   assert.match(now, /Grandmother does it without yeast\./);
-  assert.match(now, /What I had added above\*\*\n\nMy own remark in the middle\./);
-  assert.match(now, /\[\[Milo\/Things I learned\/All about yeast\|/);
+  assert.match(now, /## Why my bread stayed flat\n\nMy own remark in the middle\.\n/, 'own words stay where they are');
   assert.equal(now.match(/My own remark/g)!.length, 1);
+  assert.equal(now.match(/Bake again on Sunday/g)!.length, 1);
+});
+
+test('a conversation that went on the same day renews its passage under the same heading', async (t) => {
+  const a = await make(t);
+  a.diary.set({ on: true });
+  a.chats.push(bread(10));
+  a.clock.now = at(10, '20:00');
+  a.diary.writeNow();
+  while (a.diary.view().running) await new Promise((r) => setTimeout(r, 20));
+  assert.match(await a.note(PAGE), /500 g of flour/);
+  a.chats[0].messages.push(said(true, 'I baked once more, and it was perfect.', at(10, '21:00')));
+  const usual = a.answers.of;
+  a.answers.of = (x) => (/You write my private diary/.test(x.text) ? { ...DAY('I used 500 g of flour and 7 g of yeast, above 55 °C the yeast dies, and the second bread was perfect.'), parts: [{ heading: 'Another heading', blocks: [{ p: 'I used 500 g of flour and 7 g of yeast, above 55 °C the yeast dies, and the second bread was perfect.', from: ['m1'] }, { p: 'At 35 °C it worked.', from: ['m3'] }] }] } : usual(x));
+  a.diary.writeNow();
+  while (a.diary.view().running) await new Promise((r) => setTimeout(r, 20));
+  const page = await a.note(PAGE), month = await a.note(MONTH);
+  assert.match(page, /## Why my bread stayed flat\n[\s\S]*the second bread was perfect/);
+  assert.ok(!page.includes('Another heading') && !page.includes('came out flat.'));
+  assert.equal(month.match(/^### /gm)!.length, 1);
+  assert.match(await a.note('Topics/Cooking/Cooking.md'), /> - 1 entry in 1 page/);
+});
+
+const topicVault = async (root: string) => cp(path.join(import.meta.dirname, '../support/topicVault'), root, { recursive: true });
+test('with the switch Milo goes on in the notes of the import, and not one of their lines is lost', async (t) => {
+  const a = await make(t);
+  await topicVault(a.root);
+  const top = (rel: string) => readFile(path.join(a.root, rel), 'utf8').then((s) => s.replace(/\r\n/g, '\n'));
+  const START = 'Start here.md', HULL = 'Topics/Wooden boats/Hull and varnish.md';
+  const start = await top(START);
+  await writeFile(path.join(a.root, START), start.replace(/milo-text.*\n/, ''));
+  assert.equal(a.diary.view().imported, 'changing');
+  assert.throws(() => a.diary.set({ there: true }), /still being changed/);
+  await writeFile(path.join(a.root, START), start);
+  assert.equal(a.diary.view().imported, 'ready');
+  const before = new Map(await Promise.all([HULL, START, 'Diary/2031-03.md', 'Projects/The Marigold.md', 'Topics/Wooden boats/Wooden boats.md'].map(async (r) => [r, await top(r)] as const)));
+  a.diary.set({ on: true, there: true });
+  a.chats.push({ ...bread(10), project: 'The Marigold', projectId: 'boat-key' });
+  const usual = a.answers.of;
+  a.answers.of = (x) => (x.text.includes('You sort passages') ? place(x, { topic: 1, subtopic: 1 }) : usual(x));
+  a.clock.now = at(10, '23:31');
+  await a.diary.tick();
+  assert.equal(a.diary.view().days[0].state, 'written');
+  const hull = await top(HULL);
+  for (const line of before.get(HULL)!.split('\n')) if (!line.startsWith('milo-text')) assert.ok(hull.split('\n').includes(line), line);
+  assert.match(hull, /\[\[Diary\/2026-12#Thursday, 10 December 2026\|/);
+  // Its day is older than those of the import, so it stands before them.
+  assert.ok(hull.indexOf('## Why my bread') < hull.indexOf('## Sanding the hull'));
+  const month = await top('Diary/2026-12.md');
+  assert.match(month, /---\n\[\[Diary\/2031-03\|March 2031\]\] →\n\n# December 2026/);
+  assert.match(await top('Diary/2031-03.md'), /---\n← \[\[Diary\/2026-12\|December 2026\]\]\n\n# March 2031/);
+  const boat = await top('Projects/The Marigold.md');
+  assert.match(boat, /How it stood then:\n\nThe left side is finished\./);
+  assert.match(boat, /## Thursday, 10 December 2026\n[\s\S]*## Tuesday, 4 March 2031/);
+  assert.match(await top(START), /The Marigold\]\]: 5 passages, last on 10 Dec 2026/);
+  await assert.rejects(a.note(PAGE), 'nothing in Milo’s own folder but the copies of the chats');
+  // A page that Milo cannot tell is never doubled: the passage waits.
+  await writeFile(path.join(a.root, HULL), hull.replace(/milo-text.*\n/, ''));
+  a.chats.push({ ...bread(11), id: 'two' });
+  a.answers.of = (x) => (x.text.includes('You sort passages') ? place(x, { topic: 'Wooden boats', subtopic: 'Hull and varnish' }) : usual(x));
+  a.clock.now = at(11, '23:31');
+  await a.diary.tick();
+  const [d] = a.diary.view().days;
+  assert.equal(d.state, 'part');
+  assert.match(d.why, /“Topics\/Wooden boats\/Hull and varnish” in your vault is not one/);
+  assert.equal(await top(HULL), hull.replace(/milo-text.*\n/, ''));
+});
+
+test('a project with eight passages gets its own page, and the old heading leads there', async (t) => {
+  const a = await make(t);
+  a.diary.set({ on: true });
+  for (let d = 10; d < 18; d++) {
+    a.chats.push({ ...bread(d), id: `bread${d}` });
+    a.clock.now = at(d, '23:31');
+    await a.diary.tick();
+  }
+  const own = await a.note('Projects/Bakery story.md').catch(() => a.note('Projects/Bakery.md'));
+  assert.equal(own.match(/^## \w+, \d+ December 2026$/gm)!.length, 8);
+  assert.match(await a.note('Topics/Cooking/Cooking.md'), /## Projects\n\n- \[\[Milo\/Projects\/Bakery[^\n]*\n\n## Smaller projects\n\n### Bakery\n\nIt has its own page now: /);
+  assert.match(await a.note('Start here.md'), /Bakery\]\]: 8 passages, last on 17 Dec 2026/);
+  assert.match(await a.note(PAGE), /\n8 passages: /);
 });
 
 test('pieces, names of messages and what counts as the user’s hand', () => {

@@ -136,6 +136,9 @@ export function renderLearned(json, ctx) {
     linkBox(json, [...(json.days || []).map(d => link(at.day(d), shortDay(d))), ...(json.projects || []).map(n => link(at.project(n), cleanName(n)))], say)], problems)
 }
 
+// The building blocks, for other ways to lay out the same notes (the topic pages)
+export const kit = { link, box, day, top, base, finish, blocks, short, open, linkBox, chart, safe, autoLink, line }
+
 // ---------- Small slips of free models, put right without asking again. source: the text of the chats
 const THEY = { he: 'they', she: 'they', him: 'them', his: 'their', her: 'their', himself: 'themselves', herself: 'themselves' }, ARE = { is: 'are', was: 'were', has: 'have', does: 'do', "'s": "'re", '’s': '’re' }
 export const they = t => t.replace(/\b(he|she|him|his|her|himself|herself)\b(?:( )(is|was|has|does)\b|('s|’s)(?!\w))?/gi, (all, word, gap, verb, short) => {
