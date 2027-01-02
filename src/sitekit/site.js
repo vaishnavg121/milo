@@ -14,6 +14,8 @@ window.site3d = (plan) => {
   for (const s of sections) if (!s.querySelector('.say') && s.textContent.trim()) { const say = document.createElement('div'); say.className = 'say'; say.append(...s.childNodes); s.append(say); }
   const canvas = document.createElement('canvas');
   canvas.id = 'scene'; canvas.setAttribute('aria-hidden', 'true'); document.body.prepend(canvas);
+  /* The colour of the room lies behind the scene, so words hold before it is drawn and where it never is. */
+  const room = document.createElement('div'); room.id = 'room'; room.setAttribute('aria-hidden', 'true'); if (plan.place !== 'air') room.style.backgroundColor = plan.color || '#5f484f'; document.body.prepend(room);
   if (!sections.length) console.error('site3d: no section has data-scene, so there is nothing to scroll through.');
   if (plan.objects?.length > 1 && ['hills', 'dunes'].includes(plan.place)) console.error('site3d: several objects stand on a table, on open ground, in the air or on the sea, not among hills.');
   /* Values for phones written beside the sections instead of inside them mean the same. */

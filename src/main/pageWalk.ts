@@ -117,6 +117,12 @@ async function pixels(image: NativeImage): Promise<Pixels> {
   const real = nativeImage.createFromBuffer(image.toPNG());
   return { data: real.toBitmap(), ...real.getSize() };
 }
+/** One colour all over: nothing is drawn yet. */
+export function flat({ data }: Pixels): boolean {
+  let least = 255, most = 0;
+  for (let i = 0; i < data.length; i += 4) { const v = (data[i] + data[i + 1] + data[i + 2]) / 3; least = Math.min(least, v); most = Math.max(most, v); }
+  return most - least < 12;
+}
 /** Several pictures as one, four beside each other. */
 async function sheet(all: NativeImage[], size: Size): Promise<Buffer> {
   const { nativeImage } = await import('electron');
@@ -145,6 +151,18 @@ export async function walk({ window, run, until }: Tools, size: Size): Promise<{
     const down = stops === 1 ? 0 : Math.round((i / (stops - 1)) * 100);
     await run(`(() => { const e = ${SCROLLER}; e.scrollTo({ top: (e.scrollHeight - e.clientHeight) * ${down / 100}, behavior: 'instant' }); })()`);
     await pause(900);
+    // The ready 3D scene alone, for computers that cannot draw it. Its first frame can take a while, and an empty one tells nothing.
+    const kit = i ? '' : await run<string>("document.documentElement.classList.contains('no-3d') ? '' : document.querySelector('#scene') && document.querySelector('link[href$=\"site3d.css\"]')?.href || ''");
+    if (kit) {
+      const alone = await web.insertCSS('*, *::before, *::after { transition: none !important; } ::-webkit-scrollbar { display: none !important; } body > *:not(#scene) { visibility: hidden !important; } body > *:not(#scene) * { visibility: hidden !important; }', { cssOrigin: 'user' });
+      for (let n = 0; n < 12 && !ground && Date.now() < until; n++) {
+        await pause(n ? 400 : 150);
+        const picture = await web.capturePage();
+        if (!flat(await pixels(picture.resize({ width: 160 })))) ground = { beside: kit, picture: picture.toJPEG(80) };
+      }
+      await web.removeInsertedCSS(alone);
+      await pause(150);
+    }
     const shot = await web.capturePage();
     if (shot.isEmpty()) continue;
     shots.push(shot);
@@ -156,14 +174,6 @@ export async function walk({ window, run, until }: Tools, size: Size): Promise<{
     await pause(120);
     const bare = await pixels(await web.capturePage());
     await web.removeInsertedCSS(css);
-    // The ready 3D scene alone, for computers that cannot draw it.
-    const kit = i ? '' : await run<string>("document.documentElement.classList.contains('has-3d') ? document.querySelector('link[href$=\"site3d.css\"]')?.href || '' : ''");
-    if (kit) {
-      const alone = await web.insertCSS('body > *:not(#scene) { visibility: hidden !important; } body > *:not(#scene) * { visibility: hidden !important; }', { cssOrigin: 'user' });
-      await pause(120);
-      ground = { beside: kit, picture: (await web.capturePage()).toJPEG(80) };
-      await web.removeInsertedCSS(alone);
-    }
     // Words of one bar and one colour are one fault, and it says where they stand.
     const hard = hardToRead(lines, bare, size.width);
     for (const w of hard) {
@@ -207,6 +217,19 @@ export async function gentler({ window, run, open, until }: Tools): Promise<stri
     await open();
     await pause(1500);
     const left = await run<{ words: number; errors: string[] }>('({ words: document.body.innerText.trim().length, errors: window.__miloErrors || [] })');
+    // The words also have to hold on what stands there instead of the scene.
+    const pale = new Set<string>();
+    for (const part of [0, 0.3, 0.6]) {
+      if (Date.now() > until - 3000) break;
+      await run(`(() => { const e = ${SCROLLER}; e.scrollTo({ top: (e.scrollHeight - e.clientHeight) * ${part}, behavior: 'instant' }); })()`);
+      await pause(700);
+      const lines = await run<Line[]>(LINES), css = await window.webContents.insertCSS(BARE, { cssOrigin: 'user' });
+      await pause(120);
+      const bare = await pixels(await window.webContents.capturePage());
+      await window.webContents.removeInsertedCSS(css);
+      for (const w of hardToRead(lines, bare, await run<number>('innerWidth'))) pale.add(w.words);
+    }
+    if (pale.size) faults.push(`On a computer without 3D, ${[...pale].slice(0, 4).map((w) => `“${w}”`).join(', ')} ${pale.size > 1 ? 'are' : 'is'} hard to read on what stands there instead of the scene.`);
     await tools.sendCommand('Page.removeScriptToEvaluateOnNewDocument', { identifier });
     if (left.errors.length || left.words < 40) faults.push(`On a computer without 3D the page breaks: ${left.errors[0]?.slice(0, 200) || 'hardly any words are left'}. It needs a picture or a calm ground instead.`);
   } finally {

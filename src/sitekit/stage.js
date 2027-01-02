@@ -41,7 +41,7 @@ export function stage({ canvas, sections, rows, make, draw, onFail }) {
     /* Too slow for a while: fewer pixels, and the picture stays the same. */
     if (dt < 0.1) { counted++; slow += dt; }
     if (counted === 45) {
-      if (slow / counted > 0.024 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.8); size(); }
+      if (slow / counted > 0.024 && ratio > 0.7) { ratio = Math.max(0.7, ratio * 0.8); size(); try { draw(world, now, time / 1000, 0, calm.matches); } catch (e) { return fail(e); } }
       counted = slow = 0;
     }
     if (moving || (alive && !calm.matches)) wake(); else last = 0;
@@ -49,7 +49,8 @@ export function stage({ canvas, sections, rows, make, draw, onFail }) {
   const wake = () => { if (!raf && !dead) raf = requestAnimationFrame(frame); };
   size(); aim(); Object.assign(now, goal);
   addEventListener('scroll', () => { aim(); wake(); }, { passive: true });
-  new ResizeObserver(() => { if (!dead) { size(); aim(); wake(); } }).observe(canvas);
+  /* A new size empties the canvas, so it is drawn again at once and never flashes. */
+  new ResizeObserver(() => { if (!dead) { size(); aim(); cancelAnimationFrame(raf); frame(performance.now()); } }).observe(canvas);
   document.addEventListener('visibilitychange', () => { last = counted = slow = 0; wake(); });
   calm.addEventListener('change', () => { aim(); wake(); });
   wake();
