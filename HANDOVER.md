@@ -61,13 +61,13 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.68** (published). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.69** (not published yet; a.68 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
 | `main` and the public download | 0.11.0-stage-a.68 (PR 82, merge `26a0bbb`), Windows `v0.11.0-stage-a.68`, 234,567,642 bytes, SHA-256 `6AF86C5A…4C082F`, downloaded again and identical. `README.md` links to it. |
 | Phone app | `phone-v0.1.299`, built from `26a0bbb`; package, version and signing key checked. |
-| Next to publish | One version, a.69, from the newest branch. The owner sees pictures of the second brain first. |
+| Next to publish | One version, a.69, from the newest branch. The owner said yes to the pictures of the second brain on 2 January; it goes out when all tests pass. |
 | Newest work | Branch `claude/second-brain`. It holds everything below. |
 
 ### The chain of branches
@@ -80,7 +80,7 @@ Each one stands on the one before. What comes after a.68 is one later version, m
 | `claude/skill-kinds` | One leading guide for each of 38 kinds of work, and what decides when guides clash (FEATURES.md 10) | A real project. May Anthropic's guides for PowerPoint, Word and PDF be used although scanners warn? That is the owner's choice. |
 | `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished, lamps stay dark, its booking form not tried yet). |
 | `claude/reel-reader` | A reader for public reels without an account, as an optional download | An agent that uses it in a real project. |
-| `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | The owner's look at the pictures. The next steps below. |
+| `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | A real vault and a real phone. The next steps below. |
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
 
@@ -104,7 +104,7 @@ For every finished version: raise it, run the tests, merge with a normal merge c
 
 ### Waiting for the owner
 
-- Their word on the websites and on the pictures of the second brain (sent on 2 January 2027).
+- Their word on the websites.
 - May Anthropic's guides for PowerPoint, Word and PDF be used?
 - A key of ElevenLabs, entered in Milo's settings, never in a chat.
 - At least 15 GB free on drive C: before the next big download (a video model of 9.3 GB, other picture models).
