@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- **Paste the link of a public post into any chat.** Milo reads it without an account and gives it to the agent: LinkedIn, X, Instagram, Threads, Facebook, YouTube, Bluesky and more. In Work and Milo mode agents also see its pictures and hear its film. When a site says no, Milo says so.
+
 ## 0.11.0-stage-a.70
 
 - **Connect Obsidian in a few steps.** “Connect Obsidian” in the second brain leads you through it: choose your vault, choose the folders for the picture, and, apart from those, the folders that agents may read.

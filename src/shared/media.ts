@@ -115,7 +115,7 @@ export const LICENCE_NOTE: Partial<Record<MediaPart, string>> = {
 /** 155 MB, 6.7 GB. */
 export const inBytes = (bytes: number) => (bytes >= 5e8 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
 /** Tools whose work can take minutes, and the one that waits for it. */
-export const SLOW_TOOLS = ['make_picture', 'make_video', 'make_music', 'make_effect', 'look_at_material', 'make_film', 'read_reel'];
+export const SLOW_TOOLS = ['make_picture', 'make_video', 'make_music', 'make_effect', 'look_at_material', 'make_film', 'read_reel', 'read_post'];
 export const WAIT_TOOL = 'wait_for_media';
 /** For the user's own films, recordings and pictures. */
 export const LOOK_TOOL = 'look_at_material', FILM_TOOL = 'make_film';
