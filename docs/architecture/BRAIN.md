@@ -58,7 +58,8 @@ filter alone is not enough: the first 50 facts also wait for the user's yes, and
 
 `facts.ts` keeps them in a file of its own. A fact waits, is open, or was refused; a refused one does not come back. A yes counts for exactly that sentence, there is none for several at once,
 and it can be taken back. A key, a password or an ID number is never written down, not even as held back. Agents get the sentence and its day, never the note or the subject, because a subject can be a name.
-They are not told that something was held back. The filter looks again at every reading, so a stricter one also counts for what is open already.
+They are not told that something was held back. `factMaker.ts` asks for facts after the diary of a day, by the same
+models that may read the diary's chats. It reads only messages that the user wrote: what an assistant, a website or a file said can't become a lasting fact. The filter looks again at every reading, so a stricter one also counts for what is open already.
 
 ## Checked, and not
 

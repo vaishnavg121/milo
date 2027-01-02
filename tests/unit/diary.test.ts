@@ -39,7 +39,7 @@ const LEARNED = { inShort: ['Hot water kills yeast'], blocks: [{ p: 'Claude expl
 const place = (a: Asked, spot: object = { topic: 'Cooking', subtopic: 'Bread' }) => ({ parts: [...a.text.matchAll(/^PASSAGE (\d+)/gm)].map(([, i]) => ({ n: Number(i), ...spot, text: 'My bread came out flat, and cooler water repaired it.', from: ['m1'] })) });
 const PROJECT = { state: 'My bakery. The bread rises now.', inShort: ['Water at 35 °C works'], todo: ['Bake again on Sunday'], chart: null, blocks: [{ p: 'At first my bread was flat, and cooler water repaired it.', from: ['m1'] }] };
 
-async function make(t: TestContext) {
+async function make(t: TestContext, facts?: { on: () => boolean; offer: (found: { text: string; subject: string; day: string; note: string }[]) => unknown }) {
   const root = await madeUpVault();
   const home = await mkdtemp(path.join(tmpdir(), 'milo-diary-'));
   const repo = new Repository(':memory:');
@@ -54,7 +54,7 @@ async function make(t: TestContext) {
     projects: () => projects, chats: inside, open: async () => {}, changed: () => {}, writeMs: 60_000,
   });
   const diary = new Diary(repo, {
-    vault, chats: inside, clean: (s) => s.replace('hunter2', '[removed]'), label: () => 'Claude', room: path.join(home, 'room'), projects: { set: () => {} }, forget: () => {}, changed: () => {}, now: () => clock.now,
+    vault, chats: inside, clean: (s) => s.replace('hunter2', '[removed]'), label: () => 'Claude', room: path.join(home, 'room'), projects: { set: () => {} }, forget: () => {}, changed: () => {}, now: () => clock.now, facts,
     think: (async (_chat: string, options: any, title: string, text: string, schema: ZodType<any>, wrong: (a: any) => string) => {
       assert.deepEqual([options.free, options.share, options.reads, options.picker], [true, false, 'strict', 'milo']);
       asked.push({ title, text });
@@ -269,6 +269,29 @@ test('a project with eight passages gets its own page, and the old heading leads
   assert.match(await a.note('Topics/Cooking/Cooking.md'), /## Projects\n\n- \[\[Milo\/Projects\/Bakery[^\n]*\n\n## Smaller projects\n\n### Bakery\n\nIt has its own page now: /);
   assert.match(await a.note('Start here.md'), /Bakery\]\]: 8 passages, last on 17 Dec 2026/);
   assert.match(await a.note(PAGE), /\n8 passages: /);
+});
+
+test('facts for agents are looked for only while they are switched on, and only in the user’s own words', async (t) => {
+  const facts = { is: false, got: [] as { text: string; subject: string; day: string; note: string }[], on: () => facts.is, offer: (f: { text: string; subject: string; day: string; note: string }[]) => void facts.got.push(...f) };
+  const a = await make(t, facts);
+  const usual = a.answers.of;
+  let tries = 0;
+  a.answers.of = (q) => (q.title === 'Looks for facts' ? { facts: [{ text: tries++ ? 'Likes short answers in plain words' : 'The user is a baker', from: 'm1' }] } : usual(q));
+  a.diary.set({ on: true });
+  a.chats.push(bread(10));
+  a.clock.now = at(10, '23:31');
+  await a.diary.tick();
+  assert.ok(!a.asked.some((q) => q.title === 'Looks for facts'));
+  facts.is = true;
+  a.chats[0] = { ...bread(11), id: 'bread2' };
+  a.clock.now = at(11, '23:31');
+  await a.diary.tick();
+  const asked = a.asked.filter((q) => q.title === 'Looks for facts');
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].text, /The bread came out flat again/);
+  assert.doesNotMatch(asked[0].text, /above 55/, 'what an assistant said is not read for facts');
+  assert.deepEqual(facts.got, [{ text: 'Likes short answers in plain words', subject: 'Cooking', day: '2026-12-11', note: facts.got[0].note }]);
+  assert.match(facts.got[0].note, /Topics\/Cooking\/Bread/);
 });
 
 test('pieces, names of messages and what counts as the user’s hand', () => {

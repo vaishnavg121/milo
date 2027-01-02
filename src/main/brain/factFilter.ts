@@ -78,7 +78,8 @@ const WORK = new Set(
 
 const MONTH = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 /** A fact says how the user works. Every one begins like this. */
-const BEGINS = /^(?:Wants|Prefers|Likes|Dislikes|Uses|Avoids|Needs|Asks|Writes|Builds|Learns|Knows|Works|Tests|Reads|Keeps|Starts|Plans|Designs|Codes|Makes|Studies|Checks|Reviews|Chooses|Expects|Values) /;
+export const ABOUT_BEGINS = ['Wants', 'Prefers', 'Likes', 'Dislikes', 'Uses', 'Avoids', 'Needs', 'Asks', 'Writes', 'Builds', 'Learns', 'Knows', 'Works', 'Tests', 'Reads', 'Keeps', 'Starts', 'Plans', 'Designs', 'Codes', 'Makes', 'Studies', 'Checks', 'Reviews', 'Chooses', 'Expects', 'Values'];
+const BEGINS = new RegExp(`^(?:${ABOUT_BEGINS.join('|')}) `);
 
 const real = (n: string) => Number(n) <= 100;
 /** null: it may go to agents. `secrets` says whether Milo's rules for keys found one. */
