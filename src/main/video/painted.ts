@@ -25,7 +25,7 @@ export const VIEWS = {
   half: { about: 'from the waist up', tags: 'upper body', begin: 'Medium shot from the waist up.', uses: ['head', 'clothes'] },
   whole: { about: 'the whole figure', tags: 'full body, dynamic angle', begin: 'Full shot.', uses: ['head', 'clothes'] },
   behind: { about: 'seen from behind, what they look at in front of them', tags: 'from behind, scenery', begin: 'Shot from behind, the face is not seen, the view in front of them opens wide.', uses: ['head', 'clothes'] },
-  far: { about: 'the place, people tiny or not there', tags: 'scenery, very wide shot', begin: 'Very wide shot, the landscape fills the picture, every figure is tiny.', uses: ['who'] },
+  far: { about: 'the place, people tiny or not there', tags: 'scenery, very wide shot', begin: 'Very wide shot, the landscape fills the picture, every figure is tiny.', uses: ['who', 'clothes'] },
 } as const;
 type View = keyof typeof VIEWS;
 
@@ -57,7 +57,7 @@ Answer with one JSON object and nothing else:
 {
   "manner": "${Object.entries(MANNERS).map(([k, m]) => `${k} (${m.about})`).join(', ')}",
   "place": "where and when it happens, in one line of English: landscape or room, season, time of day, light",
-  "people": [{ "name": "one short invented first name", "who": "three to six words: a girl of seventeen", "head": "10 to 20 words that a painter needs to draw the same face each time: length, colour and cut of the hair, colour of the eyes, and one thing at the head or neck that is always recognized, such as a white scarf", "clothes": "8 to 20 words: each piece of clothing with its plain colour and no pattern, and what they always carry" }]
+  "people": [{ "name": "one short invented first name", "who": "three to six words: a girl of seventeen", "head": "10 to 20 words that a painter needs to draw the same face each time: length, colour and cut of the hair, colour of the eyes, and one thing at the head or neck that is always recognized, such as a white scarf", "clothes": "8 to 20 words: each piece of clothing with its plain colour and no pattern, and what they always carry or ride, with its colour" }]
 }
 At most four people or creatures, only those who are seen, the most important one first. An empty list when nobody is. All of them are invented: no real person, no figure from a film, a series or a game, and no name of an artist, a studio or a work anywhere. Everybody is fully dressed.`;
 
@@ -132,7 +132,7 @@ export const PAINTED_LAYOUT = (people: string[], least = 1) => `The arrangement:
 { "layout": "painted", "title": "", "shots": [{ "view": "face", "picture": "…", "camera": "in", "weather": "none", "hit": "none", "way": 0, "on": "…" }] }
 - "shots": ${least} to ${MOST_SHOTS} painted pictures after one another with straight cuts. In a quiet scene each stays for two to three and a half seconds. A fight has four to six: the eyes or the stance, somebody rushes, the blow, the moment it lands, and how it is quiet afterwards.
 - "view": ${Object.entries(VIEWS).map(([k, x]) => `${k} (${x.about})`).join(', ')}. Never the same twice in a row. A good scene goes from far to near or from near to far: a hand or a thing, then the face that reacts, then where it is.
-- "picture": 20 to 60 words in English for the painter, who sees nothing but this. Begin with the angle (from below, from above, from the side), then who does what and with which face, what is in front and what is behind, and the light. One moment, one action, nobody twice, and only what fits into the view: no boots in a face. ${people.length ? `Call people only by their names (${people.join(', ')}): Milo puts in how they look, so never describe their hair or clothes. In a thing or far view a name becomes only “a girl” or the like.` : 'Nobody is in this film.'} Hands and feet are hard to paint: show them only where they matter. No writing, no screens with words, no film titles, no names of artists, studios or works.
+- "picture": 20 to 60 words in English for the painter, who sees nothing but this. Begin with the angle (from below, from above, from the side), then who does what and with which face, what is in front and what is behind, and the light. One moment, one action, nobody twice, and only what fits into the view: no boots in a face. ${people.length ? `Call people only by their names (${people.join(', ')}): Milo puts in how they look, so never describe their hair or clothes. In the view thing a name becomes only “a girl” or the like.` : 'Nobody is in this film.'} Hands and feet are hard to paint: show them only where they matter. No writing, no screens with words, no film titles, no names of artists, studios or works.
 - "camera": in or out (slowly nearer or back), left, right, up or down (travels), push (fast, then holds; for a sudden moment), still.
 - "weather": ${WEATHERS.join(', ')}: it falls in front of the picture, so it must suit the place and stay the same while the place does.
 - "hit": none; dash (somebody rushes, with lines of speed); slash (a blade or a beam goes through); impact (something is hit, the picture turns black and white for a blink and shakes). Only for real action. "way": where it goes in degrees: 0 to the right, 90 down, 180 to the left.

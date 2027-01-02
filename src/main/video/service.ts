@@ -1,3 +1,5 @@
+import type { ElevenView } from '../../shared/media';
+import { creditsFor } from '../media/eleven';
 import { randomUUID, createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, open as openFile, readdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -12,7 +14,7 @@ import type { AutoOptions } from '../../shared/auto';
 import { projectFolderName } from '../../shared/conversationProject';
 import type { VoiceId } from '../../shared/media';
 import { SKILL_LIMITS, skillId, type SkillText } from '../../shared/skills';
-import { VIDEO_CLIPS, VIDEO_LIMITS, isActor, isDeep, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type VideoLook, type VideoMix, type VideoStyle, type VideoClips, type VideoWork } from '../../shared/videos';
+import { VIDEO_CLIPS, VIDEO_LIMITS, isActor, isDeep, isPaid, type Video, type VideoScene, type VideoShape, type VideoKind, type VideosView, type VideoTune, type VideoTurn, type VideoVoice, type PaidVoice, type VideoLook, type VideoMix, type VideoStyle, type VideoClips, type VideoWork } from '../../shared/videos';
 import type { RoutineModels } from '../../shared/routines';
 import { Wait, type AutoService } from '../autoService';
 import type { ConversationProjects } from '../conversationProjects';
@@ -69,7 +71,7 @@ type Deps = {
   /** For looking facts up. */
   fetch?: Parameters<typeof lookUp>[1];
   /** The voice of this computer, or null when it is not here. */
-  speak: { ready: () => boolean; say: (text: string, voice: VoiceId, signal: AbortSignal) => Promise<Spoken>; /** The voice that takes directions. */ acts: () => boolean; act: (text: string, who: 'woman' | 'man', how: string, signal: AbortSignal, seed: number) => Promise<Spoken> };
+  speak: { /** Voices that cost the user's credits. */ paid?: () => ElevenView | null; pay?: (text: string, voice: string, around: { before?: string; after?: string }, signal: AbortSignal) => Promise<Spoken & { heard: Heard[] }>; ready: () => boolean; say: (text: string, voice: VoiceId, signal: AbortSignal) => Promise<Spoken>; /** The voice that takes directions. */ acts: () => boolean; act: (text: string, who: 'woman' | 'man', how: string, signal: AbortSignal, seed: number) => Promise<Spoken> };
   /** Which word is spoken when, from a model that listens. Null when it is not here. */
   hear: { ready: () => boolean; words: (sound: Spoken) => Promise<Heard[]> };
   /** The size of a picture, or null when it is none. */
@@ -142,9 +144,9 @@ export class VideoService {
   }
   view(): VideosView {
     return {
-      videos: [...this.all.values()].map(({ chatId: _chat, kept: _kept, lookRev: _look, lanes: _lanes, past, ...v }) => ({ ...v, back: past?.at(-1)?.text ?? null, folder: this.folder(this.all.get(v.id)!), old: Boolean(v.film) && v.state !== 'done' })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      videos: [...this.all.values()].map(({ chatId: _chat, kept: _kept, lookRev: _look, lanes: _lanes, past, ...v }) => ({ ...v, unspoken: this.unspoken(this.all.get(v.id)!), back: past?.at(-1)?.text ?? null, folder: this.folder(this.all.get(v.id)!), old: Boolean(v.film) && v.state !== 'done' })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
       looks: this.looks(), learning: this.learning,
-      editor: Boolean(this.deps.editor()), blender: Boolean(this.deps.blender?.()), clips: this.deps.editor() ? this.deps.clips?.by() ?? [] : [], painters: this.deps.paint?.by() ?? [], speech: this.deps.speak.ready(), acts: this.deps.speak.acts(), listens: this.deps.hear.ready(),
+      editor: Boolean(this.deps.editor()), blender: Boolean(this.deps.blender?.()), clips: this.deps.editor() ? this.deps.clips?.by() ?? [] : [], painters: this.deps.paint?.by() ?? [], speech: this.deps.speak.ready(), acts: this.deps.speak.acts(), eleven: this.deps.speak.paid?.() ?? null, listens: this.deps.hear.ready(),
     };
   }
   /** A file that the page shows: only pictures of scenes and the finished film. */
@@ -235,7 +237,8 @@ export class VideoService {
     this.hide(chatId);
     const v: Own = {
       id: randomUUID(), chatId, name: idea.split('\n')[0].slice(0, 48), idea, shape, length, models, kind, style: learned ? learned.style : style, ...(blender ? { blender } : {}), ...(learned ? { learned, turn: learned.turn, tweak: { move: learned.move } } : {}),
-      voice: last?.voice || 'michael', music: learned?.music || 'steady', captions: last?.captions ?? true, sounds: last?.sounds ?? true,
+      // A voice that costs money is chosen for each video anew.
+      voice: last && !isPaid(last.voice) ? last.voice : 'michael', music: learned?.music || 'steady', captions: last?.captions ?? true, sounds: last?.sounds ?? true,
       look: learned?.look || '', description: '', scenes: [], pictures: [], talk: [], state: 'new', work: null, problem: '', createdAt: (this.deps.now?.() ?? new Date()).toISOString(), kept: {}, lookRev: 0,
     };
     await this.makeFolder(v);
@@ -767,11 +770,15 @@ export class VideoService {
   /** The voice that is wished for, or the nearest one that is on this computer. */
   private voice(v: Own): VideoVoice {
     const { ready, acts } = this.deps.speak;
+    if (isPaid(v.voice)) return this.deps.speak.paid?.() ? v.voice : ready() ? 'michael' : 'none';
     if (isActor(v.voice)) return acts() ? v.voice : ready() ? (v.voice === 'man' ? 'michael' : 'heart') : 'none';
     return v.voice !== 'none' && ready() ? v.voice : 'none';
   }
+  /** What a scene's voice was made from. A paid one is never spoken again because something else changed on this computer. */
+  private spokenAs = (s: VideoScene, voice: VideoVoice) => hash(s.say, voice, !isPaid(voice) && this.deps.hear.ready(), ...(isActor(voice) ? [s.act || ''] : []));
+  private unspoken = (v: Own) => (isPaid(v.voice) ? v.scenes.reduce((sum, s) => sum + (v.kept[s.id]?.voice === this.spokenAs(s, v.voice) ? 0 : creditsFor(s.say)), 0) : 0);
   /** One scene in words. A voice that acts gets more than one try, and the one that is understood best stays. */
-  private async spoken(s: VideoScene, voice: Exclude<VideoVoice, 'none'>, signal: AbortSignal): Promise<{ sound: Spoken; heard: Heard[] }> {
+  private async spoken(s: VideoScene, voice: Exclude<VideoVoice, 'none' | PaidVoice>, signal: AbortSignal): Promise<{ sound: Spoken; heard: Heard[] }> {
     const hears = this.deps.hear.ready();
     let best: { sound: Spoken; heard: Heard[]; clear: number } | null = null;
     for (const seed of isActor(voice) && hears ? SEEDS : SEEDS.slice(0, 1)) {
@@ -789,18 +796,24 @@ export class VideoService {
     const parts = path.join(this.root(v), 'parts');
     const voice = this.voice(v);
     const mute = voice === 'none';
+    if (isPaid(voice)) {
+      const needs = this.unspoken(v), left = this.deps.speak.paid?.()?.left ?? 0;
+      if (needs > left) throw Error(`These words cost about ${needs.toLocaleString('en')} credits at ElevenLabs, and ${left.toLocaleString('en')} are left. Choose another voice, or shorten the words.`);
+    }
     for (const [i, s] of v.scenes.entries()) {
       signal.throwIfAborted();
       this.step(v, { kind: 'voice', text: mute ? 'Measures the words' : 'Speaks the words', done: i, all: v.scenes.length });
       const kept = (v.kept[s.id] ??= {});
-      const wanted = hash(s.say, voice, this.deps.hear.ready(), ...(isActor(voice) ? [s.act || ''] : []));
+      const wanted = this.spokenAs(s, voice);
       const file = path.join(parts, `${s.id}.wav`);
       if (kept.voice !== wanted || (!mute && s.say && !existsSync(file))) {
         await rm(file, { force: true });
         let long = Math.max(s.say ? 2.6 : v.style === 'painted' ? 4.6 : 2.6, wordsIn(s.say) / PACE);
         let words: Said[] = timed(s.say, [], long);
         if (!mute && s.say) {
-          const { sound, heard } = await this.spoken(s, voice, signal);
+          const { sound, heard } = isPaid(voice)
+            ? await this.deps.speak.pay!(s.say, voice.slice(7), { before: v.scenes[i - 1]?.say, after: v.scenes[i + 1]?.say }, signal).then((x) => ({ sound: x, heard: x.heard }))
+            : await this.spoken(s, voice, signal);
           if (!sound.samples.length) throw Error(`The voice found nothing to say in “${s.title}”.`);
           await writeFile(file, wav(sound.samples, sound.rate, 1));
           long = sound.samples.length / sound.rate;

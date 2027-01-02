@@ -3,6 +3,17 @@
 Milo makes short videos (20 to 90 seconds) that explain or show something: moving letters, drawings, charts and the
 user's own pictures, with a voice, captions, music and small sounds. Everything but the writing happens on the user's computer.
 
+## Voices of ElevenLabs
+
+A choice beside Milo's own free voices, which stay the standard. The user pastes a key of their own in Settings > AI & Agents (`media.eleven`, kept encrypted, never given to agents).
+`eleven.ts` asks for the voices, the credits that are left, and the sound with the moment of each letter, so nothing has to listen to it. Rules:
+
+- Only the user picks such a voice (`isPaid`), for each video anew. A model that changes a video cannot, and a new video starts with a free voice.
+- Before the scenes are drawn or filmed, the page says what the words cost (`unspoken`, one credit for each letter) and how many credits are left. With too few, nothing is sent.
+- A scene is spoken again only when its words or the voice change.
+- The words go to ElevenLabs. On its free plan the film is not for business and has to name elevenlabs.io; the page says so.
+- Their MCP server signs in only programs that ElevenLabs can look up online, and hands back links that end after two hours. So Milo uses the plain interface (checked 2027-01-02).
+
 ## The steps
 
 | Step | Who | The user |

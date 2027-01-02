@@ -123,10 +123,16 @@ export const QUIET_TOOLS = [WAIT_TOOL, LOOK_TOOL];
 /** Waiting changes nothing, so nobody is asked about it in Work. */
 export const onlyWaits = (server: string, tool: string) => server === `milo-${MEDIA}` && QUIET_TOOLS.includes(tool);
 
+/** ElevenLabs: voices that are paid with the credits of the user's own account. Milo never chooses one by itself. */
+export type ElevenVoice = { id: string; name: string };
+export type ElevenView = { voices: ElevenVoice[]; /** The free plan there: no business use, and ElevenLabs has to be named. */ free: boolean; left: number; all: number; again: string | null };
+
 export type MediaView = {
   services: { id: PictureService; connected: boolean }[];
   /** Agnes may make videos for projects that are not private. */
   films: boolean;
+  /** Null: not connected. */
+  eleven: ElevenView | null;
   /** Pictures that are left today at Cloudflare, as far as Milo counted. */
   left: number;
   /** When the free pictures start again. */
@@ -147,8 +153,10 @@ export interface MediaOperations {
   'media.connect': { input: { service: PictureService; key: string; account?: string }; output: MediaView };
   /** Agnes' key for videos, checked and kept encrypted. Null forgets it. */
   'media.video': { input: { key: string | null }; output: MediaView };
+  /** The key of ElevenLabs, checked and kept encrypted. Null forgets it. */
+  'media.eleven': { input: { key: string | null }; output: MediaView };
   'media.forget': { input: { service: PictureService }; output: MediaView };
-  'media.page': { input: { page: PictureService | 'agnes' | 'ffmpeg' | 'music-licence' | 'voices-licence' | 'anime-licence' }; output: void };
+  'media.page': { input: { page: PictureService | 'agnes' | 'elevenlabs' | 'ffmpeg' | 'music-licence' | 'voices-licence' | 'anime-licence' }; output: void };
   /** A model, only after the user's click. */
   'media.download': { input: { part: MediaPart; action: 'start' | 'cancel' }; output: MediaView };
   /** The user's word on what an agent in Work asked for. */

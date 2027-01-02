@@ -42,6 +42,56 @@ export function Key({ service, done, cancel }: { service: PictureService; done: 
   );
 }
 
+/** ElevenLabs: voices for videos with the credits of the user's own account. */
+function Eleven({ view, setView, page }: { view: MediaView; setView: (view: MediaView) => void; page: () => void }) {
+  const [asks, setAsks] = useState(false);
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const e = view.eleven;
+  const send = (value: string | null) => {
+    setBusy(true);
+    setError('');
+    void request('media.eleven', { key: value }).then((v) => (setView(v), setAsks(false), setKey(''))).catch((x: Error) => setError(x.message)).finally(() => setBusy(false));
+  };
+  return (
+    <div className="free-part">
+      <div className="free-part-head"><h3>Voices of ElevenLabs</h3></div>
+      <p className="muted">A choice for the voice of your videos. Milo’s own voices stay the standard: they are free and run on this computer.</p>
+      <div className="free-source">
+        <div className="free-source-head">
+          <div>
+            <h3>ElevenLabs{e && <span className="free-on">Connected</span>}</h3>
+            <p>{e ? `${e.left.toLocaleString()} of ${e.all.toLocaleString()} credits left${e.again ? `, new ones on ${new Date(e.again).toLocaleDateString([], { day: 'numeric', month: 'long' })}` : ''}. Choose the voice in a video, under “Pictures, voice and music”.` : 'Uses the credits of your own account, about one for each letter. Before a video is spoken, Milo says what it costs. The words go to ElevenLabs.'}</p>
+            <p>The free plan there is not for business, and you have to name elevenlabs.io when you publish the film.</p>
+          </div>
+          <div className="free-actions">
+            <Button variant="ghost" onClick={page}><ExternalLink size={14} aria-hidden="true" /> Open ElevenLabs</Button>
+            {!asks && <Button disabled={busy} aria-label={e ? 'Change key for ElevenLabs' : 'Connect ElevenLabs'} onClick={() => setAsks(true)}>{e ? 'Change key' : 'Connect'}</Button>}
+            {e && <Button variant="ghost" disabled={busy} aria-label="Remove the key of ElevenLabs" onClick={() => send(null)}>Remove</Button>}
+          </div>
+        </div>
+        {asks && (
+          <form className="media-key" onSubmit={(x) => { x.preventDefault(); send(key.trim()); }}>
+            <ol>
+              <li>Choose “Open ElevenLabs” above, and sign in or make a free account.</li>
+              <li>Create a key there with Text to Speech, and with reading for Voices and User.</li>
+              <li>Copy it into this field.</li>
+            </ol>
+            <label>Key<input type="password" value={key} onChange={(x) => setKey(x.target.value)} autoComplete="off" spellCheck={false} maxLength={400} required /></label>
+            <small>Milo checks the key with the service and keeps it encrypted on this computer. Agents never see it.</small>
+            <div className="free-actions">
+              <Button type="submit" variant="primary" disabled={busy || !key.trim()} aria-busy={busy}>{busy ? 'Checking…' : 'Connect'}</Button>
+              <Button type="button" variant="ghost" onClick={() => (setAsks(false), setKey(''), setError(''))}>Cancel</Button>
+            </div>
+          </form>
+        )}
+        {error && <p role="alert" className="inline-error">{error}</p>}
+      </div>
+    </div>
+  );
+}
+
 /** Videos at Agnes: its own key, because no other service makes videos for nothing. */
 function Films({ view, setView, page }: { view: MediaView; setView: (view: MediaView) => void; page: () => void }) {
   const [asks, setAsks] = useState(false);
@@ -276,7 +326,7 @@ export function MediaSettings() {
     setError('');
     void work.then(setView).catch((e: Error) => setError(e.message));
   }, [setView]);
-  const page = (to: PictureService | 'agnes' | 'ffmpeg' | 'music-licence' | 'voices-licence' | 'anime-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
+  const page = (to: PictureService | 'agnes' | 'elevenlabs' | 'ffmpeg' | 'music-licence' | 'voices-licence' | 'anime-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
   const cloudflare = view?.services.find((s) => s.id === 'cloudflare')?.connected;
   return (
     <SettingsGroup
@@ -310,6 +360,7 @@ export function MediaSettings() {
         })}
       </div>
       {view && <Films view={view} setView={setView} page={() => page('agnes')} />}
+      {view && <Eleven view={view} setView={setView} page={() => page('elevenlabs')} />}
       <div className="free-part">
         <div className="free-part-head">
           <h3>On this computer</h3>

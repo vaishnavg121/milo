@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RoutineModels } from './routines';
 import type { PlanSkill, SkillText } from './skills';
-import { VOICES, type VoiceId } from './media';
+import { VOICES, type ElevenView, type VoiceId } from './media';
 
 /** Short videos that explain or show something: moving text, pictures and charts, a voice, captions, music and small sounds. */
 export const VIDEO_LIMITS = { all: 60, scenes: 14, pictures: 20, pictureBytes: 20_000_000 } as const;
@@ -35,7 +35,10 @@ export type VideoCue = { cue: (typeof VIDEO_CUES)[number]; at: number };
 
 /** Two of the voices take directions: how each scene is spoken. They are a download of their own. */
 export const VIDEO_ACTORS = { woman: 'A woman who acts the words', man: 'A man who acts the words' } as const;
-export type VideoVoice = VoiceId | keyof typeof VIDEO_ACTORS | 'none';
+/** A voice of ElevenLabs, by its id there. It costs the user's credits, so only the user picks one. */
+export type PaidVoice = `eleven:${string}`;
+export type VideoVoice = VoiceId | keyof typeof VIDEO_ACTORS | PaidVoice | 'none';
+export const isPaid = (v: VideoVoice): v is PaidVoice => v.startsWith('eleven:');
 export const isActor = (v: VideoVoice): v is keyof typeof VIDEO_ACTORS => v in VIDEO_ACTORS;
 
 export type VideoScene = {
@@ -117,11 +120,11 @@ export type Video = {
   film?: { file: string; seconds: number; bytes: number; at: string; rev: number };
   createdAt: string;
 };
-export type VideoShown = Omit<Video, 'chatId'> & { /** The last change that can be taken back, in the words it was asked for. */ back: string | null; folder: string | null; /** Something was changed after the film was made. */ old: boolean };
-export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** Who can make clips now. */ clips?: VideoClips[]; /** Who can paint pictures now, by name. */ painters?: string[]; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
+export type VideoShown = Omit<Video, 'chatId'> & { /** Letters that are still to be spoken, which a paid voice charges for. */ unspoken: number; /** The last change that can be taken back, in the words it was asked for. */ back: string | null; folder: string | null; /** Something was changed after the film was made. */ old: boolean };
+export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** Who can make clips now. */ clips?: VideoClips[]; /** Who can paint pictures now, by name. */ painters?: string[]; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** Voices of ElevenLabs, when its key is here. */ eleven?: ElevenView | null; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
 
 const line = (max: number) => z.string().trim().min(1).max(max);
-export const videoVoiceSchema = z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]) as unknown as z.ZodType<VideoVoice>;
+export const videoVoiceSchema = z.union([z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]), z.string().regex(/^eleven:[A-Za-z0-9]{10,40}$/)]) as unknown as z.ZodType<VideoVoice>;
 export const videoStyleSchema = z.enum(Object.keys(VIDEO_STYLES) as [VideoStyle, ...VideoStyle[]]);
 export const videoClipsSchema = z.enum(['none', ...Object.keys(VIDEO_CLIPS)] as ['none', ...VideoClips[]]);
 export const videoMixSchema = z.strictObject({ voice: z.number().min(-24).max(10).optional(), music: z.number().min(-24).max(10).optional(), effects: z.number().min(-24).max(10).optional(), speed: z.number().min(0.7).max(1.4).optional(), words: z.number().min(0.75).max(1.35).optional() });
