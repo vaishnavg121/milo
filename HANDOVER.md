@@ -112,6 +112,7 @@ sites once, without a model. **Open:** the scanners hold back Anthropic's guides
 the ways of changing between them to choose from, and every page of the settings in order, on the phone first. Built: FEATURES.md 21 “Trying a look”. `settings-pages.spec.ts` opens every page of the computer's settings in three window sizes
 and the walk in `phone.spec.ts` opens every page on the phone; both measure overlaps, cut-off words, edges and the size of buttons, and both pass in dark, light and true black. **Waits for:** the owner's look at the pictures, then the release.
 **Not tested:** a real phone. That Android's own drop-down stays away there is only tried in a browser window.
+Full window tests on 2 January: 203 passed, 9 failed, and after the repairs all 9 pass alone. Real faults among them: Chat, Work and Milo stood up to 8 px beside the middle in windows below about 1200 px, the project's name had no room on small phones (there the light button is now only on Home and in the settings), and rows began 4 px left of the titles on the phone.
 
 **A checking stage, wanted by the owner (2 January 2027):** once the features are in and before the big comparison, Playwright for what Milo does, and CodeRabbit with a security check for the code. CodeRabbit needs the owner, who connects it at GitHub.
 
