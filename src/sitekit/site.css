@@ -41,3 +41,5 @@ body:not(:has(> #scene)) .say { position: static !important; }
 /* Without 3D the first screen shows the scene as a picture, which Milo takes when it looks at the page. */
 .no-3d body::before { content: ''; position: absolute; inset: 0 0 auto; height: 100svh; background: url(ground-desktop.jpg) center / cover; }
 @media (max-width: 699px) { .no-3d body::before { background-image: url(ground-phone.jpg); } }
+/* Words that stood in a frame of the scene, after it. */
+.after .said { box-sizing: border-box; width: 100%; max-width: 880px; margin-inline: auto; padding: clamp(72px, 12vh, 132px) clamp(20px, 5.2vw, 84px) clamp(48px, 9vh, 96px); }

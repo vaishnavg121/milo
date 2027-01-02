@@ -9,7 +9,7 @@ const lum = (c: number[]) => { const f = (v: number) => ((v /= 255) <= 0.04045 ?
 const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 /** How well each line can be read on what really lies behind it. `bare`: the same picture without its words, in blue, green, red, alpha. */
-export function hardToRead(lines: Line[], bare: Pixels, width: number): { words: string; has: number; needs: number }[] {
+export function hardToRead(lines: Line[], bare: Pixels, width: number): { words: string; has: number; needs: number; color: string; fixed?: boolean }[] {
   const k = bare.width / width;
   return lines.flatMap((l) => {
     const c = (l.color.match(/[\d.]+/g) || []).map(Number);
@@ -25,7 +25,7 @@ export function hardToRead(lines: Line[], bare: Pixels, width: number): { words:
     all.sort((x, y) => x - y);
     const has = all[Math.floor(all.length * 0.1)] ?? 21, needs = l.big ? 3 : 4.5;
     // A tenth less than wanted is not worth another round.
-    return has < needs * 0.97 ? [{ words: l.words, has, needs }] : [];
+    return has < needs * 0.97 ? [{ words: l.words, has, needs, color: l.color, fixed: l.fixed }] : [];
   });
 }
 /** Words that pass behind words that stay in place. */
@@ -164,13 +164,18 @@ export async function walk({ window, run, until }: Tools, size: Size): Promise<{
       ground = { beside: kit, picture: (await web.capturePage()).toJPEG(80) };
       await web.removeInsertedCSS(alone);
     }
-    for (const { words, has, needs } of hardToRead(lines, bare, size.width)) faults.add(`On a ${size.name}, ${down}% down the page, “${words}” is hard to read on what lies behind it (contrast ${has.toFixed(1)}, it needs ${needs}).`);
+    // Words of one bar and one colour are one fault, and it says where they stand.
+    const hard = hardToRead(lines, bare, size.width);
+    for (const w of hard) {
+      const same = w.fixed ? hard.filter((o) => o.fixed && o.color === w.color) : [w];
+      if (same[0] === w) faults.add(`On a ${size.name}, ${down}% down the page, ${same.map((o) => `“${o.words}”`).join(', ')} ${same.length > 1 ? 'are' : 'is'} hard to read on what lies behind ${same.length > 1 ? 'them' : 'it'}${w.fixed ? ', in the bar that stays while the page scrolls' : ''} (colour ${w.color}, contrast ${Math.min(...same.map((o) => o.has)).toFixed(1)}, it needs ${w.needs}).`);
+    }
     for (const { name, part, empty } of hidesScene(panels, bare, size)) faults.add(`On a ${size.name}, ${down}% down the page, the panel “${name}” ${empty ? `is empty and covers ${Math.round(part * 100)}% of the window, over the scene or picture behind it. A panel is only as large as its words, or it is not there at all.` : 'covers the whole window, so nothing of the scene or picture behind it is seen.'}`);
     for (const [words, over] of slidesUnder(lines)) faults.add(`On a ${size.name}, ${down}% down the page, “${words}” slides under “${over}”, and both can be seen.`);
   }
   // The same words at several stops are one fault.
   const seen = new Set<string>();
-  const once = [...faults].filter((f) => { const key = f.replace(/\d+% down the page, |covers \d+%|\(contrast.*/g, ''); return !seen.has(key) && seen.add(key); });
+  const once = [...faults].filter((f) => { const key = f.replace(/\d+% down the page, |covers \d+%|\((?:colour|contrast).*/g, ''); return !seen.has(key) && seen.add(key); });
   return { sheet: shots.length > 1 ? await sheet(shots, size) : null, faults: once.slice(0, 6), ground };
 }
 

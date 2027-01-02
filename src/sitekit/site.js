@@ -6,6 +6,9 @@ const ROW = { object: 0, side: 0, up: 0, near: 1, turn: 0, around: 12, high: 9, 
 
 /** site3d(plan): one 3D scene behind the whole page, moved by scrolling. Returns { change, set, turn, on3d }. */
 window.site3d = (plan) => {
+  /* What comes after the scene is no part of it, even when its maker marked it so. */
+  for (const e of document.querySelectorAll('.after[data-scene], .after [data-scene]')) { e.removeAttribute('data-scene'); if (e.id && plan.sections) delete plan.sections[e.id]; }
+  for (const e of document.querySelectorAll('.after .say')) e.classList.replace('say', 'said');
   const root = document.documentElement, sections = [...document.querySelectorAll('[data-scene]')];
   /* Words without their frame get one. */
   for (const s of sections) if (!s.querySelector('.say') && s.textContent.trim()) { const say = document.createElement('div'); say.className = 'say'; say.append(...s.childNodes); s.append(say); }
@@ -45,18 +48,27 @@ window.site3d = (plan) => {
   };
   /* Words stay readable without any panel. Colours that hold on the room stay; others become light or dark, and where
      the room changes too much behind them, its own tone comes in softly from their side. */
-  const rgb = (c) => (c.startsWith('#') ? c.slice(1).replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').match(/../g).map((x) => parseInt(x, 16)) : c.match(/[\d.]+/g).slice(0, 3).map(Number));
-  const bright = (c) => { const [r, g, b] = c.map((x) => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const dot = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  /** Any colour of CSS as [red, green, blue, how solid]. */
+  const rgb = (c) => { dot.clearRect(0, 0, 1, 1); dot.fillStyle = '#000'; dot.fillStyle = c; dot.fillRect(0, 0, 1, 1); const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+  const bright = (c) => { const [r, g, b] = c.slice(0, 3).map((x) => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const against = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   const PALE = [250, 246, 238], DARK = [22, 19, 16];
   const read = () => {
-    const room = rgb(/^#([\da-f]{3}|[\da-f]{6})$/i.test(plan.color || '') ? plan.color : '#5f484f');
+    const room = rgb(plan.color || '#5f484f').slice(0, 3);
     if (plan.place === 'air') return;
+    /* The menu stands on the same room, through its own ground. */
+    for (const bar of document.querySelectorAll('body > header, body > nav')) {
+      if (!['fixed', 'sticky'].includes(getComputedStyle(bar).position)) continue;
+      const [r, g, b, solid] = rgb(getComputedStyle(bar).backgroundColor), on = [0.67, 1.35].map((k) => bright([r, g, b].map((x, n) => x * solid + Math.min(255, room[n] * k) * (1 - solid))));
+      const holds = (c) => Math.min(...on.map((o) => against(c, o))), ink = holds(bright(PALE)) >= holds(bright(DARK)) ? PALE : DARK;
+      for (const e of bar.querySelectorAll('a, span, strong, p, h1, h2')) { e.style.removeProperty('color'); if (rgb(getComputedStyle(e).backgroundColor)[3] < 0.1 && holds(bright(rgb(getComputedStyle(e).color))) < 4.8) e.style.setProperty('color', `rgb(${ink})`, 'important'); }
+    }
     sections.forEach((s, i) => {
       const say = s.querySelector('.say'); if (!say) return;
       const words = [...say.querySelectorAll('*')].filter((e) => !e.closest('a, button, input, select, textarea, svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
       for (const e of [s, ...words]) { e.style.removeProperty('color'); }
-      const hour = Math.min(1, Math.max(0, rows[i].hour)), lit = bright(room) * (1 - 0.3 * Math.min(1, hour * 2)) * (1 - 0.8 * Math.max(0, hour * 2 - 1)), from = lit * 0.45, to = Math.min(1, lit * 1.9);
+      const hour = Math.min(1, Math.max(0, rows[i].hour)), lit = bright(room) * (1 - 0.3 * Math.min(1, hour * 2)) * (1 - 0.8 * Math.max(0, hour * 2 - 1)), from = lit * 0.45, to = Math.min(1, lit * (s.classList.contains('below') ? 4.4 : 1.9)); /* the sunny floor is the brightest place */
       const holds = (c) => Math.min(against(c, from), against(c, to));
       const light = holds(bright(PALE)) >= holds(bright(DARK)), ink = light ? PALE : DARK;
       const tone = room.map((x) => Math.round(light ? x * 0.4 : x + (255 - x) * 0.55)), hard = holds(bright(ink)) < 4.5;
