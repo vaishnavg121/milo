@@ -15,8 +15,8 @@
 .brain-bar :is(.button, .icon-button) { background: var(--raised); }
 .brain :is(.brain-card, .brain-dock, .brain-options) { border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
 /* Below the picture: the chosen note or what was found, then where the user is, where to go from here, and the search. */
-.brain-foot { position: absolute; z-index: 1; bottom: var(--space-5); left: 50%; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); width: min(680px, calc(100% - 2 * var(--space-5))); translate: -50% 0; }
-.brain.has-options .brain-foot { left: calc((100% - 320px) / 2); width: min(680px, calc(100% - 320px - 2 * var(--space-5))); }
+.brain-foot { position: absolute; z-index: 1; bottom: var(--space-5); left: 50%; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); width: min(780px, calc(100% - 2 * var(--space-5))); translate: -50% 0; }
+.brain.has-options .brain-foot { left: calc((100% - 320px) / 2); width: min(780px, calc(100% - 320px - 2 * var(--space-5))); }
 .brain-card { position: relative; max-height: 34vh; padding: var(--space-4) var(--space-5); overflow: auto; }
 .brain-dock { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-3); }
 .brain-dock nav { display: flex; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -56,7 +56,7 @@
 .brain-by .button.button-secondary[aria-pressed='true'] { background: var(--primary-container); color: var(--on-primary-container); }
 .brain-switch { display: flex; align-items: center; gap: var(--space-3); min-height: 38px; cursor: pointer; }
 .brain-switch span { flex: 1; }
-.brain-switch small, .brain-notes small { color: var(--muted); }
+.brain-switch small, .brain-notes small { flex: none; color: var(--muted); }
 .brain-switch i, .brain-notes i { flex: none; width: 11px; height: 11px; border-radius: 50%; }
 .brain-time { display: flex; align-items: center; gap: var(--space-3); }
 .brain-time input { flex: 1; min-width: 0; accent-color: var(--accent); }

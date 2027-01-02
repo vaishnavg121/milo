@@ -66,7 +66,7 @@ export class VaultService {
       writeMs?: number;
     },
   ) {
-    this.writer = new VaultWriter({ get: (k, f) => repo.setting(k, f), set: (k, v) => repo.saveSetting(k, v) }, deps.clean, deps.label);
+    this.writer = new VaultWriter({ get: (k, f) => repo.setting(k, f), set: (k, v) => repo.saveSetting(k, v) }, deps.clean, deps.label, path.join(path.dirname(deps.file), 'vault-copies'));
   }
 
   private saved = () => this.repo.setting<Saved | null>('vault', null);

@@ -116,7 +116,7 @@ test('The second brain: nothing without a vault, then all designs, a note, the s
     const answer = page.getByRole('region', { name: 'What was found' });
     await search.fill('bread');
     await expect(answer.getByRole('status')).toHaveText(/^Yes, \d+ notes in \d+ places?$/);
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(2600);
     await shot('brain-search');
     await answer.getByRole('button', { name: /^Bread/ }).first().click();
     await expect(page.locator('.brain-head h1')).toHaveText('Bread');

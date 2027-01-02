@@ -1535,7 +1535,7 @@ test('The second brain on the phone: drawn there, turned with a finger, a note a
     await phone.getByRole('searchbox', { name: 'Is it in my notes?' }).fill('bread');
     const answer = phone.getByRole('region', { name: 'What was found' });
     await expect(answer.getByRole('status')).toContainText('Yes, ');
-    await phone.waitForTimeout(900);
+    await phone.waitForTimeout(2600);
     await shot(phone, 'phone-brain-search');
     await answer.getByRole('button', { name: /^Bread/ }).first().click();
     await expect(phone.locator('.brain-head h2')).toHaveText('Bread');

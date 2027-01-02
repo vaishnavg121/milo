@@ -90,8 +90,8 @@ Each one stands on the one before. What comes after a.68 is one later version, m
 
 The owner's order of 1 and 2 January 2027: build every feature first with the tests that building needs, then the big tests in one block at the end.
 
-1. **The second brain, the owner's wishes of 2 January** (DECISIONS.md, “Second brain”): only the main subjects at first, a tap goes into one, then into a topic, then to a note; a search that says whether something is there and where; sharper pictures; the change of light and dark with the same spread as everywhere; steps that connect Obsidian. Then the plugin for Obsidian (look at the owner's existing plugin first: one plugin, not two), and the release.
-2. **The nightly notes** as pages for topics with a short diary that links to them. No visible marks on the pages, and the title not twice. The import of old chats writes the same format, so both must agree.
+1. **The second brain, the owner's wishes of 2 January** (DECISIONS.md, “Second brain”): only the main subjects at first, a tap goes into one, then into a topic, then to a note; a search that says whether something is there and where; sharper pictures; the change of light and dark with the same spread as everywhere; steps that connect Obsidian. Then the plugin for Obsidian (look at the owner's existing plugin first: one plugin, not two; the owner allowed Milo to put its own plugin, and nothing else, into `.obsidian/plugins/` on 2 January), and the release.
+2. **The nightly notes** as pages for topics with a short diary that links to them. *Built:* no visible marks on the pages, no second title, and words of the import stay untouched ([VAULT.md](docs/architecture/VAULT.md), “What Milo writes”). *Open:* the pages themselves. The import of old chats writes the same format, so both must agree.
 3. **Facts for agents** from the second brain: only short facts, never notes; each personal fact only after a yes of its own; switched on only after an exam with planted private details has been passed.
 4. **Still to try for real:** a voice of ElevenLabs, a project with the new skills, a better 3D film, sharing through GitHub (needs the owner's yes), a clip by AI.
 5. **A checking stage, wanted by the owner:** Playwright for what Milo does, CodeRabbit and a security check for the code. CodeRabbit has to be connected by the owner at GitHub.
@@ -104,8 +104,7 @@ For every finished version: raise it, run the tests, merge with a normal merge c
 
 ### Waiting for the owner
 
-- Their word on the websites and, once sent, on the pictures of the second brain.
-- May Milo copy its plugin into `.obsidian/plugins/milo` after a click that names the folder? Until now Milo never changes `.obsidian`.
+- Their word on the websites and on the pictures of the second brain (sent on 2 January 2027).
 - May Anthropic's guides for PowerPoint, Word and PDF be used?
 - A key of ElevenLabs, entered in Milo's settings, never in a chat.
 - At least 15 GB free on drive C: before the next big download (a video model of 9.3 GB, other picture models).

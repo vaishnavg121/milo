@@ -45,7 +45,15 @@ A copy of the conversation keeps the mark. Deleting the conversation drops it.
 
 - `Milo/Diary/<year>/<date>.md`, `Milo/Things I learned/<subject>.md`, and the story on a project's page: the diary, only when the user turns it on.
 
-Milo's part stands between `<!-- milo:start -->` and `<!-- milo:end -->`; the user's words around it stay. A note that was moved or renamed inside "Milo" is
+Nothing on the page shows which part is Milo's. The property `milo-text: "LINES-HASH"` says it: Milo's part is the first LINES lines after the properties
+(blank lines before them don't count), and HASH is the first 20 hex digits of the SHA-256 of those lines, joined with a line break. The import of old chats uses the same.
+
+- The hash fits: the lines are Milo's, and everything below is the user's.
+- It doesn't fit, but Milo knows what it wrote last: the lines that somebody added move below Milo's part, and ticks stay ticked.
+- Milo has never written the page (a page of the import): every line stays where it is, and Milo only adds its new words.
+- No property, or more lines than there are: everything is the user's. Comments from before a.69 (`milo:start`, `milo:end`) are still understood once.
+
+Before Milo changes a page that holds more than its own words, a copy goes to `vault-copies` beside Milo's data. The page is read again just before it is written. A note that was moved or renamed inside "Milo" is
 found by its id. Keys and passwords are taken out. Notes of a project that keeps to itself say `private: true`, so that other programs leave them alone.
 
 ## The diary
