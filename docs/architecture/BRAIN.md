@@ -56,6 +56,10 @@ private sentences that it had never met got through. With the present way it was
 closed now and all 110 are part of the exam (`tests/support/plantedFacts.ts`, `factFilter.test.ts`). **A meaning made only of ordinary words can still get through.** So the
 filter alone is not enough: the first 50 facts also wait for the user's yes, and every fact can be removed.
 
+`facts.ts` keeps them in a file of its own. A fact waits, is open, or was refused; a refused one does not come back. A yes counts for exactly that sentence, there is none for several at once,
+and it can be taken back. A key, a password or an ID number is never written down, not even as held back. Agents get the sentence and its day, never the note or the subject, because a subject can be a name.
+They are not told that something was held back. The filter looks again at every reading, so a stricter one also counts for what is open already.
+
 ## Checked, and not
 
 `brain.spec.ts` goes through all designs, a note, the search, layers, time, rest, light and three themes; `phone.spec.ts` does the same on the phone's page. By hand: 1, 9 and 19
