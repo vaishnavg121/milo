@@ -28,7 +28,13 @@ export type FoundVault = { path: string; name: string; notes: number; changed: s
 export type BrainFolder = { path: string; notes: number; on: boolean };
 /** Milo's plugin in Obsidian. `added`: its version in this vault. `waiting`: it may ask to be connected now. `code`: it asks, and shows the same code. */
 export type ObsidianView = { added: string | null; newest: string; connected: boolean; waiting: boolean; code: string | null };
+/** A sentence about how the user works. `why`: what kept it back, empty when nothing did. */
+export type FactView = { id: string; text: string; subject: string; why: string };
+/** `first`: so many of the first `most` facts are still to be answered one by one. `diary`: the nightly notes, in which facts are looked for, are on. */
+export type FactsView = { on: boolean; diary: boolean; first: number; most: number; waits: FactView[]; open: FactView[] };
 export type BrainOperations = {
+  /** What agents may know. Only the user's own press answers; there is no answer for several at once. */
+  'brain.facts': { input: { do: 'look' | 'on' | 'off' } | { do: 'yes' | 'no'; id: string }; output: FactsView };
   'brain.vaults': { input: undefined; output: FoundVault[] };
   /** What the picture can show. This is for the user's eyes: what agents may use is chosen apart from it. */
   'brain.folders': { input: undefined; output: BrainFolder[] };

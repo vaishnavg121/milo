@@ -140,8 +140,8 @@ test('The second brain: nothing without a vault, then all designs, a note, the s
     await expect(card).toContainText('Cooking');
     await where.getByRole('button', { name: 'All' }).click();
     for (const by of ['Kind', 'Age', 'Who can see it']) {
-      await options.getByRole('button', { name: by }).click();
-      await expect(options.getByRole('button', { name: by })).toHaveAttribute('aria-pressed', 'true');
+      await options.getByRole('button', { name: by, exact: true }).click();
+      await expect(options.getByRole('button', { name: by, exact: true })).toHaveAttribute('aria-pressed', 'true');
       await page.waitForTimeout(shots ? 900 : 100);
       await shot(`brain-by-${by.split(' ')[0].toLowerCase()}`);
     }

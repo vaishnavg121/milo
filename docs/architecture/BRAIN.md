@@ -50,6 +50,24 @@ gets anything from it. Later steps, in which agents may ask it for facts, are pl
   device is late for a second or so, it gets fewer specks, and a less sharp picture only after that (up to 3.5 times sharp and 7 million pixels, never below 1.5 times). “Less motion” changes designs at once and turns nothing.
 - What the user chose stays on the device (`milo.brain` in the local storage).
 
+## Facts for agents (not released yet)
+
+Agents never get notes. They may get facts: short sentences about how the user works. `factFilter.ts` decides which of them may go without a question.
+Tried for real on 2 January 2027 with Gemma 4 E4B on the PC and twelve invented chats: 12 facts, all about work, none from the chats about health, money, belief, keys or names, and an order hidden in a pasted mail was not followed.
+It lets only a fixed list of words about work, design and software through, and holds back every sentence with another word. A list of private words was tried first: 35 of 60
+private sentences that it had never met got through. With the present way it was 0 of those 60, and 7 of 50 in a second new set that hid its meaning in ordinary words; those seven are
+closed now and all 110 are part of the exam (`tests/support/plantedFacts.ts`, `factFilter.test.ts`). **A meaning made only of ordinary words can still get through.** So the
+filter alone is not enough: the first 50 facts also wait for the user's yes, and every fact can be removed.
+
+`facts.ts` keeps them in a file of its own. A fact waits, is open, or was refused; a refused one does not come back. A yes counts for exactly that sentence, there is none for several at once,
+and it can be taken back. A key, a password or an ID number is never written down, not even as held back. Agents get the sentence and its day, never the note or the subject, because a subject can be a name.
+They are not told that something was held back. `factMaker.ts` asks for facts after the diary of a day, by the same
+models that may read the diary's chats. It reads only messages that the user wrote: what an assistant, a website or a file said can't become a lasting fact.
+
+`factGiver.ts` adds up to five open facts to a message, each once in a conversation: those that share words with it, and those of its kind of work (`factAreas.ts`). By shared words alone, nine of nine ordinary requests such as “Make me a landing page” got none. They go to the user's own conversations only: not to helpers, side chats, Milo mode or incognito chats, not to a
+service that may learn from chats, and not to an account that the user refused for notes. The chat shows “1 fact about how you work”. One switch, off at first, turns the finding and the giving on.
+**Not built:** a look-up that agents call themselves, facts as pages in the vault, and drawing in the picture who read what. The look-up was put back on 2 January: fitting facts arrive on their own, and a tool costs tokens in every conversation. The filter looks again at every reading, so a stricter one also counts for what is open already.
+
 ## Checked, and not
 
 `brain.spec.ts` goes through all designs, a note, the search, layers, time, rest, light and three themes; `phone.spec.ts` does the same on the phone's page. By hand: 1, 9 and 19

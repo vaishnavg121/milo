@@ -61,14 +61,14 @@ models.
 
 ## Where things stand
 
-Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.70**, published. What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
+Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.71** (not published yet; a.70 is). What each older version held, its installer and its checks: [docs/handover/VERSIONS.md](docs/handover/VERSIONS.md).
 
 | | State |
 | --- | --- |
 | `main` and the public download | 0.11.0-stage-a.70 (PR 84, merge `10d8ccd`), Windows `v0.11.0-stage-a.70`, 235,898,421 bytes, SHA-256 `36445106…BC5E41`, downloaded again and identical. `README.md` links to it. |
 | Phone app | `phone-v0.1.315`, built from `10d8ccd`; package, version and signing key checked. |
-| Next to publish | a.71: `claude/read-posts` (public posts without an account), and `claude/brain-facts` with it if the owner says yes to the pictures of the facts. |
-| Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/read-posts`. Their own `HANDOVER.md` is newer than this one. |
+| Next to publish | a.71 from `claude/brain-facts`, which holds `claude/read-posts` too. The owner said yes to the look and to harmless facts without a question after the first 50, with a plain notice (2 January, 15:29 UTC). Checked: window tests in two parts, 1 to 167 (165 passed, two with outdated expectations) and 83 more with those two again (80 passed, 3 skipped as always). At the end the guard of the Start menu reported a change: the owner updated the installed Milo during the run, and both shortcuts lead to that installed copy, so it was no test. All in all 233 window tests passed and 6 skipped; 1,163 unit tests; the packaged program 51 passed, 5 skipped. Open: the release. For the next version: `NearDoor.open` (`phone/pipes.ts`) tries ten neighbouring ports when its own is taken; Windows can reserve 300 in a row for UDP, and then two tests of `phoneService.test.ts` fail by chance. Drive C: fell under 4 GB once; 1,037 folders of old tests were deleted from Temp with the owner's yes. Never run two Milos beside DaVinci Resolve. |
+| Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/read-posts`. Not built yet: a look-up of facts that agents can call themselves, and facts as pages in the vault. |
 
 ### The chain of branches
 
@@ -91,13 +91,15 @@ Each one stands on the one before. All but the last two are published: four of t
 
 **Checks of a.69:** 1,148 unit tests and all 237 window tests (231 passed, 6 skipped), 51 tests of the packaged program (5 skipped). They ran in two parts, because drive C: became full at test 65: test runs leave folders `milo-*` in the temp folder, clean your own from time to time. On the way a real fault was found and repaired: if the list of chats scrolled between the press and the first move of a drag, the browser dragged the chat beside it (`Shell.tsx`).
 
+**Branch `claude/read-posts`** (on top of `claude/connect-obsidian`, for the version after a.70): Milo reads public posts without an account (FEATURES.md, “Public posts”). Tried against the real sites; free models in Milo's Chat and Work used it on 2 January; a model that describes the pictures of a post was not tried successfully (Google's free quota was used up, NVIDIA did not answer). Sites change their pages: then the scripts in `media/posts.ts` need a repair, and the links to test with are in the project library (`video-styles/reading-posts/test-links.json`).
+
 ### What is next
 
 The owner's order of 1 and 2 January 2027: build every feature first with the tests that building needs, then the big tests in one block at the end.
 
 1. **The second brain, the owner's wishes of 2 January** (DECISIONS.md, “Second brain”): only the main subjects at first, a tap goes into one, then into a topic, then to a note; a search that says whether something is there and where; sharper pictures; the change of light and dark with the same spread as everywhere; steps that connect Obsidian. Then the plugin for Obsidian (look at the owner's existing plugin first: one plugin, not two; the owner allowed Milo to put its own plugin, and nothing else, into `.obsidian/plugins/` on 2 January), and the release.
 2. **The nightly notes** as pages for topics with a short diary that links to them. *Built:* no visible marks on the pages, no second title, and words of the import stay untouched ([VAULT.md](docs/architecture/VAULT.md), “What Milo writes”). Pages by topic with a short diary for each month, and a switch that lets Milo go on in the imported pages. *Order, agreed with the import:* the new Milo is installed on the owner's PC, then the 290 pages change to the new form, then the owner turns the switch on. *Open:* the real vault.
-3. **Facts for agents** from the second brain: only short facts, never notes; each personal fact only after a yes of its own; switched on only after an exam with planted private details has been passed.
+3. **Facts for agents** from the second brain: only short facts, never notes; each personal fact only after a yes of its own; switched on only after an exam with planted private details has been passed. *Built so far (branch `claude/brain-facts`, nothing uses it):* the filter and its exam, 365 invented private sentences, the store with a yes for each fact, and the maker that runs after the diary ([BRAIN.md](docs/architecture/BRAIN.md), “Facts for agents”). the window “What agents may know” (second brain, Options) with the switch, off at first. Agents get the open facts that fit a message. *Next:* one real try with a free model, pictures for the owner, then a look-up that agents call themselves.
 4. **Still to try for real:** a voice of ElevenLabs, a project with the new skills, a better 3D film, sharing through GitHub (needs the owner's yes), a clip by AI.
 5. **A checking stage, wanted by the owner:** Playwright for what Milo does, CodeRabbit and a security check for the code. CodeRabbit has to be connected by the owner at GitHub.
 6. **The big comparison,** last: the same project plain and with skills, for Claude Code and for free models, and two ways of editing. Codex was measured (plain 13.3 million tokens, with skills 19.4, with skills and plugins 17.1). Show the owner the list with the cost first. **None of these runs is approved.**

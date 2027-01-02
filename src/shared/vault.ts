@@ -42,6 +42,8 @@ export type VaultUsed = { id: string; title: string; from: string; at: string };
 export type VaultChat = {
   /** Notes that went along with the last message. */
   used: VaultUsed[];
+  /** Facts about how the user works that went along with it. */
+  facts?: string[];
   /** This account was never asked for: `notes` would have fitted, or the conversation holds some already. */
   asks: { key: string; name: string; notes: number } | null;
 };

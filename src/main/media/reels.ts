@@ -25,6 +25,16 @@ export const reelArgs = (code: string, ffmpeg: string) => [
   '--match-filters', 'duration<=?900', '-f', 'b[height<=1280]/bv*[height<=1280]+ba/bv*[height<=1280]/b', '--ffmpeg-location', ffmpeg,
   '-o', 'reel.%(ext)s', '--', `https://www.instagram.com/reel/${code}/`,
 ];
+/** Only what is written about a film on YouTube, and its subtitles. The film itself is not fetched. */
+export const filmArgs = (id: string) => [
+  '--ignore-config', '--no-playlist', '--no-cache-dir', '--no-warnings', '--no-progress', '--use-extractors', 'Youtube', '--socket-timeout', '20', '--retries', '1', '--extractor-retries', '0',
+  '--skip-download', '--write-info-json', '--write-subs', '--write-auto-subs', '--sub-langs', 'en,.*-orig', '--sub-format', 'json3', '-o', 'post.%(ext)s', '--', `https://www.youtube.com/watch?v=${id}`,
+];
+/** Subtitles as running text. */
+export function subtitles(json: string): string {
+  const j = JSON.parse(json) as { events?: { segs?: { utf8?: string }[] }[] };
+  return (j.events || []).map((e) => (e.segs || []).map((s) => s.utf8 || '').join('').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ').replace(/ {2,}/g, ' ').slice(0, 50_000);
+}
 /** Why it did not work, in the user's words. `refused`: Instagram does not want to be asked now. */
 export function why(said: string): { text: string; refused: boolean } {
   if (/429|rate.?limit|too many requests|wait a few minutes|login required|log ?in|cookies|empty media response|challenge/i.test(said)) return { refused: true, text: 'Instagram shows this reel only to people who are signed in, or it wants to be asked less often. Milo never signs in.' };
@@ -35,41 +45,79 @@ export function why(said: string): { text: string; refused: boolean } {
 
 const GAP = 15_000, REST = 60 * 60_000, REFUSALS = 2;
 
-export class Reels {
+/** How a site is asked: one thing after the other, never faster than `gap`, and not at all for an hour after it said no twice in a row. */
+export class Manners {
   private last: Promise<unknown> = Promise.resolve();
-  private stop = new AbortController();
   private asked = -Infinity;
   private refusals = 0;
   private restUntil = 0;
+  constructor(private site: string, private gap = GAP, private now = () => Date.now()) {}
+  turn<T>(stop: AbortSignal, work: () => Promise<T>): Promise<T> {
+    const next = this.last.catch(() => {}).then(async () => {
+      stop.throwIfAborted();
+      if (this.now() < this.restUntil) throw new NoReel(`${this.site} said no ${REFUSALS} times in a row, so Milo leaves it alone for ${Math.ceil((this.restUntil - this.now()) / 60_000)} more minutes. Do not try again before that.`);
+      await pause(this.asked + this.gap - this.now(), stop);
+      this.asked = this.now();
+      return work();
+    });
+    this.last = next;
+    return next;
+  }
+  refused() {
+    if (++this.refusals >= REFUSALS) (this.restUntil = this.now() + REST), (this.refusals = 0);
+  }
+  fine() {
+    this.refusals = 0;
+  }
+  idle = () => this.last.catch(() => {});
+}
+
+export class Reels {
+  private stop = new AbortController();
+  readonly manners: Manners;
   /** `test` stands in for the program. */
-  constructor(readonly model: VoiceModel, private test?: string[], private gap = GAP, private now = () => Date.now()) {}
+  constructor(readonly model: VoiceModel, private test?: string[], gap = GAP, now = () => Date.now()) {
+    this.manners = new Manners('Instagram', gap, now);
+  }
 
   /** One after the other, never faster than one in fifteen seconds. */
   read<T>(code: string, ffmpeg: string, take: (reel: Reel) => Promise<T>, signal: AbortSignal): Promise<T> {
     const stop = AbortSignal.any([signal, this.stop.signal]);
-    const next = this.last.catch(() => {}).then(async () => {
-      stop.throwIfAborted();
+    return this.manners.turn(stop, async () => {
       if (!this.model.ready) throw new NoReel('The reader for reels is not on this computer any more.');
-      if (this.now() < this.restUntil) throw new NoReel(`Instagram said no ${REFUSALS} times in a row, so Milo leaves it alone for ${Math.ceil((this.restUntil - this.now()) / 60_000)} more minutes. Do not try again before that.`);
-      await pause(this.asked + this.gap - this.now(), stop);
       const folder = path.join(tmpdir(), `milo-reel-${randomUUID()}`);
       await mkdir(folder);
       try {
-        this.asked = this.now();
         const [program, ...first] = this.test ?? [path.join(this.model.folder, 'yt-dlp.exe')];
         await this.run(program, [...first, ...reelArgs(code, ffmpeg)], folder, stop);
         const film = (await readdir(folder)).find((f) => /^reel\.(mp4|webm|mkv|mov)$/i.test(f));
         if (!film) throw new NoReel('This post has no video in it, or it is longer than 15 minutes.');
-        this.refusals = 0;
+        this.manners.fine();
         return await take({ ...about(code, await readFile(path.join(folder, 'reel.info.json'), 'utf8').catch(() => '{}')), film: path.join(folder, film) });
       } finally {
         await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
       }
     });
-    this.last = next;
-    return next;
   }
-  private run(program: string, args: string[], cwd: string, signal: AbortSignal) {
+  /** What YouTube wrote down of a film: its description, its numbers and its subtitles. */
+  async film(id: string, signal: AbortSignal): Promise<{ text: string; date: string; numbers: Record<string, number>; missing: string } | null> {
+    if (!this.model.ready || !/^[\w-]{11}$/.test(id)) return null;
+    const folder = path.join(tmpdir(), `milo-reel-${randomUUID()}`);
+    await mkdir(folder);
+    try {
+      const [program, ...first] = this.test ?? [path.join(this.model.folder, 'yt-dlp.exe')];
+      await this.run(program, [...first, ...filmArgs(id)], folder, AbortSignal.any([signal, this.stop.signal]), false);
+      const j = JSON.parse(await readFile(path.join(folder, 'post.info.json'), 'utf8')) as Record<string, unknown>;
+      // What its maker wrote down counts more than what a program heard.
+      const files = (await readdir(folder)).filter((f) => f.endsWith('.json3')).sort((a, b) => a.length - b.length);
+      const said = files[0] ? subtitles(await readFile(path.join(folder, files[0]), 'utf8')) : '';
+      const n = Object.fromEntries([['views', j.view_count], ['likes', j.like_count], ['comments', j.comment_count], ['seconds', j.duration]].filter((x): x is [string, number] => typeof x[1] === 'number'));
+      return { text: [String(j.description || '').trim().slice(0, 5000), said && `What is said in it:\n${said}`].filter(Boolean).join('\n\n'), date: String(j.upload_date || '').replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3'), numbers: n, missing: said ? '' : 'Nobody wrote down what is said in it.' };
+    } finally {
+      await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    }
+  }
+  private run(program: string, args: string[], cwd: string, signal: AbortSignal, counts = true) {
     return new Promise<void>((resolve, reject) => {
       const env = Object.fromEntries(['SystemRoot', 'TEMP', 'TMP', 'PATH', 'LOCALAPPDATA', 'ProgramData'].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : [])));
       const child = spawn(program, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: this.test ? { ...env, ELECTRON_RUN_AS_NODE: '1' } : env });
@@ -92,8 +140,7 @@ export class Reels {
         if (late) return reject(new NoReel('Instagram took too long to answer.'));
         if (code === 0) return resolve();
         const { text, refused } = why(said);
-        this.refusals = refused ? this.refusals + 1 : 0;
-        if (this.refusals >= REFUSALS) (this.restUntil = this.now() + REST), (this.refusals = 0);
+        if (counts) refused ? this.manners.refused() : this.manners.fine();
         reject(new NoReel(text));
       });
     });
@@ -104,7 +151,7 @@ export class Reels {
   }
   async remove() {
     this.close();
-    await this.last.catch(() => {});
+    await this.manners.idle();
     await this.model.remove();
   }
 }

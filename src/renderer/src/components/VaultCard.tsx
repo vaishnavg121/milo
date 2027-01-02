@@ -24,7 +24,8 @@ export function VaultCard({ chatId, turn }: { chatId: string; turn: string }) {
       off?.();
     };
   }, [chatId, turn]);
-  if (!view || (!view.asks && !view.used.length)) return null;
+  const facts = view?.facts || [];
+  if (!view || (!view.asks && !view.used.length && !facts.length)) return null;
   const asks = view.asks;
   const answer = (to: VaultAnswer) =>
     void request('vault.account', { key: asks!.key, answer: to, chatId }).then(() => {
@@ -42,11 +43,11 @@ export function VaultCard({ chatId, turn }: { chatId: string; turn: string }) {
           </div>
         </ChatNotice>
       )}
-      {view.used.length > 0 && (
+      {view.used.length + facts.length > 0 && (
         <>
           <button type="button" className="memory-line" aria-expanded={open} onClick={() => setOpen(!open)}>
             <NotebookText size={14} aria-hidden="true" />
-            <span>{view.used.length === 1 ? '1 note' : `${view.used.length} notes`} from your vault</span>
+            <span>{[view.used.length && `${view.used.length === 1 ? '1 note' : `${view.used.length} notes`} from your vault`, facts.length && (facts.length === 1 ? '1 fact about how you work' : `${facts.length} facts about how you work`)].filter(Boolean).join(' and ')}</span>
             <ChevronDown size={14} aria-hidden="true" />
           </button>
           {open && (
@@ -57,6 +58,7 @@ export function VaultCard({ chatId, turn }: { chatId: string; turn: string }) {
                   <small className="muted">{[n.from, n.at].filter(Boolean).join(', ')}</small>
                 </li>
               ))}
+              {facts.map((f) => <li key={f}><span>{f}</span></li>)}
             </ul>
           )}
         </>

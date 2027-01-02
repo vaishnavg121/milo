@@ -1,3 +1,4 @@
+import { factsRequest, factsSchema, wrongFacts } from '../brain/factMaker';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
@@ -85,6 +86,8 @@ export class Diary {
       projects: { set: (chatId: string, project: { kind: 'path'; path: string }) => unknown };
       forget: (chatId: string) => void;
       changed: () => void;
+      /** Facts about how the user works, for agents. Only while the user has switched them on. */
+      facts?: { on: () => boolean; offer: (found: { text: string; subject: string; day: string; note: string }[]) => unknown };
       now?: () => Date;
     },
   ) {}
@@ -303,6 +306,7 @@ export class Diary {
     for (const t of told) if (day.placed[t.key] && !day.entered![t.key]) await attempt(`enter/${t.key}`, async () => { await this.enter(date, day, t); fresh.add(t.key); }, false);
     const ready = told.filter((t) => day.entered![t.key]);
     await this.deeper(date, day, ready, attempt, ask);
+    await this.facts(date, day, ready, attempt, ask);
     day.waits = [...new Map(parts.filter((p) => !day.pieces[p.key]).map((p) => [p.page.id, { chatId: p.page.id, title: p.part.title }])).values()];
     const wait = rest as Wait | null;
     // What three tries could not tell stays in the plain copy. It holds up nothing else.
@@ -383,6 +387,23 @@ export class Diary {
       }
     });
     day.entered![t.key] = done;
+  }
+
+  /** What the user's own messages show about how they work. What an assistant wrote is never read for this. */
+  private async facts(date: string, day: Day, told: Told[], attempt: Attempt, ask: Ask) {
+    if (!this.deps.facts?.on()) return;
+    for (const { key, part } of told) {
+      const job = `facts/${key}`;
+      const own = part.messages.filter((m) => m.you).map((m) => ({ id: m.id, text: m.text }));
+      if (day.done.includes(job) || !own.length) continue;
+      this.doing('Looks for facts about how you work');
+      await attempt(job, async () => {
+        const answer = await ask('Looks for facts', factsRequest(own, mark()), factsSchema, (a) => wrongFacts(a, own));
+        // Switched off while the model was thinking.
+        if (this.deps.facts!.on()) this.deps.facts!.offer(answer.facts.map((f) => ({ text: f.text, subject: day.placed![key][0].spot.topic, day: date, note: day.entered![key][0].page })));
+        day.done.push(job);
+      });
+    }
   }
 
   // ---------- subjects and projects ----------

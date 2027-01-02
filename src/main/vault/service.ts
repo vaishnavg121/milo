@@ -219,6 +219,12 @@ export class VaultService {
   }
   /** What comes from the vault may reach the agent of this conversation: its service is allowed, and nobody else reads along. */
   sees = (chatId: string, runtime: CodingRuntime) => this.deps.main(chatId) === chatId && !this.deps.auto(chatId) && this.may(this.deps.reader(chatId, runtime));
+  /** Facts about how the user works may go here. The user allowed those for agents, so an account needs no question of its own; one that got a no for notes gets no facts either. */
+  factsFor = (chatId: string, runtime: CodingRuntime) => {
+    if (this.deps.main(chatId) !== chatId || this.deps.auto(chatId)) return false;
+    const reader = this.deps.reader(chatId, runtime);
+    return reader.kind !== 'unknown' && !(reader.kind === 'account' && this.saved()?.accounts[reader.key] === 'no');
+  };
   /** Before a message goes out: a conversation with something from the vault goes only where the vault may go. */
   guard(chatId: string, runtime: CodingRuntime) {
     if (!this.has(chatId)) return;
