@@ -67,7 +67,7 @@ Last updated: 2027-01-02, version in `package.json`: **0.11.0-stage-a.71** (not 
 | --- | --- |
 | `main` and the public download | 0.11.0-stage-a.70 (PR 84, merge `10d8ccd`), Windows `v0.11.0-stage-a.70`, 235,898,421 bytes, SHA-256 `36445106…BC5E41`, downloaded again and identical. `README.md` links to it. |
 | Phone app | `phone-v0.1.315`, built from `10d8ccd`; package, version and signing key checked. |
-| Next to publish | a.71 from `claude/brain-facts`, which holds `claude/read-posts` too. It waits for all tests and for the owner's yes to the pictures of “What agents may know” (asked on 2 January). Without that yes: release `claude/read-posts` alone. |
+| Next to publish | a.71 from `claude/brain-facts`, which holds `claude/read-posts` too. The owner said yes to the look and to harmless facts without a question after the first 50, with a plain notice (2 January, 15:29 UTC). Window tests so far: 1 to 167 ran, 165 passed, two had outdated expectations (`media.spec`, `brain.spec`, corrected, to be run again with `facts.spec`). Open: everything from `settings-pages.spec` on, then the installer, its tests and the release. The run was stopped because drive C: fell under 4 GB: the page file of Windows had grown to 33 GB and shrinks only at a restart. Never run two Milos beside DaVinci Resolve. |
 | Newest work | Branch `claude/brain-facts` (facts for agents), on top of `claude/read-posts`. Not built yet: a look-up of facts that agents can call themselves, and facts as pages in the vault. |
 
 ### The chain of branches
