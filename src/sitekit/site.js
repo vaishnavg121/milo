@@ -19,10 +19,6 @@ window.site3d = (plan) => {
     if (!sections.some((s) => s.id === id)) console.error(`site3d: no <section id="${id}" data-scene> on the page.`);
     for (const key of Object.keys(plan.sections[id])) if (!(key in ROW) && key !== 'phone') console.error(`site3d: sections.${id}.${key} does not exist. Known: ${Object.keys(ROW).join(', ')}, phone.`);
   }
-  /* The ground of the page shows beside and over the room, so the two are one tone. */
-  const light = (c) => { const n = c.startsWith('#') ? c.slice(1).replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').match(/../g)?.map((x) => parseInt(x, 16)) : c.match(/[\d.]+/g)?.map(Number); return n ? (n[0] * 0.3 + n[1] * 0.59 + n[2] * 0.11) / 255 : 0; };
-  const ground = getComputedStyle(root).backgroundColor;
-  if (plan.color && plan.place !== 'air' && Math.abs(light(ground) - light(plan.color)) > 0.3) console.error(`site3d: --ground is ${ground} and the room is ${plan.color}. Give both one tone, --ground a little darker, and the words a colour that reads well on it.`);
   const small = matchMedia('(max-width: 699px)'), held = {};
   const rows = sections.map(() => ({ ...ROW }));
   /* A section that says nothing keeps what the one before it said. */
@@ -45,14 +41,36 @@ window.site3d = (plan) => {
       for (const k of Object.keys(ROW)) rows[i][k] = Number.isFinite(+now[k]) ? +now[k] : ROW[k];
     });
   };
-  lay();
+  /* Words stay readable without any panel. Colours that hold on the room stay; others become light or dark, and where
+     the room changes too much behind them, its own tone comes in softly from their side. */
+  const rgb = (c) => (c.startsWith('#') ? c.slice(1).replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').match(/../g).map((x) => parseInt(x, 16)) : c.match(/[\d.]+/g).slice(0, 3).map(Number));
+  const bright = (c) => { const [r, g, b] = c.map((x) => (x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const against = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const PALE = [250, 246, 238], DARK = [22, 19, 16];
+  const read = () => {
+    const room = rgb(/^#([\da-f]{3}|[\da-f]{6})$/i.test(plan.color || '') ? plan.color : '#5f484f');
+    if (plan.place === 'air') return;
+    sections.forEach((s, i) => {
+      const say = s.querySelector('.say'); if (!say) return;
+      const words = [...say.querySelectorAll('*')].filter((e) => !e.closest('a, button, input, select, textarea, svg') && [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+      for (const e of [s, ...words]) { e.style.removeProperty('color'); }
+      const hour = Math.min(1, Math.max(0, rows[i].hour)), lit = bright(room) * (1 - 0.3 * Math.min(1, hour * 2)) * (1 - 0.8 * Math.max(0, hour * 2 - 1)), from = lit * 0.45, to = Math.min(1, lit * 1.9);
+      const holds = (c) => Math.min(against(c, from), against(c, to));
+      const light = holds(bright(PALE)) >= holds(bright(DARK)), ink = light ? PALE : DARK;
+      const tone = room.map((x) => Math.round(light ? x * 0.4 : x + (255 - x) * 0.55)), hard = holds(bright(ink)) < 4.5;
+      if (hard) s.classList.add('shade');
+      if (s.classList.contains('shade')) s.style.setProperty('--tone', `rgb(${tone})`);
+      for (const e of words) { const own = bright(rgb(getComputedStyle(e).color)); if ((s.classList.contains('shade') ? against(own, bright(tone)) : holds(own)) < 4.6) e.style.setProperty('color', `rgb(${ink})`, 'important'); }
+    });
+  };
+  lay(); read();
   const show = stage({
     canvas, sections, rows,
     make: () => world(canvas, plan, rows),
     draw(w, s, time, dt, calm) { const alive = w.draw(s, time, dt, calm); root.classList.add('has-3d'); return alive; },
     onFail(why) { root.classList.remove('has-3d'); root.classList.add('no-3d'); console.warn(`site3d: the page goes on without 3D. ${why?.message || why}`); },
   });
-  small.addEventListener('change', () => { lay(); show.aim(); show.wake(); });
+  small.addEventListener('change', () => { lay(); read(); show.aim(); show.wake(); });
 
   /* Words come and go with their scene, in place, and never slide over it or under the menu. */
   const says = sections.map((s) => s.querySelector('.say')), links = [...document.querySelectorAll('header a[href^="#"], nav a[href^="#"]')];
@@ -88,7 +106,7 @@ window.site3d = (plan) => {
     /** scene.change('shade', { color: '#c9a29a', finish: 'paper', size: 1.1 or [1, 1.2, 1], hidden: false }) */
     change(name, to) { show.world?.change(name, to); show.wake(); },
     /** scene.set({ hour: 1, glow: 0.4 }) holds these values in every section; scene.set({ hour: null }) gives them back. */
-    set(values) { for (const [k, v] of Object.entries(values)) v === null ? delete held[k] : (held[k] = v); lay(); show.aim(); show.wake(); },
+    set(values) { for (const [k, v] of Object.entries(values)) v === null ? delete held[k] : (held[k] = v); lay(); read(); show.aim(); show.wake(); },
     turn(degrees) { show.world?.turnBy((degrees * Math.PI) / 180); show.wake(); },
   };
 };
