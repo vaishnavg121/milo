@@ -29,12 +29,12 @@ body { margin: 0; overflow-x: clip; touch-action: pan-y; }
   .shade > .say { --soft: color-mix(in srgb, var(--tone, var(--ground, #222)) 84%, transparent); width: 100% !important; max-width: none !important; padding-right: max(50vw, calc(100vw - 760px)) !important; background: linear-gradient(90deg, var(--soft) 30%, transparent 68%) !important; }
   .right.shade > .say { margin: 0 !important; padding-right: var(--side, clamp(20px, 5.2vw, 84px)) !important; padding-left: max(50vw, calc(100vw - 760px)) !important; background: linear-gradient(270deg, var(--soft) 30%, transparent 68%) !important; }
   .middle.shade > .say { padding-inline: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: radial-gradient(closest-side, var(--soft) 30%, transparent) !important; }
-  .below.shade > .say { padding-right: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: linear-gradient(0deg, var(--soft) 22%, transparent 56%) !important; }
+  .below.shade > .say { padding-right: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: linear-gradient(0deg, var(--soft) 40%, transparent 68%) !important; }
   [hidden] { display: none !important; }
   .turning, .turning * { cursor: grabbing !important; user-select: none; }
   @media (max-width: 699px) {
     [data-scene] > .say { max-width: none !important; margin: 0 !important; align-items: flex-start !important; text-align: left !important; justify-content: flex-start !important; padding-top: 57svh !important; padding-bottom: 16px !important; }
-    [data-scene].shade > .say { padding-inline: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: linear-gradient(0deg, var(--soft) 36%, transparent 60%) !important; }
+    [data-scene].shade > .say { padding-inline: var(--side, clamp(20px, 5.2vw, 84px)) !important; background: linear-gradient(0deg, var(--soft) 42%, transparent 62%) !important; }
     /* For a section with a form or a table: the words start higher. */
     .tall:has(form, table) > .say { padding-top: 42svh !important; height: auto !important; min-height: 100svh !important; }
   }

@@ -47,6 +47,13 @@ test('words on a ground that gets too light, a menu over words, movement and mis
   expect(all).toContain('less motion');
   expect(all).toMatch(/without 3D the page breaks: .*null/);
 });
+test('a menu that stays open over a phone is named, and the same menu as one line on a desktop is not', async () => {
+  test.setTimeout(200_000);
+  const menu = `<header>Halo lamps<nav>${['Morning', 'Noon', 'Evening', 'Night'].map((n) => `<a href="#top">${n}</a>`).join('')}</nav></header>`;
+  const { faults } = await look(page(false).replace('<header>Halo lamps</header>', menu).replace('</style>', 'header{z-index:5}header a{color:inherit;margin-right:16px}@media(max-width:700px){nav{display:grid}header a{padding:20px 0}}</style>'), 'menu');
+  expect(faults.join('\n')).toMatch(/On a phone, the menu “header” stays over \d+% of the window/);
+  expect(faults.join('\n')).not.toMatch(/On a desktop, the menu/);
+});
 test('a short page is not walked', async () => {
   const seen = await look('<!doctype html><title>Short</title><meta name="viewport" content="width=device-width"><h1>Hello</h1><p>One screen is enough.</p>', 'short');
   expect(seen.faults).toEqual([]);

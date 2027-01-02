@@ -76,7 +76,7 @@ window.site3d = (plan) => {
       const tone = room.map((x) => Math.round(light ? x * 0.4 : x + (255 - x) * 0.55)), hard = holds(bright(ink)) < 4.5;
       if (hard) s.classList.add('shade');
       if (s.classList.contains('shade')) s.style.setProperty('--tone', `rgb(${tone})`);
-      for (const e of words) { const own = bright(rgb(getComputedStyle(e).color)); if ((s.classList.contains('shade') ? against(own, bright(tone)) : holds(own)) < 4.6) e.style.setProperty('color', `rgb(${ink})`, 'important'); }
+      for (const e of words) { const own = bright(rgb(getComputedStyle(e).color)); if ((s.classList.contains('shade') ? against(own, bright(tone.map((x, n) => x * 0.84 + Math.min(255, room[n] * 1.5) * 0.16))) : holds(own)) < 4.8) e.style.setProperty('color', `rgb(${ink})`, 'important'); }
     });
   };
   lay(); read();

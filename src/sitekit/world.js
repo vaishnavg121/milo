@@ -3,7 +3,7 @@ import { build, material } from './shapes.js';
 import { hills, NOISE, noise2, randomly } from './noise.js';
 import { pointsOf } from './points.js';
 
-const WALL = -2.6, FRONT = 2.6, FOV = 27, TALL = 3, GAP = 16, rad = Math.PI / 180;
+const WALL = -2.6, FRONT = 2.6, FOV = 27, TALL = 3, GAP = 9.5, rad = Math.PI / 180;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
 /** What the sun falls through: 0 nothing, 1 a window and a tree, 2 blinds, 3 one round lamp from above. */

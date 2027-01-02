@@ -102,6 +102,13 @@ const PANELS = `((lines) => {
   }
   return out.slice(0, 12);
 })`;
+/** A menu or bar that stays while the page scrolls and takes more than a third of the window: nobody opened it. */
+const STAYS = `[...document.querySelectorAll('header,nav,[role=navigation],[role=banner],body > div')].flatMap((e) => {
+  const s = getComputedStyle(e), b = e.getBoundingClientRect(), h = Math.min(innerHeight, b.bottom) - Math.max(0, b.top), c = s.backgroundColor.match(/[\\d.]+/g) || [];
+  if (!['fixed', 'sticky'].includes(s.position) || b.width < innerWidth * 0.6 || h < innerHeight / 3 || !e.querySelector('a[href]') || e.closest('dialog,[role=dialog]') || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
+  if ((c.length === 4 ? +c[3] < 0.3 : c.length !== 3) && s.backgroundImage === 'none' && (s.backdropFilter || 'none') === 'none') return [];
+  return [{ name: e.tagName.toLowerCase(), part: h / innerHeight }];
+}).slice(0, 1)`;
 /** Marked as hidden in the HTML and seen all the same: a rule of the CSS gives it a display. */
 const UNHIDDEN = `[...document.querySelectorAll('[hidden]:not([hidden="until-found"])')].filter((e) => !e.parentElement.closest('[hidden]') && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 8 && e.getBoundingClientRect().height > 8).slice(0, 4).map((e) => (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 50) || (e.id ? '#' + e.id : e.tagName.toLowerCase()))`;
 const BARE = '*, *::before, *::after { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; caret-color: transparent !important; text-decoration-color: transparent !important; transition: none !important; }';
@@ -169,13 +176,16 @@ export async function walk({ window, run, until }: Tools, size: Size): Promise<{
     const lines = await run<Line[]>(LINES);
     if (!lines.some((l) => !l.fixed)) blank.at.push(down);
     if (!i) for (const words of await run<string[]>(UNHIDDEN)) faults.add(`“${words}” has the attribute hidden and is seen all the same, because a rule in the CSS gives it a display. Add [hidden] { display: none !important; }.`);
+    const menu = (await run<{ name: string; part: number }[]>(STAYS))[0], under = menu ? menu.part * size.height : 0;
+    if (i && menu) faults.add(`On a ${size.name}, the menu “${menu.name}” stays over ${Math.round(menu.part * 100)}% of the window while the page scrolls, and nobody opened it. It is one line at most; what does not fit opens and closes with a button.`);
     const panels = await run<Panel[]>(`${PANELS}(${JSON.stringify(lines)})`);
     const css = await web.insertCSS(BARE, { cssOrigin: 'user' });
     await pause(120);
     const bare = await pixels(await web.capturePage());
     await web.removeInsertedCSS(css);
     // Words of one bar and one colour are one fault, and it says where they stand.
-    const hard = hardToRead(lines, bare, size.width);
+    // What an open menu covers is the menu's fault, not the colour's.
+    const hard = hardToRead(lines.filter((l) => l.fixed || l.y >= under), bare, size.width);
     for (const w of hard) {
       const same = w.fixed ? hard.filter((o) => o.fixed && o.color === w.color) : [w];
       if (same[0] === w) faults.add(`On a ${size.name}, ${down}% down the page, ${same.map((o) => `“${o.words}”`).join(', ')} ${same.length > 1 ? 'are' : 'is'} hard to read on what lies behind ${same.length > 1 ? 'them' : 'it'}${w.fixed ? ', in the bar that stays while the page scrolls' : ''} (colour ${w.color}, contrast ${Math.min(...same.map((o) => o.has)).toFixed(1)}, it needs ${w.needs}).`);
