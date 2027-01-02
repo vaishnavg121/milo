@@ -147,7 +147,7 @@ export function world(canvas, plan, rows) {
   const measure = (t, open) => { t.opened(open); const b = new T.Box3().setFromObject(t.all), s = b.getSize(new T.Vector3()); return { h: s.y, r: Math.hypot(s.x, s.z) / 2, mid: (b.min.y + b.max.y) / 2, low: b.min.y }; };
   for (const t of things) t.sizes = [measure(t, 0), measure(t, 1)];
   const none = [{ h: TALL, r: dots ? 2.3 : 2, mid: TALL / 2, low: 0 }, { h: TALL, r: dots ? 2.3 : 2, mid: TALL / 2, low: 0 }];
-  let view = { w: 1, h: 1 }, hand = 0, lean = 0, leanTo = 0;
+  let view = { w: 1, h: 1, bar: 0 }, hand = 0, lean = 0, leanTo = 0;
 
   return {
     scene, camera, renderer, thing,
@@ -161,7 +161,11 @@ export function world(canvas, plan, rows) {
         if (to.hidden !== undefined) mesh.visible = !to.hidden;
       }
     },
-    resize(w, h, ratio) { view = { w, h }; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; },
+    resize(w, h, ratio) {
+      /* On a phone a menu that stays takes its height from the picture. */
+      const menu = document.querySelector('body > header, body > nav'), stays = menu && ['fixed', 'sticky'].includes(getComputedStyle(menu).position);
+      view = { w, h, bar: stays ? Math.min(h * 0.16, menu.getBoundingClientRect().height) : 0 }; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h;
+    },
     draw(s, time, dt, calm) {
       const narrow = view.w < 700 || view.w < view.h * 0.8, open = clamp(s.open), night = clamp(s.hour);
       u.uTime.value = calm ? 4 : time;
@@ -205,14 +209,14 @@ export function world(canvas, plan, rows) {
       const fit = (t) => { const z = t?.sizes || none; return { h: mix(z[0].h, z[1].h, open), r: dots && !t ? dots.wide(s.shape) : mix(z[0].r, z[1].r, open), mid: mix(z[0].mid, z[1].mid, open) + (t ? t.all.position.y : 0) }; };
       const one = fit(things[first]), two = things[first + 1] ? fit(things[first + 1]) : one, size = { h: mix(one.h, two.h, part), r: mix(one.r, two.r, part), mid: mix(one.mid, two.mid, part) };
       const half = Math.tan(FOV * rad / 2), share = narrow ? { w: 0.86, h: 0.4 } : { w: Math.abs(s.side) > 0.2 ? 0.44 : 0.8, h: 0.6 };
-      const away = Math.max(size.h / (2 * half * share.h), (2 * size.r) / (2 * half * camera.aspect * share.w)) / Math.max(0.2, narrow ? Math.min(1.08, s.near) : s.near);
+      const away = Math.max(size.h / (2 * half * share.h * (narrow ? 1 - view.bar / (0.56 * view.h) : 1)), (2 * size.r) / (2 * half * camera.aspect * share.w)) / Math.max(0.2, narrow ? Math.min(1.08, s.near) : s.near);
       /* A room has one wall, so nobody walks behind it. */
       const yaw = (place === 'table' ? clamp(s.around, -34, 34) : s.around) * rad + lean * 0.06, up = clamp(s.high * (land ? 0.5 : 1), place === 'air' ? -80 : 1, 85) * rad;
       const z = -s.along * (place === 'table' ? 0 : 60), at = new T.Vector3(along, size.mid * (s.look || 1), z);
       camera.position.set(at.x + Math.sin(yaw) * Math.cos(up) * away, Math.max(place === 'air' ? -99 : 0.25, at.y + Math.sin(up) * away), at.z + Math.cos(yaw) * Math.cos(up) * away);
       camera.lookAt(at);
       /* The words stand below on a phone, and beside the object on a wide screen. */
-      const dx = narrow ? 0 : -s.side * 0.23 * view.w, dy = narrow ? 0.2 * view.h : s.up * 0.25 * view.h;
+      const dx = narrow ? 0 : -s.side * 0.23 * view.w, dy = narrow ? 0.2 * view.h - view.bar * 0.45 : s.up * 0.25 * view.h;
       camera.setViewOffset(view.w, view.h, dx, dy, view.w, view.h);
       camera.updateProjectionMatrix();
       if (far) far.position.copy(camera.position);
