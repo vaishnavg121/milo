@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0-stage-a.69
+
+- **Your second brain.** A new page shows your Obsidian notes as a picture that you can turn, in 18 designs and in the colours of your theme, on the computer and the phone. Click a subject to go in, then a topic, then a note. “Is it in my notes?” says yes or no, and where.
+- **The nightly notes are sorted by topic.** Every passage stands in full on the page of its topic, and a short diary for each month leads there. No more marks in the text, and no title twice. Notes that were imported from old chats can go on growing: you switch that on in Settings, and Milo keeps every line that is there.
+- **Videos in painted anime.** Choose “Painted anime” under Pictures: a picture model paints every scene and Milo moves it. A model for anime pictures is an optional download. Its licence is for private use only, and Milo says so.
+- **Voices of ElevenLabs as a choice** beside the free voice, with your own key. Milo says first what it costs.
+- **Better websites.** Milo scrolls through a page like a visitor and repairs what it sees. Pages that tell something get a 3D scene that moves while you scroll, and free fonts.
+- **One leading guide for each kind of work.** When several skills would clash, Milo takes the one that fits best.
+- **Reels as examples.** Agents can look at a public reel without an account, to learn a look. This is an optional download.
+- **Fixed:** when the list of chats scrolled while you dragged a chat, the chat beside it could land in the folder.
+
 ## 0.11.0-stage-a.68
 
 - **Try a look before you use it.** Settings > Appearance shows a small Milo window. Choose a palette, a moving background and the way light and dark change, see all of it there, and press “Use this look” when you like it. Until then nothing changes.

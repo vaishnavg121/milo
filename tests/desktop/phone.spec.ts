@@ -1,6 +1,7 @@
 // Milo on the phone against Milo's real main process: pairing with the code, chats, approvals and Milo mode through the
 // encrypted connection. The phone app runs in Chromium at the size of a phone; only the CLIs are stand-ins.
 import { defaultStudio } from '../../src/shared/appearance';
+import { brainVault } from '../support/brainVault';
 import { layoutFaults } from '../support/layoutCheck';
 import qrcode from 'qrcode-generator';
 import { createHash } from 'node:crypto';
@@ -1474,6 +1475,82 @@ test('Skills on the phone: read, switched and looked for there, as at the comput
     await list.getByRole('switch', { name: 'Agents may use house-forms' }).click();
     await expect(list.getByRole('switch', { name: 'Agents may use house-forms' })).not.toBeChecked();
     expect(await page.evaluate(async () => (await (window as any).milo.invoke('skills.view', {})).value.skills.find((x: any) => x.id === 'house-forms').on)).toBe(false);
+    expect(faults).toEqual([]);
+  } finally {
+    await end(s);
+  }
+});
+
+test('The second brain on the phone: drawn there, turned with a finger, a note and the search', async () => {
+  test.setTimeout(180_000);
+  const s = await setup('milo-phone-brain-');
+  const { app, page, phone, web, root, faults } = s;
+  const shot = async (p: Page, name: string) => void (shots && (await p.waitForTimeout(500), await p.screenshot({ path: path.join(shots, `${name}.png`) })));
+  try {
+    const place = path.join(root, 'notes');
+    const folders = await brainVault(place, { notes: 900, subjects: 9 });
+    await app.evaluate(({ dialog }, folder) => void (dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })), place);
+    await pairUp(page, phone, web.url, async () => {});
+    await phone.getByRole('button', { name: /^Open menu/ }).click();
+    await phone.getByRole('button', { name: 'Second brain' }).click();
+    await expect(phone.locator('.brain')).toContainText('Connect the vault in Milo on your computer.');
+    await shot(phone, 'phone-brain-none');
+    await page.evaluate(async (fs) => { const m = (window as any).milo; await m.invoke('vault.choose'); for (const f of fs) await m.invoke('vault.read', { path: f, on: true }); }, folders);
+    await expect.poll(() => page.evaluate(async () => { const v = (await (window as any).milo.invoke('brain.view')).value; return v.reading ? 0 : v.notes.length; }), { timeout: 60_000 }).toBeGreaterThan(890);
+    await phone.getByRole('button', { name: 'Back', exact: true }).click();
+    await phone.getByRole('button', { name: /^Open menu/ }).click();
+    await phone.getByRole('button', { name: 'Second brain' }).click();
+    const view = phone.locator('.brain-view');
+    await expect(view).toHaveAttribute('data-design', 'nebula', { timeout: 20_000 });
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    for (let i = 0; i < 18; i++) {
+      if (shots) (await phone.waitForTimeout(2300), await phone.screenshot({ path: path.join(shots, `phone-brain-${await view.getAttribute('data-design')}.png`) }));
+      await phone.getByRole('button', { name: 'Next design' }).click();
+    }
+    await expect(view).toHaveAttribute('data-design', 'nebula');
+    await phone.waitForTimeout(2200);
+    // A finger that moves over the picture turns it, and does not pull the menu in.
+    const box = (await view.boundingBox())!;
+    await phone.mouse.move(box.x + 120, box.y + 300);
+    await phone.mouse.down();
+    await phone.mouse.move(box.x + 320, box.y + 310, { steps: 6 });
+    await phone.mouse.up();
+    await expect(phone.getByRole('dialog')).toHaveCount(0);
+    await phone.waitForTimeout(900);
+    await expect(phone.getByRole('region', { name: 'The chosen note' })).toHaveCount(0);
+    await phone.getByRole('button', { name: 'All designs' }).click();
+    await shot(phone, 'phone-brain-designs');
+    await phone.getByRole('region', { name: 'All designs' }).getByRole('button', { name: 'Ocean' }).click();
+    await expect(view).toHaveAttribute('data-design', 'ocean');
+    await phone.getByRole('button', { name: 'Options', exact: true }).click();
+    const options = phone.getByRole('complementary', { name: 'Options' });
+    await shot(phone, 'phone-brain-options');
+    await options.getByRole('button', { name: 'Close the options' }).click();
+    await shot(phone, 'phone-brain-all');
+    await phone.getByRole('group', { name: 'Subjects' }).getByRole('button', { name: 'Cooking' }).click();
+    await expect(phone.locator('.brain-head h2')).toHaveText('Cooking');
+    await phone.waitForTimeout(1800);
+    await shot(phone, 'phone-brain-subject');
+    await phone.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: 'All' }).click();
+    await phone.getByRole('searchbox', { name: 'Is it in my notes?' }).fill('bread');
+    const answer = phone.getByRole('region', { name: 'What was found' });
+    await expect(answer.getByRole('status')).toContainText('Yes, ');
+    await phone.waitForTimeout(2600);
+    await shot(phone, 'phone-brain-search');
+    await answer.getByRole('button', { name: /^Bread/ }).first().click();
+    await expect(phone.locator('.brain-head h2')).toHaveText('Bread');
+    await phone.waitForTimeout(1800);
+    await shot(phone, 'phone-brain-topic');
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await phone.getByRole('group', { name: 'Notes' }).getByRole('button', { name: 'Bread', exact: true }).click();
+    const card = phone.getByRole('region', { name: 'The chosen note' });
+    await expect(card).toContainText('Cooking');
+    // Obsidian is on the computer.
+    await expect(card.getByRole('button', { name: 'Open in Obsidian' })).toHaveCount(0);
+    await phone.waitForTimeout(1500);
+    await shot(phone, 'phone-brain-note');
+    await card.getByRole('button', { name: 'Close' }).click();
+    await expect(card).toHaveCount(0);
     expect(faults).toEqual([]);
   } finally {
     await end(s);

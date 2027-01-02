@@ -8,7 +8,7 @@ import { readNote, type Note, type NoteMessage } from './noteFormat';
 
 /** What was said next goes along only in its beginning. */
 const short = (s: string) => (s.length <= 420 ? s : `${s.slice(0, 419).replace(/\s+\S*$/, '')}…`);
-const NOTE_MOST = 30 * 1024 * 1024;
+export const NOTE_MOST = 30 * 1024 * 1024;
 export type VaultHit = { key: string; id: string; path: string; title: string; service: string; date: string; message: string; who: string; mine: boolean; at: string; text: string; /** Its place in the note. */ n: number };
 type Row = { path: string; id: string; title: string; service: string; date: string; message: string; who: string; mine: number; at: string; part: number; text: string };
 
@@ -17,6 +17,36 @@ const offered = (name: string) => !name.startsWith('.') && name.toLowerCase() !=
 const slashed = (p: string) => p.split(path.sep).join('/');
 const own = (rel: string) => rel.split('/')[0].toLowerCase() === VAULT_OWN.toLowerCase();
 export const within = (folder: string, chosen: string[]) => chosen.some((c) => folder === c || folder.startsWith(`${c}/`));
+
+/** Every note in these folders. Links and junctions could lead out of the vault, so they are not followed. */
+export async function* notesIn(root: string, folders: string[], signal: AbortSignal): AsyncGenerator<{ at: string; size: number; mtime: number }> {
+  const real = await realpath(root);
+  async function* walk(rel: string): AsyncGenerator<{ at: string; size: number; mtime: number }> {
+    signal.throwIfAborted();
+    for (const e of await readdir(path.join(root, rel), { withFileTypes: true })) {
+      const at = `${rel}/${e.name}`;
+      if (e.isSymbolicLink() || !offered(e.name)) continue;
+      if (e.isDirectory()) yield* walk(at);
+      else if (e.isFile() && /\.md$/i.test(e.name)) {
+        signal.throwIfAborted();
+        const info = await stat(path.join(root, at)).catch(() => null);
+        if (info) yield { at, size: info.size, mtime: info.mtimeMs };
+      }
+    }
+  }
+  for (const folder of folders) {
+    const place = await realpath(path.join(root, folder)).catch(() => null);
+    // A chosen folder that became a link to somewhere else is not read. One that is gone is empty.
+    if (place && slashed(path.relative(real, place)).toLowerCase() === folder.toLowerCase()) yield* walk(folder);
+  }
+  signal.throwIfAborted();
+}
+/** The text of a note, when it truly lies in the vault. */
+export async function textOf(root: string, rel: string): Promise<string> {
+  const file = path.join(root, rel);
+  if ((await lstat(file)).isSymbolicLink() || slashed(path.relative(await realpath(root), await realpath(file))).toLowerCase() !== rel.toLowerCase()) throw Error('This note lies outside of the vault.');
+  return readFile(file, 'utf8');
+}
 
 /** What stands in the chosen folders, to search. It can be made again from the vault at any time. */
 export class VaultIndex {
@@ -58,35 +88,15 @@ export class VaultIndex {
   async refresh(root: string, chosen: string[], signal: AbortSignal): Promise<void> {
     const seen = new Set<string>();
     const known = new Map(this.all<{ path: string; size: number; mtime: number }>('SELECT path,size,mtime FROM notes').map((n) => [n.path, n]));
-    const real = await realpath(root);
-    const walk = async (rel: string): Promise<void> => {
+    for await (const { at, size, mtime } of notesIn(root, chosen.filter((f) => !own(f)), signal)) {
+      seen.add(at);
+      const was = known.get(at);
+      if (was && was.size === size && was.mtime === mtime) continue;
+      const note = size > NOTE_MOST ? ({ state: 'unreadable' } as const) : await this.read(root, at, chosen).catch(() => ({ state: 'unreadable' }) as const);
       signal.throwIfAborted();
-      for (const e of await readdir(path.join(root, rel), { withFileTypes: true })) {
-        const at = `${rel}/${e.name}`;
-        // Links and junctions could lead out of the vault.
-        if (e.isSymbolicLink() || !offered(e.name)) continue;
-        if (e.isDirectory()) await walk(at);
-        else if (e.isFile() && /\.md$/i.test(e.name)) {
-          signal.throwIfAborted();
-          const info = await stat(path.join(root, at)).catch(() => null);
-          if (!info) continue;
-          seen.add(at);
-          const was = known.get(at);
-          if (was && was.size === info.size && was.mtime === info.mtimeMs) continue;
-          const note = info.size > NOTE_MOST ? ({ state: 'unreadable' } as const) : await this.read(root, at, chosen).catch(() => ({ state: 'unreadable' }) as const);
-          signal.throwIfAborted();
-          this.save(at, info.size, info.mtimeMs, note);
-          await new Promise((r) => setImmediate(r));
-        }
-      }
-    };
-    for (const folder of chosen) {
-      if (own(folder)) continue;
-      const place = await realpath(path.join(root, folder)).catch(() => null);
-      // A chosen folder that became a link to somewhere else is not read. One that is gone is empty.
-      if (place && slashed(path.relative(real, place)).toLowerCase() === folder.toLowerCase()) await walk(folder);
+      this.save(at, size, mtime, note);
+      await new Promise((r) => setImmediate(r));
     }
-    signal.throwIfAborted();
     const gone = [...known.keys()].filter((at) => !seen.has(at));
     for (const at of gone) this.drop(at);
     // What was taken away is not left in the journal beside the file either.
@@ -96,9 +106,7 @@ export class VaultIndex {
   /** One note, read from the disk now. Throws when it lies outside of the chosen folders. */
   async read(root: string, rel: string, chosen: string[]): Promise<Note> {
     if (own(rel) || !within(rel, chosen) || rel.split('/').some((p) => p === '..' || !offered(p))) throw Error('This note is not in a folder that Milo may read.');
-    const file = path.join(root, rel);
-    if ((await lstat(file)).isSymbolicLink() || slashed(path.relative(await realpath(root), await realpath(file))).toLowerCase() !== rel.toLowerCase()) throw Error('This note lies outside of the vault.');
-    return readNote(await readFile(file, 'utf8'));
+    return readNote(await textOf(root, rel));
   }
   private save(at: string, size: number, mtime: number, note: Note) {
     this.db.exec('BEGIN');

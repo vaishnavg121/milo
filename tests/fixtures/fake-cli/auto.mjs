@@ -55,6 +55,24 @@ function routineAnswer(text, cwd) {
     if (!existsSync(path.join(cwd, 'look.jpg')) || !/#[0-9a-f]{6}/.test(text)) throw Error('There is nothing to look at');
     return { files: [], text: json({ name: 'Plum and lime', look: 'Large round letters on a plum ground, one thing in lime.', lines: ['One strong colour on a dark ground.', 'Round letters.'], letters: 'Fredoka', depth: '3d', music: 'warm', cut: 'fade', movement: 'calm' }) };
   }
+  // A painted film: the people, the shots of a scene, and a look at each picture.
+  if (/in words that are then used in every picture/.test(text))
+    return { files: [], text: json({ manner: 'feature', place: 'A kitchen by the sea in the early morning, low sun', people: [{ name: 'Nara', who: 'a girl of sixteen', head: 'short brown hair, green eyes, a yellow hair clip', clothes: 'a white shirt and a blue apron' }] }) };
+  if (/You decide which shots this scene has/.test(text)) {
+    const other = /The person asked for this change: Show the steam/.test(text);
+    return { files: [], text: json({ scene: { layout: 'painted', title: '', shots: [
+      { view: 'thing', picture: other ? 'Steam rises from the cup in the hands of Nara, the sun behind it.' : 'From above, the hands of Nara hold a cup of green tea, the sun on the table.', camera: 'in', weather: 'none', hit: 'none', way: 0, on: '' },
+      { view: 'face', picture: 'From the side, Nara smells the tea with closed eyes and smiles.', camera: 'left', weather: 'dust', hit: 'none', way: 0, on: 'than' },
+      { view: 'far', picture: 'The house of Nara stands small on a cliff above the sea, gulls in the sky.', camera: 'out', weather: 'none', hit: 'none', way: 0, on: '' },
+    ] } }) };
+  }
+  if (/The picture is one shot of an animated film/.test(text)) {
+    // The first picture that is ever looked at has a fault.
+    const seen = path.join(cwd, 'parts', '.seen');
+    const first = !existsSync(seen);
+    writeFileSync(seen, 'x');
+    return { files: [], text: json(first ? { right: false, wrong: 'The hand has seven fingers.' } : { right: true, wrong: '', to: [0.5, 0.3], sway: [{ box: [0.3, 0.1, 0.3, 0.2], fast: 'top' }], sky: null, water: null, lights: false }) };
+  }
   if (/Milo draws its scenes: you choose the arrangement/.test(text)) {
     const cup = /A cup in the middle/.test(text);
     // People, a clip by AI and the person's photo, where the video may have them.

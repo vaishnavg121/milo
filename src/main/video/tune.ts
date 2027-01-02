@@ -5,7 +5,7 @@ import { nearest, type Band, type Drum, type Player } from './band';
  * recordings of real instruments (band.ts). No model, no download and nobody else's rights. The same wish gives the same sound every time.
  */
 export const RATE = 44_100;
-export const TUNES = ['calm', 'bright', 'steady', 'warm'] as const;
+export const TUNES = ['calm', 'bright', 'steady', 'warm', 'battle'] as const;
 export type Tune = (typeof TUNES)[number];
 export const CUES = VIDEO_CUES;
 export type Cue = (typeof CUES)[number];
@@ -19,6 +19,7 @@ type Score = {
   /** Broken chords: which note of the chord on which beat. */ run: Player; steps: [at: number, note: number][];
   bed: Player; bass: [at: number, step: number, long: number][];
   drums: Partial<Record<Drum, Hit[]>>;
+  /** The drums sound this much lower: below 0.7 they are as large as those of a temple. */ low?: number;
 };
 const SCORES: Record<Tune, Score> = {
   bright: {
@@ -44,6 +45,12 @@ const SCORES: Record<Tune, Score> = {
     lead: [[[0, 21, 1], [1.5, 19, 0.5], [2, 16, 2]], [[0, 17, 1], [1.5, 19, 0.5], [2, 21, 2]], [[0, 24, 1], [1.5, 22, 0.5], [2, 21, 2]], [[0, 19, 1.5], [2, 16, 2]]],
     singer: 'bells', up: 0, run: 'keys', steps: [[0, 1], [0.5, 2], [1.5, 3], [2, 2], [3, 1], [3.5, 3]], bed: 'strings', bass: [[0, 0, 1.4], [2, 0, 0.9], [3.5, 7, 0.4]],
     drums: { kick: [[0, 0.5], [2.5, 0.35]], rim: [[1, 0.2], [3, 0.24]], shaker: [[0.5, 0.09], [1.5, 0.12], [2.5, 0.09], [3.5, 0.13]] },
+  },
+  battle: {
+    beat: 126, chords: [[5, 12, 17, 20], [1, 8, 13, 17], [3, 10, 15, 19], [0, 7, 12, 16]],
+    lead: [[[0, 17, 1.5], [1.5, 20, 0.5], [2, 24, 2]], [[0, 25, 1], [1, 24, 0.5], [1.5, 20, 2.5]], [[0, 22, 1.5], [1.5, 24, 0.5], [2, 19, 2]], [[0, 16, 1], [1, 19, 1], [2, 16, 2]]],
+    singer: 'flute', up: 12, run: 'strings', steps: [[0, 0], [0.5, 0], [1, 1], [1.5, 0], [2, 0], [2.5, 2], [3, 1], [3.5, 0]], bed: 'strings', bass: [[0, 0, 0.45], [0.5, 0, 0.4], [1.5, 0, 0.45], [2, 0, 0.45], [3, 0, 0.45], [3.5, 7, 0.4]],
+    drums: { kick: [[0, 1.5], [0.75, 0.7], [1.5, 1.1], [2, 0.8], [2.75, 0.7], [3, 1.3], [3.5, 0.8]], snare: [[0, 0.12], [1.5, 0.1], [3, 0.12]], rim: [[1, 0.2], [2.5, 0.2]], shaker: [[0.5, 0.1], [1.5, 0.12], [2.5, 0.1], [3.5, 0.14]] }, low: 0.58,
   },
 };
 const pitch = (half: number) => 110 * 2 ** (half / 12);
@@ -106,7 +113,7 @@ function edges(out: Sound, fade: number) {
 
 /** Music of exactly this length: it begins small, grows, and closes with a chord that rings out. */
 export function tune(which: Tune, seconds: number, band: Band): Sound {
-  const { beat, chords, lead, singer, up, run, steps, bed, bass, drums } = SCORES[which];
+  const { beat, chords, lead, singer, up, run, steps, bed, bass, drums, low = 1 } = SCORES[which];
   const out = new Float32Array(Math.ceil(seconds * RATE) * 2);
   const { places, sound } = band;
   const random = noise(23);
@@ -133,7 +140,7 @@ export function tune(which: Tune, seconds: number, band: Band): Sound {
     const { place, speed } = nearest(places, player, 45 + half);
     play(place, speed, at, long, loud, side, rise);
   };
-  const hit = (drum: Drum, at: number, loud: number, side = 0) => play(places.drums[drum], 1, at, 0.5, loud, side);
+  const hit = (drum: Drum, at: number, loud: number, side = 0) => play(places.drums[drum], drum === 'kick' || drum === 'snare' ? low : 1, at, low < 1 ? 1.6 : 0.5, loud, side);
   // The bars are made a little longer or shorter, so that the last chord comes where the video ends.
   const ring = Math.min(3.2, seconds * 0.35);
   const bars = Math.max(1, Math.round(((seconds - ring) * beat) / 240));
@@ -163,7 +170,7 @@ export function tune(which: Tune, seconds: number, band: Band): Sound {
   }
   note('bass', home[0], close, ring, 0.55);
   note(singer, home[2] + 24, close + 0.3, ring, 0.35, 0.15);
-  room(out, which === 'calm' ? 0.34 : 0.2);
+  room(out, which === 'calm' || which === 'battle' ? 0.34 : 0.2);
   let most = 0;
   for (const v of out) most = Math.max(most, Math.abs(v));
   const even = most ? 0.8 / most : 1;

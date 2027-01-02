@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AudioLines, Download, ExternalLink, Play, RefreshCw, X } from 'lucide-react';
-import { LANGUAGES, LICENCE_NOTE, MEDIA_PARTS, MEDIA_WORDS, MOODS, PICTURE_SERVICES, VOICES, inBytes, type LanguageId, type MediaPart, type MoodId, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
+import { LANGUAGES, LICENCE_NOTE, MEDIA_PARTS, MEDIA_WORDS, MOODS, PICTURE_SERVICES, VOICES, inBytes, wantsTo, type LanguageId, type MediaPart, type MoodId, type MediaView, type PartView, type PictureService, type VoiceId } from '../../../shared/media';
 import { request } from '../state';
 import { SettingsGroup } from './SettingsControls';
 import { Button } from './ui';
@@ -39,6 +39,56 @@ export function Key({ service, done, cancel }: { service: PictureService; done: 
         <Button type="button" variant="ghost" onClick={cancel}>Cancel</Button>
       </div>
     </form>
+  );
+}
+
+/** ElevenLabs: voices for videos with the credits of the user's own account. */
+function Eleven({ view, setView, page }: { view: MediaView; setView: (view: MediaView) => void; page: () => void }) {
+  const [asks, setAsks] = useState(false);
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const e = view.eleven;
+  const send = (value: string | null) => {
+    setBusy(true);
+    setError('');
+    void request('media.eleven', { key: value }).then((v) => (setView(v), setAsks(false), setKey(''))).catch((x: Error) => setError(x.message)).finally(() => setBusy(false));
+  };
+  return (
+    <div className="free-part">
+      <div className="free-part-head"><h3>Voices of ElevenLabs</h3></div>
+      <p className="muted">A choice for the voice of your videos. Milo’s own voices stay the standard: they are free and run on this computer.</p>
+      <div className="free-source">
+        <div className="free-source-head">
+          <div>
+            <h3>ElevenLabs{e && <span className="free-on">Connected</span>}</h3>
+            <p>{e ? `${e.left.toLocaleString()} of ${e.all.toLocaleString()} credits left${e.again ? `, new ones on ${new Date(e.again).toLocaleDateString([], { day: 'numeric', month: 'long' })}` : ''}. Choose the voice in a video, under “Pictures, voice and music”.` : 'Uses the credits of your own account, about one for each letter. Before a video is spoken, Milo says what it costs. The words go to ElevenLabs.'}</p>
+            <p>The free plan there is not for business, and you have to name elevenlabs.io when you publish the film.</p>
+          </div>
+          <div className="free-actions">
+            <Button variant="ghost" onClick={page}><ExternalLink size={14} aria-hidden="true" /> Open ElevenLabs</Button>
+            {!asks && <Button disabled={busy} aria-label={e ? 'Change key for ElevenLabs' : 'Connect ElevenLabs'} onClick={() => setAsks(true)}>{e ? 'Change key' : 'Connect'}</Button>}
+            {e && <Button variant="ghost" disabled={busy} aria-label="Remove the key of ElevenLabs" onClick={() => send(null)}>Remove</Button>}
+          </div>
+        </div>
+        {asks && (
+          <form className="media-key" onSubmit={(x) => { x.preventDefault(); send(key.trim()); }}>
+            <ol>
+              <li>Choose “Open ElevenLabs” above, and sign in or make a free account.</li>
+              <li>Create a key there with Text to Speech, and with reading for Voices and User.</li>
+              <li>Copy it into this field.</li>
+            </ol>
+            <label>Key<input type="password" value={key} onChange={(x) => setKey(x.target.value)} autoComplete="off" spellCheck={false} maxLength={400} required /></label>
+            <small>Milo checks the key with the service and keeps it encrypted on this computer. Agents never see it.</small>
+            <div className="free-actions">
+              <Button type="submit" variant="primary" disabled={busy || !key.trim()} aria-busy={busy}>{busy ? 'Checking…' : 'Connect'}</Button>
+              <Button type="button" variant="ghost" onClick={() => (setAsks(false), setKey(''), setError(''))}>Cancel</Button>
+            </div>
+          </form>
+        )}
+        {error && <p role="alert" className="inline-error">{error}</p>}
+      </div>
+    </div>
   );
 }
 
@@ -92,15 +142,17 @@ const PARTS: Record<MediaPart, { name: string; about: string }> = {
   music: { name: 'Music', about: 'Up to two minutes without singing, on the processor. Stable Audio 3 Small.' },
   effects: { name: 'Sound effects', about: 'Real sounds from a description, such as a creaking door or thunder, up to 30 seconds, on the processor. Stable Audio 3 Small SFX. It shares files with the music model, so the second of the two is a smaller download.' },
   drawing: { name: 'Pictures without a service', about: 'Takes over when no service above can make a picture, also for private projects. Uses the graphics card. Z-Image-Turbo, Apache 2.0, run by stable-diffusion.cpp.' },
+  anime: { name: 'Pictures like an anime film', about: 'Paints the shots of “Painted anime” videos, in 15 to 45 seconds each. Uses the graphics card, and nothing leaves this computer. Without it, a service above or the model for pictures paints them. Anima Turbo, run by stable-diffusion.cpp.' },
   depth: { name: 'Depth for photos', about: 'Your own photos in the videos that Milo makes become deep: the camera moves past what is near. A second or two for a photo, on the processor. Depth Anything V2 Small, Apache 2.0.' },
   video: { name: 'Videos', about: 'Up to 5 seconds without sound. Uses the graphics card for several minutes. FastWan 2.2, Apache 2.0, run by stable-diffusion.cpp.' },
+  reels: { name: 'Public reels', about: 'Agents and “Learn a look” can read a public Instagram reel from its link: what is said, what is written below it, and pictures from it. Without an account, one in 15 seconds, and nothing of it is kept. When Instagram says no, Milo leaves it alone for an hour. Instagram’s own rules apply to you as well. yt-dlp, a free program by its own project.' },
 };
 /** The model for other languages has voices of its own. */
 const PEOPLE: [VoiceId, string][] = [['heart', 'A woman'], ['bella', 'A woman, higher'], ['nicole', 'A woman, lower'], ['michael', 'A man'], ['george', 'A man, higher'], ['fenrir', 'A man, lower']];
 const busy = (view: PartView) => view.state === 'downloading' || view.state === 'checking';
 
 /** One model on this computer: why it cannot run here, its download, or that it is there. */
-function Part({ part, view, act, open, children }: { part: MediaPart; view: PartView; act: (work: Promise<MediaView>) => void; open: (page: 'music-licence' | 'voices-licence') => void; children?: ReactNode }) {
+function Part({ part, view, act, open, children }: { part: MediaPart; view: PartView; act: (work: Promise<MediaView>) => void; open: (page: 'music-licence' | 'voices-licence' | 'anime-licence') => void; children?: ReactNode }) {
   const { name, about } = PARTS[part];
   return (
     <div className="free-source">
@@ -109,6 +161,12 @@ function Part({ part, view, act, open, children }: { part: MediaPart; view: Part
           <h3>{name}{view.state === 'ready' && !view.blocked && <span className="free-on">Ready</span>}</h3>
           <p>{about}</p>
           {part === 'voices' && <p>You may also use it to earn money, but not to harm or deceive anybody. Downloading it means that you accept its <button type="button" className="media-link" onClick={() => open('voices-licence')}>licence</button> (OpenRAIL-M).</p>}
+          {part === 'anime' && (
+            <p>
+              The pictures may be used for anything. The model itself is only for uses that earn no money. Downloading it from Hugging Face means that you accept its{' '}
+              <button type="button" className="media-link" onClick={() => open('anime-licence')}>licence</button>. <small>The CircleStone Model is licensed by CircleStone Labs LLC under the CircleStone Non-Commercial License. Copyright CircleStone Labs LLC. IN NO EVENT SHALL CIRCLESTONE LABS LLC BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH USE OF THIS MODEL. Here in a smaller form (GGUF). Built on NVIDIA Cosmos.</small>
+            </p>
+          )}
           {(part === 'music' || part === 'effects') && (
             <p>
               Powered by Stability AI. Free for people and companies below 1 million US dollars of income a year; whoever earns money with it has to register there, which costs nothing. Downloading it means that you accept its{' '}
@@ -232,7 +290,7 @@ export function MediaNews({ collapsed }: { collapsed: boolean }) {
     return (
       <button type="button" className="nav-item update-button" aria-label={asked ? `An agent asks for ${MEDIA_WORDS[asked].thing}` : 'Downloading a model'} title={asked ? `An agent asks for ${MEDIA_WORDS[asked].thing}` : `Downloading ${loading.map((p) => MEDIA_WORDS[p].model).join(', ')}`} onClick={settings}>
         <Download size={18} />
-        <span>{asked ? `May I make ${MEDIA_WORDS[asked].thing}?` : `Downloading ${MEDIA_WORDS[loading[0]].model}`}</span>
+        <span>{asked ? `May I ${wantsTo(asked)}?` : `Downloading ${MEDIA_WORDS[loading[0]].model}`}</span>
         {!asked && <small>{percent}%</small>}
       </button>
     );
@@ -245,7 +303,7 @@ export function MediaNews({ collapsed }: { collapsed: boolean }) {
     <section className="update-popup" aria-label="An agent asks for a download">
       <Download size={16} aria-hidden="true" />
       <div>
-        <strong role="status">An agent wants to make {MEDIA_WORDS[asked].thing}</strong>
+        <strong role="status">An agent wants to {wantsTo(asked)}</strong>
         <small>{MEDIA_WORDS[asked].model}, {inBytes(total - done)}, once. It runs on this computer.{LICENCE_NOTE[asked]}</small>
       </div>
       <button type="button" className="auto-popup-close" onClick={() => say(false)} aria-label="Dismiss"><X size={14} aria-hidden="true" /></button>
@@ -269,7 +327,7 @@ export function MediaSettings() {
     setError('');
     void work.then(setView).catch((e: Error) => setError(e.message));
   }, [setView]);
-  const page = (to: PictureService | 'agnes' | 'ffmpeg' | 'music-licence' | 'voices-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
+  const page = (to: PictureService | 'agnes' | 'elevenlabs' | 'ffmpeg' | 'music-licence' | 'voices-licence' | 'anime-licence') => void request('media.page', { page: to }).catch((e: Error) => setError(e.message));
   const cloudflare = view?.services.find((s) => s.id === 'cloudflare')?.connected;
   return (
     <SettingsGroup
@@ -303,6 +361,7 @@ export function MediaSettings() {
         })}
       </div>
       {view && <Films view={view} setView={setView} page={() => page('agnes')} />}
+      {view && <Eleven view={view} setView={setView} page={() => page('elevenlabs')} />}
       <div className="free-part">
         <div className="free-part-head">
           <h3>On this computer</h3>

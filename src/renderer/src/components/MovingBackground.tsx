@@ -38,7 +38,7 @@ export function places(): { left: number; zones: Zone[] } | null {
 }
 
 /** On battery they move less often. A low one is saved: Windows and Android do so from 20% on, too. */
-function useBattery(): 'plugged' | 'battery' | 'low' {
+export function useBattery(): 'plugged' | 'battery' | 'low' {
   const [state, setState] = useState<'plugged' | 'battery' | 'low'>('plugged');
   useEffect(() => {
     type Battery = EventTarget & { level: number; charging: boolean };

@@ -66,12 +66,17 @@ export class VaultService {
       writeMs?: number;
     },
   ) {
-    this.writer = new VaultWriter({ get: (k, f) => repo.setting(k, f), set: (k, v) => repo.saveSetting(k, v) }, deps.clean, deps.label);
+    this.writer = new VaultWriter({ get: (k, f) => repo.setting(k, f), set: (k, v) => repo.saveSetting(k, v) }, deps.clean, deps.label, path.join(path.dirname(deps.file), 'vault-copies'));
   }
 
   private saved = () => this.repo.setting<Saved | null>('vault', null);
   /** Where the user's vault is, for others that must keep out of it. */
   place = () => this.saved()?.folder ?? null;
+  /** What the user chose, for the picture of their notes. */
+  chosen = () => {
+    const s = this.saved();
+    return s && { folder: s.folder, read: s.read };
+  };
   private save(to: Partial<Saved>) {
     const now = this.saved();
     if (!now) throw Error('Choose your vault first.');

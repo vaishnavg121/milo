@@ -23,6 +23,20 @@ export const DRAWING: ModelSource = {
     { name: 'model.gguf', bytes: 3864250304, sha256: '14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd', url: hug('leejet/Z-Image-Turbo-GGUF', 'c61c0e422dc8b541b7548cf33a4ef8302b0f8085', 'z_image_turbo-Q4_K.gguf') },
   ],
 };
+/**
+ * Anima Turbo 1.1 by CircleStone Labs, for pictures like an anime film. Its licence is for uses that earn nothing; the pictures
+ * themselves may be used for anything. So nothing of it is part of Milo: each user gets it from Hugging Face after seeing the licence.
+ */
+const anima = (name: string, file: string, bytes: number, sha256: string) => ({ name, bytes, sha256, url: hug('vanes430/Anima-Turbo-V1.1-GGUF', 'efdf070de980a52fc03027d2f6ed543cc1d87a8f', file) });
+export const ANIME: ModelSource = {
+  base: '',
+  files: [
+    ENGINE,
+    anima('vae.safetensors', 'split_files/vae/qwen_image_vae.safetensors', 253806246, 'a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f'),
+    anima('text.safetensors', 'split_files/text_encoders/qwen_3_06b_base.safetensors', 1192135096, 'cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba'),
+    anima('model.gguf', 'anima-turbo-v1.1-Q8_0.gguf', 2239471744, '74d6c9251f34bc4152fda460dd7befaa9cec79946c270a378fee3d33048153bd'),
+  ],
+};
 /** Wan 2.2 5B in its fast form, FastWan (Apache 2.0): three steps instead of many. */
 export const VIDEO_MODEL: ModelSource = {
   base: '',
@@ -37,6 +51,11 @@ export const VIDEO_MODEL: ModelSource = {
 export const DEPTH_MODEL: ModelSource = {
   base: '',
   files: [{ name: 'model.onnx', bytes: 27258801, sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d', url: hug('onnx-community/depth-anything-v2-small', '4472b7362082ad9968fee890ca0f1e5aca36b93d', 'onnx/model_quantized.onnx') }],
+};
+/** yt-dlp, built by its own project, for public reels. It is a program of its own: nothing of it is part of Milo. */
+export const REEL_READER: ModelSource = {
+  base: '',
+  files: [{ name: 'yt-dlp.exe', bytes: 23676803, sha256: '4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6', url: 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe' }],
 };
 /** speech.cpp (MIT), built by its own project. It runs on any graphics card with Vulkan. */
 export const SPEECH_ENGINE = {

@@ -87,6 +87,7 @@ import { TelemetryService } from './telemetryService';
 import { ProjectIntelService } from './projectIntelService';
 import { ProjectMemory, smallShare } from './projectMemory';
 import { Diary } from './vault/diary';
+import { Brain } from './brain/service';
 import { VaultService, type VaultReader } from './vault/service';
 import type { ChatPage } from './vault/vaultWriter';
 import { Notebook } from './notebook';
@@ -108,9 +109,10 @@ import { MediaService } from './media/service';
 import { KOKORO, SUPERTONIC, Speech, Tongues } from './media/speech';
 import { findCard } from './media/card';
 import { Depth } from './video/depth';
-import { DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, VIDEO_MODEL } from './media/models';
+import { ANIME, DEPTH_MODEL, DRAWING, EFFECTS_MODEL, MOODS_MODEL, MUSIC_MODEL, REEL_READER, VIDEO_MODEL } from './media/models';
 import { EFFECTS, Music } from './media/music';
 import { Painter } from './media/painter';
+import { Reels, reelCode } from './media/reels';
 import { MEDIA, PICTURE_SERVICES, type MediaPart } from '../shared/media';
 import { PluginCheck } from './pluginCheck';
 import { PluginPackages } from './pluginPackage';
@@ -154,6 +156,7 @@ import { SideChatService } from './sideChatService';
 import { RoutineService } from './routines/service';
 import { Moods } from './media/moods';
 import { publicSite } from './video/publicSite';
+import { bordered } from './video/painted';
 import { VideoService } from './video/service';
 import { sitePicture } from './video/site';
 import { PostService } from './posts/service';
@@ -240,6 +243,7 @@ let handoffs: HandoffService;
 let records: ContextArchive;
 let notebook: Notebook;
 let vault: VaultService;
+let brain: Brain;
 let recipes: Recipes;
 let jev: JevService;
 let telemetry: TelemetryService;
@@ -1978,11 +1982,12 @@ async function dispatch(operation: Operation, input: any) {
       // The popup and the settings show the same.
       push({ type: 'update' });
       return updater.view();
-    case 'media.view': return media.view();
+    case 'media.view': void media.freshEleven().then(() => push({ type: 'videos' })); return media.view();
     case 'media.connect': return mediaChanged(media.connect(input.service, input.key, input.account));
     case 'media.video': return mediaChanged(media.connectVideo(input.key));
+    case 'media.eleven': return mediaChanged(media.connectEleven(input.key).then((v) => (push({ type: 'videos' }), v)));
     case 'media.forget': return mediaChanged(media.forget(input.service));
-    case 'media.page': return shell.openExternal(input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : input.page === 'voices-licence' ? 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE' : input.page === 'agnes' ? ONLINE_SOURCES.find((s) => s.id === 'agnes')!.url : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
+    case 'media.page': return shell.openExternal(input.page === 'elevenlabs' ? 'https://elevenlabs.io/app/settings/api-keys' : input.page === 'ffmpeg' ? 'https://ffmpeg.org/download.html' : input.page === 'music-licence' ? 'https://stability.ai/community-license-agreement' : input.page === 'anime-licence' ? 'https://huggingface.co/circlestone-labs/Anima/blob/main/LICENSE.md' : input.page === 'voices-licence' ? 'https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE' : input.page === 'agnes' ? ONLINE_SOURCES.find((s) => s.id === 'agnes')!.url : PICTURE_SERVICES.find((s) => s.id === input.page)!.url);
     case 'media.download': return media.download(input.part, input.action);
     case 'media.answer': return media.answer(input.part, input.yes);
     case 'media.remove': return mediaChanged(media.remove(input.part));
@@ -2277,10 +2282,13 @@ async function dispatch(operation: Operation, input: any) {
     case 'vault.view': return vault.view();
     case 'vault.choose': {
       const chosen = await dialog.showOpenDialog(mainWindow!, { title: 'Choose your Obsidian vault', properties: ['openDirectory', 'dontAddToRecent'] });
-      return chosen.canceled || !chosen.filePaths[0] ? vault.view() : vault.choose(chosen.filePaths[0]);
+      return chosen.canceled || !chosen.filePaths[0] ? vault.view() : vault.choose(chosen.filePaths[0]).finally(() => brain.sync());
     }
-    case 'vault.forget': return vault.forget();
-    case 'vault.read': return vault.read(input.path, input.on);
+    case 'vault.forget': return vault.forget().finally(() => brain.sync());
+    case 'vault.read': return vault.read(input.path, input.on).finally(() => brain.sync());
+    case 'brain.view': return brain.view();
+    case 'brain.find': return brain.find(input.words, input.notes);
+    case 'brain.open': return brain.open(input.id);
     case 'vault.write': return vault.write(input);
     case 'vault.diary': vault.diary!.set(input); return vault.view();
     case 'vault.diaryNow': vault.diary!.writeNow(); return vault.view();
@@ -2780,6 +2788,13 @@ if (ownInstance)
         changed: (chatId) => push({ type: 'vault', chatId }),
         ...(process.env.MILO_TEST_DATA ? { writeMs: 300 } : {}),
       });
+      brain = new Brain(repository, {
+        file: join(app.getPath('userData'), 'brain.sqlite3'),
+        vault: vault.chosen,
+        clean: (text) => redactSecrets(text, (s) => antigravityCredentials.redact(s)).text,
+        open: (url) => shell.openExternal(url),
+        changed: () => push({ type: 'brain' }),
+      });
       notebook = new Notebook(repository, {
         vault: vault.gate,
         redact: (text) => antigravityCredentials.redact(text),
@@ -3071,7 +3086,8 @@ if (ownInstance)
         moods: new Moods(mediaModel('qwen3-tts-1.7b', 'moods', MOODS_MODEL), mediaTest?.spoken ? (text) => humming(text, 24_000) : undefined),
         music: new Music(tuneModel, mediaProcess('music.js', 'Milo music')),
         effects: new Music(effectModel, mediaProcess('music.js', 'Milo sound effects'), undefined, EFFECTS),
-        painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaTest?.painter && [process.execPath, mediaTest.painter]),
+        painter: new Painter(mediaModel('z-image-turbo', 'drawing', DRAWING), mediaModel('fastwan-2.2-5b', 'video', VIDEO_MODEL), mediaModel('anima-turbo-1.1', 'anime', ANIME), mediaTest?.painter && [process.execPath, mediaTest.painter]),
+        reels: new Reels(mediaModel('yt-dlp', 'reels', REEL_READER), mediaTest?.reader, mediaTest ? 0 : undefined),
         changed: () => mediaMoved(),
         card: async () => (mediaTest && 'card' in mediaTest ? mediaTest.card : findCard()),
         free: async () => {
@@ -3102,6 +3118,7 @@ if (ownInstance)
         learned: (run) => (run.options.routine ? undefined : memory.learnAuto(run)),
         github: (root, visibility) => github.finished(root, visibility),
         aboutUser: (chatId, by, lines) => memory.user.propose(chatId, by, lines),
+        siteKit: app.isPackaged ? join(process.resourcesPath, 'sitekit') : join(app.getAppPath(), 'resources', 'sitekit'),
         tryouts: join(app.getPath('userData'), 'model-tests'),
         reads: join(app.getPath('userData'), 'skill-reading'),
         places: join(app.getPath('userData'), 'auto-work'),
@@ -3274,6 +3291,7 @@ if (ownInstance)
         drawings: () => (app.isPackaged ? join(process.resourcesPath, 'drawings.json') : join(app.getAppPath(), 'resources', 'drawings.json')),
         band: () => (app.isPackaged ? join(process.resourcesPath, 'band.ogg') : join(app.getAppPath(), 'resources', 'band.ogg')),
         photo: (file, stop) => depth.photo(file, stop),
+        paint: { by: () => media?.painters() ?? [], make: (...a) => media.paint(...a), bordered: (file) => { const image = nativeImage.createFromPath(file).resize({ width: 400 }), { width, height } = image.getSize(); return !image.isEmpty() && bordered(image.toBitmap(), width, height); } },
         clips: { by: () => media?.filmers() ?? [], make: (...a) => media.clip(...a) },
         people: () => (app.isPackaged ? join(process.resourcesPath, 'people') : join(app.getAppPath(), 'resources', 'people')),
         solid: () => (app.isPackaged ? join(process.resourcesPath, 'solid.js') : join(app.getAppPath(), 'resources', 'solid.js')),
@@ -3290,9 +3308,10 @@ if (ownInstance)
         },
         editor: () => findFfmpeg(),
         web: sitePicture,
+        reel: { is: (link) => Boolean(reelCode(link)), take: (link, take, signal) => media.withReel(link, take, signal) },
         fetch: (url, init) => net.fetch(url, init),
         skills,
-        speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal), acts: () => media.acts(), act: (text, who, how, signal, seed) => media.actor(text, who, how, signal, seed) },
+        speak: { ready: () => media.speaks(), say: (text, v, signal) => media.say(text, v, signal), acts: () => media.acts(), act: (text, who, how, signal, seed) => media.actor(text, who, how, signal, seed), paid: () => media.eleven(), pay: (text, v, around, signal) => media.sayPaid(text, v, around, signal) },
         hear: { ready: () => voice.model.ready, words: ({ samples, rate }) => voice.times(samples, rate) },
         picture: (file) => {
           const image = nativeImage.createFromPath(file);
@@ -3632,6 +3651,7 @@ app.on('will-quit', () => {
   notebook?.close();
   void vault?.diary?.close();
   void vault?.close();
+  void brain?.close();
   repository?.close();
 });
 app.on('quit', () => {

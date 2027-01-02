@@ -14,6 +14,7 @@ import { AutoRouter, costOf, describeModel, newest, pointsOf, serviceUsage, type
 import { AutoScores, HARD_TRYOUT, hardFolder, judge, judgeHard, noAnswer, reminder, TRYOUT, tryoutFolder } from './autoScores';
 import { costAfter, overBudget, reading, rise, spend, type TurnCost } from './autoBudget';
 import { projectMap } from './autoMap';
+import { isWebsite, NO_KIT, oneHand, ownFrame, planWithScene, putKit, readKit, twoScenes, SITE_FONTS } from './siteKit';
 import { changedSince, emptyTests, runCheck, withTests } from './autoChecks';
 import { runtimeEnvironment } from './cliRuntimeEnv';
 import { LOOKS, prototypePage, type PageLook } from './pageLook';
@@ -98,6 +99,8 @@ type Deps = {
   active?: (running: boolean) => void;
   /** Opens a finished web page and says what happened; null when the project has none. */
   look?: (folder: string, quick?: boolean) => Promise<PageLook | null>;
+  /** The folder with the tested parts for websites. Without it, none are offered. */
+  siteKit?: string;
   /** Where models are tried on a tiny task, outside every project. Without it, nothing is tested. */
   tryouts?: string;
   /** Where the empty folders are in which a model reads a skill. Without it, none is read. */
@@ -692,11 +695,24 @@ export class AutoService {
       run.stuck = stuck;
       seen.faults = seen.faults.filter((f) => !stuck.includes(f));
       if (step?.place && main) seen.text = await this.keepLooks(step.place, main, run.steps.indexOf(step) + 1, seen);
+      if (!step?.place && run.kit?.scene && root && run.git?.on) await saveStep(root, run.git, ['desktop', 'phone'].map((s) => `${run.kit!.at}/ground-${s}.jpg`), 'The scene as a picture').catch(() => null);
       run.looked = new Date().toISOString();
       const page = this.page(run.chatId);
       if (page && !step?.place) await this.deps.show?.(run.chatId, page, false).catch(() => false);
     }
     return seen;
+  }
+  /** Tested parts for a website, as the plan chose them, before the first step. Without them the page is built as ever. */
+  private async putKit(run: AutoRun) {
+    const root = this.folder(run.chatId);
+    if (!run.kit || !root || !this.deps.siteKit) return;
+    try {
+      const files = await putKit(root, this.deps.siteKit, run.kit);
+      if (run.git?.on) await saveStep(root, run.git, files, 'Ready parts for the website');
+    } catch (e) {
+      this.log(run, `The ready parts for a website could not be put into the project: ${(e as Error).message.split('\n')[0].slice(0, 200)}`);
+      delete run.kit;
+    }
   }
   /** Pictures from a step's copy, where the primary agent and the screen can read them. */
   private async keepLooks(place: string, main: string, n: number, seen: PageLook) {
@@ -1660,7 +1676,8 @@ export class AutoService {
     if (run.options.routine && !run.steps.length) return this.planned(run, signal, run.options.routine);
     await this.readDocuments(run);
     const first = !run.steps.some((s) => s.attempts.length);
-    let asked = false;
+    let asked = false, askedScene = 0, askedKit = false;
+    const weak = Boolean(run.options.free) && isWebsite(run.statement);
     const most = run.options.agents ?? AUTO_AGENTS;
     let { offers, problem } = await this.skills.offers(run, signal);
     /** The conversation in which the lead asked Milo to look for skills. */
@@ -1670,6 +1687,9 @@ export class AutoService {
     const answer = () => this.lead(run, signal, request, autoPlanSchema, (p) => {
       if (looks(p)) return '';
       if (first && !p.steps?.length && !p.ask) return '"steps" is missing.';
+      const scenes = this.deps.siteKit && first && askedScene < 2 ? twoScenes(p, weak) : '';
+      if (scenes) return askedScene++, `${scenes} Give the whole plan again.`;
+      if (weak && this.deps.siteKit && first && !askedKit && p.steps?.length && (!p.kit?.scene || ownFrame(p))) return (askedKit = true), `${ownFrame(p) || NO_KIT}\n\n${planWithScene()}\n\nGive the whole plan again.`;
       // Asked about once: the user may have named a file for another reason.
       const lost = first && !asked && p.steps?.length ? namedFiles(run.statement).filter((f) => !JSON.stringify([p.steps, p.prompt]).includes(f)) : [];
       // Free models need many minutes for a plan, more than the waits would cost.
@@ -1702,6 +1722,13 @@ export class AutoService {
     run.assumptions = first ? plan.assumptions : [...new Set([...run.assumptions, ...plan.assumptions])].slice(-40);
     if (plan.design) run.design = plan.design;
     if (plan.directions && plan.directions.length > 1) run.directions = plan.directions.map((d) => ({ name: d.name, idea: d.idea, taken: Boolean(d.taken) }));
+    // Two askings did not help: Milo's scene stands in for theirs, and its guide goes to whoever builds.
+    const kit = this.deps.siteKit ? readKit(weak && first && twoScenes(plan, true) ? { ...plan.kit, scene: true } : plan.kit) : null;
+    if (first && kit?.scene && oneHand(plan)) this.log(run, 'The page and its scene are one step now, because they only fit when one agent makes both.');
+    if (kit) {
+      run.kit = kit;
+      this.log(run, `Milo’s ready parts for this website: ${[kit.scene ? 'a 3D scene that moves with scrolling' : '', kit.fonts.length ? `the fonts ${kit.fonts.map((id) => SITE_FONTS.find((f) => f.id === id)!.family).join(' and ')}` : ''].filter(Boolean).join(', and ')}.`);
+    } else if (first) delete run.kit;
     if (plan.contract) run.contract = plan.contract;
     else if (first) delete run.contract;
     if (plan.features?.length && (first || !fixes)) run.features = first ? plan.features : [...new Set([...(run.features || []), ...plan.features])].slice(-40);
@@ -1777,6 +1804,8 @@ export class AutoService {
   private async build(run: AutoRun, signal: AbortSignal) {
     await this.tryModels(run, signal);
     await this.prepareGit(run, signal);
+    await this.putKit(run);
+    if (signal.aborted) throw new Ended();
     const active = new Map<AutoStep, Promise<void>>();
     /** Steps that cannot go on for now, and why. */
     const rests = new Map<AutoStep, unknown>();

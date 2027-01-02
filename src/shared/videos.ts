@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { RoutineModels } from './routines';
 import type { PlanSkill, SkillText } from './skills';
-import { VOICES, type VoiceId } from './media';
+import { VOICES, type ElevenView, type VoiceId } from './media';
 
 /** Short videos that explain or show something: moving text, pictures and charts, a voice, captions, music and small sounds. */
 export const VIDEO_LIMITS = { all: 60, scenes: 14, pictures: 20, pictureBytes: 20_000_000 } as const;
@@ -11,16 +11,18 @@ export type VideoShape = keyof typeof VIDEO_SHAPES;
 export const VIDEO_KINDS = { explain: 'Explains something', product: 'Shows a product or an app', numbers: 'Numbers and comparisons', story: 'Tells a story' } as const;
 export type VideoKind = keyof typeof VIDEO_KINDS;
 export const VIDEO_LENGTHS = [20, 30, 45, 60, 90] as const;
-export const VIDEO_TUNES = { bright: 'Bright', steady: 'Steady', calm: 'Calm', warm: 'Warm', none: 'No music' } as const;
+export const VIDEO_TUNES = { bright: 'Bright', steady: 'Steady', calm: 'Calm', warm: 'Warm', battle: 'Drums and flute', none: 'No music' } as const;
 export type VideoTune = keyof typeof VIDEO_TUNES;
 /** How one scene becomes the next. */
 export const VIDEO_TURNS = { cut: 'Straight cut', slide: 'Slides away', wipe: 'Wipes across', open: 'Opens in a circle', fade: 'Fades' } as const;
 export type VideoTurn = keyof typeof VIDEO_TURNS;
-/** How the pictures are made. `solid`: real light, glass, shadows and reflections. `anime`: the same with people. */
-export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D', anime: 'Anime' } as const;
+/** How the pictures are made. `solid`: real light, glass, shadows and reflections. `anime`: the same with people. `painted`: each shot is a picture by a model, and Milo moves it. */
+export const VIDEO_STYLES = { flat: 'Flat drawings', solid: '3D', anime: 'Anime', painted: 'Painted anime' } as const;
 export type VideoStyle = keyof typeof VIDEO_STYLES;
-/** Drawn in 3D: `anime` is that too, with people who speak the words. */
-export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime';
+/** It needs the graphics of the computer, and Milo makes it after the plan of a model. `anime` is 3D too, with people who speak the words. */
+export const isDeep = (s?: VideoStyle) => s === 'solid' || s === 'anime' || s === 'painted';
+/** How everything looks in a painted film: the same words go into each picture. */
+export type VideoPainted = { manner: string; place: string; people: { name: string; who: string; head: string; clothes: string }[] };
 /** Who films up to two scenes as short clips by AI. Without one, nobody does. */
 export const VIDEO_CLIPS = { here: 'By this computer (takes long)', agnes: 'By Agnes (free, may learn from the description)' } as const;
 export type VideoClips = keyof typeof VIDEO_CLIPS;
@@ -33,7 +35,10 @@ export type VideoCue = { cue: (typeof VIDEO_CUES)[number]; at: number };
 
 /** Two of the voices take directions: how each scene is spoken. They are a download of their own. */
 export const VIDEO_ACTORS = { woman: 'A woman who acts the words', man: 'A man who acts the words' } as const;
-export type VideoVoice = VoiceId | keyof typeof VIDEO_ACTORS | 'none';
+/** A voice of ElevenLabs, by its id there. It costs the user's credits, so only the user picks one. */
+export type PaidVoice = `eleven:${string}`;
+export type VideoVoice = VoiceId | keyof typeof VIDEO_ACTORS | PaidVoice | 'none';
+export const isPaid = (v: VideoVoice): v is PaidVoice => v.startsWith('eleven:');
 export const isActor = (v: VideoVoice): v is keyof typeof VIDEO_ACTORS => v in VIDEO_ACTORS;
 
 export type VideoScene = {
@@ -84,6 +89,7 @@ export type Video = {
   /** Blender draws the 3D of the finished film, when it is on this computer. */
   blender?: boolean;
   clips?: VideoClips;
+  painted?: VideoPainted;
   /** The learned look it follows, as it was then. */
   learned?: VideoLook;
   mix?: VideoMix;
@@ -114,11 +120,11 @@ export type Video = {
   film?: { file: string; seconds: number; bytes: number; at: string; rev: number };
   createdAt: string;
 };
-export type VideoShown = Omit<Video, 'chatId'> & { /** The last change that can be taken back, in the words it was asked for. */ back: string | null; folder: string | null; /** Something was changed after the film was made. */ old: boolean };
-export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** Who can make clips now. */ clips?: VideoClips[]; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
+export type VideoShown = Omit<Video, 'chatId'> & { /** Letters that are still to be spoken, which a paid voice charges for. */ unspoken: number; /** The last change that can be taken back, in the words it was asked for. */ back: string | null; folder: string | null; /** Something was changed after the film was made. */ old: boolean };
+export type VideosView = { videos: VideoShown[]; looks: VideoLook[]; /** A look is being learned now. */ learning: string | null; /** FFmpeg joins picture and sound. */ editor: boolean; /** Blender is on this computer. */ blender?: boolean; /** Who can make clips now. */ clips?: VideoClips[]; /** Who can paint pictures now, by name. */ painters?: string[]; /** The speaking voice is on this computer. */ speech: boolean; /** So is the one that acts. */ acts: boolean; /** Voices of ElevenLabs, when its key is here. */ eleven?: ElevenView | null; /** A model listens to the voice, so that captions stand at the exact word. */ listens: boolean };
 
 const line = (max: number) => z.string().trim().min(1).max(max);
-export const videoVoiceSchema = z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]) as unknown as z.ZodType<VideoVoice>;
+export const videoVoiceSchema = z.union([z.enum(['none', ...Object.keys(VIDEO_ACTORS), ...VOICES.map((v) => v.id)] as [string, ...string[]]), z.string().regex(/^eleven:[A-Za-z0-9]{10,40}$/)]) as unknown as z.ZodType<VideoVoice>;
 export const videoStyleSchema = z.enum(Object.keys(VIDEO_STYLES) as [VideoStyle, ...VideoStyle[]]);
 export const videoClipsSchema = z.enum(['none', ...Object.keys(VIDEO_CLIPS)] as ['none', ...VideoClips[]]);
 export const videoMixSchema = z.strictObject({ voice: z.number().min(-24).max(10).optional(), music: z.number().min(-24).max(10).optional(), effects: z.number().min(-24).max(10).optional(), speed: z.number().min(0.7).max(1.4).optional(), words: z.number().min(0.75).max(1.35).optional() });

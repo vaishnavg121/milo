@@ -1,4 +1,4 @@
-import { Clapperboard, FolderInput, FolderPlus, GraduationCap, House, MessageSquarePlus, MessagesSquare, MoreHorizontal, PenLine, Pin, PinOff, Plug, Repeat, Search, Settings as Gear, SquarePen, Trash2, Users } from 'lucide-react';
+import { Clapperboard, FolderInput, FolderPlus, GraduationCap, House, MessageSquarePlus, MessagesSquare, MoreHorizontal, Orbit, PenLine, Pin, PinOff, Plug, Repeat, Search, Settings as Gear, SquarePen, Trash2, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ListedChat } from '../../src/shared/contracts';
 import type { ChatFolder } from '../../src/shared/folders';
@@ -25,7 +25,7 @@ function dayOf(value: string) {
 /** Something under the finger that itself moves sideways. */
 function slides(target: EventTarget | null) {
   for (let e = target instanceof Element ? target : null; e; e = e.parentElement)
-    if (e.matches('input, textarea, dialog') || (e.scrollWidth > e.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(e).overflowX))) return true;
+    if (e.matches('input, textarea, dialog, canvas.brain-view') || (e.scrollWidth > e.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(e).overflowX))) return true;
   return false;
 }
 
@@ -180,6 +180,7 @@ function Menu({ go, at, close }: { go: (page: Page) => void; at: Page; close: ()
           <button type="button" onClick={() => to({ page: 'skills' })}><GraduationCap size={18} aria-hidden="true" /> Skills</button>
           {news && <button type="button" onClick={() => to({ page: 'plugins' })}><Plug size={18} aria-hidden="true" /> Plugins</button>}
           {news && <button type="button" onClick={() => to({ page: 'videos' })}><Clapperboard size={18} aria-hidden="true" /> Videos</button>}
+          {news && <button type="button" onClick={() => to({ page: 'brain' })}><Orbit size={18} aria-hidden="true" /> Second brain</button>}
           {news && (
             <button type="button" aria-label={news.asks.length ? `Routines, ${news.asks.length === 1 ? 'one waits' : `${news.asks.length} things wait`} for you` : undefined} onClick={() => to({ page: 'routines' })}>
               <Repeat size={18} aria-hidden="true" /> Routines

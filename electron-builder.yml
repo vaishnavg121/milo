@@ -46,6 +46,8 @@ extraResources:
     to: titles-small.ttf
   - from: resources/titles.LICENSE.txt
     to: titles.LICENSE.txt
+  - from: resources/sitekit
+    to: sitekit
   - from: resources/solid.js
     to: solid.js
   - from: resources/people

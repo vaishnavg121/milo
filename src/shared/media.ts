@@ -80,7 +80,7 @@ export type MoodId = (typeof MOODS)[number]['id'];
 export const MOST_SPOKEN = 800;
 
 /** What runs on this computer after a download, each part on its own. */
-export const MEDIA_PARTS = ['speech', 'moods', 'voices', 'music', 'effects', 'drawing', 'video', 'depth'] as const;
+export const MEDIA_PARTS = ['speech', 'moods', 'voices', 'music', 'effects', 'drawing', 'anime', 'video', 'depth', 'reels'] as const;
 export type MediaPart = (typeof MEDIA_PARTS)[number];
 export type PartView = { state: 'missing' | 'downloading' | 'checking' | 'ready'; done: number; total: number; error: string | null; /** Why this computer cannot do it, or nothing. */ blocked: string };
 export const VIDEO_SHAPES = ['wide', 'tall', 'square'] as const;
@@ -89,7 +89,7 @@ export const MOST_VIDEO_SECONDS = 5;
 export const MOST_MUSIC_SECONDS = 120;
 export const MOST_EFFECT_SECONDS = 30;
 /** The model behind each tool that can work on this computer. */
-export const MODEL_OF: Record<string, MediaPart> = { speak: 'speech', speak_language: 'voices', make_music: 'music', make_effect: 'effects', make_picture: 'drawing', make_video: 'video' };
+export const MODEL_OF: Record<string, MediaPart> = { speak: 'speech', speak_language: 'voices', make_music: 'music', make_effect: 'effects', make_picture: 'drawing', make_video: 'video', read_reel: 'reels' };
 /** What a project gets with it, in the user's words. */
 export const MEDIA_WORDS: Record<MediaPart, { thing: string; model: string }> = {
   speech: { thing: 'a voice', model: 'Kokoro 82M' },
@@ -98,19 +98,24 @@ export const MEDIA_WORDS: Record<MediaPart, { thing: string; model: string }> = 
   music: { thing: 'music', model: 'Stable Audio 3 Small' },
   effects: { thing: 'sound effects', model: 'Stable Audio 3 Small SFX' },
   drawing: { thing: 'pictures', model: 'Z-Image-Turbo' },
+  anime: { thing: 'pictures like an anime film', model: 'Anima Turbo' },
   depth: { thing: 'photos with depth', model: 'Depth Anything V2 Small' },
   video: { thing: 'a video', model: 'FastWan 2.2' },
+  reels: { thing: 'public reels', model: 'yt-dlp' },
 };
+/** What an agent wants to do with it. */
+export const wantsTo = (part: MediaPart) => (part === 'reels' ? 'read public reels' : `make ${MEDIA_WORDS[part].thing}`);
 /** What the user accepts with a download, in one line. The whole text stands in the settings. */
 export const LICENCE_NOTE: Partial<Record<MediaPart, string>> = {
   music: ' Powered by Stability AI. Downloading it accepts its licence, see Settings.',
   effects: ' Powered by Stability AI. Downloading it accepts its licence, see Settings.',
   voices: ' Downloading it accepts its licence, see Settings.',
+  anime: ' Downloading it accepts its licence, see Settings.',
 };
 /** 155 MB, 6.7 GB. */
 export const inBytes = (bytes: number) => (bytes >= 5e8 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`);
 /** Tools whose work can take minutes, and the one that waits for it. */
-export const SLOW_TOOLS = ['make_picture', 'make_video', 'make_music', 'make_effect', 'look_at_material', 'make_film'];
+export const SLOW_TOOLS = ['make_picture', 'make_video', 'make_music', 'make_effect', 'look_at_material', 'make_film', 'read_reel'];
 export const WAIT_TOOL = 'wait_for_media';
 /** For the user's own films, recordings and pictures. */
 export const LOOK_TOOL = 'look_at_material', FILM_TOOL = 'make_film';
@@ -121,10 +126,16 @@ export const QUIET_TOOLS = [WAIT_TOOL, LOOK_TOOL];
 /** Waiting changes nothing, so nobody is asked about it in Work. */
 export const onlyWaits = (server: string, tool: string) => server === `milo-${MEDIA}` && QUIET_TOOLS.includes(tool);
 
+/** ElevenLabs: voices that are paid with the credits of the user's own account. Milo never chooses one by itself. */
+export type ElevenVoice = { id: string; name: string };
+export type ElevenView = { voices: ElevenVoice[]; /** The free plan there: no business use, and ElevenLabs has to be named. */ free: boolean; left: number; all: number; again: string | null };
+
 export type MediaView = {
   services: { id: PictureService; connected: boolean }[];
   /** Agnes may make videos for projects that are not private. */
   films: boolean;
+  /** Null: not connected. */
+  eleven: ElevenView | null;
   /** Pictures that are left today at Cloudflare, as far as Milo counted. */
   left: number;
   /** When the free pictures start again. */
@@ -145,8 +156,10 @@ export interface MediaOperations {
   'media.connect': { input: { service: PictureService; key: string; account?: string }; output: MediaView };
   /** Agnes' key for videos, checked and kept encrypted. Null forgets it. */
   'media.video': { input: { key: string | null }; output: MediaView };
+  /** The key of ElevenLabs, checked and kept encrypted. Null forgets it. */
+  'media.eleven': { input: { key: string | null }; output: MediaView };
   'media.forget': { input: { service: PictureService }; output: MediaView };
-  'media.page': { input: { page: PictureService | 'agnes' | 'ffmpeg' | 'music-licence' | 'voices-licence' }; output: void };
+  'media.page': { input: { page: PictureService | 'agnes' | 'elevenlabs' | 'ffmpeg' | 'music-licence' | 'voices-licence' | 'anime-licence' }; output: void };
   /** A model, only after the user's click. */
   'media.download': { input: { part: MediaPart; action: 'start' | 'cancel' }; output: MediaView };
   /** The user's word on what an agent in Work asked for. */

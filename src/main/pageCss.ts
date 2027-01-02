@@ -38,6 +38,23 @@ export function cssFaults(name: string, css: string, elsewhere = ''): string[] {
   return out;
 }
 
+/** What a page tells its visitor after something went to another person. */
+const SENT = /["'`>]([^"'`<>\n]{0,60}\b(?:(?:message|inquiry|enquiry|request|form|application|reservation|booking|order|e-?mail)\b[^"'`<>\n]{0,24}\b(?:sent|submitted)\b|(?:sent|submitted) successfully\b|(?:I|we)(?:[’']ll| will) (?:be in touch|get back to you|reply|write (?:back|to you)|e-?mail you)\b)[^"'`<>\n]{0,80})/i;
+/** A form that says “sent” although nothing in the page sends anything: the visitor's words would be lost. */
+export function pretendedForm(html: string, scripts: string[]): string[] {
+  if (!/<form\b/i.test(html) && !scripts.some((s) => /<form\b|createElement\(\s*["']form/i.test(s))) return [];
+  // A way to send that only stands in a comment is none.
+  const code = scripts.map((s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:"'`\\])\/\/[^\n]*/g, '$1').replace(/\\(['"`])/g, '’')).join('\n'), page = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  // An address that still waits for its real value leads nowhere, and neither does one that a script holds back.
+  const blank = /\byour[-_ ]?\w*[-_]?(?:id|form|key|endpoint)\b|YOUR_|\bx{4,}\b|\/\/(?:www\.|api\.)?example\.(?:com|org|net)/i;
+  const to = [...page.matchAll(/<form\b[^>]*\baction\s*=\s*["']?([^"'\s>]+)/gi)].map((m) => m[1]).filter((a) => !a.startsWith('#') && !blank.test(a));
+  const held = /preventDefault\s*\(/.test(code) && !/\.(?:submit|requestSubmit)\s*\(/.test(code);
+  if (/\baxios\b|XMLHttpRequest|sendBeacon|WebSocket|mailto:/.test(code) || [...code.matchAll(/\bfetch\s*\(([^\n]{0,120})/g)].some((m) => !blank.test(m[1])) || (to.length && !held)) return [];
+  const said = SENT.exec(code) || SENT.exec(page);
+  if (!said || /\b(?:not|nothing|never|draft|demo|example)\b/i.test(said[1])) return [];
+  return [`The page tells its visitor “${said[1].trim().slice(0, 90)}”, but nothing in it sends anything, so the message would be lost. Without a server, open the visitor's own mail program with the words filled in (mailto:) and say so, or say plainly that nothing was sent.`];
+}
+
 const SKIP = /^(node_modules|\.git|\.milo|dist|build|out|coverage|references)$/;
 
 /** The styles of the page itself: linked files inside the project, and what stands in the page. */
@@ -65,7 +82,7 @@ export function pageCssFaults(root: string, page: string): string[] {
   } catch {}
   const inline = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
   // A script may set a variable, and so may another sheet.
-  const scripts: string[] = [];
+  const scripts: string[] = [], others: string[] = [];
   const walk = (folder: string, depth: number) => {
     if (depth > 3 || scripts.length > 200) return;
     let entries: import('node:fs').Dirent[] = [];
@@ -74,12 +91,12 @@ export function pageCssFaults(root: string, page: string): string[] {
     } catch {}
     for (const e of entries)
       if (e.isDirectory()) SKIP.test(e.name) || walk(path.join(folder, e.name), depth + 1);
-      else if (e.isFile() && /\.[cm]?[jt]sx?$/.test(e.name)) scripts.push(read(path.join(folder, e.name)));
+      else if (e.isFile() && /\.[cm]?[jt]sx?$/.test(e.name)) (/(^|[.-])(test|spec)[.-]/i.test(e.name) || e.name === 'site3d.js' ? others : scripts).push(read(path.join(folder, e.name)));
   };
   walk(root, 0);
-  const all = [html, ...sheets.values(), ...scripts].join('\n');
+  const all = [html, ...sheets.values(), ...scripts, ...others].join('\n');
   const label = (file: string) => path.relative(root, file).replaceAll('\\', '/');
-  return [...[...sheets].flatMap(([file, css]) => cssFaults(label(file), css, all)), ...(inline ? cssFaults(`${label(page)} (style)`, inline, all) : [])].slice(0, 10);
+  return [...pretendedForm(html, [...scripts, ...[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1])]), ...[...sheets].flatMap(([file, css]) => cssFaults(label(file), css, all)), ...(inline ? cssFaults(`${label(page)} (style)`, inline, all) : [])].slice(0, 10);
 }
 
 /** Words of a section that is only announced. */

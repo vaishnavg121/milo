@@ -13,10 +13,10 @@ const STATE = { written: 'Written', part: 'Partly written', waiting: 'Waiting' }
 const dayName = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
 /** The diary of the user's conversations: when, by whom, and how the last days went. */
 function Diary({ view, act }: { view: DiaryView; act: (work: Promise<VaultView>) => void }) {
-  const set = (change: { on?: boolean; time?: string; writer?: DiaryView['writer'] }) => act(request('vault.diary', change));
+  const set = (change: { on?: boolean; time?: string; writer?: DiaryView['writer']; there?: boolean }) => act(request('vault.diary', change));
   return (
     <section className="memory-part" aria-label="Diary">
-      <SettingsRow title="Diary of your conversations" description="Every night Milo saves a copy of each conversation, and free models tell the day in a diary, with pages for your projects and for what you learned. If the computer was off or no model had room, it is made up for later. Your own words and ticks on a page stay.">
+      <SettingsRow title="Diary of your conversations" description="Every night Milo saves a copy of each conversation, and free models sort what happened into pages by topic, with a short diary for each month that leads there. If the computer was off or no model had room, it is made up for later. Your own words and ticks on a page stay.">
         <input role="switch" type="checkbox" aria-label="Write a diary into the vault" checked={view.on} onChange={(e) => set({ on: e.target.checked })} />
       </SettingsRow>
       {view.on && (
@@ -30,6 +30,11 @@ function Diary({ view, act }: { view: DiaryView; act: (work: Promise<VaultView>)
               <option value="here">Only models on this computer</option>
             </select>
           </SettingsRow>
+          {view.imported !== 'none' && (
+            <SettingsRow title="Go on in your imported notes" description={view.imported === 'changing' ? 'Your imported notes are still being changed to the new form. After that you can switch this on.' : 'Milo then adds to your pages in Topics, Diary and Projects at the top of your vault, not only in its folder “Milo”. It keeps every line that is there, and a copy of each page before its first change.'}>
+              <input role="switch" type="checkbox" aria-label="Go on in the imported notes" disabled={view.imported === 'changing'} checked={view.there} onChange={(e) => set({ there: e.target.checked })} />
+            </SettingsRow>
+          )}
           <SettingsRow title="Today" description={view.running ? `${view.running}…` : 'Writes what is there until now. The night adds the rest.'}>
             <Button type="button" disabled={Boolean(view.running)} onClick={() => act(request('vault.diaryNow', undefined))}>{view.running ? 'Writing' : 'Write today now'}</Button>
           </SettingsRow>

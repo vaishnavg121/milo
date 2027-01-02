@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { Catalogue, CatalogueItem } from '../shared/catalogue';
 import { repoOf } from '../shared/catalogue';
 import { aboutLook, skillId, type Skill } from '../shared/skills';
+import { APART, GOES_BEFORE, SKILL_WORK, TOGETHER, type SkillKind, type SkillPick } from '../shared/skillWork';
 import data from '../shared/catalogue.json' with { type: 'json' };
 
 export const CATALOGUE = data as Catalogue;
@@ -19,41 +22,82 @@ export function heldBack(id: string, source: string): string | null {
 }
 /** A pack holds guides for many jobs, so its own job says nothing about one of them. */
 const PACKS = ['collection', 'workflow', 'code-method'];
+/** Jobs of the catalogue that are a kind of work under another name. */
+const KIND_OF: Record<string, string> = { '3d-guide': '3d', 'text-polish': 'polish', linkedin: 'social', diagrams: 'diagram', 'floor-plan': 'diagram', 'job-search': 'jobs', obsidian: 'notes', marketing: 'sales', 'film-guide': 'film', hosting: 'deploy', poster: 'poster' };
+const pickOf = (s: Pick<Skill, 'id' | 'source'>) => {
+  const mine = SKILL_WORK.flatMap((k) => k.picks.filter((p) => p.id === s.id && same(p.from, s.source)).map((p) => ({ k, first: p === k.picks[0] })));
+  return (mine.find((m) => m.first) ?? mine[0])?.k ?? null;
+};
 /** What a skill does in a step. Null: nothing that another one could get in the way of. */
 export function jobOf(s: Pick<Skill, 'id' | 'name' | 'about' | 'source' | 'teaches'>): string | null {
+  // Guides of one pack do different things, and those that Milo takes by itself are known one by one.
+  const kind = pickOf(s);
+  if (kind) return kind.id;
   const i = entryOf(s.id, s.source);
   // Where one project has several entries, the job of one says nothing about its neighbours.
   const own = i && (i.lead === s.id || skillId(i.name) === s.id || CATALOGUE.items.filter((x) => same(repoOf(x.source), s.source)).length === 1);
-  if (own && !PACKS.includes(i.job)) return i.job;
+  if (own && !PACKS.includes(i.job)) return KIND_OF[i.job] || i.job;
   return /\b(animat|motion|transition)\w*/i.test(s.name) ? 'motion' : aboutLook(s) ? 'look' : null;
 }
+const pair = (list: string[][], x: string, y: string) => x !== y && list.some((p) => p.includes(x) && p.includes(y));
 /** Two that must not meet in one step: they do the same job, or are known to fight. */
 export function clash(a: Parameters<typeof jobOf>[0], b: Parameters<typeof jobOf>[0]): boolean {
   if (a.id === b.id) return false;
-  const job = jobOf(a);
-  if (job && job === jobOf(b)) return true;
-  const [x, y] = [a, b].map((s) => entryOf(s.id, s.source)?.name ?? '');
-  return CATALOGUE.never.some((p) => p.includes(x) && p.includes(y) && x !== y);
+  const [x, y] = [jobOf(a), jobOf(b)];
+  if (x && y && ((x === y && !pair(TOGETHER, a.id, b.id)) || pair(APART, x, y))) return true;
+  return pair(CATALOGUE.never, entryOf(a.id, a.source)?.name ?? '', entryOf(b.id, b.source)?.name ?? '');
 }
 
-/** Which words of a search belong to which job. What is not here is only taken when the user names it. */
+/** What the user wrote, and what their project is made of. */
+export type Around = { text: string; files: string };
+/** The names in the first two levels of a project, with its package.json: enough to see what it is made of. */
+export function madeOf(root: string | null): string {
+  if (!root) return '';
+  const names = (dir: string) => {
+    try {
+      return readdirSync(path.join(root, dir), { withFileTypes: true }).filter((e) => !/^(\.|node_modules$|dist$|build$)/.test(e.name)).slice(0, 200);
+    } catch {
+      return [];
+    }
+  };
+  const top = names('');
+  const all = top.flatMap((e) => [e.name, ...(e.isDirectory() ? names(e.name).map((x) => `${e.name}/${x.name}`) : [])]);
+  let made = '';
+  try {
+    made = readFileSync(path.join(root, 'package.json'), 'utf8').slice(0, 100_000);
+  } catch {}
+  return `${all.join('\n')}\n${made}`;
+}
+/** Two kinds of work at most, the more special one first. */
+export function kindsOf(need: string): SkillKind[] {
+  const all = SKILL_WORK.filter((k) => k.words.test(need));
+  const before = (a: SkillKind, b: SkillKind) => GOES_BEFORE.some(([x, y]) => x === a.id && y === b.id);
+  return all.map((k) => ({ k, behind: all.filter((x) => before(x, k)).length })).sort((a, b) => a.behind - b.behind).map((x) => x.k).slice(0, 2);
+}
+const fits = (x: { sign?: RegExp; has?: RegExp }, text: string, files: string) => Boolean(x.sign?.test(text) || x.has?.test(files));
+/** The guide for this kind of work in this case, and two more, in case a check finds something against it today. Or why it is done better without. */
+export function pickFor(kind: SkillKind, need: string, about: Around = { text: '', files: '' }): { picks: SkillPick[]; without: string } {
+  const text = `${need}\n${about.text}`;
+  const own = kind.picks.filter((p) => fits(p, text, about.files));
+  const none = kind.none?.find((n) => (n.always ? !own.length : fits(n, text, about.files)));
+  if (none) return { picks: [], without: none.when };
+  return { picks: [...own, ...kind.picks.filter((p) => !own.includes(p))].slice(0, 3), without: '' };
+}
+/** For whoever plans: what decides between the guides of one kind, for the kinds that this work has. */
+export function kindsPart(needs: string[], offered: string[]): string {
+  const kinds = [...new Set(needs.flatMap(kindsOf))].filter((k) => k.none || k.picks.filter((p) => offered.includes(p.id)).length > 1).slice(0, 5);
+  return kinds.map((k) => {
+    const here = k.picks.filter((p) => offered.includes(p.id));
+    const cases = [...(k.none || []).map((n) => (n.always ? n.when : `none when ${n.when}`)), ...here.filter((p) => p.when).map((p) => `${p.id} when ${p.when}`)];
+    const first = here.find((p) => !p.when);
+    return `- ${k.title}: ${[...cases, ...(first ? [`${cases.length ? 'otherwise ' : ''}${first.id}`] : [])].join('; ')}.`;
+  }).join('\n');
+}
+
+/** Words for the few jobs in the catalogue that are no kind of work of their own. */
 const WORDS: Record<string, RegExp> = {
-  look: /\b(design|ui|ux|websites?|landing|web ?(page|site|app)s?|dashboards?|interfaces?|look|styl(e|ing))\b/i,
-  motion: /\b(animat\w*|motion|transitions?|micro ?-?interactions?)\b/i,
-  'motion-engine': /\b(gsap|scroll\w*|timelines?)\b/i,
-  '3d-guide': /\b(3d|three\.?js|webgl)\b/i,
-  poster: /\b(posters?|flyers?|book covers?)\b/i,
-  charts: /\b(charts?|graphs?|plots?)\b/i,
-  'code-method': /\b(secur\w*|hardening|typescript|test.driven)\b/i,
-  'text-polish': /\b(humani[sz]\w*|proofread\w*|text polish\w*)\b/i,
-  marketing: /\b(marketing|sales pages?|seo|newsletters?|copywriting)\b/i,
-  linkedin: /\blinkedin\b/i,
-  diagrams: /\b(diagrams?|flow ?charts?)\b/i,
-  'floor-plan': /\bfloor ?plans?\b/i,
-  obsidian: /\bobsidian\b/i,
-  'job-search': /\b(job search|job applications?|resumes?)\b/i,
+  'code-method': /\btypescript\b/i,
   'code-map': /\b(codebase|code map)\b/i,
-  hosting: /\bcloudflare\b/i,
   'learn-style': /\b(design tokens?|copy a style)\b/i,
 };
 const usable = (i: CatalogueItem) => (i.state === 'ready' || i.state === 'part') && Boolean(repoOf(i.source));

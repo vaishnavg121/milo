@@ -961,7 +961,7 @@ html,
   border-radius: 19px;
   font-size: 13.5px;
 }
-#root .phone-kinds .button[aria-pressed='true'] {
+#root :is(.phone-kinds, .brain-by) .button[aria-pressed='true'] {
   background: var(--secondary-container);
   color: var(--on-secondary-container);
 }

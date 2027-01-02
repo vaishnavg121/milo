@@ -1,19 +1,37 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
 import type { ZodType } from 'zod';
 import type { AutoOptions } from '../../shared/auto';
 import { VAULT_OWN, type DiaryDay, type DiaryView, type DiaryWriter } from '../../shared/vault';
 import type { AutoService } from '../autoService';
 import { Wait } from '../autoService';
+import { frontMatter } from './noteFormat';
+import { Taken, Topics, type Entered, type Spot } from './topics';
+import { deeper, same, type DayText } from './topicPages';
 import { conversation, messageMark, type ChatPage, type VaultWriter } from './vaultWriter';
-import { dayRequest, daySchema, joined, learnedRequest, learnedSchema, named, partsOf, projectRequest, projectSchema, wordsOf, type DayAnswer, type DiaryMessage, type DiaryPart } from './diaryAsk';
-import { checkFacts, cleanName, longDay, renderDay, renderLearned, renderProject, type Context, type LearnedJson, type ProjectJson, type Source } from './notes.mjs';
+import { dayRequest, daySchema, joined, learnedRequest, learnedSchema, named, partsOf, placeRequest, placeSchema, projectRequest, projectSchema, wordsOf, type DayAnswer, type DiaryMessage, type DiaryPart } from './diaryAsk';
+import { checkFacts, cleanName, kit, longDay, renderDay, renderLearned, renderProject, type Context, type LearnedJson, type ProjectJson, type Source } from './notes.mjs';
 
-type Settings = { on: boolean; time: string; writer: DiaryWriter; /** The first day that is written, in local time. */ since: string };
+type Settings = { on: boolean; time: string; writer: DiaryWriter; /** The first day that is written, in local time. */ since: string; /** It goes on in the notes at the top of the vault. */ there?: boolean };
 type Spoken = DiaryMessage & { chatId: string };
 type Piece = { answer: DayAnswer; project: { id: string; name: string } | null; chatId: string };
-type Day = { digest: string; pieces: Record<string, Piece>; /** Learned and project pages that this day already went into. */ done: string[]; /** Tries that gave nothing usable. */ tries: Record<string, number>; waits: { chatId: string; title: string }[]; until: string | null; why: string; finished: boolean; at: string };
+type Day = { digest: string; pieces: Record<string, Piece>; /** Learned and project pages that this day already went into. */ done: string[]; /** Tries that gave nothing usable. */ tries: Record<string, number>; waits: { chatId: string; title: string }[]; until: string | null; why: string; finished: boolean; at: string;
+  /** For every passage of a piece: where it belongs, and its short words for the month. */
+  placed?: Record<string, { spot: Spot; text: string }[]>;
+  /** Where those passages stand now. */
+  entered?: Record<string, (Entered & { chatId: string })[]>;
+  /** Passages of pieces that changed since: the new words go to the same place. */
+  left?: (Entered & { chatId: string })[];
+  /** What the page of the month says. */
+  told?: DayText | null;
+  /** In which of the two places all that is. */
+  base?: string };
 type Learned = { name: string; json: LearnedJson; sources: Spoken[] };
+type Told = { key: string; part: DiaryPart; piece: Piece };
+type Ask = <T>(title: string, text: string, schema: ZodType<T>, wrong: (a: T) => string) => Promise<T>;
+type Attempt = (key: string, work: () => Promise<void>, /** It needs a model. */ asks?: boolean) => Promise<void>;
 type Project = { id: string; name: string; json: ProjectJson; /** Which conversation a message belongs to, for the links. */ chats: Record<string, string> };
 
 /** Less than this was no conversation worth a passage. */
@@ -88,10 +106,26 @@ export class Diary {
       const d = this.day(date);
       return d ? [{ date, state: d.finished ? 'written' : Object.keys(d.pieces).length ? 'part' : 'waiting', why: d.finished ? '' : d.why, until: d.finished ? null : d.until }] : [];
     });
-    return { on: Boolean(s?.on), time: s?.time || '23:30', writer: s?.writer || 'free', running: this.running?.text || null, days };
+    return { imported: this.imported(), there: Boolean(s?.there), on: Boolean(s?.on), time: s?.time || '23:30', writer: s?.writer || 'free', running: this.running?.text || null, days };
   }
-  set(change: { on?: boolean; time?: string; writer?: DiaryWriter }) {
+  /** Notes by topic at the top of the vault. Their first page is changed to the new form last, so it tells when all of them are. */
+  private imported(): DiaryView['imported'] {
+    const root = this.deps.vault.place();
+    if (!root) return 'none';
+    try {
+      const props = frontMatter(readFileSync(path.join(root, 'Start here.md'), 'utf8'))?.props;
+      if (props?.type !== 'start' || !/from my own chats$/.test(String(props['made-by'] ?? ''))) return 'none';
+      return props['milo-text'] ? 'ready' : 'changing';
+    } catch {
+      return 'none';
+    }
+  }
+  private base = () => (this.saved()?.there ? '' : VAULT_OWN) as '' | typeof VAULT_OWN;
+  /** Something with the pages of topics, after what is being written in the vault now. */
+  private pages = <T>(job: (topics: Topics, writer: VaultWriter) => Promise<T>) => this.deps.vault.work((writer, root) => job(new Topics({ get: (k, f) => this.repo.setting(k, f), set: (k, v) => this.repo.saveSetting(k, v) }, writer, root, this.base()), writer));
+  set(change: { on?: boolean; time?: string; writer?: DiaryWriter; there?: boolean }) {
     if (!this.deps.vault.place()) throw Error('Choose your vault first.');
+    if (change.there && this.imported() !== 'ready') throw Error('Your notes are still being changed to the new form. Milo can go on in them after that.');
     const s = this.saved() || { on: false, time: '23:30', writer: 'free' as const, since: '' };
     const next = { ...s, ...change };
     if (change.on && !s.on) next.since = dayOf(this.now());
@@ -137,7 +171,7 @@ export class Diary {
   /** Milo was off at that time: it is made up for as soon as it runs again. */
   async tick() {
     const s = this.saved();
-    if (!s?.on || this.running || this.closed || !this.deps.vault.place()) return;
+    if (!s?.on || this.running || this.closed || !this.deps.vault.place() || (s.there && this.imported() === 'changing')) return;
     const slot = this.slot(s.time);
     const looked = this.repo.setting<string | null>('diary.looked', null);
     const night = dayOf(slot) >= s.since && (!looked || looked < slot.toISOString());
@@ -224,20 +258,28 @@ export class Diary {
     const old = this.day(date);
     if (!chats.length || (old?.finished && old.digest === digest)) return true;
     const day: Day = old ? { ...old, digest, finished: false, until: null, why: '', ...(old.digest === digest ? {} : { tries: {} }) } : { digest, pieces: {}, done: [], tries: {}, waits: [], until: null, why: '', finished: false, at: '' };
-    const known = this.repo.setting<string[]>(SUBJECTS, []).flatMap((k) => this.subject(k)?.name || []);
+    if (day.base !== this.base()) Object.assign(day, { base: this.base(), entered: {}, left: [], told: null });
+    const known = [...new Map([...this.repo.setting<string[]>(SUBJECTS, []).flatMap((k) => this.subject(k)?.name || []), ...(await this.pages((t) => t.subjects()))].map((n) => [same(n), n])).values()];
     const parts = chats.flatMap(({ page, said }) => partsOf(page, said).map((part) => ({ part, page, key: hash(JSON.stringify([page.id, part.messages.map((m) => [m.id, m.text])])) })));
     const keys = new Set(parts.map((p) => p.key));
     const pieces: Record<string, Piece> = {};
     for (const { key } of parts) if (day.pieces[key]) pieces[key] = day.pieces[key];
     day.pieces = pieces;
+    for (const [key, at] of Object.entries(day.entered!)) if (!keys.has(key)) {
+      day.left!.push(...at);
+      delete day.entered![key];
+    }
+    day.placed = Object.fromEntries(Object.entries(day.placed || {}).filter(([key]) => keys.has(key)));
     let rest: Wait | null = null;
-    const attempt = async (key: string, work: () => Promise<void>) => {
-      if (rest || (day.tries[key] || 0) >= TRIES) return;
+    let taken: Taken | null = null;
+    const attempt: Attempt = async (key, work, asks = true) => {
+      if ((asks && rest) || (day.tries[key] || 0) >= TRIES) return;
       try {
         await work();
       } catch (e) {
         signal.throwIfAborted();
         if (e instanceof Wait) rest = e;
+        else if (e instanceof Taken) taken = e;
         else {
           console.warn('Milo: a part of the diary was not good enough yet.');
           day.tries[key] = (day.tries[key] || 0) + 1;
@@ -254,20 +296,26 @@ export class Diary {
         day.pieces[key] = { answer: named(answer, part.messages), project: page.project && page.projectId ? { id: page.projectId, name: page.project } : null, chatId: page.id };
       });
     }
-    // The day itself does not wait for the pages about its subjects.
-    if (Object.keys(day.pieces).length) await this.draw(date);
-    await this.deeper(date, day, parts.filter((p) => day.pieces[p.key]).map((p) => ({ key: p.key, part: p.part, piece: day.pieces[p.key] })), attempt, ask);
+    const told = parts.filter((p) => day.pieces[p.key]).map((p) => ({ key: p.key, part: p.part, piece: day.pieces[p.key] }));
+    await this.sort(day, told, attempt, ask);
+    const fresh = new Set<string>();
+    // The words themselves do not wait for the pages about their subjects.
+    for (const t of told) if (day.placed[t.key] && !day.entered![t.key]) await attempt(`enter/${t.key}`, async () => { await this.enter(date, day, t); fresh.add(t.key); }, false);
+    const ready = told.filter((t) => day.entered![t.key]);
+    await this.deeper(date, day, ready, attempt, ask);
     day.waits = [...new Map(parts.filter((p) => !day.pieces[p.key]).map((p) => [p.page.id, { chatId: p.page.id, title: p.part.title }])).values()];
     const wait = rest as Wait | null;
     // What three tries could not tell stays in the plain copy. It holds up nothing else.
     const open = [...keys].filter((k) => !day.pieces[k] && (day.tries[k] || 0) < TRIES);
-    day.finished = !wait && !open.length;
+    const blocked = taken as Taken | null;
+    day.finished = !wait && !open.length && !blocked && ready.length === told.length;
     if (!day.finished) {
       day.until = new Date(wait ? Math.max(this.now().getTime() + 5 * 60_000, Date.parse(wait.until) || 0) : this.now().getTime() + LATER_MS).toISOString();
-      day.why = wait ? 'No free model has room right now.' : 'No answer was good enough yet.';
+      day.why = wait ? 'No free model has room right now.' : blocked ? blocked.message : 'No answer was good enough yet.';
     }
     this.keep(date, day);
-    if (Object.keys(day.pieces).length) await this.draw(date);
+    if (ready.length) await this.month(date, day, parts.map((p) => p.key).filter((k) => day.entered![k]), fresh);
+    this.keep(date, day);
     return !wait;
   }
   private wrongDay(answer: DayAnswer, part: DiaryPart, date: string) {
@@ -276,26 +324,93 @@ export class Diary {
     return problems(() => renderDay(joined(date, [{ answer: real, project: null }], () => null), { root: VAULT_OWN, by: 'Milo', notes }).problems, { ...real, date }, part.messages, `${part.title}\n${part.project || ''}\n${longDay(date)}\n${part.messages.map((m) => m.at).join(' ')}`, 'day');
   }
 
+  // ---------- where a passage belongs ----------
+
+  /** Milo's folders, with a place for every passage and its short words. A few passages go together in one question. */
+  private async sort(day: Day, told: Told[], attempt: Attempt, ask: Ask) {
+    const open = told.filter((t) => !day.placed![t.key]);
+    if (!open.length) return;
+    const groups: Told[][] = [[]];
+    for (const t of open) {
+      if (groups.at(-1)!.length && groups.at(-1)!.reduce((n, x) => n + x.piece.answer.parts.length, 0) + t.piece.answer.parts.length > 6) groups.push([]);
+      groups.at(-1)!.push(t);
+    }
+    for (const group of groups) {
+      const menu = await this.pages((t) => t.all());
+      const passages = group.flatMap((t) => t.piece.answer.parts.map((p) => ({ heading: p.heading, project: t.piece.project?.name || null, text: wordsOf(p.blocks).map((w) => w.text).join('\n\n'), from: [...new Set(wordsOf(p.blocks).flatMap((w) => w.from))].slice(0, 12) })));
+      const messages = group.flatMap((t) => t.part.messages);
+      const job = `place/${hash(group.map((t) => t.key).join())}`;
+      const keep = (spots: { spot: Spot; text: string }[]) => { for (const t of group) day.placed![t.key] = spots.splice(0, t.piece.answer.parts.length); };
+      this.doing('Sorts what it wrote into your topics');
+      await attempt(job, async () => {
+        const answer = await ask('Writes the diary', placeRequest(passages, menu, messages, mark()), placeSchema, (a) => {
+          const parts = named(a, messages).parts;
+          if (parts.length !== passages.length || parts.some((p, i) => p.n !== i + 1)) return `"parts" needs the passages 1 to ${passages.length}, each once and in order.`;
+          const bad = parts.flatMap((p) => {
+            const topic = typeof p.topic === 'number' ? menu[p.topic - 1] : null;
+            if (typeof p.topic === 'number' && !topic) return ['Use only topic numbers from the list, or a new name.'];
+            if (typeof p.subtopic === 'number' && !(topic || menu.find((t) => same(t.name) === same(String(p.topic))))?.subtopics[p.subtopic - 1]) return ['Use only subtopic numbers of that topic, or a new name.'];
+            return p.text.length > 520 || p.text.split(/(?<=[.!?])["')]?\s+(?=["'(]?\p{Lu})/u).length > 3 ? [`At most 3 short sentences for passage ${p.n}.`] : [];
+          });
+          return bad.length ? [...new Set(bad)].join('\n') : problems(() => [], { blocks: parts.map((p) => ({ p: p.text, from: p.from })) }, messages, passages.map((p) => `${p.heading}\n${p.project || ''}\n${p.text}`).join('\n'), 'project');
+        });
+        keep(named(answer, messages).parts.map((p) => {
+          const topic = typeof p.topic === 'number' ? menu[p.topic - 1] : menu.find((t) => same(t.name) === same(String(p.topic)));
+          return { spot: { topic: topic?.name || String(p.topic), subtopic: typeof p.subtopic === 'number' ? topic!.subtopics[p.subtopic - 1].name : p.subtopic }, text: p.text };
+        }));
+      });
+      // Three answers that were no good hold up no day: it goes where it is found again, with words that were checked.
+      if (!day.placed![group[0].key] && (day.tries[job] || 0) >= TRIES) keep(group.flatMap((t) => t.piece.answer.parts.map((_, i) => ({ spot: { topic: menu.find((m) => /^other$/i.test(m.name))?.name || 'Other', subtopic: t.piece.project?.name || 'In general' }, text: t.piece.answer.inShort[i] || t.piece.answer.inShort[0] }))));
+    }
+  }
+  private notes = (writer: VaultWriter, from: Iterable<[string, string]>) => ({ root: '', by: '', notes: new Map([...from].flatMap(([id, chat]) => (writer.at(chat) ? [[id, writer.at(chat)!] as const] : []))) });
+  private async enter(date: string, day: Day, t: Told) {
+    const done: (Entered & { chatId: string })[] = [];
+    await this.pages(async (topics, writer) => {
+      const ctx = this.notes(writer, t.part.messages.map((m) => [m.id, t.part.chatId]));
+      const { answer } = t.piece;
+      for (const [i, p] of answer.parts.entries()) {
+        const at = day.left!.findIndex((l) => l.chatId === t.part.chatId);
+        const old = at < 0 ? null : day.left![at];
+        const last = i === answer.parts.length - 1;
+        const now = await topics.enter(day.placed![t.key][i].spot, {
+          heading: p.heading, date, text: kit.blocks(p.blocks, { ...ctx, known: [], seen: new Set() }, () => {}), points: answer.inShort.slice(i, i + 1),
+          // What is open and the links belong to the whole conversation: they stand where it ends.
+          open: last ? answer.open : [], links: last ? answer.links : [],
+        }, old);
+        if (at >= 0) day.left!.splice(at, 1);
+        done.push({ ...now, chatId: t.part.chatId });
+      }
+    });
+    day.entered![t.key] = done;
+  }
+
   // ---------- subjects and projects ----------
 
   private subject = (key: string) => this.repo.setting<Learned | null>(SUBJECT(key), null);
-  private async deeper(date: string, day: Day, told: { key: string; part: DiaryPart; piece: Piece }[], attempt: (key: string, work: () => Promise<void>) => Promise<void>, ask: <T>(title: string, text: string, schema: ZodType<T>, wrong: (a: T) => string) => Promise<T>) {
-    const names = new Map<string, { name: string; from: Spoken[]; keys: string[]; projects: string[] }>();
-    for (const { key, part, piece } of told) for (const p of piece.answer.parts) for (const name of p.learned) {
+  private async deeper(date: string, day: Day, told: Told[], attempt: Attempt, ask: Ask) {
+    const names = new Map<string, { name: string; page: string; from: Spoken[]; keys: string[]; projects: string[] }>();
+    for (const { key, part, piece } of told) for (const [i, p] of piece.answer.parts.entries()) for (const name of p.learned) {
       const k = cleanName(name).toLowerCase();
       if (!k || k === cleanName(piece.project?.name || '').toLowerCase()) continue;
       const cited = new Set(wordsOf(p.blocks).flatMap((w) => w.from));
       // With what was said right before and after: an answer explains what its question only names.
-      const from = part.messages.filter((_, i, all) => [i - 1, i, i + 1].some((x) => cited.has(all[x]?.id))).map((m) => ({ ...m, chatId: part.chatId }));
-      const now = names.get(k) || { name: cleanName(name), from: [], keys: [], projects: [] };
-      names.set(k, { name: now.name, from: [...now.from, ...from], keys: [...now.keys, key], projects: [...now.projects, ...(piece.project ? [piece.project.name] : [])] });
+      const from = part.messages.filter((_, n, all) => [n - 1, n, n + 1].some((x) => cited.has(all[x]?.id))).map((m) => ({ ...m, chatId: part.chatId }));
+      const now = names.get(k) || { name: cleanName(name), page: day.entered![key][i].page, from: [], keys: [], projects: [] };
+      names.set(k, { ...now, from: [...now.from, ...from], keys: [...now.keys, key], projects: [...now.projects, ...(piece.project ? [piece.project.name] : [])] });
     }
     for (const [k, n] of names) {
-      const job = `learned/${k}/${hash(n.keys.join())}`;
+      const job = `learned/${this.base()}/${k}/${hash(n.keys.join())}`;
       if (day.done.includes(job) || !n.from.length) continue;
-      this.doing(`Writes the page “${n.name}”`);
+      this.doing(`Writes about “${n.name}”`);
       await attempt(job, async () => {
         const old = this.subject(k);
+        // The import explained it already: its words stay, and only the day is added.
+        if (!old && (await this.pages((t) => t.subject(n.name)))) {
+          await this.pages((t) => t.learned(n.name, n.page, null, date));
+          day.done.push(job);
+          return;
+        }
         const sources: Spoken[] = [];
         let size = 0;
         // The newest first, until there is enough.
@@ -307,70 +422,89 @@ export class Diary {
           const json = { ...named(a, sources), ...about };
           return problems(() => renderLearned(json, { root: VAULT_OWN, by: 'Milo', notes }).problems, named(a, sources), sources, name, 'learned');
         });
-        this.repo.saveSetting(SUBJECT(k), { name, json: { ...named(answer, sources), ...about }, sources } satisfies Learned);
+        const json = { ...named(answer, sources), ...about };
+        await this.pages((topics, writer) => {
+          const ctx = { ...this.notes(writer, sources.map((m) => [m.id, m.chatId])), known: [], seen: new Set<string | null>() };
+          const say = () => {};
+          return topics.learned(name, n.page, [kit.short(json.inShort, say), deeper(kit.blocks(json.blocks, ctx, say), 1), `#### From my own work\n\n${deeper(kit.blocks(json.example, ctx, say), 2)}`].join('\n\n'), date);
+        });
+        this.repo.saveSetting(SUBJECT(k), { name, json, sources } satisfies Learned);
         const all = this.repo.setting<string[]>(SUBJECTS, []);
         if (!all.includes(k)) this.repo.saveSetting(SUBJECTS, [...all, k]);
         day.done.push(job);
       });
     }
-    const projects = new Map<string, { name: string; told: typeof told }>();
+    const projects = new Map<string, { name: string; told: Told[] }>();
     for (const t of told) if (t.piece.project) projects.set(t.piece.project.id, { name: t.piece.project.name, told: [...(projects.get(t.piece.project.id)?.told || []), t] });
     for (const [id, p] of projects) {
-      const job = `project/${id}/${hash(p.told.map((t) => t.key).join())}`;
+      const job = `project/${this.base()}/${id}/${hash(p.told.map((t) => t.key).join())}`;
       if (day.done.includes(job)) continue;
-      this.doing(`Writes the page of “${p.name}”`);
+      this.doing(`Writes about “${p.name}”`);
       await attempt(job, async () => {
-        const old = this.repo.setting<Project | null>(PROJECT(id), null);
-        const before = old && { ...old.json, story: old.json.story.filter((s) => s.date !== date) };
+        const before = await this.pages((t) => t.projectNow(id, p.name));
         // The diary itself is the material: it is short, and it was checked against the chats.
         const today = p.told.flatMap(({ part, piece }) => piece.answer.parts.flatMap((x) => wordsOf(x.blocks).filter((w) => w.from.length).map((w): DiaryMessage => {
           const m = part.messages.find((y) => y.id === w.from.find((f) => part.messages.some((z) => z.id === f && z.you))) || part.messages.find((y) => w.from.includes(y.id)) || part.messages[0];
           return { ...m, text: w.text };
         })));
-        const chats = { ...old?.chats, ...Object.fromEntries(p.told.flatMap(({ part }) => part.messages.map((m) => [m.id, part.chatId]))) };
-        const whole = (a: ReturnType<typeof projectSchema.parse>): ProjectJson => {
+        const chats = p.told.flatMap(({ part }) => part.messages.map((m): [string, string] => [m.id, part.chatId]));
+        const notes = new Map(chats.map(([m]) => [m, 'x']));
+        const answer = named(await ask('Writes the diary', projectRequest(p.name, date, before, today, mark()), projectSchema, (a) => {
           const { blocks, ...rest } = named(a, today);
-          return { ...rest, name: p.name, story: [...(before?.story || []), { date, blocks }].sort((x, y) => x.date.localeCompare(y.date)), learned: [...new Set([...(before?.learned || []), ...p.told.flatMap((t) => t.piece.answer.parts.flatMap((x) => x.learned))])], links: [...new Map([...(before?.links || []), ...p.told.flatMap((t) => t.piece.answer.links)].map((l) => [l.url, l])).values()].slice(-20) };
-        };
-        const notes = new Map(Object.keys(chats).map((m) => [m, 'x']));
-        const answer = await ask('Writes the diary', projectRequest(p.name, date, before && { state: before.state, todo: before.todo || [] }, today, mark()), projectSchema, (a) =>
-          problems(() => renderProject({ ...whole(a), learned: [], links: [] }, { root: VAULT_OWN, by: 'Milo', notes }).problems, named(a, today), today, `${p.name}\n${longDay(date)}\n${before ? JSON.stringify(before) : ''}`, 'project'));
-        this.repo.saveSetting(PROJECT(id), { id, name: p.name, json: whole(answer), chats } satisfies Project);
-        const all = this.repo.setting<string[]>(PROJECTS, []);
-        if (!all.includes(id)) this.repo.saveSetting(PROJECTS, [...all, id]);
+          return problems(() => renderProject({ ...rest, name: p.name, story: [{ date, blocks }] }, { root: VAULT_OWN, by: 'Milo', notes }).problems, named(a, today), today, `${p.name}\n${longDay(date)}\n${before ? `${before.state}\n${before.todo.join('\n')}` : ''}`, 'project');
+        }), today);
+        await this.pages(async (topics, writer) => {
+          const say = () => {};
+          const at = p.told.flatMap((t) => day.entered![t.key]);
+          const subjects: string[] = [];
+          for (const n of new Set(p.told.flatMap((t) => t.piece.answer.parts.flatMap((x) => x.learned)))) {
+            const s = await topics.subject(cleanName(n));
+            if (s) subjects.push(topics.toSubject(s));
+          }
+          await topics.project(id, p.name, at[0].page.split('/')[1], {
+            state: answer.state, points: answer.inShort, todo: answer.todo, chart: answer.chart ? kit.chart(answer.chart, say) : '',
+            topics: [...new Set(at.map((e) => e.page))].slice(0, 3).map((page) => topics.link(page, page.split('/').at(-1)!)),
+            day: { date, text: kit.blocks(answer.blocks, { ...this.notes(writer, chats), known: [], seen: new Set() }, say), more: at.map((e) => topics.link(e.page, e.name, e.name)), whole: await topics.dayLink(date, kit.day(date, { day: 'numeric', month: 'short', year: 'numeric' })) },
+            links: p.told.flatMap((t) => t.piece.answer.links), pages: subjects,
+          });
+        });
         day.done.push(job);
       });
     }
   }
 
-  // ---------- drawing the pages ----------
+  // ---------- the month and the first pages ----------
 
-  /** Draws the day again, with its projects and subjects and the days beside it. No model takes part. */
-  private async draw(date: string) {
-    const written = this.repo.setting<string[]>(DAYS, []).filter((d) => Object.keys(this.day(d)?.pieces || {}).length);
-    const at = written.indexOf(date);
-    const day = this.day(date)!;
-    // The pages of projects first, so that the others know where they are.
-    await this.deps.vault.writeNow();
-    await this.deps.vault.work(async (writer, root) => {
-      const subjects = new Set(Object.values(day.pieces).flatMap((p) => p.answer.parts.flatMap((x) => x.learned)).map((n) => cleanName(n).toLowerCase()));
-      for (const k of subjects) {
-        const s = this.subject(k);
-        if (s) await writer.page(root, 'Things I learned', `learned/${k}`, cleanName(s.name), this.linked(writer, renderLearned(s.json, this.context(writer, s.sources.map((m) => [m.id, m.chatId]))).text));
+  /** The short words of the day, and the counts on the pages above it. No model takes part. */
+  private async month(date: string, day: Day, keys: string[], fresh: Set<string>) {
+    await this.pages(async (topics, writer) => {
+      const pieces = keys.map((k) => day.pieces[k]);
+      const all = joined(date, pieces.map((p) => ({ answer: p.answer, project: null })), () => null);
+      const mine: string[] = [];
+      const projects = new Map(pieces.flatMap((p) => (p.project ? [[p.project.id, p.project] as const] : [])));
+      for (const p of projects.values()) mine.push((await topics.toProject(p.id, p.name)) || '');
+      for (const n of new Set(pieces.flatMap((p) => p.answer.parts.flatMap((x) => x.learned)))) {
+        const s = await topics.subject(cleanName(n));
+        if (s) mine.push(topics.toSubject(s));
       }
-      for (const d of [date, written[at - 1], written[at + 1]]) if (d) await this.drawDay(writer, root, d, written);
+      const links = [...new Set(mine.filter(Boolean))];
+      const known = links.flatMap((l): [string, string][] => { const m = l.match(/^\[\[([^|]+)\|(.+)\]\]$/); return m ? [[m[1], m[2]]] : []; });
+      const seen = new Set<string | null>();
+      const waits = day.waits.map((w) => (writer.at(w.chatId) ? `[[${writer.at(w.chatId)}|${w.title.replace(/[[\]|\n]/g, ' ')}]]` : w.title));
+      const text: DayText = {
+        passages: keys.flatMap((k) => day.entered![k].map((e, i) => ({ id: `${e.page}#${e.name}`, heading: e.name, text: `${kit.autoLink(kit.safe(day.placed![k][i].text), { known }, seen)}\n\nMore: ${topics.toPassage(e)}` }))),
+        points: all.inShort.map((p) => p.text), open: all.open || [], mine: links,
+        waits: waits.length ? kit.box('quote', day.finished ? 'Only in the chat' : 'Not written yet', `${day.finished ? 'No model could tell this well enough' : 'Milo writes about this as soon as a model has room'}: ${waits.join(', ')}`) : '',
+      };
+      if (JSON.stringify(text) !== JSON.stringify(day.told)) await topics.day(date, text, day.told || null);
+      day.told = text;
+      for (const topic of new Set(keys.flatMap((k) => day.entered![k].map((e) => e.page.split('/')[1])))) await topics.hub(topic, all.inShort.map((p) => p.text));
+      await topics.start([...projects.values()].map((p) => ({ ...p, date, more: keys.filter((k) => fresh.has(k) && day.pieces[k].project?.id === p.id).reduce((n, k) => n + day.pieces[k].answer.parts.length, 0) })));
     });
   }
-  private async drawDay(writer: VaultWriter, root: string, date: string, written: string[]) {
-    const day = this.day(date)!;
-    const at = written.indexOf(date);
-    const from = Object.values(day.pieces).flatMap((p) => p.answer.parts.flatMap((x) => wordsOf(x.blocks).flatMap((w) => w.from)).map((id): [string, string] => [id, p.chatId]));
-    const pieces = Object.values(day.pieces).map((p) => ({ answer: p.answer, project: p.project && this.repo.setting(PROJECT(p.project.id), null) ? p.project.name : null }));
-    const page = renderDay(joined(date, pieces, (n) => this.subject(cleanName(n).toLowerCase())?.name || null), { ...this.context(writer, from), before: written[at - 1], after: written[at + 1] }).text;
-    const waits = day.waits.map((w) => (writer.at(w.chatId) ? `[[${writer.at(w.chatId)}|${w.title.replace(/[[\]|\n]/g, ' ')}]]` : w.title));
-    const more = waits.length ? `\n> [!quote] ${day.finished ? 'Only in the chat' : 'Not written yet'}\n> ${day.finished ? 'No model could tell this well enough' : 'Milo writes about this as soon as a model has room'}: ${waits.join(', ')}\n` : '';
-    await writer.page(root, 'Diary', `day/${date}`, `${date.slice(0, 4)}/${date}`, this.linked(writer, page) + more);
-  }
+
+  // ---------- pages of before a.69 ----------
+
   private context(writer: VaultWriter, from: [string, string][]): Context {
     return {
       root: VAULT_OWN, by: 'Milo',

@@ -119,22 +119,25 @@ export function renderDay(json, ctx) {
   const nav = [ctx.before && '← ' + link(at.day(ctx.before), shortDay(ctx.before)), ctx.after && link(at.day(ctx.after), shortDay(ctx.after)) + ' →'].filter(Boolean).join(' · ')
   const points = (json.inShort || []).map(p => ({ text: p.text, link: parts[p.part] ? link(at.day(json.date) + '#' + parts[p.part].h, parts[p.part].h) : '' }))
   const mine = [...new Set(parts.flatMap(p => [...(p.projects || []).map(n => link(at.project(n), cleanName(n))), ...(p.learned || []).map(n => link(at.learned(n), cleanName(n)))]))]
-  return finish([top({ title: longDay(json.date), type: 'diary', date: json.date, ...base(ctx.by) }), nav, '# ' + longDay(json.date), short(points, say),
+  return finish([top({ title: longDay(json.date), type: 'diary', date: json.date, ...base(ctx.by) }), nav, short(points, say),
     ...parts.map(p => '## ' + p.h + '\n\n' + blocks(p.blocks, ctx, say)), open('Still open', json.open), linkBox(json, mine, say)], problems)
 }
 export function renderProject(json, ctx) {
   const problems = [], say = t => problems.push(t), at = paths(ctx.root)
   ctx = pageContext(ctx, at, at.project(json.name))
-  return finish([top({ title: cleanName(json.name), type: 'project', ...base(ctx.by) }), '# ' + cleanName(json.name), short(json.inShort, say, json.state), open('Still to do', json.todo), json.chart && chart(json.chart, say),
+  return finish([top({ title: cleanName(json.name), type: 'project', ...base(ctx.by) }), short(json.inShort, say, json.state), open('Still to do', json.todo), json.chart && chart(json.chart, say),
     ...(json.story || []).map(s => `## ${longDay(s.date)}\n\n${blocks(s.blocks, ctx, say)}\n\nThe whole day: ${link(at.day(s.date), shortDay(s.date))}`), linkBox(json, (json.learned || []).map(n => link(at.learned(n), cleanName(n))), say)], problems)
 }
 export function renderLearned(json, ctx) {
   const problems = [], say = t => problems.push(t), at = paths(ctx.root)
   ctx = pageContext(ctx, at, at.learned(json.name))
   if (!json.example?.length) say('A learned page needs "example": what I saw or did myself.')
-  return finish([top({ title: cleanName(json.name), type: 'learned', ...base(ctx.by) }), '# ' + cleanName(json.name), short(json.inShort, say), blocks(json.blocks, ctx, say), json.example?.length && '## From my own work\n\n' + blocks(json.example, ctx, say),
+  return finish([top({ title: cleanName(json.name), type: 'learned', ...base(ctx.by) }), short(json.inShort, say), blocks(json.blocks, ctx, say), json.example?.length && '## From my own work\n\n' + blocks(json.example, ctx, say),
     linkBox(json, [...(json.days || []).map(d => link(at.day(d), shortDay(d))), ...(json.projects || []).map(n => link(at.project(n), cleanName(n)))], say)], problems)
 }
+
+// The building blocks, for other ways to lay out the same notes (the topic pages)
+export const kit = { link, box, day, top, base, finish, blocks, short, open, linkBox, chart, safe, autoLink, line }
 
 // ---------- Small slips of free models, put right without asking again. source: the text of the chats
 const THEY = { he: 'they', she: 'they', him: 'them', his: 'their', her: 'their', himself: 'themselves', herself: 'themselves' }, ARE = { is: 'are', was: 'were', has: 'have', does: 'do', "'s": "'re", '’s': '’re' }

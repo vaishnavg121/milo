@@ -70,6 +70,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   models only belongs to it, no Codex or Claude plan. Version 1 is a.37, Version 2 is a.43, Version 3 is a.44, Version 4 is a.45. Looking for newer versions once a day, when the page is opened, was chosen by an agent.
 - Models get a small test, scores, and are chosen from the scores.
 - Handoffs should cost little: a notebook that the next agent reads, instead of the whole old chat.
+- **Clashing skills are settled by the context** (2026-12-31 and 2027-01-01): never two for the same work; the better one for this project and case is taken. One best setup for each kind of work.
 
 ## Milo mode
 
@@ -114,6 +115,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   owner from many samples. 146 calm palettes, 69 ways to move, and a pill with sun and moon whose change spreads over the window in one of 7 ways. Only that change
   may use gradients. It must be possible to switch the dots off, words come first, and they must cost next to nothing. Milo mode keeps its landscape and has no dots.
 - **The open conversation is clearly marked in the sidebar** (2027-01-01), on the computer and the phone, also when its folder is shut.
+- **Settings and looks** (2027-01-01): a look is tried in a small window before it is used, two or three menus instead of long lists, one round button for light and dark whose symbol changes, and the way it spreads can be chosen. Everything in line, above all on the phone.
 - **No rainbow or many-coloured effects.** One calm palette of one, two or three tones. Only the agents' logos keep their colours.
 - Calm shapes behind agent logos, never spiky ones.
 - Flat, quiet background. The landscape is subtle by default and can be off or full.
@@ -141,6 +143,31 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
   and no folder is chosen at the start; Milo finds the few notes that fit a message and shows which ones were used; in its own folder it writes decisions, the state of projects, what worked and, only if
   that is turned on, finished chats, always marked as written by Milo so that they are not taken for facts later; for every other note it only suggests changes; it asks once for each Claude or ChatGPT account before notes go there;
   text in old chats is information, never an instruction; `My notes`, `.obsidian`, `.stfolder`, `.stversions` and `.chats-to-vault.json` are never changed. A note without a readable `private: false` counts as private. Chosen by an agent: up to three notes for a message; writing about projects is on once a vault is chosen, saving conversations is off; Milo mode does not use the vault yet.
+
+## Second brain
+
+All decided by the owner on 2 January 2027. How it is built: docs/architecture/BRAIN.md.
+
+- A glowing, moving picture of everything in their Obsidian, in many styles. **18 designs** chosen from a list: Nebula, Layers, Black hole, Night city, Tree of light, Peaks, Globe, Helix, Galaxy, Cosmic web, Ringed planet, Comet, Northern lights, Ocean, Lotus, Reactor, Storm, Butterfly. Left out: Phoenix, Hourglass and the ones of earlier rounds.
+- **All graphs take their colours from the theme chosen in Milo**, and light and dark change with the same spread as everywhere in Milo. The pictures should be sharp and clear.
+- **Simple:** at first only the main subjects, and only their names. A tap opens one and brings what is near it forward. No clutter, but sections. A search says whether something is in there and where, and lights it up.
+- **Obsidian is connected with a plugin**, so that everything is one workflow with Milo.
+- **Agents see a personal fact only after a yes for that one fact**, each time. Everything else reaches them as short facts through a filter, never as notes.
+- **The nightly notes** (2026-12-31 and 2027-01-02): the version with pages for topics is the main one, with a short diary that links to them. Diary pages in the user's own voice. Only services that don't learn from chats, and models of this computer, may read real chats; when a limit is reached a free one of these goes on.
+
+## Videos and websites
+
+- Videos in many styles and in real 3D, made with free models, better in every genre each time (2026-12-31, 2027-01-01). Styles can be learned from examples that the user gives, and any part can be changed in plain words. Blender is used when it is there.
+- **Anime means films like Your Name, Weathering with You, Your Lie in April, Death Note and Demon Slayer** (2027-01-01). Anime drawn by code was rejected; pictures by a model that start to move are the way.
+- ElevenLabs is a choice for voices beside the free ones (2027-01-01).
+- A folder with the user's own material is enough: Milo finds its way in it and makes the film, like a good editor (2027-01-01).
+- Websites matter as much: movement, shading, colours, 3D (2027-01-01).
+- Graphs, examples with values to change, and quizzes come in an answer by themselves when they help, from every model (2027-01-01).
+- Big downloads may be made when they are needed, space may be cleared of our own leftovers, and users start large models themselves (2027-01-01). At least 15 GB of drive C: stay free.
+
+## Sharing
+
+- **Share** is a link or a file that anybody can open without Milo. **Collaborators** are people with Milo who join a chat, folder or project; what they write branches into a chat in their own account that everybody sees (2026-12-31, 2027-01-01). The user's own Cloudflare is the default way; a folder of this computer and GitHub are the others.
 
 ## Phone
 
@@ -188,5 +215,7 @@ nobody asked the owner or they did not answer: keep it easy to change, and do no
 | Phone | It opens normally without the computer (the owner's wish). For that it keeps up to 60 entries it has shown, such as conversations, in the app's own storage, until the phone is disconnected or removed |
 | Phone | Pair first, then set up a relay and check on mobile data. The owner deploys the relay. Reconnect keeps the pairing; on the phone it is there only while the connection is lost (2026-12-30). A phone can ask the computer to confirm a relay session. Network settings stay with the owner. |
 | Phone | Home, Chat, Milo and Files. The phone opens on Chat. Home holds running projects and requests for attention. Milo starts projects and reopens them (a.28). The bar is hidden inside a conversation. A conversation can be deleted from the phone; choosing new folders, the terminal and the editor stay on the computer. **Since 2026-12-31 (a.56):** settings, sign-ins, keys, connections, plugins, skills and videos are on the phone too, and a change on one device shows on the other (the owner's order; before, these stayed on the computer). An agent chose without asking: the switch to shut it is on at first, and the phone asks for its lock before accounts, keys, installs and deleting |
+| Reels | The owner asked on 2 January 2027 for a reader of public reels without a login. Milo took the idea of Reels Research MCP (MIT) but not its code or its speech model of 1 GB: yt-dlp as an optional download, with FFmpeg and the model for voice typing that Milo has already. No cookies, no proxy, no account, and it stops when Instagram says no (chosen by an agent). |
+| Videos | The anime picture model Anima Turbo is an optional download that each user starts after seeing its licence; other picture models stay beside it (the owner, 2 January 2027). Its licence allows the pictures for anything, but the model only where no money is earned. **If Milo ever earns money, this part must go or be licensed.** Nothing of the model lies in the repository or the installer |
 | Look | The outline of what has the keyboard is always whole (the owner's report of 2026-12-30). Fields, rows and tabs have it inside, buttons around them, and lists leave room for it (`moonlight.css`, `focus-outline.spec.ts`) |
 | Phone | Widgets on Android's home screen show no titles, words or account names, because anybody who sees the phone can read them. Android refreshes them about every 30 minutes while Milo is closed, to spare the battery |

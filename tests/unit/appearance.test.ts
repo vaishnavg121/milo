@@ -86,6 +86,8 @@ test('nothing in Milo is painted with a gradient', () => {
     for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(css|tsx?)$/.test(f))) {
       // The one exception, asked for on 1 January 2027: the change between light and dark spreads gradually.
       if (file.endsWith('spread.ts')) continue;
+      // Parts for the websites that users build, not for Milo's own windows.
+      if (file.startsWith('sitekit')) continue;
       const text = shapes.reduce((t, shape) => t.replaceAll(shape, ''), readFileSync(join(root, file), 'utf8'));
       assert.doesNotMatch(text, /gradient\(|Gradient\b/, file);
     }

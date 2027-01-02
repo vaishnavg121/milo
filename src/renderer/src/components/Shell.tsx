@@ -8,6 +8,7 @@ import {
   FolderPlus,
   House,
   GraduationCap,
+  Orbit,
   Clapperboard,
   Repeat,
   MessageSquarePlus,
@@ -157,6 +158,8 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
   const [naming, setNaming] = useState<{ folder?: ChatFolder } | null>(null),
     [moving, setMoving] = useState<string | null>(null),
     [over, setOver] = useState<string | null>(null);
+  /** The list may scroll between the press and the first move. The browser then drags the row that came under the pointer. */
+  const pressed = useRef('');
   const movingChat = data.chats.find((c) => c.id === moving);
   /** A conversation is dropped on a folder, or beside the folders to take it out. */
   const drop = (to: string | null) => ({
@@ -244,8 +247,9 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
       data-chat-id={chat.id}
       data-row={id}
       draggable
+      onPointerDown={() => (pressed.current = chat.id)}
       onDragStart={(e) => {
-        e.dataTransfer.setData(CHAT_DRAG, chat.id);
+        e.dataTransfer.setData(CHAT_DRAG, pressed.current || chat.id);
         e.dataTransfer.effectAllowed = 'move';
       }}
       onContextMenu={(e) => {
@@ -564,6 +568,15 @@ export function Shell({ route, navigate, newChat, search, openSidebarSettings, n
           >
             <GraduationCap size={18} />
             <span>Skills</span>
+          </button>
+          <button
+            className={`nav-item ${route.page === 'brain' ? 'active' : ''}`}
+            aria-label="Second brain"
+            title="Second brain: your notes as a picture"
+            onClick={() => navigate({ page: 'brain' })}
+          >
+            <Orbit size={18} />
+            <span>Second brain</span>
           </button>
           <button className="nav-item" aria-label="Search" title="Search · Ctrl+K" onClick={search}>
             <Search size={18} />

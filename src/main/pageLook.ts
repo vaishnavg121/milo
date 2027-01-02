@@ -1,9 +1,11 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { lstat, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { announced, pageCssFaults } from './pageCss';
 import { tryPage, type PageTry } from './pageTry';
+import { gentler, tellsMore, walk } from './pageWalk';
+import { KIT, MADE } from './siteKit';
 
 /** Built pages first: the page beside the sources of a bundled app does not run by itself. */
 const PAGES = ['dist/index.html', 'build/index.html', 'out/index.html', 'index.html'];
@@ -20,6 +22,8 @@ export const LOOKS = '.milo';
 const SECTIONS = 5;
 /** How long Milo uses the page: enough for about forty buttons. */
 const USE_MS = 80_000;
+/** How long it scrolls through a page that one picture does not show. */
+const WALK_MS = 75_000;
 const SIZES = [{ name: 'desktop', width: 1280, height: 800 }, { name: 'phone', width: 390, height: 844 }];
 
 /**
@@ -168,6 +172,10 @@ export async function lookAtPage(root: string, quick = false): Promise<PageLook 
       web.executeJavaScript(`({ title: document.title, text: (document.body?.innerText || '').slice(0, 1500), controls: document.querySelectorAll('button,input,select,textarea,a[href]').length })`),
       late,
     ]);
+    // Milo's scene lies beside the page because the plan asked for it: a page that never starts it shows nothing of it.
+    const kit = 'kit';
+    if (existsSync(path.join(path.dirname(page), kit, 'site3d.js')) && !(await Promise.race([web.executeJavaScript(`Boolean(document.querySelector('canvas#scene') || document.documentElement.classList.contains('no-3d'))`), late])))
+      problems.push(`The 3D scene of this page never starts, so the visitor sees only an empty ground. The page needs <link rel="stylesheet" href="${kit}/site3d.css"> in its head, a <section id="…" data-scene><div class="say">…</div></section> for each moment, and at the end of the body <script src="${kit}/site3d.js"></script> and then <script src="scene.js"></script>, which calls site3d({ … }) at once: not in a function that nobody calls, and without loading scripts by itself.`);
     const pictures: string[] = [];
     const wide: string[] = [];
     const overlaps: string[] = [];
@@ -259,6 +267,34 @@ export async function lookAtPage(root: string, quick = false): Promise<PageLook 
       window.setContentSize(desktop.width, desktop.height);
     } catch {}
     const broken = [...new Set(problems)];
+    // A page that tells something while it scrolls is not seen from one picture.
+    const walked: string[] = [], sheets: string[] = [];
+    if (!quick) try {
+      const until = Date.now() + WALK_MS;
+      const tools = { window, until, run: <T>(code: string): Promise<T> => Promise.race([web.executeJavaScript(code), limit(10_000)]), open: () => Promise.race([window.loadFile(page), limit(15_000)]) };
+      const folder = await looksFolder(root, false);
+      for (const size of SIZES) {
+        window.setContentSize(size.width, size.height);
+        await tools.open();
+        await pause(1500);
+        if (!(await tellsMore(tools.run))) break;
+        const bare = size.name === 'phone' ? await web.insertCSS('::-webkit-scrollbar { display: none !important; } * { scrollbar-width: none !important; }', { cssOrigin: 'user' }) : null;
+        const { sheet, faults, ground } = await walk(tools, size);
+        if (bare) await web.removeInsertedCSS(bare).catch(() => {});
+        walked.push(...faults);
+        if (ground) {
+          const beside = path.dirname(fileURLToPath(ground.beside)), inside = path.relative(root, beside);
+          const to = path.join(beside, `ground-${size.name}.jpg`);
+          if (path.basename(beside) === KIT && !inside.startsWith('..') && !path.isAbsolute(inside) && !(await lstat(to).catch(() => null))?.isSymbolicLink()) await writeFile(to, ground.picture).then(() => utimes(to, MADE, MADE)).catch(() => {});
+        }
+        if (!sheet) continue;
+        await writeFile(path.join(folder, `scroll-${size.name}.jpg`), sheet);
+        sheets.push(`${LOOKS}/scroll-${size.name}.jpg`);
+      }
+      window.setContentSize(SIZES[0].width, SIZES[0].height);
+      if (sheets.length || walked.length || (await tellsMore(tools.run))) walked.push(...(await gentler(tools)));
+    } catch {}
+    pictures.push(...sheets);
     if (!quick) try {
       used = await tryPage({
         run: (code) => Promise.race([web.executeJavaScript(code, true), limit(8_000)]),
@@ -275,7 +311,7 @@ export async function lookAtPage(root: string, quick = false): Promise<PageLook 
       }, labels, Date.now() + USE_MS);
     } catch {}
     const lies = [...new Set(overlaps)].slice(0, 12).map((o) => `Lying on top of each other. ${o}`);
-    const faults = [...styles, ...broken, ...wide, ...thin, ...new Set(cut), ...lies, ...used.faults].slice(0, 25);
+    const faults = [...styles, ...broken, ...wide, ...thin, ...new Set(cut), ...lies, ...walked, ...used.faults].slice(0, 25);
     return { pictures, faults, unfinished: [...new Set(unfinished)], text: [
       `Milo opened ${path.relative(root, page).replaceAll('\\', '/')} as a file in a browser window of 1280 by 800.`,
       `Title: ${seen.title || '(none)'}. Buttons, fields and links: ${seen.controls}.`,
@@ -286,6 +322,7 @@ export async function lookAtPage(root: string, quick = false): Promise<PageLook 
       seen.text.trim() ? `Visible text before any click:\n${seen.text.trim()}` : 'The page shows no text.',
       ...sections,
       pictures.length ? `Pictures, in the project folder: ${LOOKS}/desktop.png (1280 wide) and ${LOOKS}/phone.png (390 wide)${sections.length ? ', and the ones named above for the other sections' : ''}. Open them with your tool for reading files or viewing images, if you can see images.` : '',
+      sheets.length ? `The way down the page, as a visitor scrolls it, from the top left to the bottom right: ${sheets.join(' and ')}. Look at these first.` : '',
     ].filter(Boolean).join('\n') };
   } catch (e) {
     return { pictures: [], faults: [...styles, `The page could not be opened: ${(e as Error).message.slice(0, 300)}`], text: `Milo tried to open ${path.relative(root, page).replaceAll('\\', '/')} in a browser window, but: ${(e as Error).message.slice(0, 300)}\n${[...new Set(problems)].slice(0, 10).join('\n')}`.trim() };
@@ -295,12 +332,13 @@ export async function lookAtPage(root: string, quick = false): Promise<PageLook 
 }
 
 /** `.milo` in the project, never a link to somewhere else. */
-async function looksFolder(root: string) {
+async function looksFolder(root: string, fresh = true) {
   const folder = path.join(root, LOOKS);
   await mkdir(folder, { recursive: true });
   if ((await lstat(folder)).isSymbolicLink() || path.dirname(await realpath(folder)) !== (await realpath(root))) throw Error('Not a folder of this project.');
   // Milo's own pictures of sections from an earlier look.
-  for (let n = 1; n <= SECTIONS; n++) for (const { name: size } of SIZES) await rm(path.join(folder, `section-${n}-${size}.png`), { force: true });
+  if (fresh) for (const { name: size } of SIZES) await rm(path.join(folder, `scroll-${size}.jpg`), { force: true });
+  if (fresh) for (let n = 1; n <= SECTIONS; n++) for (const { name: size } of SIZES) await rm(path.join(folder, `section-${n}-${size}.png`), { force: true });
   for (const file of ['.gitignore', 'desktop.png', 'phone.png'])
     if ((await lstat(path.join(folder, file)).catch(() => null))?.isSymbolicLink()) throw Error('A link is in the way.');
   await writeFile(path.join(folder, '.gitignore'), '*\n');

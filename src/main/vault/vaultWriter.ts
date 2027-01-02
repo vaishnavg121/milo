@@ -5,9 +5,13 @@ import type { Message } from '../../shared/contracts';
 import { MEMORY_LABEL, memoryLine, splitMemory, type MemoryEntry } from '../../shared/projectMemory';
 import { VAULT_OWN, type VaultSuggestion } from '../../shared/vault';
 import { frontMatter } from './noteFormat';
+import { kit } from './notes.mjs';
 
 /** A place for the user's own words. Milo never writes below its part again. */
 const MY_NOTES = '\n## My notes\n\n';
+/** What the pages of topics say about who wrote them. The import says the same. */
+const MADE_BY = 'AI, from my own chats';
+/** Until a.68 two comments stood around Milo's part. They showed while a note was edited. */
 const OPEN = '<!-- milo:start -->';
 const SHUT = '<!-- milo:end -->';
 export type ProjectPage = { id: string; name: string; /** It keeps to itself, so other programs should leave the note alone. */ apart: boolean; rules: string[]; entries: MemoryEntry[] };
@@ -31,6 +35,26 @@ export function handmade(now: string, was: string, next: string): { body: string
 }
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
+/** How many lines Milo's part has and what they are, as the property `milo-text` says it. The import of old chats writes the same. */
+const sign = (part: string) => `${part.split('\n').length}-${hash(part).slice(0, 20)}`;
+type Parts = { mine: string; /** Nobody changed it. */ whole: boolean; above: string; below: string };
+/** What of a note is Milo's and what is the user's, or null when nothing in it says that. */
+export function partsIn(note: string): Parts | null {
+  const all = frontMatter(note);
+  if (!all) return null;
+  const { props } = all;
+  const body = all.body.replace(/^(?:[ \t]*\n)+/, '');
+  const from = body.indexOf(OPEN), to = body.lastIndexOf(SHUT);
+  if (from >= 0 && to > from) return { mine: body.slice(from + OPEN.length, to).trim(), whole: false, above: body.slice(0, from).trim(), below: body.slice(to + SHUT.length).replace(/^\n+/, '\n') };
+  const signed = String(props['milo-text'] ?? '').match(/^(\d+)-([0-9a-f]{20})$/);
+  if (!signed) return null;
+  const lines = body.split('\n'), part = lines.slice(0, Number(signed[1])).join('\n');
+  if (sign(part) === signed[0]) return { mine: part, whole: true, above: '', below: lines.slice(Number(signed[1])).join('\n') };
+  // Somebody wrote inside it. Milo's part then ends where the user's own begins, and not inside of code.
+  let fence = false;
+  const own = lines.findIndex((l) => (/^\s*(?:`{3}|~{3})/.test(l) && (fence = !fence), !fence && l.trim() === MY_NOTES.trim()));
+  return own < 0 ? { mine: body.trim(), whole: false, above: '', below: '' } : { mine: lines.slice(0, own).join('\n').trim(), whole: false, above: '', below: `\n${lines.slice(own).join('\n')}` };
+}
 /** A name that Windows, Android and Obsidian's links all take. */
 export function fileName(name: string) {
   const clean = name.replace(/[\\/:*?"<>|#^[\]\p{Cc}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).replace(/[. ]+$/, '').replace(/^\.+/, '').trim();
@@ -66,6 +90,8 @@ export class VaultWriter {
     private store: { get: <T>(key: string, fallback: T) => T; set: (key: string, value: unknown) => void },
     private clean: (text: string) => string,
     private label: (runtime: string | null) => string,
+    /** Where pages are kept as they were before Milo changed what somebody else had written in them. */
+    private copies: string | null = null,
   ) {}
 
   /** The real place of "Milo", or an error when it is a link to somewhere else. */
@@ -88,6 +114,8 @@ export class VaultWriter {
     const all = frontMatter(await readFile(file, 'utf8').catch(() => ''));
     return all?.props['made-by'] === 'Milo' ? String(all.props['milo-id'] || '') : '';
   }
+  /** One of Milo's own notes, such as what agents should know about a project. */
+  isOwn = async (root: string, rel: string) => Boolean(await this.idOf(path.join(await realpath(root), VAULT_OWN, rel)));
   /** Where a page of Milo's is now: the user may have renamed or moved it inside "Milo". */
   private async place(home: string, kind: Kind, id: string, name: string): Promise<string> {
     const key = `vault.page/${id}`;
@@ -115,24 +143,34 @@ export class VaultWriter {
     const home = await this.home(root);
     const rel = await this.place(home, kind, id, name);
     const file = await this.inside(home, rel);
-    const before = (await readFile(file, 'utf8').catch(() => '')).replace(/\r\n?/g, '\n');
-    const rest = frontMatter(before)?.body ?? '';
-    const from = rest.indexOf(OPEN);
-    const to = rest.lastIndexOf(SHUT);
-    const there = from >= 0 && to > from;
-    const kept = there ? [rest.slice(0, from), rest.slice(to + SHUT.length)] : ['', rest.trim() ? `\n\n${rest.trim()}\n` : before ? '\n' : `\n${below}`];
+    const read = () => readFile(file, 'utf8').catch(() => '');
     const next = body.trim();
-    const mine = there ? rest.slice(from + OPEN.length, to).trim() : '';
-    // A whole conversation is not kept a second time: its hash says whether somebody changed it.
     const last = this.store.get<{ hash: string; text?: string } | null>(`vault.wrote/${id}`, null);
-    let part = next;
-    if (there && last?.hash === hash(next)) part = mine;
-    else if (there && last && last.hash !== hash(mine)) {
-      const { body: now, own } = handmade(mine, last.text ?? '', next);
-      part = now;
-      if (own.length) kept[1] = `${kept[1].trimEnd()}\n\n**What I had added above**\n\n${own.join('\n')}\n`;
-    }
-    const text = `${front}${kept[0]}${OPEN}\n${part}\n${SHUT}${kept[1]}`;
+    // Another program made this page for Milo, such as the import of old chats: Milo knows none of its words, so it only adds.
+    const foreign = !last && !this.store.get<string | null>(`vault.page/${id}`, null);
+    const made = (note: string) => {
+      const before = note.replace(/\r\n?/g, '\n');
+      const old = partsIn(before);
+      const moved = old?.above ? [old.above] : [];
+      let part = next;
+      let yours = old ? old.below : before ? `\n${before.trim() ? `${(frontMatter(before)?.body ?? before).trim()}\n` : ''}` : below;
+      if (old && foreign) part = `\n${old.mine}\n`.includes(`\n${next}\n`) ? old.mine : `${old.mine}\n\n${next}`.trim();
+      else if (old && last?.hash === hash(next)) part = old.mine;
+      else if (old) {
+        // What stands in the note tells whether somebody changed it. A whole conversation is not kept a second time.
+        const { body: now, own } = handmade(old.mine, old.whole || !last || last.hash === hash(old.mine) ? old.mine : (last.text ?? ''), next);
+        part = now;
+        moved.push(...own);
+      }
+      if (moved.length) yours = `${yours.trimEnd()}\n\n**What I had added above**\n\n${moved.join('\n')}\n`;
+      if (yours && !yours.startsWith('\n')) yours = `\n${yours}`;
+      return { before, text: `${front.replace(/\n---\n$/, `\nmilo-text: ${JSON.stringify(sign(part))}\n---\n`)}${part}\n${yours}`, strange: Boolean(before) && (foreign || !old?.whole) };
+    };
+    let note = await read();
+    let { before, text, strange } = made(note);
+    // Obsidian or the phone may have saved the page in between.
+    for (let n = 0, now = await read(); now !== note && n < 3; n++, now = await read()) ({ before, text, strange } = made((note = now)));
+    if (text !== before && strange) await this.copy(rel, note);
     this.store.set(`vault.page/${id}`, rel);
     if (text !== before) await this.save(file, text);
     if (last?.hash !== hash(next)) this.store.set(`vault.wrote/${id}`, { hash: hash(next), ...(kind === 'Chats' ? {} : { text: next }) });
@@ -148,6 +186,63 @@ export class VaultWriter {
     const cut = text.indexOf('\n---\n', 4) + 5;
     const front = text.slice(0, cut).replace(/\n---\n$/, `\nmilo-id: ${JSON.stringify(id)}\nmilo-format: 1\n---\n`);
     return this.put(root, kind, id, name, front, text.slice(cut), MY_NOTES);
+  }
+  /**
+   * A page in the layout of topics: `edit` gets the words that stand in Milo's part, whoever put them there, and gives
+   * back the same words with the new ones added. Null for a page that does not exist yet. `base` is where the folders
+   * stand: in “Milo”, or at the top of the vault, where the import put them and the user lets Milo go on.
+   */
+  async change(root: string, base: '' | typeof VAULT_OWN, rel: string, front: Record<string, string | boolean>, edit: (part: string | null) => string | null): Promise<'wrote' | 'same' | /** A page of that name is not one of these. */ 'taken'> {
+    if (!/^(?:Start here|(?:Topics\/[^/]+|Diary|Projects)\/[^/]+)\.md$/.test(rel)) throw Error('Milo writes only in its own folders.');
+    const home = base ? await this.home(root) : await realpath(root);
+    const file = await this.inside(home, rel);
+    const at = base ? `${base}/${rel}` : rel;
+    const made = (note: string): { text: string; known: boolean } | 'taken' | null => {
+      const before = note.replace(/\r\n?/g, '\n');
+      const all = before.trim() ? frontMatter(before) : null;
+      if (before.trim() && !/^\d+-[0-9a-f]{20}$/.test(String(all?.props['milo-text'] ?? ''))) return 'taken';
+      const old = all && partsIn(before);
+      // More lines than there are: nothing says what is Milo's, so everything is the user's.
+      const lost = all && (!old || Number(String(all.props['milo-text']).split('-')[0]) > all.body.replace(/^(?:[ \t]*\n)+/, '').split('\n').length);
+      const part = edit(old && !lost ? old.mine : null)?.replace(/\n+$/, '');
+      if (part === undefined || (old && !lost && part === old.mine && old.whole)) return null;
+      const signed = `milo-text: ${JSON.stringify(sign(part))}`;
+      // Properties that the user or Obsidian added stay.
+      const top = all ? `${before.slice(0, before.length - all.body.length).replace(/^milo-text:.*$/m, signed).trimEnd()}\n` : kit.top({ ...front, private: true, 'made-by': MADE_BY }).replace(/\n---\n$/, `\n${signed}\n---\n`);
+      const yours = lost ? `\n${all.body.trim()}\n` : old ? old.below : MY_NOTES;
+      return { text: `${top}${part}\n${yours && !yours.startsWith('\n') ? '\n' : ''}${yours}`, known: !all || Boolean(old?.whole && !lost) };
+    };
+    const read = () => readFile(file, 'utf8').catch(() => '');
+    let note = await read();
+    let next = made(note);
+    for (let n = 0, now = await read(); now !== note && n < 3; n++, now = await read()) next = made((note = now));
+    if (next === 'taken') return next;
+    if (!next) return 'same';
+    const first = `vault.kept/${hash(root).slice(0, 8)}/${at}`;
+    if (note && (!next.known || !this.store.get(first, false))) await this.copy(at, note);
+    this.store.set(first, true);
+    await this.save(file, next.text);
+    return 'wrote';
+  }
+  /** The words in Milo's part of such a page. Null: there is no page, or it is another one. */
+  async part(root: string, base: '' | typeof VAULT_OWN, rel: string): Promise<{ type: string; part: string } | null> {
+    const note = await readFile(path.join(await realpath(root), base, rel), 'utf8').catch(() => '');
+    const all = note && frontMatter(note);
+    if (!all || !all.props['milo-text']) return null;
+    return { type: String(all.props.type || ''), part: partsIn(note.replace(/\r\n?/g, '\n'))?.mine ?? '' };
+  }
+  /** The names in one folder of the topic layout. */
+  async names(root: string, base: '' | typeof VAULT_OWN, rel: string): Promise<{ folders: string[]; notes: string[] }> {
+    const all = await readdir(path.join(await realpath(root), base, rel), { withFileTypes: true }).catch(() => []);
+    const real = all.filter((e) => !e.isSymbolicLink() && !e.name.startsWith('.'));
+    return { folders: real.filter((e) => e.isDirectory()).map((e) => e.name).sort(), notes: real.filter((e) => e.isFile() && /\.md$/i.test(e.name)).map((e) => e.name.slice(0, -3)).sort() };
+  }
+  /** A page that holds more than what Milo wrote is kept as it was, outside of the vault, before Milo changes it. */
+  private async copy(rel: string, text: string) {
+    if (!this.copies) return;
+    const to = path.join(this.copies, hash(`${rel}\n${text}`).slice(0, 8), path.basename(rel));
+    await mkdir(path.dirname(to), { recursive: true });
+    await writeFile(to, text, 'utf8');
   }
   private async save(file: string, text: string) {
     const draft = path.join(path.dirname(file), `.milo-${randomBytes(6).toString('hex')}.tmp`);
@@ -171,7 +266,7 @@ export class VaultWriter {
     const noted = [
       part('state'), part('decided'), p.rules.length ? `${story ? '###' : '##'} Your rules\n${p.rules.map((r) => `- ${tame(this.clean(r))}`).join('\n')}` : '', part('fact'), part('worked'), part('failed'),
     ].filter(Boolean).join('\n\n');
-    const body = story ? [story.trim(), noted && `## What Milo keeps in mind for its agents\n\n${noted}`].filter(Boolean).join('\n\n') : `> [!info] Milo wrote this part and keeps it up to date. What you write above or below it stays.\n\n${noted}`;
+    const body = story ? [story.trim(), noted && `## What Milo keeps in mind for its agents\n\n${noted}`].filter(Boolean).join('\n\n') : `> [!info] Milo wrote this part and keeps it up to date. What you write below it stays.\n\n${noted}`;
     // The day changes only together with the words, so that a note does not change for nothing.
     const key = `vault.said/${p.id}`;
     const now = hash(`${p.name}\n${p.apart}\n${body}`);
@@ -200,7 +295,7 @@ export class VaultWriter {
     if (!before && !all.length) return false;
     const link = (s: { path: string; message: string; title: string }) => `[[${s.path.replace(/\.md$/i, '')}${s.message ? `#^${s.message}` : ''}|${s.title.replace(/[[\]|]/g, ' ')}]]`;
     const body = all.length ? all.map((s) => `- ${link(s)}: ${tame(this.clean(s.text)).replace(/\s+/g, ' ')} _(${s.at.slice(0, 10)}, ${s.by})_`).join('\n') : 'Nothing is waiting.';
-    const text = `${head({ title: 'Suggestions', type: 'suggestions', 'made-by': 'Milo', private: false, 'milo-id': 'suggestions' })}${OPEN}\n> [!info] Changes that agents suggest for your own notes. Milo never changes those itself. Put a line away in Milo, under Settings, Memory, Your vault.\n\n${body}\n${SHUT}\n`;
+    const text = `${head({ title: 'Suggestions', type: 'suggestions', 'made-by': 'Milo', private: false, 'milo-id': 'suggestions' })}> [!info] Changes that agents suggest for your own notes. Milo never changes those itself. Put a line away in Milo, under Settings, Memory, Your vault.\n\n${body}\n`;
     if (text === before) return false;
     await this.save(file, text);
     return true;

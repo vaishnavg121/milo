@@ -3,6 +3,17 @@
 Milo makes short videos (20 to 90 seconds) that explain or show something: moving letters, drawings, charts and the
 user's own pictures, with a voice, captions, music and small sounds. Everything but the writing happens on the user's computer.
 
+## Voices of ElevenLabs
+
+A choice beside Milo's own free voices, which stay the standard. The user pastes a key of their own in Settings > AI & Agents (`media.eleven`, kept encrypted, never given to agents).
+`eleven.ts` asks for the voices, the credits that are left, and the sound with the moment of each letter, so nothing has to listen to it. Rules:
+
+- Only the user picks such a voice (`isPaid`), for each video anew. A model that changes a video cannot, and a new video starts with a free voice.
+- Before the scenes are drawn or filmed, the page says what the words cost (`unspoken`, one credit for each letter) and how many credits are left. With too few, nothing is sent.
+- A scene is spoken again only when its words or the voice change.
+- The words go to ElevenLabs. On its free plan the film is not for business and has to name elevenlabs.io; the page says so.
+- Their MCP server signs in only programs that ElevenLabs can look up online, and hands back links that end after two hours. So Milo uses the plain interface (checked 2027-01-02).
+
 ## The steps
 
 | Step | Who | The user |
@@ -74,6 +85,18 @@ real bodies. The plane where things stand lies exactly on the pixels of the pict
 - Free models forget the person easily, so Milo asks again, twice at most (`needsPeople`, `wrongPeople`).
 - A page on the disk may load scripts but no other files, so each person lies beside it as `people-<name>.js`.
 - Another style later: a scene with people is marked to be drawn again, the others are kept.
+
+## Painted anime
+
+The owner's wish of 2 January 2027: films like Your Name or Demon Slayer, with their own people. Code alone does not draw that, so a model for pictures paints each shot and Milo moves it (`paint.ts`, `painted.ts`).
+
+1. **The people.** Before the first scene a model chooses the manner (`MANNERS`: feature, tender, thriller, battle), the place, and a description of each person. The same words go into every picture (`promptOf`), which is what keeps a person the same. No name of an existing work, figure or artist may be in it.
+2. **The shots.** For each scene a model writes shots, at least one for 3.6 seconds (`fewest`) and six at most: the view (`VIEWS`: from a thing or a face to a wide shot; each says which words about the person the picture gets, and no view twice in a row), what the picture shows, the camera, the weather, and for fights `dash`, `slash` or `impact`. A shot may begin at a word of the voice (`times`).
+3. **The pictures.** `MediaService.paint`: Anima Turbo on this computer, else a connected service, else Z-Image-Turbo. They lie in `parts/painted` under the hash of their words, so nothing is painted twice. Asking for a scene again paints new ones.
+4. **The look at them.** A model that sees pictures says whether something is broken (then it is painted again, twice at most) and where hair, cloth, sky, water and lights are. Without one (free models that see are often full; Milo waits for them once in a film, then only tries) `movedBy` guesses from the words: lights, and the sky where they speak of it. A picture with an empty border is noticed without a model (`bordered`) and painted again. The checks for bare or still scenes do not apply: a calm sky is no fault.
+5. **The movement.** One WebGL shader: the camera past what is near (depth as for photos), hair and cloth in waves on every second frame, drifting sky, shimmering water, grain. Fights get drums, smears and short black-and-white frames: **three flashes a second at most** (`flashing`), because more can harm people.
+
+Colours and camera lie in the pictures, so changing them means new pictures; words, voice, music and captions change as in every video. Blender and 3D are not used.
 
 ## Photos with depth
 

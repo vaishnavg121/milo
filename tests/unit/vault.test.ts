@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { ProjectMemory } from '../../src/main/projectMemory';
 import { redactSecrets } from '../../src/main/secretRedaction';
 import { properties, readNote } from '../../src/main/vault/noteFormat';
 import { VaultService, type VaultReader } from '../../src/main/vault/service';
-import { fileName, type ChatPage, type ProjectPage } from '../../src/main/vault/vaultWriter';
+import { fileName, VaultWriter, type ChatPage, type ProjectPage } from '../../src/main/vault/vaultWriter';
 import type { CodingRuntime } from '../../src/shared/antigravity';
 import { MEMORY_BRIEF, USER_BRIEF, splitMemory, type MemoryReport } from '../../src/shared/projectMemory';
 import { madeUpVault, messageId, noteText, outsideMilo } from '../support/madeUpVault';
@@ -269,20 +270,20 @@ test('Milo writes only in “Milo”, keeps what the user adds, and leaves its n
   await x.vault.writeNow();
   const file = path.join(x.root, 'Milo/Projects/Shop front back.md');
   let text = await readFile(file, 'utf8');
-  assert.match(text, /^---\ntitle: "Shop: front\/back\?"\ntype: "project"\nmade-by: "Milo"\nupdated: \d{4}-\d\d-\d\d\nprivate: true\nmilo-id: "proj1"\nmilo-format: 1\n---\n<!-- milo:start -->/);
+  assert.match(text, /^---\ntitle: "Shop: front\/back\?"\ntype: "project"\nmade-by: "Milo"\nupdated: \d{4}-\d\d-\d\d\nprivate: true\nmilo-id: "proj1"\nmilo-format: 1\nmilo-text: "\d+-[0-9a-f]{20}"\n---\n> \[!info\]/);
   assert.match(text, /## Decided, and why\n- Use SQLite, it is enough _\(2026-01-02, Codex\)_/);
-  assert.equal(text.match(/<!-- milo:end -->/g)?.length, 1);
+  assert.ok(!text.includes('<!--'), 'no marks that show while the note is edited');
   assert.ok(!text.includes(KEY));
   assert.deepEqual(await readdir(path.join(x.root, 'Milo/Projects')), ['Shop front back.md'], 'none for an empty project');
 
   // The user writes around it and moves it.
-  await writeFile(file, `${text.replace('<!-- milo:start -->', 'Mine above\n<!-- milo:start -->')}\nMine below\n`);
+  await writeFile(file, `${text}\nMine below\n## My notes\nAnd mine.\n`);
   await mkdir(path.join(x.root, 'Milo/Kept'));
   await rename(file, path.join(x.root, 'Milo/Kept/Shop.md'));
   x.projects[0].entries.push({ id: '4', kind: 'worked', text: 'Vite needs no config here', at, by: 'Codex', chatId: 'c' });
   await x.vault.writeNow();
   text = await readFile(path.join(x.root, 'Milo/Kept/Shop.md'), 'utf8');
-  assert.match(text, /Mine above\n<!-- milo:start -->[\s\S]*Vite needs no config here[\s\S]*<!-- milo:end -->\s+Mine below/);
+  assert.match(text, /Vite needs no config here[\s\S]*\n\nMine below\n## My notes\nAnd mine\.\n$/);
   assert.deepEqual(await readdir(path.join(x.root, 'Milo/Projects')), []);
   const written = (await x.vault.view()).written;
   await x.vault.writeNow();
@@ -295,6 +296,51 @@ test('Milo writes only in “Milo”, keeps what the user adds, and leaves its n
   assert.equal(await readFile(path.join(x.root, 'Milo/Projects/Second.md'), 'utf8'), 'The user’s own page');
   assert.match(await readFile(path.join(x.root, 'Milo/Projects/Second (2).md'), 'utf8'), /Be kind/);
   assert.deepEqual(await outsideMilo(x.root), before);
+});
+
+test('a page with the old marks, a page of the import and a changed page keep every word', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'milo-writer-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'vault'), copies = path.join(dir, 'copies'), file = path.join(root, 'Milo/Diary/2026/2026-01-02.md');
+  await mkdir(path.dirname(file), { recursive: true });
+  const kept = new Map<string, unknown>();
+  const writer = new VaultWriter({ get: <T,>(k: string, f: T) => (kept.has(k) ? (kept.get(k) as T) : f), set: (k, v) => void kept.set(k, v) }, (s) => s, () => 'Codex', copies);
+  const write = (body: string) => writer.page(root, 'Diary', 'day/2026-01-02', '2026/2026-01-02', `---\ntitle: "Friday"\nmade-by: "Milo"\n---\n${body}`);
+  const now = () => readFile(file, 'utf8');
+  const copied = async () => (await readdir(copies, { recursive: true }).catch(() => [])).filter((f) => f.endsWith('.md')).length;
+  const front = '---\ntitle: "Friday"\nmade-by: "Milo"\nmilo-id: "day/2026-01-02"\n';
+
+  // A page of the import: Milo knows none of its words, so it adds to them.
+  const mine = 'Old words of the import.\n\n- [x] Done long ago';
+  const sign = (s: string) => `${s.split('\n').length}-${createHash('sha256').update(s).digest('hex').slice(0, 20)}`;
+  await writeFile(file, `${front}milo-text: "${sign(mine)}"\n---\n\n${mine}\n\n## My notes\n\nMy own.\n`);
+  await write('New words.');
+  const both = `${mine}\n\nNew words.`;
+  assert.equal(await now(), `---\ntitle: "Friday"\nmade-by: "Milo"\nmilo-id: "day/2026-01-02"\nmilo-format: 1\nmilo-text: "${sign(both)}"\n---\n${both}\n\n## My notes\n\nMy own.\n`);
+  assert.equal(await copied(), 1, 'as it was, outside of the vault');
+
+  // The same with a hash that does not fit, with more lines than there are, and without any.
+  for (const [n, said] of ['milo-text: "2-00000000000000000000"\n', 'milo-text: "99-00000000000000000000"\n', ''].entries()) {
+    kept.clear();
+    await writeFile(file, `${front}${said}---\nWords ${n}\nMore\n`);
+    await write('New words.');
+    assert.match(await now(), new RegExp(`Words ${n}\\nMore`));
+    assert.match(await now(), /New words\./);
+  }
+
+  // Milo's own page from before, with comments around its part.
+  kept.clear();
+  await writeFile(file, `${front}---\nAbove\n<!-- milo:start -->\nFirst\n- [x] Call\nMine inside\n<!-- milo:end -->\n\n## My notes\n\nMy own.\n`);
+  kept.set('vault.page/day/2026-01-02', 'Diary/2026/2026-01-02.md');
+  kept.set('vault.wrote/day/2026-01-02', { hash: 'x', text: 'First\n- [ ] Call' });
+  await write('Second\n- [ ] Call');
+  assert.match(await now(), /---\nSecond\n- \[x\] Call\n\n## My notes\n\nMy own\.\n\n\*\*What I had added above\*\*\n\nAbove\nMine inside\n$/);
+  // The tick stays although Milo itself never wrote it, also with new words.
+  await write('Third\n- [ ] Call');
+  assert.match(await now(), /---\nThird\n- \[x\] Call\n/);
+  const same = await now();
+  await write('Third\n- [ ] Call');
+  assert.equal(await now(), same);
 });
 
 test('finished conversations are saved only when that is on, and in the layout of the vault', async (t) => {

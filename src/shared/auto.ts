@@ -154,6 +154,8 @@ export const autoPlanSchema = tidy(z.object({
   designFrom: line(100).nullish().catch(null),
   /** Different looks that were weighed, and the one that was taken. */
   directions: z.array(z.object({ name: line(80), idea: line(300), taken: z.boolean().nullish().catch(null) })).max(4).nullish().catch(null),
+  /** Tested parts that Milo puts into a website: a 3D scene and free fonts. */
+  kit: z.object({ scene: z.boolean().nullish().catch(null), fonts: z.array(line(60)).max(6).nullish().catch(null), at: line(100).nullish().catch(null) }).nullish().catch(null),
   /** Tools that no plugin in the list gives. Milo looks for one first; the plan comes after that. */
   findPlugins: words,
   /** Why each plugin that a step names is needed, and which of its tools. */
@@ -558,6 +560,8 @@ export type AutoRun = {
   polishScore?: number;
   /** Looks that were weighed for the design. */
   directions?: { name: string; idea: string; taken: boolean }[];
+  /** Tested parts that Milo put into the website, and their folder. */
+  kit?: { scene: boolean; fonts: string[]; at: string };
   /** Milo saves steps in Git here; or why it does not. */
   git?: { on: boolean; note: string; branch: string };
   /** Where Milo put it on GitHub, as the user chose at the start; or why it is not there. */
