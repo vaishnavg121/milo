@@ -33,7 +33,7 @@ const PAGES: [string, string][] = [
   })],
 ];
 // What free models did to this page: panels over the scene, grey words, and values for phones beside the sections.
-PAGES.push(['careless', PAGES.find(([n]) => n === 'row')![1].replace('</style>', '.say{background:rgba(255,255,255,.9);backdrop-filter:blur(8px);padding:8px;border-radius:12px}.say p{color:#7d7a70}</style>').replace('"color":"#d2bd9c"', '"color":"#5d6f6b"').replace('"sections":{', '"sections":{"phone":{"lamp":{"near":0.9}},')]);
+PAGES.push(['careless', PAGES.find(([n]) => n === 'row')![1].replace('</style>', '.say{background:rgba(255,255,255,.9);backdrop-filter:blur(8px);padding:8px;border-radius:12px}.say p{color:#7d7a70}[data-scene]:not(.shade)>.say{background:linear-gradient(rgba(44,44,44,.95),rgba(44,44,44,.85))!important}</style>').replace('"color":"#d2bd9c"', '"color":"#5d6f6b"').replace('"sections":{', '"sections":{"phone":{"lamp":{"near":0.9}},')]);
 test('empty panels over the scene, and words that only pretend to be hidden, are named', async () => {
   test.setTimeout(240_000);
   const root = mkdtempSync(path.join(os.tmpdir(), 'milo-site-'));
