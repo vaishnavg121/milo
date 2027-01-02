@@ -222,6 +222,12 @@
     width: 100%;
   }
   /* A low window keeps its room for the conversations. */
+  @media (max-height: 860px) {
+    .sidebar .nav-item {
+      min-height: 36px;
+      padding-block: 6px;
+    }
+  }
   @media (max-height: 720px) {
     .sidebar .nav-item {
       min-height: 34px;

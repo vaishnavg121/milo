@@ -9,6 +9,7 @@
 - **Better websites.** Milo scrolls through a page like a visitor and repairs what it sees. Pages that tell something get a 3D scene that moves while you scroll, and free fonts.
 - **One leading guide for each kind of work.** When several skills would clash, Milo takes the one that fits best.
 - **Reels as examples.** Agents can look at a public reel without an account, to learn a look. This is an optional download.
+- **Fixed:** when the list of chats scrolled while you dragged a chat, the chat beside it could land in the folder.
 
 ## 0.11.0-stage-a.68
 
