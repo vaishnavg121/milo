@@ -81,7 +81,7 @@ Each one stands on the one before. What comes after a.68 is one later version, m
 | `claude/painted-anime` | “Painted anime” for videos, Anima Turbo as an optional download (VIDEOS.md); merged into it: voices of ElevenLabs as a choice, and better websites (page check that scrolls, a 3D kit, rules for planners: VERSIONS.md, “Websites”) | ElevenLabs with a real key. Websites: three were made by free models; a tide clock (not good enough), a portfolio of furniture (good), a festival by the sea (finished; its booking form works, its lamps stay dark). |
 | `claude/reel-reader` | A reader for public reels without an account, as an optional download | An agent that uses it in a real project. |
 | `claude/second-brain` | The second brain: a map of the vault, a page with 18 designs in the colours of the theme, the way into a subject, a topic and a note, and a search through titles and texts, on computer and phone ([BRAIN.md](docs/architecture/BRAIN.md)) | A real vault and a real phone. The next steps below. |
-| `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). For the version after a.69 | Its window test, pictures for the owner, the plugin in a real Obsidian. |
+| `claude/connect-obsidian` | The steps that connect an Obsidian vault, folders for the picture apart from those for agents, and Milo's own plugin for Obsidian ([BRAIN.md](docs/architecture/BRAIN.md), “Connecting Obsidian”). For the version after a.69 | The owner's look at the pictures, the plugin in a real Obsidian. |
 
 `claude/drawn-anime` is not for release: the owner saw anime drawn by code and said no.
 

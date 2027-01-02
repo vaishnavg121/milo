@@ -31,7 +31,7 @@ gets anything from it. Later steps, in which agents may ask it for facts, are pl
 - **“Ask Milo about this note”** marks the new chat before the note goes in, so it never goes to a service that may learn from it. For a note that says `private: true`, Milo asks first.
 - The owner's own plugin “Chats to Vault” (private repository `obsidian-maxxing`) imports exports. It is another job, and its code isn't public, so nothing of it is in here. The build list wanted one plugin; whether the import moves into this one is open.
 
-`tests/unit/obsidianLink.test.ts` runs the real plugin in an invented Obsidian: pairing, a wrong, used and missing code, another vault, strangers on the pipe, paths outside of the vault. **Not tried yet:** the real Obsidian.
+`tests/unit/obsidianLink.test.ts` runs the real plugin in an invented Obsidian: pairing, a wrong, used and missing code, another vault, strangers on the pipe, paths outside of the vault. `tests/desktop/obsidian.spec.ts` goes through the steps in the window and plays the plugin's end of the pipe. **Not tried yet:** the real Obsidian.
 
 ## The picture (`src/renderer/src/brain`)
 

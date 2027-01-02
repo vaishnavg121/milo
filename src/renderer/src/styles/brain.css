@@ -105,4 +105,5 @@
 .obsidian-entry > div { flex: 1; min-width: 0; }
 .obsidian-entry p { margin: 2px 0 0; }
 .connect-code { display: block; margin-top: var(--space-3); color: var(--text); font-size: 30px; letter-spacing: .08em; text-align: center; }
-.connect-how { display: grid; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); padding-inline-start: var(--space-5); line-height: 1.5; }
+.connect-obsidian .dialog-actions { margin-top: var(--space-5); }
+.connect-how { display: grid; list-style: decimal; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); padding-inline-start: var(--space-5); line-height: 1.5; }

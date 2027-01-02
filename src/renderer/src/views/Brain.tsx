@@ -73,10 +73,12 @@ export function BrainPage() {
   const shown = useMemo(() => view && { ...view, reading: false }, [view]);
   const same = useRef<{ key: string; data: BrainData } | null>(null);
   const [joining, setJoining] = useState(false);
+  // It keeps its place on the page while the first notes come in, or it would begin anew.
   const steps = joining && <ConnectObsidian from={view?.state === 'none' ? 'start' : 'folders'} close={() => (setJoining(false), read())} />;
   if (!view || !shown) return <div className="brain is-empty">{error ? <p role="alert">{error}</p> : <p role="status" className="muted">Opening your second brain…</p>}</div>;
+  let page;
   if (!view.notes.length)
-    return (
+    page = (
       <div className="brain is-empty">
         <Empty
           icon={<Orbit size={28} aria-hidden="true" />}
@@ -93,12 +95,14 @@ export function BrainPage() {
                   ? `Choose what the picture shows.${onPhone ? ' You do that in Milo on your computer.' : ''}`
                   : 'There are no notes in the folders that you chose.'}
         </Empty>
-        {steps}
       </div>
     );
-  const key = JSON.stringify(shown);
-  if (same.current?.key !== key) same.current = { key, data: brainData(shown) };
-  return <><Picture data={same.current.data} reread={read} join={() => setJoining(true)} />{steps}</>;
+  else {
+    const key = JSON.stringify(shown);
+    if (same.current?.key !== key) same.current = { key, data: brainData(shown) };
+    page = <Picture data={same.current.data} reread={read} join={() => setJoining(true)} />;
+  }
+  return <>{page}{steps}</>;
 }
 
 function Picture({ data, reread, join }: { data: BrainData; reread: () => void; join: () => void }) {
