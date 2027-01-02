@@ -11,15 +11,40 @@ window.site3d = (plan) => {
   canvas.id = 'scene'; canvas.setAttribute('aria-hidden', 'true'); document.body.prepend(canvas);
   if (!sections.length) console.error('site3d: no section has data-scene, so there is nothing to scroll through.');
   if (plan.objects?.length > 1 && ['hills', 'dunes'].includes(plan.place)) console.error('site3d: several objects stand on a table, on open ground, in the air or on the sea, not among hills.');
+  /* Values for phones written beside the sections instead of inside them mean the same. */
+  const beside = plan.sections?.phone;
+  if (beside && !document.getElementById('phone') && Object.values(beside).every((v) => v && typeof v === 'object')) { delete plan.sections.phone; for (const [id, v] of Object.entries(beside)) if (plan.sections[id]) plan.sections[id].phone ||= v; }
   const ids = Object.keys(plan.sections || {});
   for (const id of ids) {
     if (!sections.some((s) => s.id === id)) console.error(`site3d: no <section id="${id}" data-scene> on the page.`);
     for (const key of Object.keys(plan.sections[id])) if (!(key in ROW) && key !== 'phone') console.error(`site3d: sections.${id}.${key} does not exist. Known: ${Object.keys(ROW).join(', ')}, phone.`);
   }
+  /* The ground of the page shows beside and over the room, so the two are one tone. */
+  const light = (c) => { const n = c.startsWith('#') ? c.slice(1).replace(/^(.)(.)(.)$/, '$1$1$2$2$3$3').match(/../g)?.map((x) => parseInt(x, 16)) : c.match(/[\d.]+/g)?.map(Number); return n ? (n[0] * 0.3 + n[1] * 0.59 + n[2] * 0.11) / 255 : 0; };
+  const ground = getComputedStyle(root).backgroundColor;
+  if (plan.color && plan.place !== 'air' && Math.abs(light(ground) - light(plan.color)) > 0.3) console.error(`site3d: --ground is ${ground} and the room is ${plan.color}. Give both one tone, --ground a little darker, and the words a colour that reads well on it.`);
   const small = matchMedia('(max-width: 699px)'), held = {};
   const rows = sections.map(() => ({ ...ROW }));
   /* A section that says nothing keeps what the one before it said. */
-  const lay = () => { let before = ROW; sections.forEach((s, i) => { const { phone, ...own } = plan.sections?.[s.id] || {}; before = { ...before, ...own }; const now = { ...before, ...(small.matches ? phone : {}), ...held }; for (const k of Object.keys(ROW)) rows[i][k] = Number.isFinite(+now[k]) ? +now[k] : ROW[k]; }); };
+  /* Nobody said which of several objects a section looks at: one after the other, and the title shares the first one. */
+  const many = plan.objects?.length || 0, silent = many > 1 && !ids.some((id) => 'object' in plan.sections[id]), late = sections.length > many ? 1 : 0;
+  const thing = many || plan.object?.length;
+  const lay = () => {
+    let before = ROW;
+    sections.forEach((s, i) => {
+      const { phone, ...own } = plan.sections?.[s.id] || {};
+      if (silent) own.object = Math.min(many - 1, Math.max(0, i - late));
+      before = { ...before, ...own };
+      const now = { ...before, ...(small.matches ? phone : {}) }, c = s.classList;
+      /* Words and object never share a place, whatever the numbers say. */
+      if (thing && !small.matches && s.querySelector('.say')) {
+        if (c.contains('middle')) c.add('below');
+        if (c.contains('below')) now.up = Math.max(0.35, now.up); else now.side = (c.contains('right') ? -1 : 1) * Math.max(0.8, Math.abs(now.side));
+      }
+      Object.assign(now, held);
+      for (const k of Object.keys(ROW)) rows[i][k] = Number.isFinite(+now[k]) ? +now[k] : ROW[k];
+    });
+  };
   lay();
   const show = stage({
     canvas, sections, rows,

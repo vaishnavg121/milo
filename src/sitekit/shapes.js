@@ -80,13 +80,14 @@ export function build(parts, accent, tall = 3) {
   for (const part of (parts || []).slice(0, 80)) {
     const geometry = (GEOMETRY[part.shape] || GEOMETRY.box)(part), m = material(part, accent);
     const n = Math.min(60, Math.max(1, Math.round(part.repeat?.count || 1)));
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i++) for (const side of part.both ? [1, -1] : [1]) {
       const mesh = new T.Mesh(geometry, m), hold = new T.Group();
       mesh.castShadow = part.finish !== 'glass' && part.finish !== 'glow'; mesh.receiveShadow = part.finish !== 'glow';
       mesh.position.set(...three(part.at)); mesh.rotation.set(...three(part.tilt).map((a) => a * deg));
       if (part.repeat?.around !== undefined) { mesh.position.x += num(part.repeat.around, 1); hold.rotation.y = (i / n) * Math.PI * 2; }
       else if (part.repeat) mesh.position.add(new T.Vector3(...three(part.repeat.step, [1, 0, 0])).multiplyScalar(i));
-      hold.add(mesh); inner.add(hold);
+      const whole = new T.Group(); whole.scale.x = side;
+      hold.add(mesh); whole.add(hold); inner.add(whole);
       const item = { mesh, home: mesh.position.clone(), away: new T.Vector3(...three(part.apart)).multiplyScalar(part.repeat?.around === undefined && part.repeat ? (i + 1) / n : 1), spin: num(part.spin, 0) };
       list.push(item);
       if (part.name) named.set(part.name, [...(named.get(part.name) || []), item]);

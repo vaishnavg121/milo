@@ -53,13 +53,15 @@ export function world(canvas, plan, rows) {
   const base = new T.Color(color), air = plan.sky ? new T.Color(plan.sky) : land ? base.clone().lerp(new T.Color('#c4d3dc'), 0.75) : base.clone(), day = new T.Color(), dusk = new T.Color('#ffb37a'), moon = new T.Color('#8ea8d6'), noon = new T.Color('#fff2de');
   const add = (g, m, cast = false, take = true) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = take; scene.add(o); return o; };
   let water, far = null;
+  /* A wall and a floor go along with the camera; their grain stays where it is. */
+  const room = [];
 
   if (place === 'table') {
     /* Wall and table in one colour, like a small stage. */
     const painted = inRoom(new T.MeshStandardMaterial({ color: base, roughness: 0.93 }), `
       float grain = n3(vAt * 3.) * .5 + n3(vAt * 17.) * .3 + n3(vAt * 90.) * .2; diffuseColor.rgb *= .93 + .14 * grain;
       diffuseColor.rgb *= mix(.72, 1., smoothstep(0., .9, abs(vAt.z - ${WALL.toFixed(1)}) + max(vAt.y, 0.)));`);
-    add(new T.PlaneGeometry(80, 40), painted).position.set(0, 20, WALL);
+    const wall = add(new T.PlaneGeometry(80, 40), painted); wall.position.set(0, 20, WALL); room.push(wall);
     const edge = [[WALL, 0, 0], [FRONT - 0.14, 0, 0]];
     for (let i = 1; i <= 8; i++) { const a = (i / 8) * Math.PI / 2; edge.push([FRONT - 0.14 + 0.14 * Math.sin(a), -0.14 + 0.14 * Math.cos(a), a]); }
     edge.push([FRONT, -30, Math.PI / 2]);
@@ -67,7 +69,7 @@ export function world(canvas, plan, rows) {
     edge.forEach(([z, y, a], i) => { for (const x of [-40, 40]) { p.push(x, y, z); n.push(0, Math.cos(a), Math.sin(a)); } if (i) { const k = i * 2; at.push(k - 2, k, k - 1, k - 1, k, k + 1); } });
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setIndex(at);
-    add(g, painted);
+    room.push(add(g, painted));
   } else if (place !== 'air') {
     scene.fog = place === 'open' ? new T.Fog(base, 13, 34) : new T.FogExp2(base, place === 'sea' ? 0.014 : 0.0115);
     far = new T.Mesh(new T.SphereGeometry(200, 40, 24), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
@@ -75,7 +77,7 @@ export function world(canvas, plan, rows) {
       vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
       fragmentShader: `varying vec3 v; uniform vec3 a, b, s, g; void main(){ vec3 d = normalize(v); float k = max(dot(d, s), 0.); gl_FragColor = vec4(mix(a, b, ${place === 'open' ? '0.' : 'smoothstep(0., .45, d.y)'}) ${place === 'open' ? '' : '+ g * (pow(k, 10.) * .3 + pow(k, 1400.) * 4.)'}, 1.);\n#include <colorspace_fragment>\n}`, toneMapped: false }));
     scene.add(far);
-    if (place === 'open') add(new T.CircleGeometry(60, 48).rotateX(-Math.PI / 2), inRoom(new T.MeshStandardMaterial({ color: base, roughness: 0.9 })));
+    if (place === 'open') room.push(add(new T.CircleGeometry(60, 48).rotateX(-Math.PI / 2), inRoom(new T.MeshStandardMaterial({ color: base, roughness: 0.9 }))));
     else if (place === 'sea') {
       water = new T.MeshPhysicalMaterial({ color: base.clone().multiplyScalar(0.45), roughness: 0.16, metalness: 0.1 });
       water.onBeforeCompile = (s) => {
@@ -166,7 +168,7 @@ export function world(canvas, plan, rows) {
       lean += ((calm ? 0 : leanTo) - lean) * (1 - Math.exp(-dt * 4));
       let alive = Math.abs(lean - leanTo) > 0.002 && !calm;
       const which = clamp(s.object, 0, Math.max(0, things.length - 1)), first = Math.floor(which), part = which - first, along = which * GAP;
-      u.uAlong.value = along;
+      u.uAlong.value = along; for (const r of room) r.position.x = along;
       things.forEach((t, i) => {
         /* Whoever is far away costs nothing. */
         t.all.visible = Math.abs(i - which) < 1.3;
@@ -209,7 +211,7 @@ export function world(canvas, plan, rows) {
       camera.position.set(at.x + Math.sin(yaw) * Math.cos(up) * away, Math.max(place === 'air' ? -99 : 0.25, at.y + Math.sin(up) * away), at.z + Math.cos(yaw) * Math.cos(up) * away);
       camera.lookAt(at);
       /* The words stand below on a phone, and beside the object on a wide screen. */
-      const dx = narrow ? 0 : -s.side * 0.23 * view.w, dy = narrow ? 0.2 * view.h : -s.up * 0.25 * view.h;
+      const dx = narrow ? 0 : -s.side * 0.23 * view.w, dy = narrow ? 0.2 * view.h : s.up * 0.25 * view.h;
       camera.setViewOffset(view.w, view.h, dx, dy, view.w, view.h);
       camera.updateProjectionMatrix();
       if (far) far.position.copy(camera.position);
