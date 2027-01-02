@@ -10,7 +10,8 @@ export type GuideGo =
   | { page: GuidePage }
   | { videos: 'make' | 'edit' }
   | { settings: string; target?: string }
-  | { incognito: true };
+  | { incognito: true }
+  | { tour: true };
 /** What something needs. Milo looks at each of them itself. */
 export const GUIDE_NEEDS = {
   agent: 'Codex or Claude Code signed in', free: 'a free model connected', any: 'Codex, Claude Code or a free model', ffmpeg: 'FFmpeg', listen: 'the download for voice typing', voice: 'the download for the voice',
@@ -77,6 +78,7 @@ export const GUIDE: GuideCard[] = [
   { id: 'appearance', name: 'Looks', what: 'Colours (164 palettes), dark or light with the sun and moon at the top right, the moving background of fine dots, fonts, the landscape and how much moves.', words: 'theme palette colour color dark light sun moon font size look appearance moving background dots dinosaur animation motion', where: 'Settings, Appearance', go: { settings: 'appearance' }, uses: 'none', tried: 'yes', covers: ['Typography', 'Font library', 'Appearance mode', 'Palette', 'Moving background', 'Light and dark', 'Accent colors', 'Milo landscape', 'Glass and motion', 'Application zoom'] },
   { id: 'notifications', name: 'Notifications', what: 'When Milo tells you something, on the computer and on the phone, and the quiet hours.', words: 'notification notify sound quiet silent tell alert disturb night', where: 'Settings, Notifications', go: { settings: 'notifications' }, uses: 'none', tried: 'yes', covers: ['Notifications'] },
   { id: 'data', name: 'Your data and updates', what: 'Where Milo keeps your data, updates, shortcuts and reports for errors.', words: 'data privacy backup export update version shortcut keyboard diagnostics problem report licence about where stored', where: 'Settings, Data & Privacy', go: { settings: 'privacy' }, uses: 'none', tried: 'yes', covers: ['About & Legal', 'Keyboard shortcuts', 'Application data location', 'Updates of Milo', 'Application information', 'Diagnostics'] },
+  { id: 'tour', name: 'Show me around', what: 'Milo leads you through the whole app: what each part is for, and how to set it up. All of it, only the basics, or one part.', words: 'tour walkthrough tutorial new beginner start explain app around introduction how does milo work show learn first time guide', where: 'Ask Milo, or Settings, General', go: { tour: true }, limits: 'It explains. It changes nothing.', uses: 'none', tried: 'yes', covers: ['Show me around'] },
 ];
 
 export type GuideAnswer = {

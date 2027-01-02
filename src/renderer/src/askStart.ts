@@ -1,5 +1,6 @@
 import type { GuideGo, GuidePage } from '../../shared/guide';
 import { request } from './state';
+import { showAround } from './tour/start';
 
 /** The words that “Ask Milo” hands to a page. The page takes them once. */
 let videos: { what: 'make' | 'edit'; words: string } | null = null;
@@ -17,6 +18,7 @@ export async function follow(go: GuideGo, words: string, to: AskTo) {
   if ('page' in go) return to.page(go.page);
   if ('settings' in go) return to.settings(go.settings, go.target);
   if ('incognito' in go) return to.incognito();
+  if ('tour' in go) return showAround();
   if ('videos' in go) {
     videos = { what: go.videos, words };
     window.dispatchEvent(new Event('milo:videos-words'));

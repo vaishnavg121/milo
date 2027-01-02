@@ -162,7 +162,9 @@ function Picture({ data, reread, join, know }: { data: BrainData; reread: () => 
 
   useEffect(() => {
     const free = () => {
-      const box = canvas.current!.getBoundingClientRect(), rect = (s: string) => root.current?.querySelector(s)?.getBoundingClientRect();
+      // A last picture may still be on its way when the page is left.
+      if (!canvas.current) return { left: 0, right: 0, top: 0, bottom: 0 };
+      const box = canvas.current.getBoundingClientRect(), rect = (s: string) => root.current?.querySelector(s)?.getBoundingClientRect();
       const wide = box.width >= 900, panel = wide ? rect('.brain-options') : null, foot = rect('.brain-foot');
       const top = (rect('.brain-head')?.bottom ?? box.top) - box.top + 12, bottom = Math.min(box.height - 12, foot?.height ? foot.top - box.top - 8 : box.height);
       return { left: 0, right: panel ? panel.left - box.left - 8 : box.width, top: bottom - top < 140 ? 8 : top, bottom };
@@ -387,7 +389,7 @@ function Picture({ data, reread, join, know }: { data: BrainData; reread: () => 
             <Switch key={name} label={name} note={data.dots.filter((n) => n.kind === k).length.toLocaleString()} colour={keep.by === 'kind' ? colour.kinds[k] : undefined} on={keep.kinds[k]} set={(on) => change({ kinds: keep.kinds.map((v, i) => (i === k ? on : v)) })} />
           ))}
           {!onPhone && <Button onClick={join}>Choose folders</Button>}
-          {!onPhone && <Button onClick={know}>What agents may know</Button>}
+          {!onPhone && <Button className="brain-know" onClick={know}>What agents may know</Button>}
           <h3>Show</h3>
           <Switch label="Links" on={keep.links} set={(links) => change({ links })} />
           <Switch label="Names" on={keep.names} set={(name) => change({ names: name })} />

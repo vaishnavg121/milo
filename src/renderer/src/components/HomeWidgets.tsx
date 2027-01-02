@@ -10,6 +10,7 @@ import { AnchoredPopover } from './AnchoredPopover';
 import { AskMiloButton } from './AskMilo';
 import { ChatKindIcon } from './ChatKind';
 import { GitHubSignIn, useGitHubAccount } from './GitHubSignIn';
+import { TourOffer } from '../tour/start';
 import { Button, Dialog, IconButton } from './ui';
 
 export const ABOUT: Record<WidgetKind, { name: string; about: string; icon: ReactNode; body: () => ReactNode }> = {
@@ -106,6 +107,7 @@ export function HomeWidgets() {
 
   return (
     <section className={`home-widgets${arranging ? ' is-arranging' : ''}`} aria-label="Your widgets">
+      <TourOffer />
       {widgets.length > 0 && (
         <div
           className="home-widget-grid"

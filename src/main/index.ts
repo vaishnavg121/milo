@@ -1871,6 +1871,7 @@ async function dispatch(operation: Operation, input: any) {
         dataDirectory: app.getPath('userData'),
         logsDirectory: applicationLogs.directory,
         packaged: app.isPackaged,
+        calm: Boolean(process.env.MILO_TEST_DATA && !process.env.MILO_TEST_TOUR),
       };
     case 'app.storage':
       return storageView(app.getPath('userData'), join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode'));

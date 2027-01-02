@@ -18,6 +18,7 @@ export const settingsRegistry = [
   {section:'phone',label:'Milo on your phone',keywords:'phone mobile android app pair qr code remote connect relay device',selector:'#phone-access'},
   {section:'sharing',label:'Sharing chats',keywords:'share chat friend invite invitation somebody else read cloudflare link browser page join together collaborate collaborators',selector:'#sharing'},
   {section:'general',label:'Keep running when closed',keywords:'background tray close window minimize clock quit',selector:'[aria-label="Keep running when closed"]'},
+  {section:'general',label:'Show me around',keywords:'walkthrough tour tutorial help introduction new beginner explain learn',selector:'#walkthrough'},
   {section:'general',label:'Voice typing',keywords:'voice speech microphone dictation transcribe speak talk parakeet whisper groq cloudflare language hindi telugu online',selector:'#voice-typing'},
   {section:'accounts',label:'Connections',keywords:'accounts API key profiles authentication onboarding',selector:'#connection-management'},
   {section:'notifications',label:'Notifications',keywords:'notification notify tell sound quiet hours night phone agent finished asks',selector:'#notifications'},

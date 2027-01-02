@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0-stage-a.73
+
+- **Milo shows new users around.** A short film, then a map on which Milo runs from part to part. He stands on the real window, lights the real button and explains it, with small moving pictures. The basics take a few minutes; everything in detail is there too, on the computer and on the phone.
+- It starts once by itself when Milo is new. If you use Milo already, one line on the start page asks you, and it is gone for good after a no.
+- **Show me around** is also in “Ask Milo” and in Settings, General. In “Ask Milo”, each way has “Show me”, which opens that part of the walkthrough.
+
 ## 0.11.0-stage-a.72
 
 - **The small window in Appearance plays every change.** Light or dark, other colours, another palette, another background, and Undo: each comes over it in the way you chose for light and dark. The small Milo in it takes the new colours too.

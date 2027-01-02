@@ -166,6 +166,8 @@ export type AppInfo = {
   node: string;
   dataDirectory: string;
   packaged: boolean;
+  /** In a test: nothing starts by itself. */
+  calm?: boolean;
 };
 export type ChatDetail = {
   runtime?: import('./antigravity').CodingRuntime;

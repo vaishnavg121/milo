@@ -36,6 +36,7 @@ import './styles/mentions.css';
 import './styles/moonlight.css';
 import './styles/look.css';
 import './styles/fit.css';
+import './styles/tour.css';
 import { App } from './App';
 import { Hints } from './components/Hints';
 createRoot(document.getElementById('root')!).render(

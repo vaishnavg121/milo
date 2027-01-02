@@ -7,6 +7,7 @@ import { MovingBackground } from '../../src/renderer/src/components/MovingBackgr
 import { usePhoneMoving } from '../../src/renderer/src/components/phoneMoving';
 import { watchGroups } from '../../src/renderer/src/highlightGlide';
 import { request, useMilo } from '../../src/renderer/src/state';
+import { useFirstTime } from '../../src/renderer/src/tour/start';
 import { Away } from './Away';
 import { Bar, useKeyboard } from './Bar';
 import { fromLink, retry, scanAgain, usePlace } from './bridge';
@@ -44,6 +45,10 @@ export function App() {
   const latest = useRef({ back, first, go, menu, connecting, setMenu });
   latest.current = { back, first, go, menu, connecting, setMenu };
   useHomeScreen();
+  // Connected for the first time just now.
+  const [joined, setJoined] = useState(false);
+  useEffect(() => void (adding && setJoined(true)), [adding]);
+  useFirstTime(joined && ready && !adding);
   useEffect(watchGroups, []);
   useEffect(() => {
     const file = (e: Event) => latest.current.go({ page: 'file', file: (e as CustomEvent<PhoneFile>).detail });

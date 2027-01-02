@@ -1,7 +1,7 @@
 import { sure } from '../components/Asks';
 import { zoomSteps } from '../../../shared/zoom';
 import { useState, useEffect, useRef } from 'react';
-import { CircleArrowUp, Code2, Globe, MessagesSquare, Monitor, Mountain, PanelsTopLeft, Power, ShieldCheck, SquareTerminal } from 'lucide-react';
+import { CircleArrowUp, Code2, Footprints, Globe, MessagesSquare, Monitor, Mountain, PanelsTopLeft, Power, ShieldCheck, SquareTerminal } from 'lucide-react';
 import { ModelDiagnostics } from '../components/ModelDiagnostics';
 import { AntigravitySettings } from '../components/AntigravitySettings';
 import { CliRuntimeSettings } from '../components/CliRuntimeSettings';
@@ -43,6 +43,7 @@ import { AdvancedSettings, DataPrivacySettings } from '../components/DataSetting
 import { AgentLogo } from '../components/AgentLogo';
 import { settingsSections as allSections, findSettings, type SettingsSection } from '../settingsRegistry';
 import { onPhone } from '../device';
+import { showAround } from '../tour/start';
 /** Pairing phones and the tools beside a conversation belong to the computer itself. */
 const settingsSections = allSections.filter(([id]) => !onPhone || !['phone', 'sharing', 'workspace'].includes(id));
 export function SettingsView({
@@ -723,6 +724,11 @@ export function SettingsView({
               </SettingsRow>
             </SettingsGroup>
             {section === 'general' && <VoiceSettings />}
+            <SettingsGroup icon={<Footprints size={20} />} title="Show me around" id="walkthrough" description="The walkthrough of Milo.">
+              <SettingsRow title="The walkthrough" description="All of Milo, only the basics, or one part. It changes nothing.">
+                <Button onClick={() => showAround()}>Show me around</Button>
+              </SettingsRow>
+            </SettingsGroup>
             {!onPhone && <KeyboardShortcuts />}
           </div>
           <div hidden={section !== 'privacy'}>

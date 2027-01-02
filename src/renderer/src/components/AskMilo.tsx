@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, CircleHelp } from 'lucide-react';
+import { ArrowRight, CircleHelp, Footprints } from 'lucide-react';
 import { GUIDE, type GuideAnswer, type GuideCard, type GuideWay } from '../../../shared/guide';
 import { follow, type AskTo } from '../askStart';
 import { request } from '../state';
+import { partFor, showAround } from '../tour/start';
 import { Button, Dialog } from './ui';
 
 const EXAMPLES = ['I have a 10-minute talk and want a short reel', 'Tell me each morning what is new in AI', 'I want to use fewer tokens of my plan'];
@@ -13,7 +14,8 @@ export function AskMiloButton() {
   return <Button type="button" variant="ghost" className="ask-milo-open" onClick={() => askMilo()}><CircleHelp size={15} aria-hidden="true" /> Ask Milo how</Button>;
 }
 
-function Way({ way, first, start, busy }: { way: GuideWay; first: boolean; start: (way: GuideWay) => void; busy: boolean }) {
+function Way({ way, first, start, show, busy }: { way: GuideWay; first: boolean; start: (way: GuideWay) => void; show: (part: string) => void; busy: boolean }) {
+  const part = 'tour' in way.go ? undefined : partFor(way.id);
   return (
     <li className={first ? 'is-first' : undefined}>
       <div>
@@ -27,7 +29,10 @@ function Way({ way, first, start, busy }: { way: GuideWay; first: boolean; start
           <div><dt>Tried</dt><dd>{way.tried}</dd></div>
         </dl>
       </div>
-      <Button variant={first ? 'primary' : undefined} disabled={busy} onClick={() => start(way)}>{first ? 'Open it' : 'Open'} <ArrowRight size={14} aria-hidden="true" /></Button>
+      <div className="ask-milo-doors">
+        <Button variant={first ? 'primary' : undefined} disabled={busy} onClick={() => start(way)}>{first ? 'Open it' : 'Open'} <ArrowRight size={14} aria-hidden="true" /></Button>
+        {part && <Button variant="ghost" disabled={busy} aria-label={`Show me: ${way.name}`} onClick={() => show(part)}><Footprints size={14} aria-hidden="true" /> Show me</Button>}
+      </div>
     </li>
   );
 }
@@ -103,9 +108,10 @@ export function AskMilo({ to }: { to: AskTo }) {
           <section aria-label="Answer" aria-live="polite">
             {NOT[answer.can] && <h3>{NOT[answer.can]}</h3>}
             {!asked && <p>{answer.text ?? (answer.ways.length ? 'No free model could answer just now. These fit your words best:' : 'No free model could answer just now, and nothing in the list fits your words. Look through the list below.')}</p>}
-            {answer.ways.length > 0 && <ol className="ask-milo-ways">{answer.ways.map((w, i) => <Way key={w.id} way={w} first={i === 0} busy={busy} start={(x) => void start(x.go, answer.question)} />)}</ol>}
+            {answer.ways.length > 0 && <ol className="ask-milo-ways">{answer.ways.map((w, i) => <Way key={w.id} way={w} first={i === 0} busy={busy} start={(x) => void start(x.go, answer.question)} show={(part) => (close(), showAround(part))} />)}</ol>}
           </section>
         )}
+        <Button type="button" variant="ghost" className="ask-milo-tour" onClick={() => (close(), showAround())}><Footprints size={15} aria-hidden="true" /> Show me around Milo</Button>
         <details>
           <summary>Everything Milo can do</summary>
           <ul className="ask-milo-all">

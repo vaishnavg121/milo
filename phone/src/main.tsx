@@ -8,6 +8,7 @@ import { NoTools } from '../../src/renderer/src/agentState';
 import { ErrorBoundary } from '../../src/renderer/src/components/ui';
 import { MiloProvider } from '../../src/renderer/src/state';
 import { App } from './App';
+import { Tour } from '../../src/renderer/src/tour/Tour';
 import { Selects } from './Selects';
 import { start } from './bridge';
 
@@ -19,6 +20,7 @@ createRoot(document.getElementById('root')!).render(
         <NoTools>
           <App />
           <Selects />
+          <Tour phone />
         </NoTools>
       </MiloProvider>
     </ErrorBoundary>

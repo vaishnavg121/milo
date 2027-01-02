@@ -545,6 +545,15 @@ Somebody says what they want to get done, and Milo names the way (`Guide` in `gu
 - It is on Home (computer and phone), as “Milo” in the list behind `@`, and opens anywhere with the event `milo:ask`.
 - `tests/fixtures/askMilo.ts` holds 36 fixed questions, ten about things Milo cannot do. The search for cards is tested on them in each run; a real model is asked before a release that changes the cards.
 
+## 28. The walkthrough
+
+`src/renderer/src/tour/`. A film of 28.6 seconds, a question (basics, everything, or nothing), a map, and popups on the real window: 19 parts with 114 stops on the computer, 12 with 36 on the phone. The pictures are drawn live in the colours of the theme (`art.ts`, `films.ts`); there are no video files. All words, and what each stop lights, are in `stops.ts`.
+
+- **It starts by itself once** (`start.tsx`): on the computer when there is no chat and no project; on the phone after the first connection. Never over an open window or while somebody writes. Who uses Milo already gets one line on the start page instead. `localStorage['milo.tour']` keeps `seen`, the finished parts and where the user stopped. In tests nothing starts by itself (`app.info` says `calm`), unless `MILO_TEST_TOUR` is set.
+- **Back to it:** “Ask Milo” (also “Show me” beside each way, which opens the part that explains that card) and Settings, General. In code: `showAround()` or `showAround('videos')`.
+- **A new feature** needs its guide card in one part (`covers`), or `tour.test.ts` fails. **A changed page** can lose the button of a stop: `tour.spec.ts` walks all of them.
+- `<Tour />` has to stay inside `MiloProvider`: one popup holds a real answer with sliders.
+
 ## 27. Sharing a chat
 
 One chat, read by somebody else in their own Milo, through a box in the sharer's own Cloudflare account (a.62; docs/architecture/SHARING.md). “Share” is in the chat's menu and in Chat actions; joining, the user's name and the address are in Settings > Sharing. Chats of others stand under “Shared with you” in the sidebar and are in no search, memory or diary, and no agent reads them. The phone reads them and answers (`phone/src/Shared.tsx`); inviting is on the computer. Tests: `relay/test/share.test.ts`, `tests/unit/share.test.ts`, `tests/desktop/sharing.spec.ts`, `sharing-folder.spec.ts`. Since a.62 “Go on from here” starts a chat of one's own, which the others can read under the original (`ShareService.branch`, `SharedAnswerNote`); the original keeps one writer. Attached files go along when the user switches it on (`bringFiles`, `WithFiles`). The copy lies in Cloudflare or only on the sharer's computer (`ownBox.ts`, for the same network). Whole folders and projects are shared the same way (a.63; `sort` in `shareService.ts`). *Not there yet:* files that agents made, large files leaving by themselves, GitHub as a third way.

@@ -209,7 +209,7 @@ export class PhoneDesk implements Desk {
     if ((op.startsWith('routines.') && op !== 'routines.read' && op !== 'routines.skill') || (op.startsWith('posts.') && op !== 'posts.picture')) return routinesAway(value as RoutinesView);
     // An invitation opens the chat to whoever has it, so it is not sent around.
     if (op === 'share.view' || op === 'share.unbranch' || op === 'share.room') return { ...(value as ShareView), address: '', left: [], mine: (value as ShareView).mine.map((m) => ({ ...m, address: '', invites: [] })) };
-    if (op === 'app.info') return { version: (value as Operations['app.info']['output']).version };
+    if (op === 'app.info') return { version: (value as Operations['app.info']['output']).version, calm: (value as Operations['app.info']['output']).calm };
     return value;
   }
 

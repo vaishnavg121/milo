@@ -1,3 +1,5 @@
+import { FirstTime } from './tour/start';
+import { Tour } from './tour/Tour';
 import { wheelZoom } from '../../shared/zoom';
 import { watchComposers } from './composerGlide';
 import { watchGroups } from './highlightGlide';
@@ -550,6 +552,8 @@ export function App() {
           <Desktop />
           <Asks />
           <UpdateLeaving />
+          <Tour />
+          <FirstTime />
         </AgentProvider>
       </MiloProvider>
     </ErrorBoundary>
